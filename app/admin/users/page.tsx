@@ -1,0 +1,46 @@
+import type { Metadata } from "next"
+import { getUsers } from "@/lib/services/users.service"
+import { PageHeader } from "@/components/shared/page-header"
+import { UsersTable } from "./users-table"
+
+export const metadata: Metadata = {
+  title: "Users",
+  description: "Manage tourist, manager, and admin accounts.",
+}
+
+interface UsersPageProps {
+  searchParams: Promise<{
+    search?: string
+    role?: string
+    status?: string
+    page?: string
+  }>
+}
+
+export default async function UsersPage({ searchParams }: UsersPageProps) {
+  const params = await searchParams
+  const page = Number(params.page ?? "1")
+
+  const { users, total, totalPages } = await getUsers({
+    search: params.search,
+    role: (params.role as "ALL" | undefined) ?? "ALL",
+    status: (params.status as "ALL" | undefined) ?? "ALL",
+    page,
+    pageSize: 20,
+  })
+
+  return (
+    <div>
+      <PageHeader
+        title="Users"
+        description={`${total} registered user${total !== 1 ? "s" : ""}`}
+      />
+      <UsersTable
+        users={users}
+        total={total}
+        totalPages={totalPages}
+        currentPage={page}
+      />
+    </div>
+  )
+}

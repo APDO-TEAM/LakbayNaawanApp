@@ -1,0 +1,81 @@
+import type { Metadata } from "next"
+import { notFound } from "next/navigation"
+import { PageHeader } from "@/components/shared/page-header"
+import { getSpotById, getAvailableManagers } from "@/lib/services/tourist-spots.service"
+import { getCategories } from "@/lib/services/categories.service"
+import { getAmenities } from "@/lib/services/amenities.service"
+import { getActivities } from "@/lib/services/activities.service"
+import { TouristSpotForm } from "@/components/features/admin/destinations/tourist-spot-form"
+import { SpotImageManager } from "@/components/features/admin/destinations/spot-image-manager"
+import type { SpotStatus } from "@/types/spot"
+
+interface EditPageProps {
+  params: Promise<{ id: string }>
+}
+
+export async function generateMetadata({ params }: EditPageProps): Promise<Metadata> {
+  const { id } = await params
+  const spot = await getSpotById(id)
+  return { title: spot ? `Edit: ${spot.name}` : "Edit Spot" }
+}
+
+export default async function EditDestinationPage({ params }: EditPageProps) {
+  const { id } = await params
+  const [spot, categories, amenities, activities, managers] = await Promise.all([
+    getSpotById(id),
+    getCategories(true),
+    getAmenities(true),
+    getActivities(true),
+    getAvailableManagers(),
+  ])
+
+  if (!spot) notFound()
+
+  const defaultValues = {
+    name: spot.name,
+    slug: spot.slug,
+    shortDesc: spot.shortDesc,
+    description: spot.description,
+    address: spot.address,
+    barangay: spot.barangay ?? undefined,
+    lat: spot.lat,
+    lng: spot.lng,
+    categoryId: spot.categoryId ?? undefined,
+    amenityIds: spot.amenities.map((a) => a.id),
+    activityIds: spot.activities.map((a) => a.id),
+    adultFee: spot.adultFee ?? undefined,
+    childFee: spot.childFee ?? undefined,
+    seniorFee: spot.seniorFee ?? undefined,
+    openingTime: spot.openingTime ?? undefined,
+    closingTime: spot.closingTime ?? undefined,
+    contactPhone: spot.contactPhone ?? undefined,
+    contactEmail: spot.contactEmail ?? undefined,
+    website: spot.website ?? undefined,
+    facebookUrl: spot.facebookUrl ?? undefined,
+    googleMapsUrl: spot.googleMapsUrl ?? undefined,
+    safetyNotes: spot.safetyNotes ?? undefined,
+    travelTips: spot.travelTips ?? undefined,
+    status: spot.status as SpotStatus,
+    featured: spot.featured,
+    managerId: spot.managerId ?? undefined,
+  }
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        title={`Edit: ${spot.name}`}
+        description="Update the details for this tourist spot."
+      />
+      <SpotImageManager spotId={id} images={spot.images} />
+      <TouristSpotForm
+        mode="edit"
+        spotId={id}
+        defaultValues={defaultValues}
+        categories={categories}
+        amenities={amenities}
+        activities={activities}
+        managers={managers}
+      />
+    </div>
+  )
+}

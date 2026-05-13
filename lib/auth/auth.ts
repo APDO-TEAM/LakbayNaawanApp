@@ -1,0 +1,80 @@
+import NextAuth from "next-auth"
+import { PrismaAdapter } from "@auth/prisma-adapter"
+import Credentials from "next-auth/providers/credentials"
+import { prisma } from "@/lib/db/prisma"
+import { compare } from "bcryptjs"
+import { z } from "zod"
+
+const credentialsSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(6),
+})
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  adapter: PrismaAdapter(prisma),
+  session: { strategy: "jwt" },
+  pages: {
+    signIn: "/login",
+  },
+  callbacks: {
+    async jwt({ token, user }) {
+      if (user) {
+        const dbUser = user as {
+          id?: string
+          role?: string
+          status?: string
+        }
+        token.id = dbUser.id
+        token.role = dbUser.role
+        token.status = dbUser.status
+      }
+      return token
+    },
+    async session({ session, token }) {
+      session.user.id = token.id as string
+      session.user.role = token.role as string
+      session.user.status = token.status as string
+      return session
+    },
+  },
+  providers: [
+    Credentials({
+      async authorize(credentials) {
+        const parsed = credentialsSchema.safeParse(credentials)
+        if (!parsed.success) return null
+
+        const user = await prisma.user.findUnique({
+          where: { email: parsed.data.email },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            image: true,
+            password: true,
+            role: true,
+            status: true,
+          },
+        })
+
+        if (!user?.password) return null
+
+        // Block inactive / banned users
+        if (user.status === "INACTIVE" || user.status === "BANNED") {
+          return null
+        }
+
+        const isValid = await compare(parsed.data.password, user.password)
+        if (!isValid) return null
+
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          image: user.image,
+          role: user.role,
+          status: user.status,
+        }
+      },
+    }),
+  ],
+})
