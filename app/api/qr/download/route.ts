@@ -29,13 +29,15 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const spotName = await prisma.touristSpot.findUnique({
+  const spot = await prisma.touristSpot.findUnique({
     where: { id: spotId },
-    select: { name: true },
+    select: { name: true, slug: true },
   })
 
-  const buffer = await generateQRBuffer(spotId, type)
-  const filename = `qr-${type}-${spotName?.name.replace(/\s+/g, "-").toLowerCase() ?? spotId}.png`
+  // Generate QR using slug (cleaner URL in the code)
+  const slugOrId = spot?.slug ?? spotId
+  const buffer = await generateQRBuffer(slugOrId, type)
+  const filename = `lakbay-naawan-${type}-${spot?.slug ?? spotId}.png`
 
   return new NextResponse(buffer as unknown as BodyInit, {
     headers: {

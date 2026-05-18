@@ -28,7 +28,7 @@ const TYPE_COLORS: Record<string, string> = {
 
 export function NotificationsList({
   notifications,
-  userId,
+  userId: _userId,
 }: {
   notifications: Notification[]
   userId: string
@@ -40,7 +40,7 @@ export function NotificationsList({
 
   function handleMarkAllRead() {
     startTransition(async () => {
-      await markAllReadAction(userId)
+      await markAllReadAction()
       router.refresh()
     })
   }

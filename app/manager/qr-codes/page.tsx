@@ -37,19 +37,23 @@ export default async function ManagerQRCodesPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
         <QRCodeCard
           spotId={spot.id}
+          spotSlug={spot.slug}
           spotName={spot.name}
           type="visitor-log"
           title="Visitor Log QR"
-          description="Visitors scan this to submit their group information. Place at the entrance."
+          description="Place at the entrance. Visitors scan to log their group and contribute to tourism data."
           color="#059669"
+          accentBg="bg-emerald-50"
         />
         <QRCodeCard
           spotId={spot.id}
+          spotSlug={spot.slug}
           spotName={spot.name}
           type="feedback"
           title="Feedback QR"
-          description="Visitors scan this to leave a rating and comment. Place at the exit."
+          description="Place at the exit. Visitors scan to rate their experience and leave a review."
           color="#0284C7"
+          accentBg="bg-sky-50"
         />
       </div>
 

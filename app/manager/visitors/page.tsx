@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ManualVisitorLogDialog } from "@/components/features/manager/visitors/manual-visitor-log-dialog"
+import { EditVisitorLogDialog } from "@/components/features/manager/visitors/edit-visitor-log-dialog"
 import { formatDate } from "@/lib/utils/format"
 
 export const metadata: Metadata = {
@@ -105,7 +106,7 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
         {logs.length === 0 ? (
           <EmptyState
             icon={Users}
@@ -123,6 +124,7 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
                 <TableHead className="hidden lg:table-cell">Purpose</TableHead>
                 <TableHead>Source</TableHead>
                 <TableHead className="hidden xl:table-cell">Date</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -155,6 +157,21 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
                   </TableCell>
                   <TableCell className="hidden xl:table-cell text-sm text-stone-500">
                     {formatDate(log.visitedAt)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <EditVisitorLogDialog
+                      logId={log.id}
+                      defaultValues={{
+                        visitorName: log.visitorName ?? "",
+                        groupSize: log.groupSize,
+                        maleCount: log.maleCount,
+                        femaleCount: log.femaleCount,
+                        residence: log.residence ?? undefined,
+                        province: log.province ?? undefined,
+                        visitPurpose: log.visitPurpose ?? undefined,
+                        notes: log.notes ?? undefined,
+                      }}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

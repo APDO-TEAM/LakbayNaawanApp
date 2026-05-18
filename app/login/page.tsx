@@ -8,8 +8,16 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-stone-50 flex items-center justify-center px-4 py-12">
-      <LoginForm />
+    <div className="relative min-h-screen flex items-center justify-center px-4 py-12">
+      {/* Cover background */}
+      <div
+        className="absolute inset-0 bg-cover bg-center"
+        style={{ backgroundImage: "url('/naawan-cover.png')" }}
+      />
+      <div className="absolute inset-0 bg-black/50" />
+      <div className="relative z-10 w-full">
+        <LoginForm />
+      </div>
     </div>
   )
 }

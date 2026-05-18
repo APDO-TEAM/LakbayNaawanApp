@@ -24,6 +24,8 @@ import {
   getFeedbackSummary,
   getDemographicSummary,
   getItinerarySummary,
+  getPeakHourData,
+  getPeakDayData,
 } from "@/lib/services/reports.service"
 import { getVisitorLogs } from "@/lib/services/visitor-logs.service"
 import { getFeedback } from "@/lib/services/feedback.service"
@@ -31,6 +33,10 @@ import { MetricCard } from "@/components/features/analytics/metric-card"
 import { VisitorTrendChart } from "@/components/features/analytics/visitor-trend-chart"
 import { DestinationBarChart } from "@/components/features/analytics/destination-bar-chart"
 import { SentimentPieChart } from "@/components/features/analytics/sentiment-pie-chart"
+import { DemographicSummaryCard } from "@/components/features/analytics/demographic-summary-card"
+import { QRSourceCard } from "@/components/features/analytics/qr-source-card"
+import { PeakHourChart } from "@/components/features/analytics/peak-hour-chart"
+import { PeakDayChart } from "@/components/features/analytics/peak-day-chart"
 import { formatNumber, formatDate } from "@/lib/utils/format"
 import type { FeedbackSentiment } from "@prisma/client"
 
@@ -50,8 +56,8 @@ const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
 }
 
 export default async function AdminDashboardPage() {
-  const [metrics, trend, destinations, feedbackSummary, , itinerarySummary,
-    { logs: recentLogs }, { feedback: recentFeedback }] = await Promise.all([
+  const [metrics, trend, destinations, feedbackSummary, demographics, itinerarySummary,
+    { logs: recentLogs }, { feedback: recentFeedback }, peakHours, peakDays] = await Promise.all([
     getAdminDashboardMetrics(),
     getVisitorTrend(6),
     getDestinationPerformance(8),
@@ -60,6 +66,8 @@ export default async function AdminDashboardPage() {
     getItinerarySummary(),
     getVisitorLogs({ page: 1, pageSize: 5 }),
     getFeedback({ page: 1, pageSize: 5 }),
+    getPeakHourData(),
+    getPeakDayData(),
   ])
 
   return (
@@ -77,7 +85,7 @@ export default async function AdminDashboardPage() {
       </PageHeader>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricCard
           title="Visitor Groups"
           value={formatNumber(metrics.totalVisitorLogs)}
@@ -183,6 +191,27 @@ export default async function AdminDashboardPage() {
         </Card>
       </div>
 
+      {/* QR vs Manual source */}
+      <Card className="rounded-2xl border-stone-200">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base font-semibold text-stone-900">
+              Visitor Source — QR vs Manual
+            </CardTitle>
+            <QrCode className="h-4 w-4 text-stone-400" />
+          </div>
+          <p className="text-xs text-stone-400">Digital QR scans vs manually entered visitor logs</p>
+        </CardHeader>
+        <CardContent>
+          <QRSourceCard
+            qrCount={demographics.bySource.find(s => s.source === "QR")?.count ?? 0}
+            manualCount={demographics.bySource.find(s => s.source === "MANUAL")?.count ?? 0}
+            qrHeadcount={demographics.bySource.find(s => s.source === "QR")?.headcount ?? 0}
+            manualHeadcount={demographics.bySource.find(s => s.source === "MANUAL")?.headcount ?? 0}
+          />
+        </CardContent>
+      </Card>
+
       {/* Top destinations bar chart */}
       <Card className="rounded-2xl border-stone-200">
         <CardHeader className="pb-2">
@@ -200,6 +229,42 @@ export default async function AdminDashboardPage() {
           />
         </CardContent>
       </Card>
+
+      {/* Demographic analytics */}
+      <div>
+        <h2 className="text-base font-semibold text-stone-900 mb-4">Visitor Demographics</h2>
+        <DemographicSummaryCard
+          totalHeadcount={demographics.totalHeadcount}
+          maleCount={demographics.maleCount}
+          femaleCount={demographics.femaleCount}
+          localHeadcount={demographics.localHeadcount}
+          domesticHeadcount={demographics.domesticHeadcount}
+          foreignHeadcount={demographics.foreignHeadcount}
+          topResidences={demographics.topResidences}
+        />
+      </div>
+
+      {/* Peak analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="rounded-2xl border-stone-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold text-stone-900">Peak Visiting Hours</CardTitle>
+            <p className="text-xs text-stone-400">Visitor groups by hour of day (6AM–9PM)</p>
+          </CardHeader>
+          <CardContent>
+            <PeakHourChart data={peakHours} />
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl border-stone-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold text-stone-900">Visits by Day of Week</CardTitle>
+            <p className="text-xs text-stone-400">Blue = weekend · Green = weekday</p>
+          </CardHeader>
+          <CardContent>
+            <PeakDayChart data={peakDays} />
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Bottom tables */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -284,7 +349,7 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* Quick actions */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           { href: "/admin/reports", icon: FileBarChart, label: "Generate Report", color: "text-emerald-600" },
           { href: "/api/reports/export?type=visitors", icon: Download, label: "Export Visitors", color: "text-sky-600" },

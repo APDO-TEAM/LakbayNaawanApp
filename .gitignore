@@ -28,3 +28,8 @@ build/
 
 # macOS
 Thumbs.db
+
+# Generated documentation
+DEFENSE_READY.md
+IMAGE_SOURCES.md
+AGENT.md

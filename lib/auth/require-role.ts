@@ -5,6 +5,6 @@ import type { UserRole } from "@/types/user"
 export async function requireRole(...roles: UserRole[]) {
   const session = await requireAuth()
   const role = session.user.role as UserRole
-  if (!roles.includes(role)) redirect("/")
+  if (!roles.includes(role)) redirect("/unauthorized")
   return session
 }

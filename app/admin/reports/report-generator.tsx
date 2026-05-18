@@ -7,6 +7,7 @@ import { FileBarChart, Download, Printer, Loader2, AlertCircle } from "lucide-re
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/ui/date-picker"
 import {
   Select,
   SelectContent,
@@ -89,7 +90,7 @@ export function ReportGenerator() {
           className="space-y-4"
           noValidate
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>Report Type</Label>
               <Controller
@@ -169,11 +170,31 @@ export function ReportGenerator() {
               <>
                 <div className="space-y-1.5">
                   <Label>From Date</Label>
-                  <Input type="date" {...register("dateFrom")} />
+                  <Controller
+                    name="dateFrom"
+                    control={control}
+                    render={({ field }) => (
+                      <DatePicker
+                        value={field.value ?? undefined}
+                        onChange={(v) => field.onChange(v ?? "")}
+                        placeholder="Start date"
+                      />
+                    )}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>To Date</Label>
-                  <Input type="date" {...register("dateTo")} />
+                  <Controller
+                    name="dateTo"
+                    control={control}
+                    render={({ field }) => (
+                      <DatePicker
+                        value={field.value ?? undefined}
+                        onChange={(v) => field.onChange(v ?? "")}
+                        placeholder="End date"
+                      />
+                    )}
+                  />
                 </div>
               </>
             )}
@@ -226,7 +247,7 @@ export function ReportGenerator() {
           </div>
 
           {/* Summary stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             {[
               { label: "Visitor Groups", value: formatNumber(report.visitors.groups) },
               { label: "Total Headcount", value: formatNumber(report.visitors.headcount) },
@@ -243,7 +264,7 @@ export function ReportGenerator() {
           </div>
 
           {/* Charts */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 print:hidden">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 print:hidden">
             <div className="bg-white rounded-2xl border border-stone-200 p-5">
               <p className="text-sm font-semibold text-stone-900 mb-3">Feedback Sentiment</p>
               <SentimentPieChart

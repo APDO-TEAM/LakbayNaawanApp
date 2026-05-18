@@ -46,14 +46,30 @@ const SPOT_DETAIL_SELECT = {
   updatedAt: true,
 } as const
 
+export type SortOption = "featured" | "rating" | "visits" | "newest" | "budget"
+
 export interface GetSpotsParams {
   search?: string
   status?: SpotStatus | "ALL"
   categoryId?: string
   activityId?: string
   featuredOnly?: boolean
+  minRating?: number
+  maxFee?: number
+  freeOnly?: boolean
+  sort?: SortOption
   page?: number
   pageSize?: number
+}
+
+function buildOrderBy(sort?: SortOption) {
+  switch (sort) {
+    case "rating":  return [{ rating: "desc" as const }]
+    case "visits":  return [{ visitCount: "desc" as const }]
+    case "newest":  return [{ createdAt: "desc" as const }]
+    case "budget":  return [{ adultFee: "asc" as const }, { entryFee: "asc" as const }]
+    default:        return [{ featured: "desc" as const }, { visitCount: "desc" as const }]
+  }
 }
 
 export async function getSpots({
@@ -62,6 +78,10 @@ export async function getSpots({
   categoryId,
   activityId,
   featuredOnly,
+  minRating,
+  maxFee,
+  freeOnly,
+  sort,
   page = 1,
   pageSize = 20,
 }: GetSpotsParams = {}) {
@@ -80,6 +100,11 @@ export async function getSpots({
       categoryId ? { categoryId } : {},
       activityId ? { activities: { some: { id: activityId } } } : {},
       featuredOnly ? { featured: true } : {},
+      minRating ? { rating: { gte: minRating } } : {},
+      freeOnly ? { OR: [{ adultFee: 0 }, { adultFee: null }, { entryFee: 0 }, { entryFee: null }] } : {},
+      maxFee != null && !freeOnly
+        ? { OR: [{ adultFee: { lte: maxFee } }, { adultFee: null }] }
+        : {},
     ],
   }
 
@@ -87,7 +112,7 @@ export async function getSpots({
     prisma.touristSpot.findMany({
       where,
       select: SPOT_CARD_SELECT,
-      orderBy: [{ featured: "desc" }, { name: "asc" }],
+      orderBy: buildOrderBy(sort),
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),

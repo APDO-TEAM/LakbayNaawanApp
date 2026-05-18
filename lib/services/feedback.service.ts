@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import type { FeedbackSentiment } from "@prisma/client"
 
 export function calculateSentiment(rating: number): FeedbackSentiment {
@@ -37,13 +38,16 @@ const FEEDBACK_SELECT = {
   source: true,
   isApproved: true,
   isReviewed: true,
+  managerReply: true,
+  repliedAt: true,
   createdAt: true,
   spot: { select: { id: true, name: true } },
 } as const
 
 export async function createFeedback(data: CreateFeedbackData) {
   const sentiment = calculateSentiment(data.rating)
-  return prisma.feedback.create({
+
+  const feedback = await prisma.feedback.create({
     data: {
       spotId: data.spotId,
       rating: data.rating,
@@ -56,7 +60,46 @@ export async function createFeedback(data: CreateFeedbackData) {
     },
     select: FEEDBACK_SELECT,
   })
+
+  await recomputeSpotRating(data.spotId)
+
+  // Notify admins + manager on negative feedback
+  if (sentiment === "NEGATIVE") {
+    const spot = await prisma.touristSpot.findUnique({
+      where: { id: data.spotId },
+      select: { name: true, managerId: true },
+    })
+    if (spot) {
+      const reviewer = data.visitorName?.trim() || "Anonymous"
+      await notifyAdminsAndManager(spot.managerId, {
+        title: "Negative feedback received",
+        message: `${spot.name} received a ${data.rating}-star review from ${reviewer}.`,
+        type: "WARNING",
+        link: `/admin/feedback`,
+      })
+    }
+  }
+
+  return feedback
 }
+
+async function recomputeSpotRating(spotId: string): Promise<void> {
+  const agg = await prisma.feedback.aggregate({
+    where: { spotId, isApproved: true },
+    _avg: { rating: true },
+    _count: { id: true },
+  })
+
+  await prisma.touristSpot.update({
+    where: { id: spotId },
+    data: {
+      rating: Math.round((agg._avg.rating ?? 0) * 10) / 10,
+      reviewCount: agg._count.id,
+    },
+  })
+}
+
+export { recomputeSpotRating }
 
 export async function getFeedback({
   spotId,
@@ -106,6 +149,27 @@ export async function markFeedbackReviewed(id: string) {
     data: { isReviewed: true },
     select: { id: true, isReviewed: true },
   })
+}
+
+export async function setManagerReply(id: string, reply: string | null) {
+  return prisma.feedback.update({
+    where: { id },
+    data: {
+      managerReply: reply,
+      repliedAt: reply ? new Date() : null,
+    },
+    select: { id: true, managerReply: true, repliedAt: true },
+  })
+}
+
+export async function setFeedbackApproval(id: string, isApproved: boolean) {
+  const updated = await prisma.feedback.update({
+    where: { id },
+    data: { isApproved },
+    select: { id: true, spotId: true, isApproved: true },
+  })
+  await recomputeSpotRating(updated.spotId)
+  return updated
 }
 
 export async function getFeedbackStats(spotId: string) {

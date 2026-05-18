@@ -36,7 +36,7 @@ export default function AdminSettingsPage() {
   return (
     <div>
       <PageHeader title="Settings" description="Manage platform configuration and reference data." />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         {SETTINGS_LINKS.map(({ href, icon: Icon, label, desc }) => (
           <Link
             key={href}

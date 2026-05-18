@@ -33,7 +33,9 @@ export const themeSchema = z.object({
 
 export type ThemeInput = z.infer<typeof themeSchema>
 
-export const generateItinerarySchema = tripDetailsSchema.merge(themeSchema)
+export const generateItinerarySchema = tripDetailsSchema
+  .merge(themeSchema)
+  .extend({ circuitId: z.string().optional() })
 export type GenerateItineraryInput = z.infer<typeof generateItinerarySchema>
 
 export const saveItinerarySchema = z.object({

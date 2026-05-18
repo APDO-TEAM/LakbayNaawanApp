@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { QrCode, Download } from "lucide-react"
+import { QrCode, Download, ExternalLink } from "lucide-react"
+import { CopyQRLink } from "./copy-qr-link"
 import { getSpots } from "@/lib/services/tourist-spots.service"
 import { getCategories } from "@/lib/services/categories.service"
 import { PageHeader } from "@/components/shared/page-header"
@@ -52,7 +53,7 @@ export default async function AdminQRCodesPage({ searchParams }: PageProps) {
 
       <AdminQRFilter categories={categories} />
 
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
         {spots.length === 0 ? (
           <EmptyState
             icon={QrCode}
@@ -102,23 +103,45 @@ export default async function AdminQRCodesPage({ searchParams }: PageProps) {
                     <SpotStatusBadge status={spot.status as SpotStatus} />
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {/* Visitor Log QR */}
                       <a
                         href={`/api/qr/download?spotId=${spot.id}&type=visitor-log`}
                         download
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:border-emerald-400 transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors"
+                        title="Download Visitor Log QR"
                       >
-                        <Download className="h-3.5 w-3.5 text-emerald-600" />
-                        Visitor Log
+                        <Download className="h-3 w-3" />
+                        Check-in
                       </a>
+                      <CopyQRLink spotId={spot.id} type="visitor-log" />
+                      <Link
+                        href={`/scan?spot=${spot.id}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 transition-colors"
+                        title="Preview check-in page"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                      </Link>
+                      {/* Feedback QR */}
                       <a
                         href={`/api/qr/download?spotId=${spot.id}&type=feedback`}
                         download
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:border-sky-400 transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 transition-colors"
+                        title="Download Feedback QR"
                       >
-                        <Download className="h-3.5 w-3.5 text-sky-600" />
+                        <Download className="h-3 w-3" />
                         Feedback
                       </a>
+                      <CopyQRLink spotId={spot.id} type="feedback" />
+                      <Link
+                        href={`/feedback?spot=${spot.id}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 transition-colors"
+                        title="Preview feedback page"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                      </Link>
                     </div>
                   </TableCell>
                 </TableRow>

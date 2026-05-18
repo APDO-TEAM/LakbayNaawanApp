@@ -4,23 +4,31 @@ import { prisma } from "@/lib/db/prisma"
 import ExcelJS from "exceljs"
 import { writeAuditLog } from "@/lib/services/audit.service"
 
-async function requireAdminSession() {
+async function requireExportSession(requestedSpotId?: string) {
   const session = await auth()
   if (!session?.user) return null
-  if (session.user.role !== "ADMIN") return null
-  return session
+  if (session.user.role === "ADMIN") return session
+  // Managers can export only their own spot
+  if (session.user.role === "MANAGER" && requestedSpotId) {
+    const managed = await prisma.touristSpot.findFirst({
+      where: { id: requestedSpotId, managerId: session.user.id },
+      select: { id: true },
+    })
+    if (managed) return session
+  }
+  return null
 }
 
 export async function GET(_req: NextRequest) {
-  const session = await requireAdminSession()
-  if (!session) return new NextResponse("Unauthorized", { status: 401 })
-
   const { searchParams } = _req.nextUrl
   const type = searchParams.get("type") ?? "visitors"
   const format = searchParams.get("format") ?? "excel"
   const dateFrom = searchParams.get("dateFrom")
   const dateTo = searchParams.get("dateTo")
   const spotId = searchParams.get("spotId") ?? undefined
+
+  const session = await requireExportSession(spotId)
+  if (!session) return new NextResponse("Unauthorized", { status: 401 })
 
   const dateFilter =
     dateFrom && dateTo

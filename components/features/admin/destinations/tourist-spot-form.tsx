@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { useForm } from "react-hook-form"
+import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { TimePicker } from "@/components/ui/time-picker"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { touristSpotSchema, type TouristSpotInput } from "@/lib/validations/tourist-spot.schema"
 import { slugify } from "@/lib/utils/format"
@@ -52,6 +53,7 @@ export function TouristSpotForm({
     handleSubmit,
     watch,
     setValue,
+    control,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(touristSpotSchema),
@@ -130,7 +132,7 @@ export function TouristSpotForm({
       )}
 
       <Tabs defaultValue="basic" className="w-full">
-        <TabsList className="flex flex-wrap h-auto gap-1 mb-6 bg-stone-100 p-1 rounded-xl">
+        <TabsList className="flex flex-wrap h-auto gap-1 mb-4 sm:mb-6 bg-stone-100 p-1 rounded-xl">
           {["basic", "location", "pricing", "details", "contact", "content", "publish"].map(
             (tab) => (
               <TabsTrigger
@@ -154,7 +156,7 @@ export function TouristSpotForm({
 
         {/* TAB: Basic Information */}
         <TabsContent value="basic" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Basic Information</h2>
             <Separator />
 
@@ -225,7 +227,7 @@ export function TouristSpotForm({
 
         {/* TAB: Location */}
         <TabsContent value="location" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Location</h2>
             <Separator />
 
@@ -273,7 +275,7 @@ export function TouristSpotForm({
 
         {/* TAB: Pricing & Hours */}
         <TabsContent value="pricing" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Entrance Fees</h2>
             <Separator />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -314,21 +316,31 @@ export function TouristSpotForm({
 
             <h2 className="font-semibold text-stone-900 pt-2">Operating Hours</h2>
             <Separator />
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="openingTime">Opens at</Label>
-                <Input
-                  id="openingTime"
-                  type="time"
-                  {...register("openingTime")}
+                <Label>Opens at</Label>
+                <Controller
+                  name="openingTime"
+                  control={control}
+                  render={({ field }) => (
+                    <TimePicker
+                      value={field.value ?? undefined}
+                      onChange={(v) => field.onChange(v ?? "")}
+                    />
+                  )}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="closingTime">Closes at</Label>
-                <Input
-                  id="closingTime"
-                  type="time"
-                  {...register("closingTime")}
+                <Label>Closes at</Label>
+                <Controller
+                  name="closingTime"
+                  control={control}
+                  render={({ field }) => (
+                    <TimePicker
+                      value={field.value ?? undefined}
+                      onChange={(v) => field.onChange(v ?? "")}
+                    />
+                  )}
                 />
               </div>
             </div>
@@ -337,7 +349,7 @@ export function TouristSpotForm({
 
         {/* TAB: Amenities & Activities */}
         <TabsContent value="details" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Amenities</h2>
             <Separator />
             <div className="flex flex-wrap gap-2">
@@ -386,7 +398,7 @@ export function TouristSpotForm({
 
         {/* TAB: Links & Contact */}
         <TabsContent value="contact" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Contact Information</h2>
             <Separator />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -452,7 +464,7 @@ export function TouristSpotForm({
 
         {/* TAB: Tips & Notes */}
         <TabsContent value="content" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Safety Notes</h2>
             <Separator />
             <Textarea
@@ -473,7 +485,7 @@ export function TouristSpotForm({
 
         {/* TAB: Publishing */}
         <TabsContent value="publish" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Publishing</h2>
             <Separator />
 

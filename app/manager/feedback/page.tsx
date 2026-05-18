@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { FeedbackReviewButton } from "./feedback-review-button"
+import { ReplyForm } from "./reply-form"
 import { formatDate } from "@/lib/utils/format"
 
 export const metadata: Metadata = {
@@ -149,6 +150,20 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
                     <p className="text-sm text-stone-600 mt-2 leading-relaxed">{fb.comment}</p>
                   )}
                   <p className="text-xs text-stone-400 mt-2">{formatDate(fb.createdAt)}</p>
+
+                  {/* Manager reply display */}
+                  {fb.managerReply && (
+                    <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3">
+                      <p className="text-xs font-semibold text-sky-700 mb-1">Tourism Office Response</p>
+                      <p className="text-sm text-sky-800 leading-relaxed">{fb.managerReply}</p>
+                      {fb.repliedAt && (
+                        <p className="text-xs text-sky-500 mt-1">{formatDate(fb.repliedAt)}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Reply form */}
+                  <ReplyForm feedbackId={fb.id} currentReply={fb.managerReply ?? null} />
                 </div>
                 {!fb.isReviewed && (
                   <FeedbackReviewButton feedbackId={fb.id} />

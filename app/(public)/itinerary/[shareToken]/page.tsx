@@ -23,12 +23,12 @@ import { formatDate, formatCurrency } from "@/lib/utils/format"
 import type { BudgetStatus } from "@prisma/client"
 
 interface PageProps {
-  params: Promise<{ id: string }>
+  params: Promise<{ shareToken: string }>
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { id } = await params
-  const itinerary = await getPublicItinerary(id)
+  const { shareToken } = await params
+  const itinerary = await getPublicItinerary(shareToken)
   if (!itinerary) return { title: "Itinerary Not Found" }
 
   const themeLabel = THEMES.find((t) => t.value === itinerary.theme)?.label ?? itinerary.theme
@@ -44,8 +44,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function PublicItineraryPage({ params }: PageProps) {
-  const { id } = await params
-  const itinerary = await getPublicItinerary(id)
+  const { shareToken } = await params
+  const itinerary = await getPublicItinerary(shareToken)
 
   if (!itinerary) notFound()
 
@@ -70,7 +70,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
   return (
     <div className="min-h-screen bg-stone-50 print:bg-white">
       {/* Header */}
-      <div className="bg-emerald-950 py-10 px-4 print:hidden">
+      <div className="bg-emerald-950 py-8 sm:py-10 px-4 print:hidden">
         <div className="mx-auto max-w-5xl">
           <Link
             href="/itinerary"
@@ -79,7 +79,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
             <ArrowLeft className="h-4 w-4" />
             Plan Another Trip
           </Link>
-          <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div>
               {themeConfig && (
                 <Badge className="mb-3 rounded-full text-xs border-0 bg-emerald-800 text-emerald-200">
@@ -125,7 +125,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
         </p>
       </div>
 
-      <div className="mx-auto max-w-5xl px-4 py-8">
+      <div className="mx-auto max-w-5xl px-4 py-4 sm:py-8">
         {/* Action buttons */}
         <div className="mb-6 print:hidden">
           <PrintShareButtons shareToken={itinerary.shareToken} />
@@ -181,7 +181,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
                     <div className="space-y-3 pl-5 border-l-2 border-emerald-100">
                       {stops.map((stop, idx) => (
                         <div key={stop.id} className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-                          <div className="flex gap-4 p-4">
+                          <div className="flex gap-3 p-3 sm:p-4">
                             <div className="flex flex-col items-center gap-1 shrink-0">
                               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-sm font-bold text-white">
                                 {stop.order}
@@ -264,7 +264,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
         {/* Print cost summary */}
         <div className="hidden print:block mt-8 border-t pt-6">
           <h3 className="font-semibold text-stone-900 mb-3">Cost Summary</h3>
-          <div className="grid grid-cols-4 gap-4 text-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
             <div><p className="text-stone-500">Entrance</p><p className="font-semibold">{formatCurrency(itinerary.totalEntranceCost)}</p></div>
             <div><p className="text-stone-500">Transport</p><p className="font-semibold">{formatCurrency(itinerary.totalTransportCost)}</p></div>
             <div><p className="text-stone-500">Meals</p><p className="font-semibold">{formatCurrency(itinerary.totalMealCost)}</p></div>

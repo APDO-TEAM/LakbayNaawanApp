@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { ChevronRight, Loader2 } from "lucide-react"
+import { Loader2, CheckCircle2, MapPin, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TripDetailsForm } from "@/components/features/itinerary/trip-details-form"
 import { ThemeSelector, type ThemeValue } from "@/components/features/itinerary/theme-selector"
@@ -13,16 +13,21 @@ import { cn } from "@/lib/utils"
 
 type Step = "details" | "theme" | "result"
 
-const STEPS: { key: Step; label: string }[] = [
-  { key: "details", label: "Trip Details" },
-  { key: "theme", label: "Choose Theme" },
-  { key: "result", label: "Your Itinerary" },
+const STEPS: { key: Step; label: string; desc: string }[] = [
+  { key: "details", label: "Trip Details", desc: "When, where & how many" },
+  { key: "theme", label: "Travel Theme", desc: "Pick your vibe" },
+  { key: "result", label: "Your Itinerary", desc: "Ready to explore" },
 ]
 
-export function ItineraryBuilder() {
+interface ItineraryBuilderProps {
+  circuitId?: string
+  circuitTheme?: ThemeValue
+}
+
+export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderProps = {}) {
   const [step, setStep] = useState<Step>("details")
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
-  const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
+  const [theme, setTheme] = useState<ThemeValue>(circuitTheme ?? "COMPLETE_CIRCUIT")
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -36,7 +41,7 @@ export function ItineraryBuilder() {
     if (!tripDetails) return
     setError(null)
     startTransition(async () => {
-      const result = await generateItineraryAction({ ...tripDetails, theme })
+      const result = await generateItineraryAction({ ...tripDetails, theme, circuitId })
       if (!result.success) {
         setError(result.error)
         return
@@ -58,37 +63,52 @@ export function ItineraryBuilder() {
   const currentIdx = STEPS.findIndex((s) => s.key === step)
 
   return (
-    <div>
-      {/* Progress steps */}
-      <div className="flex items-center gap-2 mb-8 print:hidden">
-        {STEPS.map((s, idx) => (
-          <div key={s.key} className="flex items-center gap-2">
+    <div className="space-y-8">
+      {/* Stepper */}
+      {step !== "result" && (
+        <div className="print:hidden">
+          {/* Progress bar */}
+          <div className="relative mb-6">
+            <div className="absolute top-5 left-0 right-0 h-0.5 bg-stone-200 mx-10" />
             <div
-              className={cn(
-                "flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-colors",
-                idx < currentIdx
-                  ? "bg-emerald-600 text-white"
-                  : idx === currentIdx
-                  ? "bg-emerald-600 text-white ring-4 ring-emerald-100"
-                  : "bg-stone-200 text-stone-500"
-              )}
-            >
-              {idx + 1}
+              className="absolute top-5 left-0 h-0.5 bg-emerald-500 mx-10 transition-all duration-500"
+              style={{ width: `${(currentIdx / (STEPS.length - 1)) * 100}%` }}
+            />
+            <div className="relative flex justify-between">
+              {STEPS.map((s, idx) => {
+                const done = idx < currentIdx
+                const active = idx === currentIdx
+                return (
+                  <div key={s.key} className="flex flex-col items-center gap-2 flex-1">
+                    <div
+                      className={cn(
+                        "flex h-10 w-10 items-center justify-center rounded-full border-2 bg-white transition-all duration-300 z-10",
+                        done
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : active
+                          ? "border-emerald-500 text-emerald-600 ring-4 ring-emerald-100"
+                          : "border-stone-300 text-stone-400"
+                      )}
+                    >
+                      {done ? (
+                        <CheckCircle2 className="h-5 w-5" />
+                      ) : (
+                        <span className="text-sm font-bold">{idx + 1}</span>
+                      )}
+                    </div>
+                    <div className="text-center hidden sm:block">
+                      <p className={cn("text-sm font-semibold", active ? "text-stone-900" : done ? "text-emerald-600" : "text-stone-400")}>
+                        {s.label}
+                      </p>
+                      <p className="text-xs text-stone-400">{s.desc}</p>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
-            <span
-              className={cn(
-                "text-sm font-medium hidden sm:block",
-                idx === currentIdx ? "text-stone-900" : "text-stone-400"
-              )}
-            >
-              {s.label}
-            </span>
-            {idx < STEPS.length - 1 && (
-              <ChevronRight className="h-4 w-4 text-stone-300" />
-            )}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
 
       {/* Step content */}
       {step === "details" && (
@@ -100,41 +120,55 @@ export function ItineraryBuilder() {
 
       {step === "theme" && (
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Choose Your Travel Theme</h2>
-            <p className="text-sm text-stone-500">
-              Your theme shapes which destinations appear in your itinerary.
-            </p>
-            <ThemeSelector value={theme} onChange={setTheme} />
+          {/* Theme card */}
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20">
+                  <Sparkles className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-white">Choose Your Travel Theme</h2>
+                  <p className="text-sm text-emerald-100">Your theme shapes which destinations appear in your itinerary</p>
+                </div>
+              </div>
+            </div>
+            <div className="p-6">
+              <ThemeSelector value={theme} onChange={setTheme} />
+            </div>
           </div>
 
           {error && (
-            <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-              {error}
+            <div className="flex items-start gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3">
+              <MapPin className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
+              <p className="text-sm text-red-700">{error}</p>
             </div>
           )}
 
           <div className="flex gap-3">
             <Button
               variant="outline"
-              className="rounded-xl"
+              className="rounded-xl px-6 h-12 text-base"
               onClick={() => setStep("details")}
               disabled={isPending}
             >
               Back
             </Button>
             <Button
-              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-11"
+              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-12 text-base font-semibold"
               onClick={handleGenerate}
               disabled={isPending}
             >
               {isPending ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Generating…
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  Building your itinerary…
                 </>
               ) : (
-                "Generate My Itinerary"
+                <>
+                  <Sparkles className="mr-2 h-5 w-5" />
+                  Generate My Itinerary
+                </>
               )}
             </Button>
           </div>

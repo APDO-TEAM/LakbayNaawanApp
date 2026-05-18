@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 
 export interface CreateVisitorLogData {
   spotId: string
@@ -44,24 +45,49 @@ const LOG_SELECT = {
 } as const
 
 export async function createVisitorLog(data: CreateVisitorLogData) {
-  return prisma.visitorLog.create({
-    data: {
-      spotId: data.spotId,
-      visitorName: data.visitorName,
-      groupSize: data.groupSize,
-      maleCount: data.maleCount,
-      femaleCount: data.femaleCount,
-      residence: data.residence,
-      province: data.province,
-      country: data.country,
-      visitPurpose: data.visitPurpose,
-      notes: data.notes,
-      source: data.source ?? "MANUAL",
-      qrCodeId: data.qrCodeId,
-      userId: data.userId,
-    },
-    select: LOG_SELECT,
+  const headcount = Math.max(data.groupSize ?? 1, 1)
+
+  const [log] = await prisma.$transaction([
+    prisma.visitorLog.create({
+      data: {
+        spotId: data.spotId,
+        visitorName: data.visitorName,
+        groupSize: headcount,
+        maleCount: data.maleCount,
+        femaleCount: data.femaleCount,
+        residence: data.residence,
+        province: data.province,
+        country: data.country,
+        visitPurpose: data.visitPurpose,
+        notes: data.notes,
+        source: data.source ?? "MANUAL",
+        qrCodeId: data.qrCodeId,
+        userId: data.userId,
+      },
+      select: LOG_SELECT,
+    }),
+    prisma.touristSpot.update({
+      where: { id: data.spotId },
+      data: { visitCount: { increment: headcount } },
+    }),
+  ])
+
+  // Notify the spot manager of the new visitor group
+  const spot = await prisma.touristSpot.findUnique({
+    where: { id: data.spotId },
+    select: { name: true, managerId: true },
   })
+  if (spot?.managerId) {
+    const leader = data.visitorName?.trim() || "a group"
+    await notifyAdminsAndManager(spot.managerId, {
+      title: "New visitor check-in",
+      message: `${leader} checked in at ${spot.name} (group of ${headcount}).`,
+      type: "INFO",
+      link: `/manager/visitors`,
+    })
+  }
+
+  return log
 }
 
 export async function getVisitorLogs({

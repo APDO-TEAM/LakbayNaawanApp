@@ -15,6 +15,10 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/naawan-seal.png",
+  },
   title: {
     default: "LakbayNaawan — Discover Naawan Tourism",
     template: "%s | LakbayNaawan",
@@ -68,12 +72,7 @@ export default function RootLayout({
       <body className={`${inter.className} bg-stone-50 antialiased`}>
         <Providers>
           {/* Skip to main content for accessibility */}
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-white focus:text-sm font-medium"
-          >
-            Skip to main content
-          </a>
+          
           {children}
         </Providers>
       </body>

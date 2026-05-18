@@ -26,8 +26,8 @@ export default async function FeedbackPage({ searchParams }: PageProps) {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-stone-100 mx-auto mb-4">
             <Star className="h-7 w-7 text-stone-400" />
           </div>
-          <h1 className="text-xl font-bold text-stone-900 mb-2">Leave Feedback</h1>
-          <p className="text-stone-500 text-sm">
+          <h1 className="text-2xl font-bold text-stone-900 mb-2">Leave Feedback</h1>
+          <p className="text-stone-600 text-base">
             Scan the QR code at the tourist spot to leave feedback. This page requires a valid spot ID.
           </p>
           <Button asChild className="mt-6 rounded-xl" variant="outline">
@@ -43,6 +43,7 @@ export default async function FeedbackPage({ searchParams }: PageProps) {
     select: {
       id: true,
       name: true,
+      slug: true,
       shortDesc: true,
       coverImage: true,
       status: true,
@@ -58,15 +59,15 @@ export default async function FeedbackPage({ searchParams }: PageProps) {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 mx-auto mb-4">
             <AlertCircle className="h-7 w-7 text-red-500" />
           </div>
-          <h1 className="text-xl font-bold text-stone-900 mb-2">Destination Unavailable</h1>
-          <p className="text-stone-500 text-sm">This spot is no longer accepting feedback.</p>
+          <h1 className="text-2xl font-bold text-stone-900 mb-2">Destination Unavailable</h1>
+          <p className="text-stone-600 text-base">This spot is no longer accepting feedback.</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <div className="min-h-screen bg-stone-50 pb-safe">
       {/* Spot Header */}
       <div className="relative h-48 sm:h-64 overflow-hidden bg-stone-200">
         {spot.coverImage ? (
@@ -96,8 +97,8 @@ export default async function FeedbackPage({ searchParams }: PageProps) {
               {spot.category.name}
             </span>
           )}
-          <h1 className="text-2xl font-bold text-white">{spot.name}</h1>
-          <div className="flex items-center gap-1 text-white/80 text-sm mt-1">
+          <h1 className="text-3xl font-bold text-white">{spot.name}</h1>
+          <div className="flex items-center gap-1.5 text-white/90 text-base mt-1">
             <MapPin className="h-3.5 w-3.5" />
             {spot.barangay ? `${spot.barangay}, ` : ""}Naawan, Misamis Oriental
           </div>
@@ -109,12 +110,12 @@ export default async function FeedbackPage({ searchParams }: PageProps) {
         <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-6">
           <div className="flex items-center gap-2 mb-1">
             <Star className="h-5 w-5 text-amber-500" />
-            <h2 className="text-lg font-semibold text-stone-900">Rate Your Experience</h2>
+            <h2 className="text-xl font-bold text-stone-900">Rate Your Experience</h2>
           </div>
-          <p className="text-sm text-stone-500 mb-6">
+          <p className="text-base text-stone-600 mb-6">
             Your feedback helps improve {spot.name} for future visitors.
           </p>
-          <PublicFeedbackForm spotId={spot.id} />
+          <PublicFeedbackForm spotId={spot.id} spotName={spot.name} spotSlug={spot.slug} />
         </div>
       </div>
     </div>

@@ -7,12 +7,16 @@ import { Badge } from "@/components/ui/badge"
 import { PageHeader } from "@/components/shared/page-header"
 import { requireManager } from "@/lib/auth/require-manager"
 import { getManagerSpot } from "@/lib/auth/ownership"
-import { getManagerSpotAnalytics } from "@/lib/services/reports.service"
+import { getManagerSpotAnalytics, getDemographicSummary, getPeakHourData, getPeakDayData } from "@/lib/services/reports.service"
 import { getVisitorLogs } from "@/lib/services/visitor-logs.service"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { EmptyState } from "@/components/shared/empty-state"
 import { VisitorTrendChart } from "@/components/features/analytics/visitor-trend-chart"
 import { MetricCard } from "@/components/features/analytics/metric-card"
+import { DemographicSummaryCard } from "@/components/features/analytics/demographic-summary-card"
+import { QRSourceCard } from "@/components/features/analytics/qr-source-card"
+import { PeakHourChart } from "@/components/features/analytics/peak-hour-chart"
+import { PeakDayChart } from "@/components/features/analytics/peak-day-chart"
 import { formatNumber, formatDate } from "@/lib/utils/format"
 import type { UserRole } from "@/types/user"
 import type { FeedbackSentiment } from "@prisma/client"
@@ -61,10 +65,13 @@ export default async function ManagerDashboardPage() {
     )
   }
 
-  const [analytics, { logs: recentLogs }, { feedback: recentFeedback }] = await Promise.all([
+  const [analytics, { logs: recentLogs }, { feedback: recentFeedback }, demographics, peakHours, peakDays] = await Promise.all([
     getManagerSpotAnalytics(spot.id),
     getVisitorLogs({ spotId: spot.id, page: 1, pageSize: 5 }),
     getFeedback({ spotId: spot.id, page: 1, pageSize: 5 }),
+    getDemographicSummary(),
+    getPeakHourData(spot.id),
+    getPeakDayData(spot.id),
   ])
 
   const trendData = analytics.trend.map((t) => ({
@@ -81,7 +88,7 @@ export default async function ManagerDashboardPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricCard
           title="Visitors This Month"
           value={formatNumber(analytics.monthlyLogs)}
@@ -116,18 +123,26 @@ export default async function ManagerDashboardPage() {
         />
       </div>
 
-      {/* Source breakdown */}
-      {analytics.bySource.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          {analytics.bySource.map((s) => (
-            <div key={s.source} className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-sm ${SOURCE_COLORS[s.source] ?? "bg-stone-50 text-stone-700 border-stone-200"}`}>
-              <QrCode className="h-4 w-4" />
-              <span className="font-medium">{s.source}</span>
-              <span className="text-xs opacity-70">{s.count} groups · {s.headcount} visitors</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {/* QR vs Manual source */}
+      <Card className="rounded-2xl border-stone-200">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base font-semibold text-stone-900">
+              Visitor Source — QR vs Manual
+            </CardTitle>
+            <QrCode className="h-4 w-4 text-stone-400" />
+          </div>
+          <p className="text-xs text-stone-400">Digital QR scans vs manually entered visitor logs</p>
+        </CardHeader>
+        <CardContent>
+          <QRSourceCard
+            qrCount={analytics.bySource.find(s => s.source === "QR")?.count ?? 0}
+            manualCount={analytics.bySource.find(s => s.source === "MANUAL")?.count ?? 0}
+            qrHeadcount={analytics.bySource.find(s => s.source === "QR")?.headcount ?? 0}
+            manualHeadcount={analytics.bySource.find(s => s.source === "MANUAL")?.headcount ?? 0}
+          />
+        </CardContent>
+      </Card>
 
       {/* Visitor trend */}
       <Card className="rounded-2xl border-stone-200">
@@ -140,6 +155,42 @@ export default async function ManagerDashboardPage() {
           <VisitorTrendChart data={trendData} />
         </CardContent>
       </Card>
+
+      {/* Demographics */}
+      <div>
+        <h2 className="text-base font-semibold text-stone-900 mb-4">Visitor Demographics</h2>
+        <DemographicSummaryCard
+          totalHeadcount={demographics.totalHeadcount}
+          maleCount={demographics.maleCount}
+          femaleCount={demographics.femaleCount}
+          localHeadcount={demographics.localHeadcount}
+          domesticHeadcount={demographics.domesticHeadcount}
+          foreignHeadcount={demographics.foreignHeadcount}
+          topResidences={demographics.topResidences}
+        />
+      </div>
+
+      {/* Peak analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="rounded-2xl border-stone-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold text-stone-900">Peak Visiting Hours</CardTitle>
+            <p className="text-xs text-stone-400">Visitor groups by hour of day</p>
+          </CardHeader>
+          <CardContent>
+            <PeakHourChart data={peakHours} />
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl border-stone-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold text-stone-900">Visits by Day of Week</CardTitle>
+            <p className="text-xs text-stone-400">Blue = weekend · Green = weekday</p>
+          </CardHeader>
+          <CardContent>
+            <PeakDayChart data={peakDays} />
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Recent data */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

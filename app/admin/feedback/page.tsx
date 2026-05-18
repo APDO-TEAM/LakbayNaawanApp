@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { MessageSquare, Star, Download, ThumbsUp, Minus, ThumbsDown } from "lucide-react"
+import { MessageSquare, Star, Download, ThumbsUp, Minus, ThumbsDown, CheckCircle2, XCircle } from "lucide-react"
 import type { FeedbackSentiment } from "@prisma/client"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getFeedbackSummary } from "@/lib/services/reports.service"
@@ -13,6 +13,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table"
 import { formatDate, formatNumber } from "@/lib/utils/format"
+import { ModerationButtons } from "./moderation-buttons"
 
 export const metadata: Metadata = {
   title: "Feedback",
@@ -110,7 +111,7 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
         {feedback.length === 0 ? (
           <EmptyState icon={MessageSquare} title="No feedback yet" description="Visitor feedback submitted via QR codes will appear here." className="py-12" />
         ) : (
@@ -123,6 +124,8 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
                 <TableHead className="hidden sm:table-cell">Sentiment</TableHead>
                 <TableHead className="hidden lg:table-cell">Comment</TableHead>
                 <TableHead className="hidden xl:table-cell">Date</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -145,6 +148,17 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
                     {fb.comment ?? "—"}
                   </TableCell>
                   <TableCell className="hidden xl:table-cell text-sm text-stone-500">{formatDate(fb.createdAt)}</TableCell>
+                  <TableCell>
+                    <Badge
+                      variant="outline"
+                      className={`text-xs rounded-full whitespace-nowrap ${fb.isApproved ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-700 border-red-200"}`}
+                    >
+                      {fb.isApproved ? "Approved" : "Hidden"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <ModerationButtons id={fb.id} isApproved={fb.isApproved} />
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

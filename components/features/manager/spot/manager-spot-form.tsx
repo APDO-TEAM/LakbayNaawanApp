@@ -1,7 +1,7 @@
 "use client"
 
 import { useTransition, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { TimePicker } from "@/components/ui/time-picker"
 import {
   managerSpotUpdateSchema,
   type ManagerSpotUpdateInput,
@@ -24,7 +25,7 @@ export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, handleSubmit, control, formState: { errors } } = useForm({
     resolver: zodResolver(managerSpotUpdateSchema),
     defaultValues,
   })
@@ -95,14 +96,32 @@ export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
       <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
         <h2 className="font-semibold text-stone-900">Operating Hours</h2>
         <Separator />
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label htmlFor="openingTime">Opens at</Label>
-            <Input id="openingTime" type="time" {...register("openingTime")} />
+            <Label>Opens at</Label>
+            <Controller
+              name="openingTime"
+              control={control}
+              render={({ field }) => (
+                <TimePicker
+                  value={field.value ?? undefined}
+                  onChange={(v) => field.onChange(v ?? "")}
+                />
+              )}
+            />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="closingTime">Closes at</Label>
-            <Input id="closingTime" type="time" {...register("closingTime")} />
+            <Label>Closes at</Label>
+            <Controller
+              name="closingTime"
+              control={control}
+              render={({ field }) => (
+                <TimePicker
+                  value={field.value ?? undefined}
+                  onChange={(v) => field.onChange(v ?? "")}
+                />
+              )}
+            />
           </div>
         </div>
       </div>
@@ -110,7 +129,7 @@ export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
       <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
         <h2 className="font-semibold text-stone-900">Contact &amp; Links</h2>
         <Separator />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="contactPhone">Phone Number</Label>
             <Input

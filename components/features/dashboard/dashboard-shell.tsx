@@ -18,6 +18,7 @@ import {
   MessageSquare,
   Bell,
   FileText,
+  FileBarChart,
   X,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -54,6 +55,7 @@ const MANAGER_NAV: NavItem[] = [
   { href: "/manager/spot", label: "My Tourist Spot", icon: Store },
   { href: "/manager/visitors", label: "Visitors", icon: Users },
   { href: "/manager/feedback", label: "Feedback", icon: Star },
+  { href: "/manager/reports", label: "Reports", icon: FileBarChart },
   { href: "/manager/qr-codes", label: "QR Codes", icon: QrCode },
   { href: "/manager/notifications", label: "Notifications", icon: Bell },
   { href: "/manager/settings", label: "Settings", icon: Settings },
@@ -101,7 +103,7 @@ export function DashboardShell({
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex h-16 items-center gap-3 border-b border-stone-100 px-5">
+        <div className="flex h-16 items-center gap-2 sm:gap-3 border-b border-stone-100 px-4 sm:px-5">
           <Logo />
           <Button
             variant="ghost"

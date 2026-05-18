@@ -70,7 +70,7 @@ export default async function AuditLogsPage({ searchParams }: PageProps) {
 
       <AuditLogFilters currentAction={params.action ?? "ALL"} />
 
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden mt-4">
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto mt-4">
         {logs.length === 0 ? (
           <EmptyState icon={FileText} title="No audit logs" description="Admin actions will be recorded here." className="py-12" />
         ) : (

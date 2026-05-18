@@ -343,6 +343,75 @@ export async function generateTourismReport(filters: ReportFilters) {
   }
 }
 
+// ─── Peak analytics ───────────────────────────────────────────────────────
+
+export async function getPeakHourData(spotId?: string) {
+  type HourRow = { hour: number; visits: bigint; headcount: bigint }
+
+  const rows: HourRow[] = spotId
+    ? await prisma.$queryRaw`
+        SELECT
+          EXTRACT(HOUR FROM "visitedAt" AT TIME ZONE 'Asia/Manila')::int AS hour,
+          COUNT(*) AS visits,
+          COALESCE(SUM("groupSize"), 0) AS headcount
+        FROM "VisitorLog"
+        WHERE "spotId" = ${spotId}
+        GROUP BY hour
+        ORDER BY hour
+      `
+    : await prisma.$queryRaw`
+        SELECT
+          EXTRACT(HOUR FROM "visitedAt" AT TIME ZONE 'Asia/Manila')::int AS hour,
+          COUNT(*) AS visits,
+          COALESCE(SUM("groupSize"), 0) AS headcount
+        FROM "VisitorLog"
+        GROUP BY hour
+        ORDER BY hour
+      `
+
+  const map = new Map(rows.map((r) => [r.hour, r]))
+  return Array.from({ length: 24 }, (_, h) => ({
+    hour: h,
+    label: h === 0 ? "12AM" : h < 12 ? `${h}AM` : h === 12 ? "12PM" : `${h - 12}PM`,
+    visits: Number(map.get(h)?.visits ?? 0),
+    headcount: Number(map.get(h)?.headcount ?? 0),
+  }))
+}
+
+export async function getPeakDayData(spotId?: string) {
+  type DayRow = { dow: number; visits: bigint; headcount: bigint }
+
+  const rows: DayRow[] = spotId
+    ? await prisma.$queryRaw`
+        SELECT
+          EXTRACT(DOW FROM "visitedAt" AT TIME ZONE 'Asia/Manila')::int AS dow,
+          COUNT(*) AS visits,
+          COALESCE(SUM("groupSize"), 0) AS headcount
+        FROM "VisitorLog"
+        WHERE "spotId" = ${spotId}
+        GROUP BY dow
+        ORDER BY dow
+      `
+    : await prisma.$queryRaw`
+        SELECT
+          EXTRACT(DOW FROM "visitedAt" AT TIME ZONE 'Asia/Manila')::int AS dow,
+          COUNT(*) AS visits,
+          COALESCE(SUM("groupSize"), 0) AS headcount
+        FROM "VisitorLog"
+        GROUP BY dow
+        ORDER BY dow
+      `
+
+  const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  const map = new Map(rows.map((r) => [r.dow, r]))
+  return DAY_LABELS.map((label, dow) => ({
+    day: label,
+    visits: Number(map.get(dow)?.visits ?? 0),
+    headcount: Number(map.get(dow)?.headcount ?? 0),
+    isWeekend: dow === 0 || dow === 6,
+  }))
+}
+
 // ─── Manager spot analytics ───────────────────────────────────────────────────
 
 export async function getManagerSpotAnalytics(spotId: string) {

@@ -125,7 +125,7 @@ export function UsersTable({
       </div>
 
       {/* Table */}
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
         {users.length === 0 ? (
           <EmptyState
             icon={Users}

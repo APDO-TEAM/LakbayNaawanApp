@@ -169,10 +169,13 @@ export async function generateItinerary(
   // 1. Fetch relevant published spots
   let spots: ItinerarySpot[] = []
 
-  if (input.theme === "COMPLETE_CIRCUIT") {
-    // Use the first published circuit's spots in order
+  if (input.theme === "COMPLETE_CIRCUIT" || input.circuitId) {
+    // Use specific circuit by ID if provided, otherwise first published circuit
+    const circuitWhere = input.circuitId
+      ? { id: input.circuitId }
+      : { isPublished: true }
     const circuit = await prisma.tourismCircuit.findFirst({
-      where: { isPublished: true },
+      where: circuitWhere,
       include: {
         stops: {
           where: { isActive: true },

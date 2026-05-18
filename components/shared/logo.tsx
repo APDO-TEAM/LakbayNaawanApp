@@ -1,4 +1,4 @@
-import { Leaf } from "lucide-react"
+import Image from "next/image"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 
@@ -13,12 +13,16 @@ export function Logo({ className, variant = "dark" }: LogoProps) {
       href="/"
       className={cn("flex items-center gap-2", className)}
     >
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600">
-        <Leaf size={18} className="text-white" />
-      </div>
+      <Image
+        src="/naawan-logo.jpeg"
+        alt="Municipality of Naawan"
+        width={40}
+        height={40}
+        className="rounded-lg object-contain"
+      />
       <span
         className={cn(
-          "text-lg font-bold tracking-tight",
+          "text-xl font-bold tracking-tight",
           variant === "dark" ? "text-stone-900" : "text-white"
         )}
       >

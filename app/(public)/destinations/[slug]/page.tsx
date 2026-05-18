@@ -8,7 +8,6 @@ import {
   Phone,
   Mail,
   Globe,
-  QrCode,
   Star,
   Banknote,
   ArrowLeft,
@@ -16,13 +15,16 @@ import {
   ShieldAlert,
   Lightbulb,
   CalendarPlus,
-  MessageSquarePlus,
 } from "lucide-react"
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { ImageGallery } from "@/components/features/destinations/image-gallery"
+import { DestinationQRSection } from "@/components/features/destinations/destination-qr-section"
+import { DestinationCard } from "@/components/shared/destination-card"
 import { formatCurrency } from "@/lib/utils/format"
+import type { TouristSpotCard } from "@/types"
 
 interface DestinationPageProps {
   params: Promise<{ slug: string }>
@@ -58,13 +60,43 @@ export const revalidate = 3600
 
 export default async function DestinationPage({ params }: DestinationPageProps) {
   const { slug } = await params
-  const spot = await getSpotBySlug(slug)
+  const [spot, relatedResult] = await Promise.all([
+    getSpotBySlug(slug),
+    getPublishedSpots({ pageSize: 6 }),
+  ])
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
   const coverImage =
     spot.images.find((i) => i.isCover)?.url ?? spot.coverImage ?? spot.images[0]?.url ?? null
   const otherImages = spot.images.filter((i) => i.url !== coverImage)
+
+  // Related: same category first, exclude current, limit 3
+  const relatedSpots: TouristSpotCard[] = relatedResult.spots
+    .filter((s) => s.slug !== slug)
+    .sort((a, b) => {
+      const aMatch = a.category?.id === spot.categoryId ? -1 : 0
+      const bMatch = b.category?.id === spot.categoryId ? -1 : 0
+      return aMatch - bMatch
+    })
+    .slice(0, 3)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      slug: s.slug,
+      shortDesc: s.shortDesc,
+      coverImage: s.coverImage,
+      address: s.address,
+      barangay: s.barangay,
+      entryFee: (s as { adultFee?: number | null }).adultFee ?? (s as { entryFee?: number | null }).entryFee ?? null,
+      rating: s.rating,
+      reviewCount: s.reviewCount,
+      visitCount: s.visitCount,
+      status: s.status as TouristSpotCard["status"],
+      category: s.category
+        ? { id: s.category.id, name: s.category.name, icon: s.category.icon, color: s.category.color }
+        : null,
+    }))
 
   const adultFee = spot.adultFee ?? spot.entryFee
   const feeLabel =
@@ -90,7 +122,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
       />
 
       {/* Hero */}
-      <div className="relative h-64 sm:h-96 lg:h-[480px] overflow-hidden">
+      <div className="relative h-56 sm:h-72 lg:h-[420px] overflow-hidden">
         {coverImage ? (
           <Image
             src={coverImage}
@@ -110,7 +142,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
 
-        <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8">
+        <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
             <Link
               href="/destinations"
@@ -157,12 +189,12 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
       </div>
 
       {/* Content */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Main content */}
           <div className="lg:col-span-2 space-y-6">
             {/* Description */}
-            <div className="bg-white rounded-2xl border border-stone-100 p-6">
+            <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
               <h2 className="text-lg font-semibold text-stone-900 mb-3">About</h2>
               <p className="text-stone-600 leading-relaxed whitespace-pre-line">
                 {spot.description}
@@ -171,27 +203,17 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
             {/* Gallery */}
             {otherImages.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Gallery</h2>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {otherImages.slice(0, 6).map((img) => (
-                    <div key={img.id} className="relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-100">
-                      <Image
-                        src={img.url}
-                        alt={img.alt ?? spot.name}
-                        fill
-                        className="object-cover hover:scale-105 transition-transform duration-300"
-                        sizes="(max-width: 640px) 50vw, 33vw"
-                      />
-                    </div>
-                  ))}
-                </div>
+              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+                <h2 className="text-lg font-semibold text-stone-900 mb-4">
+                  Gallery <span className="text-stone-400 font-normal text-sm">({otherImages.length} photo{otherImages.length !== 1 ? "s" : ""})</span>
+                </h2>
+                <ImageGallery images={otherImages} spotName={spot.name} />
               </div>
             )}
 
             {/* Amenities */}
             {spot.amenities.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-6">
+              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Amenities</h2>
                 <div className="flex flex-wrap gap-2">
                   {spot.amenities.map((a) => (
@@ -209,7 +231,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
             {/* Activities */}
             {spot.activities.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-6">
+              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Activities</h2>
                 <div className="flex flex-wrap gap-2">
                   {spot.activities.map((a) => (
@@ -253,7 +275,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
             {/* Fare Rates */}
             {spot.fareRates.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-6">
+              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Entrance Fees</h2>
                 <div className="space-y-2">
                   {spot.fareRates.map((r) => (
@@ -276,27 +298,22 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </div>
             )}
 
-            {/* CTAs */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Button asChild className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
-                <Link href={`/itinerary?spot=${spot.id}`}>
+            {/* Itinerary CTA */}
+            <div>
+              <Button asChild className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-11">
+                <Link href="/itinerary">
                   <CalendarPlus className="mr-2 h-4 w-4" />
-                  Plan With This Spot
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="rounded-xl">
-                <Link href="/feedback">
-                  <MessageSquarePlus className="mr-2 h-4 w-4" />
-                  Submit Feedback
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="rounded-xl">
-                <Link href="/scan">
-                  <QrCode className="mr-2 h-4 w-4" />
-                  QR Check-in
+                  Plan an Itinerary
                 </Link>
               </Button>
             </div>
+
+            {/* QR section — visitor log + feedback */}
+            <DestinationQRSection
+              spotId={spot.id}
+              spotSlug={spot.slug}
+              spotName={spot.name}
+            />
           </div>
 
           {/* Sidebar */}
@@ -436,6 +453,38 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
           </div>
         </div>
       </div>
+
+      {/* Related destinations */}
+      {relatedSpots.length > 0 && (
+        <section className="bg-stone-50 border-t border-stone-100 py-12 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between mb-6 sm:mb-8">
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
+                  You May Also Like
+                </h2>
+                <p className="text-stone-500 text-sm mt-1">More destinations in Naawan</p>
+              </div>
+              <Button asChild variant="outline" className="rounded-xl hidden sm:flex">
+                <Link href="/destinations">
+                  Explore More
+                  <ArrowLeft className="ml-2 h-4 w-4 rotate-180" />
+                </Link>
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+              {relatedSpots.map((s) => (
+                <DestinationCard key={s.id} spot={s} />
+              ))}
+            </div>
+            <div className="mt-6 text-center sm:hidden">
+              <Button asChild variant="outline" className="rounded-xl w-full">
+                <Link href="/destinations">Explore All Destinations</Link>
+              </Button>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

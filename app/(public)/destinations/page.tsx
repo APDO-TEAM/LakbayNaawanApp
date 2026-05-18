@@ -15,11 +15,16 @@ export const metadata: Metadata = {
     "Browse all tourist destinations in Naawan, Misamis Oriental. Find beaches, mountains, heritage sites, and more.",
 }
 
+import type { SortOption } from "@/lib/services/tourist-spots.service"
+
 interface DestinationsPageProps {
   searchParams: Promise<{
     search?: string
     categoryId?: string
     activityId?: string
+    sort?: string
+    minRating?: string
+    freeOnly?: string
     page?: string
   }>
 }
@@ -29,12 +34,18 @@ export default async function DestinationsPage({
 }: DestinationsPageProps) {
   const params = await searchParams
   const page = Number(params.page ?? "1")
+  const minRating = params.minRating ? Number(params.minRating) : undefined
+  const freeOnly = params.freeOnly === "1"
+  const sort = (params.sort ?? "featured") as SortOption
 
   const [{ spots, total, totalPages }, categories] = await Promise.all([
     getPublishedSpots({
       search: params.search,
       categoryId: params.categoryId,
       activityId: params.activityId,
+      minRating,
+      freeOnly,
+      sort,
       page,
       pageSize: 12,
     }),
@@ -66,16 +77,21 @@ export default async function DestinationsPage({
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
             <div>
-              <h1 className="text-3xl font-bold text-stone-900 tracking-tight">
+              <h1 className="text-4xl sm:text-5xl font-bold text-stone-900 tracking-tight">
                 Explore Naawan&apos;s Destinations
               </h1>
-              <p className="mt-1 text-stone-500">
+              <p className="mt-2 text-base sm:text-lg text-stone-600">
                 {total} destination{total !== 1 ? "s" : ""} across Naawan, Misamis Oriental
               </p>
             </div>
           </div>
 
-          <PublicDestinationsFilter categories={categories} />
+          <PublicDestinationsFilter
+            categories={categories}
+            activeSort={sort}
+            activeMinRating={minRating}
+            activeFreeOnly={freeOnly}
+          />
         </div>
       </div>
 

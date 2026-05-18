@@ -1,0 +1,141 @@
+"use client"
+
+import { useState } from "react"
+import Image from "next/image"
+import { X, ChevronLeft, ChevronRight, ZoomIn } from "lucide-react"
+
+interface GalleryImage {
+  id: string
+  url: string
+  alt?: string | null
+}
+
+interface ImageGalleryProps {
+  images: GalleryImage[]
+  spotName: string
+}
+
+export function ImageGallery({ images, spotName }: ImageGalleryProps) {
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
+
+  if (images.length === 0) return null
+
+  function prev() {
+    setLightboxIdx((i) => (i === null ? 0 : (i - 1 + images.length) % images.length))
+  }
+  function next() {
+    setLightboxIdx((i) => (i === null ? 0 : (i + 1) % images.length))
+  }
+  function handleKey(e: React.KeyboardEvent) {
+    if (e.key === "ArrowLeft") prev()
+    if (e.key === "ArrowRight") next()
+    if (e.key === "Escape") setLightboxIdx(null)
+  }
+
+  return (
+    <>
+      {/* Grid */}
+      <div className={`grid gap-2 ${images.length === 1 ? "grid-cols-1" : images.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+        {images.map((img, idx) => (
+          <button
+            key={img.id}
+            onClick={() => setLightboxIdx(idx)}
+            className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <Image
+              src={img.url}
+              alt={img.alt ?? spotName}
+              fill
+              className="object-cover group-hover:scale-105 transition-transform duration-300"
+              sizes="(max-width: 640px) 50vw, 33vw"
+            />
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200 flex items-center justify-center">
+              <ZoomIn className="h-6 w-6 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* Lightbox */}
+      {lightboxIdx !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image lightbox"
+          className="fixed inset-0 z-[9999] bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setLightboxIdx(null)}
+          onKeyDown={handleKey}
+          tabIndex={0}
+        >
+          {/* Close */}
+          <button
+            onClick={() => setLightboxIdx(null)}
+            className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
+            aria-label="Close lightbox"
+          >
+            <X className="h-5 w-5" />
+          </button>
+
+          {/* Prev */}
+          {images.length > 1 && (
+            <button
+              onClick={(e) => { e.stopPropagation(); prev() }}
+              className="absolute left-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
+              aria-label="Previous image"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
+
+          {/* Image */}
+          <div
+            className="relative w-full max-w-4xl max-h-[80vh] aspect-[16/10]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Image
+              src={images[lightboxIdx].url}
+              alt={images[lightboxIdx].alt ?? spotName}
+              fill
+              className="object-contain"
+              sizes="100vw"
+              priority
+            />
+          </div>
+
+          {/* Next */}
+          {images.length > 1 && (
+            <button
+              onClick={(e) => { e.stopPropagation(); next() }}
+              className="absolute right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
+              aria-label="Next image"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          )}
+
+          {/* Counter */}
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-1.5 text-sm text-white font-medium">
+            {lightboxIdx + 1} / {images.length}
+          </div>
+
+          {/* Thumbnail strip */}
+          {images.length > 1 && (
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex gap-2 overflow-x-auto max-w-xs sm:max-w-sm">
+              {images.map((img, idx) => (
+                <button
+                  key={img.id}
+                  onClick={(e) => { e.stopPropagation(); setLightboxIdx(idx) }}
+                  className={`relative h-12 w-16 shrink-0 rounded-lg overflow-hidden border-2 transition-all ${
+                    idx === lightboxIdx ? "border-white opacity-100" : "border-transparent opacity-50 hover:opacity-75"
+                  }`}
+                >
+                  <Image src={img.url} alt="" fill className="object-cover" sizes="64px" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  )
+}

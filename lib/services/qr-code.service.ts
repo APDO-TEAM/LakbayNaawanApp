@@ -2,17 +2,24 @@ import QRCode from "qrcode"
 
 export type QRType = "visitor-log" | "feedback"
 
-function getQRUrl(spotId: string, type: QRType): string {
+// Slug-based URLs are the primary format for production QR codes.
+// The old ?spot= URLs still work but QR codes now use clean /visit/ and /review/ paths.
+export function getQRUrl(slugOrId: string, type: QRType, useSlug = true): string {
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
-  if (type === "visitor-log") return `${base}/scan?spot=${spotId}`
-  return `${base}/feedback?spot=${spotId}`
+  if (useSlug) {
+    if (type === "visitor-log") return `${base}/visit/${slugOrId}`
+    return `${base}/review/${slugOrId}`
+  }
+  // Fallback for ID-based (legacy / admin preview by ID)
+  if (type === "visitor-log") return `${base}/scan?spot=${slugOrId}`
+  return `${base}/feedback?spot=${slugOrId}`
 }
 
 export async function generateQRDataURL(
-  spotId: string,
+  slugOrId: string,
   type: QRType
 ): Promise<string> {
-  const url = getQRUrl(spotId, type)
+  const url = getQRUrl(slugOrId, type)
   return QRCode.toDataURL(url, {
     width: 400,
     margin: 2,
@@ -25,10 +32,10 @@ export async function generateQRDataURL(
 }
 
 export async function generateQRBuffer(
-  spotId: string,
+  slugOrId: string,
   type: QRType
 ): Promise<Buffer> {
-  const url = getQRUrl(spotId, type)
+  const url = getQRUrl(slugOrId, type)
   return QRCode.toBuffer(url, {
     width: 600,
     margin: 3,
@@ -41,6 +48,16 @@ export async function generateQRBuffer(
   })
 }
 
-export function getQRTargetUrl(spotId: string, type: QRType): string {
-  return getQRUrl(spotId, type)
+export function getQRTargetUrl(slugOrId: string, type: QRType): string {
+  return getQRUrl(slugOrId, type)
+}
+
+export function getPublicVisitUrl(slug: string): string {
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
+  return `${base}/visit/${slug}`
+}
+
+export function getPublicReviewUrl(slug: string): string {
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
+  return `${base}/review/${slug}`
 }

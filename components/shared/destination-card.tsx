@@ -45,7 +45,7 @@ export function DestinationCard({ spot, className }: DestinationCardProps) {
           {spot.category && (
             <div className="absolute top-3 left-3">
               <span
-                className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium text-white shadow-sm"
+                className="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold text-white shadow-sm"
                 style={{ backgroundColor: spot.category.color }}
               >
                 {spot.category.name}
@@ -66,21 +66,21 @@ export function DestinationCard({ spot, className }: DestinationCardProps) {
           </div>
         </div>
 
-        <div className="p-4">
-          <h3 className="font-semibold text-stone-900 text-base leading-tight mb-1">
+        <div className="p-5">
+          <h3 className="font-bold text-stone-900 text-lg leading-tight mb-1.5">
             {spot.name}
           </h3>
-          <p className="text-sm text-stone-500 line-clamp-2 mb-3">
+          <p className="text-sm sm:text-base text-stone-500 line-clamp-2 mb-4">
             {spot.shortDesc}
           </p>
-          <div className="flex items-center justify-between text-xs text-stone-500">
-            <div className="flex items-center gap-1">
-              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-              <span className="font-medium text-stone-700">{spot.rating.toFixed(1)}</span>
+          <div className="flex items-center justify-between text-sm text-stone-500">
+            <div className="flex items-center gap-1.5">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+              <span className="font-semibold text-stone-700">{spot.rating.toFixed(1)}</span>
               <span>({spot.reviewCount})</span>
             </div>
-            <div className="flex items-center gap-1 truncate ml-2">
-              <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <div className="flex items-center gap-1.5 truncate ml-2">
+              <MapPin className="h-4 w-4 shrink-0" />
               <span className="truncate">{spot.barangay ?? spot.address}</span>
             </div>
           </div>

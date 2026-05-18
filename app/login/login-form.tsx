@@ -11,7 +11,6 @@ import { Logo } from "@/components/shared/logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Separator } from "@/components/ui/separator"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth.schema"
 import { getDefaultRedirectForRole } from "@/lib/auth/permissions"
 import type { UserRole } from "@/types/user"
@@ -54,7 +53,7 @@ export function LoginForm() {
 
   return (
     <div className="w-full max-w-md">
-      <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-8">
+      <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-5 sm:p-8">
         <div className="flex flex-col items-center mb-8">
           <Logo className="mb-6" />
           <h1 className="text-2xl font-bold text-stone-900 tracking-tight">
@@ -137,31 +136,13 @@ export function LoginForm() {
           </Button>
         </form>
 
-        <div className="relative my-6">
-          <Separator />
-          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-2 text-xs text-stone-400">
-            or
-          </span>
-        </div>
-
-        <Button
-          variant="outline"
-          className="w-full rounded-xl"
-          size="lg"
-          type="button"
-          disabled
-        >
-          Continue with Google
-          <span className="ml-2 text-xs text-stone-400">(coming soon)</span>
-        </Button>
-
         <p className="text-center text-sm text-stone-500 mt-6">
-          Need access?{" "}
+          Don&apos;t have an account?{" "}
           <Link
-            href="/contact"
+            href="/register"
             className="text-emerald-600 font-medium hover:underline"
           >
-            Contact the tourism office
+            Create one
           </Link>
         </p>
       </div>

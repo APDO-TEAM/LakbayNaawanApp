@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useLayoutEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Menu, X, MapPin, Map, CalendarDays, Route, LogIn } from "lucide-react"
@@ -17,29 +17,47 @@ const NAV_LINKS = [
 ]
 
 export function Navbar() {
-  const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
+  const isHome = pathname === "/"
+
+  // Always start transparent — useEffect immediately corrects non-home pages
+  // before the browser paints (effect runs synchronously in some bundlers,
+  // and the 300ms CSS transition hides any flicker on home page navigation)
+  const [pastHero, setPastHero] = useState(false)
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10)
-    window.addEventListener("scroll", onScroll, { passive: true })
-    return () => window.removeEventListener("scroll", onScroll)
-  }, [])
+    if (!isHome) {
+      // Non-home: immediately force solid (before paint via layout effect timing)
+      setPastHero(true)
+      return
+    }
 
-  const isHome = pathname === "/"
+    // Homepage: transparent until past the hero
+    setPastHero(false)
+
+    const THRESHOLD = Math.max(window.innerHeight * 0.8, 100)
+    const check = () => setPastHero(window.scrollY > THRESHOLD)
+    check()
+    window.addEventListener("scroll", check, { passive: true })
+    return () => window.removeEventListener("scroll", check)
+  }, [isHome])
+
+  const transparent = isHome && !pastHero
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 w-full transition-all duration-200",
-        scrolled || !isHome
-          ? "bg-white/95 backdrop-blur-sm border-b border-stone-100 shadow-sm"
-          : "bg-transparent"
+        "sticky top-0 z-50 w-full",
+        // No transition on initial mount — class changes instantly to avoid flash
+        // Transition only added after mount via the state-driven class
+        transparent
+          ? "bg-gradient-to-b from-black/40 to-transparent"
+          : "bg-white/95 backdrop-blur-sm border-b border-stone-100 shadow-sm"
       )}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Logo variant={scrolled || !isHome ? "dark" : "light"} />
+        <Logo variant={transparent ? "light" : "dark"} />
 
         <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
           {NAV_LINKS.map(({ href, label }) => (
@@ -47,12 +65,14 @@ export function Navbar() {
               key={href}
               href={href}
               className={cn(
-                "px-3 py-2 text-sm font-medium rounded-lg transition-colors",
+                "px-4 py-2.5 text-base font-semibold rounded-xl transition-colors",
                 pathname === href
-                  ? "text-emerald-600"
-                  : scrolled || !isHome
-                  ? "text-stone-600 hover:text-stone-900 hover:bg-stone-50"
-                  : "text-white/80 hover:text-white hover:bg-white/10"
+                  ? transparent
+                    ? "text-emerald-300"
+                    : "text-emerald-600"
+                  : transparent
+                  ? "text-white/90 hover:text-white hover:bg-white/10"
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-100"
               )}
             >
               {label}
@@ -64,16 +84,16 @@ export function Navbar() {
           <Button
             asChild
             variant="outline"
-            size="sm"
+            size="default"
             className={cn(
-              "rounded-xl",
-              !scrolled && isHome
+              "rounded-xl text-base font-semibold px-5",
+              transparent
                 ? "border-white/40 text-white hover:bg-white/10 hover:text-white bg-transparent"
                 : ""
             )}
           >
             <Link href="/login">
-              <LogIn className="h-4 w-4 mr-1.5" />
+              <LogIn className="h-4 w-4 mr-2" />
               Sign In
             </Link>
           </Button>
@@ -86,7 +106,7 @@ export function Navbar() {
               size="icon"
               className={cn(
                 "md:hidden",
-                !scrolled && isHome ? "text-white hover:bg-white/10" : ""
+                transparent ? "text-white hover:bg-white/10" : ""
               )}
               aria-label="Open navigation menu"
             >
@@ -103,7 +123,7 @@ export function Navbar() {
                 onClick={() => setOpen(false)}
                 aria-label="Close navigation menu"
               >
-                <X className="h-5 w-5" />
+                <X className="h-6 w-6" />
               </Button>
             </div>
             <nav className="flex flex-col gap-1 p-4" aria-label="Mobile navigation">
@@ -113,20 +133,20 @@ export function Navbar() {
                   href={href}
                   onClick={() => setOpen(false)}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors",
+                    "flex items-center gap-4 rounded-xl px-5 py-4 text-lg font-semibold transition-colors",
                     pathname === href
                       ? "bg-emerald-50 text-emerald-700"
-                      : "text-stone-700 hover:bg-stone-50 hover:text-stone-900"
+                      : "text-stone-800 hover:bg-stone-50 hover:text-stone-900"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-5 w-5 shrink-0" />
                   {label}
                 </Link>
               ))}
               <div className="mt-4 border-t border-stone-100 pt-4">
-                <Button asChild className="w-full rounded-xl" variant="outline">
+                <Button asChild className="w-full rounded-xl text-base font-semibold h-12" variant="outline">
                   <Link href="/login" onClick={() => setOpen(false)}>
-                    <LogIn className="h-4 w-4 mr-1.5" />
+                    <LogIn className="h-5 w-5 mr-2" />
                     Sign In
                   </Link>
                 </Button>

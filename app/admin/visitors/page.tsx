@@ -62,7 +62,7 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
       </PageHeader>
 
       {/* Analytics summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4 sm:mb-6">
         {[
           { label: "Total Groups", value: formatNumber(total) },
           { label: "Headcount", value: formatNumber(demographics.totalHeadcount) },
@@ -100,7 +100,7 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
         {logs.length === 0 ? (
           <EmptyState icon={Users} title="No visitor logs" description="Visitor check-ins will appear here." className="py-12" />
         ) : (
