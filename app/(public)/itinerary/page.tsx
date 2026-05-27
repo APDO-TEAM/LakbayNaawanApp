@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { CalendarDays, MapPin, Sparkles, Route } from "lucide-react"
+import { CalendarDays, MapPin, Route, ClipboardList } from "lucide-react"
 import { ItineraryBuilder } from "./itinerary-builder"
 import { getCircuitById } from "@/lib/services/tourism-circuit.service"
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 const HIGHLIGHTS = [
   { icon: MapPin, label: "48+ Destinations" },
   { icon: CalendarDays, label: "Multi-day trips" },
-  { icon: Sparkles, label: "AI-powered" },
+  { icon: ClipboardList, label: "Cost Estimation" },
 ]
 
 interface ItineraryPageProps {
@@ -34,8 +34,8 @@ export default async function ItineraryPage({ searchParams }: ItineraryPageProps
 
         <div className="relative z-10 mx-auto max-w-4xl px-4 py-16 sm:py-24 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium text-white/90 backdrop-blur-sm mb-5">
-            <Sparkles className="h-4 w-4 text-emerald-400" />
-            Smart Itinerary Builder
+            <ClipboardList className="h-4 w-4 text-emerald-400" />
+            Naawan Itinerary Builder
           </div>
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-tight mb-4">
             Plan Your Perfect<br />
@@ -43,7 +43,7 @@ export default async function ItineraryPage({ searchParams }: ItineraryPageProps
           </h1>
           <p className="text-white/80 max-w-xl mx-auto text-base sm:text-lg mb-8">
             Enter your trip details, choose a travel theme, and get a personalized
-            day-by-day itinerary with cost estimates — instantly.
+            day-by-day itinerary with cost estimates in just a few steps.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             {HIGHLIGHTS.map(({ icon: Icon, label }) => (

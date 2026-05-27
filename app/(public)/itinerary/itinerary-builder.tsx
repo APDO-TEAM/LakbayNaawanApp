@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { Loader2, CheckCircle2, MapPin, Sparkles } from "lucide-react"
+import { Loader2, CheckCircle2, MapPin, ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TripDetailsForm } from "@/components/features/itinerary/trip-details-form"
 import { ThemeSelector, type ThemeValue } from "@/components/features/itinerary/theme-selector"
@@ -15,7 +15,7 @@ type Step = "details" | "theme" | "result"
 
 const STEPS: { key: Step; label: string; desc: string }[] = [
   { key: "details", label: "Trip Details", desc: "When, where & how many" },
-  { key: "theme", label: "Travel Theme", desc: "Pick your vibe" },
+  { key: "theme", label: "Travel Theme", desc: "Select your interests" },
   { key: "result", label: "Your Itinerary", desc: "Ready to explore" },
 ]
 
@@ -125,7 +125,7 @@ export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderPr
             <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20">
-                  <Sparkles className="h-5 w-5 text-white" />
+                  <ClipboardList className="h-5 w-5 text-white" />
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-white">Choose Your Travel Theme</h2>
@@ -166,7 +166,7 @@ export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderPr
                 </>
               ) : (
                 <>
-                  <Sparkles className="mr-2 h-5 w-5" />
+                  <ClipboardList className="mr-2 h-5 w-5" />
                   Generate My Itinerary
                 </>
               )}

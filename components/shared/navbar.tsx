@@ -52,7 +52,7 @@ export function Navbar() {
         // No transition on initial mount — class changes instantly to avoid flash
         // Transition only added after mount via the state-driven class
         transparent
-          ? "bg-gradient-to-b from-black/40 to-transparent"
+          ? "bg-black/25 backdrop-blur-sm"
           : "bg-white/95 backdrop-blur-sm border-b border-stone-100 shadow-sm"
       )}
     >

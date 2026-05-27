@@ -3,7 +3,7 @@ import Link from "next/link"
 import Image from "next/image"
 import {
   MapPin, Clock, ChevronRight, ArrowRight, Route,
-  CalendarDays, Sparkles,
+  CalendarDays, ClipboardList,
 } from "lucide-react"
 import { getCircuits } from "@/lib/services/tourism-circuit.service"
 import { Badge } from "@/components/ui/badge"
@@ -95,7 +95,7 @@ export default async function CircuitsPage() {
             <p className="text-stone-500 text-base mb-5">Want a custom trip instead?</p>
             <Button asChild size="lg" className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-8 h-12 text-base">
               <Link href="/itinerary">
-                <Sparkles className="mr-2 h-5 w-5" />
+                <ClipboardList className="mr-2 h-5 w-5" />
                 Build a Custom Itinerary
               </Link>
             </Button>
