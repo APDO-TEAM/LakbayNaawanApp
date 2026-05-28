@@ -136,7 +136,7 @@ export function ReportGenerator() {
                     >
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {MONTHS.map((m, i) => (
+                        {MONTHS.map((m: string, i: number) => (
                           <SelectItem key={i + 1} value={String(i + 1)}>{m}</SelectItem>
                         ))}
                       </SelectContent>
@@ -259,7 +259,7 @@ export function ReportGenerator() {
               { label: "Total Feedback", value: formatNumber(report.feedback.total) },
               { label: "Avg Rating", value: report.feedback.avgRating.toFixed(1) + " ★" },
               { label: "Itineraries", value: formatNumber(report.itineraries.total) },
-            ].map(({ label, value }) => (
+            ].map(({ label, value }: { label: string; value: string }) => (
               <div key={label} className="bg-white rounded-2xl border border-stone-200 p-4 text-center">
                 <p className="text-2xl font-bold text-stone-900">{value}</p>
                 <p className="text-xs text-stone-500 mt-1">{label}</p>
@@ -303,7 +303,7 @@ export function ReportGenerator() {
                 { label: "Local", value: formatNumber(report.demographics.localHeadcount) },
                 { label: "Domestic", value: formatNumber(report.demographics.domesticHeadcount) },
                 { label: "Foreign", value: formatNumber(report.demographics.foreignHeadcount) },
-              ].map(({ label, value }) => (
+              ].map(({ label, value }: { label: string; value: string }) => (
                 <div key={label} className="rounded-xl border border-stone-100 bg-stone-50 p-3">
                   <p className="text-lg font-bold text-stone-900">{value}</p>
                   <p className="text-xs text-stone-500">{label}</p>
@@ -335,7 +335,7 @@ export function ReportGenerator() {
                 { label: "Avg Budget", value: formatCurrency(report.itineraries.avgBudget) },
                 { label: "Avg Est. Cost", value: formatCurrency(report.itineraries.avgEstimatedCost) },
                 { label: "Over Budget", value: formatNumber(report.itineraries.overBudget) },
-              ].map(({ label, value }) => (
+              ].map(({ label, value }: { label: string; value: string }) => (
                 <div key={label} className="rounded-xl border border-stone-100 bg-stone-50 p-3">
                   <p className="text-lg font-bold text-stone-900">{value}</p>
                   <p className="text-xs text-stone-500">{label}</p>

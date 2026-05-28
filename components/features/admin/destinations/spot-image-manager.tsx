@@ -106,7 +106,7 @@ export function SpotImageManager({ spotId, images: initialImages }: SpotImageMan
         </button>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {initialImages.map((img) => (
+          {initialImages.map((img: { id: string; url: string; alt: string | null; isCover: boolean }) => (
             <div key={img.id} className="group relative rounded-xl overflow-hidden aspect-[4/3] bg-stone-100">
               <Image
                 src={img.url}

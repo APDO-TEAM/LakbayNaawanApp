@@ -35,7 +35,7 @@ export function NotificationsList({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
-  const unread = notifications.filter((n) => !n.isRead)
+  const unread = notifications.filter((n: Notification) => !n.isRead)
 
   function handleMarkAllRead() {
     startTransition(async () => {
@@ -78,7 +78,7 @@ export function NotificationsList({
         </div>
       ) : (
         <div className="space-y-2">
-          {notifications.map((notif) => (
+          {notifications.map((notif: Notification) => (
             <div
               key={notif.id}
               className={cn(

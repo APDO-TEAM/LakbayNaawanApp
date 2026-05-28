@@ -12,7 +12,7 @@ export default function PublicLoading() {
           <Skeleton className="h-4 w-48" />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Array.from({ length: 6 }).map((_, i) => (
+          {Array.from({ length: 6 }).map((_: unknown, i: number) => (
             <div key={i} className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
               <Skeleton className="aspect-[4/3] w-full" />
               <div className="p-5 space-y-2">

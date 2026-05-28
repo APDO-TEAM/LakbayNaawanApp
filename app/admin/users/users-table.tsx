@@ -71,7 +71,7 @@ export function UsersTable({
     if (name) {
       return name
         .split(" ")
-        .map((n) => n[0])
+        .map((n: string) => n[0])
         .join("")
         .toUpperCase()
         .slice(0, 2)
@@ -149,7 +149,7 @@ export function UsersTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users.map((user) => (
+              {users.map((user: UserListItem) => (
                 <TableRow
                   key={user.id}
                   className="hover:bg-stone-50 transition-colors"

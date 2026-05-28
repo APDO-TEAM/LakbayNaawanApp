@@ -36,7 +36,7 @@ export function ImageGallery({ images, spotName }: ImageGalleryProps) {
     <>
       {/* Grid */}
       <div className={`grid gap-2 ${images.length === 1 ? "grid-cols-1" : images.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
-        {images.map((img, idx) => (
+        {images.map((img: GalleryImage, idx: number) => (
           <button
             key={img.id}
             onClick={() => setLightboxIdx(idx)}
@@ -121,7 +121,7 @@ export function ImageGallery({ images, spotName }: ImageGalleryProps) {
           {/* Thumbnail strip */}
           {images.length > 1 && (
             <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex gap-2 overflow-x-auto max-w-xs sm:max-w-sm">
-              {images.map((img, idx) => (
+              {images.map((img: GalleryImage, idx: number) => (
                 <button
                   key={img.id}
                   onClick={(e) => { e.stopPropagation(); setLightboxIdx(idx) }}

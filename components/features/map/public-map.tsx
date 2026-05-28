@@ -62,7 +62,7 @@ export function PublicMap({ spots, categories }: PublicMapProps) {
   const [locating, setLocating] = useState(false)
 
   const filteredSpots = activeCategoryId
-    ? spots.filter((s) => s.category?.id === activeCategoryId)
+    ? spots.filter((s: MapSpot) => s.category?.id === activeCategoryId)
     : spots
 
   function handleLocate() {
@@ -101,8 +101,8 @@ export function PublicMap({ spots, categories }: PublicMapProps) {
           </span>
         </button>
 
-        {categories.map((cat) => {
-          const count = spots.filter((s) => s.category?.id === cat.id).length
+        {categories.map((cat: MapCategory) => {
+          const count = spots.filter((s: MapSpot) => s.category?.id === cat.id).length
           const active = activeCategoryId === cat.id
           return (
             <button
@@ -271,7 +271,7 @@ export function PublicMap({ spots, categories }: PublicMapProps) {
                     <p className="text-sm font-medium">No spots in this category</p>
                   </div>
                 ) : (
-                  filteredSpots.map((spot) => (
+                  filteredSpots.map((spot: MapSpot) => (
                     <button
                       key={spot.id}
                       onClick={() => setSelectedSpot(spot)}

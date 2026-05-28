@@ -81,7 +81,7 @@ export function TouristSpotForm({
     const current = watch("amenityIds") ?? []
     setValue(
       "amenityIds",
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+      current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
     )
   }
 
@@ -89,7 +89,7 @@ export function TouristSpotForm({
     const current = watch("activityIds") ?? []
     setValue(
       "activityIds",
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+      current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
     )
   }
 
@@ -134,7 +134,7 @@ export function TouristSpotForm({
       <Tabs defaultValue="basic" className="w-full">
         <TabsList className="flex flex-wrap h-auto gap-1 mb-4 sm:mb-6 bg-stone-100 p-1 rounded-xl">
           {["basic", "location", "pricing", "details", "contact", "content", "publish"].map(
-            (tab) => (
+            (tab: string) => (
               <TabsTrigger
                 key={tab}
                 value={tab}
@@ -211,7 +211,7 @@ export function TouristSpotForm({
                   <SelectValue placeholder="Select a category" />
                 </SelectTrigger>
                 <SelectContent>
-                  {categories.map((cat) => (
+                  {categories.map((cat: CategoryListItem) => (
                     <SelectItem key={cat.id} value={cat.id}>
                       {cat.name}
                     </SelectItem>
@@ -353,7 +353,7 @@ export function TouristSpotForm({
             <h2 className="font-semibold text-stone-900">Amenities</h2>
             <Separator />
             <div className="flex flex-wrap gap-2">
-              {amenities.map((a) => {
+              {amenities.map((a: { id: string; name: string; icon: string | null }) => {
                 const selected = selectedAmenityIds.includes(a.id)
                 return (
                   <button
@@ -375,7 +375,7 @@ export function TouristSpotForm({
             <h2 className="font-semibold text-stone-900 pt-2">Activities</h2>
             <Separator />
             <div className="flex flex-wrap gap-2">
-              {activities.map((a) => {
+              {activities.map((a: { id: string; name: string; icon: string | null }) => {
                 const selected = selectedActivityIds.includes(a.id)
                 return (
                   <button
@@ -534,7 +534,7 @@ export function TouristSpotForm({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No manager</SelectItem>
-                  {managers.map((m) => (
+                  {managers.map((m: { id: string; name: string | null; email: string }) => (
                     <SelectItem key={m.id} value={m.id}>
                       {m.name ?? m.email}
                     </SelectItem>

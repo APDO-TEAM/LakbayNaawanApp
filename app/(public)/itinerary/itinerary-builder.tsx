@@ -60,7 +60,7 @@ export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderPr
     setError(null)
   }
 
-  const currentIdx = STEPS.findIndex((s) => s.key === step)
+  const currentIdx = STEPS.findIndex((s: { key: Step; label: string; desc: string }) => s.key === step)
 
   return (
     <div className="space-y-8">
@@ -75,7 +75,7 @@ export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderPr
               style={{ width: `${(currentIdx / (STEPS.length - 1)) * 100}%` }}
             />
             <div className="relative flex justify-between">
-              {STEPS.map((s, idx) => {
+              {STEPS.map((s: { key: Step; label: string; desc: string }, idx: number) => {
                 const done = idx < currentIdx
                 const active = idx === currentIdx
                 return (

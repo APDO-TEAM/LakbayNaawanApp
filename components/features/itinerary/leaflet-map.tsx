@@ -34,7 +34,7 @@ function AutoBounds({ positions }: { positions: LatLngTuple[] }) {
 }
 
 export default function LeafletMap({ stops }: { stops: MapStop[] }) {
-  const positions = stops.map((s) => [s.lat, s.lng] as LatLngTuple)
+  const positions = stops.map((s: MapStop) => [s.lat, s.lng] as LatLngTuple)
   const center = positions[0] ?? ([8.47, 124.35] as LatLngTuple)
 
   // Create numbered markers
@@ -72,7 +72,7 @@ export default function LeafletMap({ stops }: { stops: MapStop[] }) {
       )}
 
       {/* Markers */}
-      {stops.map((stop) => (
+      {stops.map((stop: MapStop) => (
         <Marker
           key={stop.order}
           position={[stop.lat, stop.lng] as LatLngTuple}

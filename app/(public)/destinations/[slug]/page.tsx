@@ -30,6 +30,8 @@ type SpotDetail = NonNullable<Awaited<ReturnType<typeof getSpotBySlug>>>
 type SpotAmenityItem = SpotDetail["amenities"][number]
 type SpotActivityItem = SpotDetail["activities"][number]
 type SpotFareRateItem = SpotDetail["fareRates"][number]
+type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
+type SpotImageItem = SpotDetail["images"][number]
 
 interface DestinationPageProps {
   params: Promise<{ slug: string }>
@@ -58,7 +60,7 @@ export async function generateMetadata({ params }: DestinationPageProps): Promis
 
 export async function generateStaticParams() {
   const { spots } = await getPublishedSpots({ pageSize: 100 })
-  return spots.map((s) => ({ slug: s.slug }))
+  return spots.map((s: SpotListItem) => ({ slug: s.slug }))
 }
 
 export const revalidate = 3600
@@ -73,19 +75,19 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
   const coverImage =
-    spot.images.find((i) => i.isCover)?.url ?? spot.coverImage ?? spot.images[0]?.url ?? null
-  const otherImages = spot.images.filter((i) => i.url !== coverImage)
+    spot.images.find((i: SpotImageItem) => i.isCover)?.url ?? spot.coverImage ?? spot.images[0]?.url ?? null
+  const otherImages = spot.images.filter((i: SpotImageItem) => i.url !== coverImage)
 
   // Related: same category first, exclude current, limit 3
   const relatedSpots: TouristSpotCard[] = relatedResult.spots
-    .filter((s) => s.slug !== slug)
-    .sort((a, b) => {
+    .filter((s: SpotListItem) => s.slug !== slug)
+    .sort((a: SpotListItem, b: SpotListItem) => {
       const aMatch = a.category?.id === spot.categoryId ? -1 : 0
       const bMatch = b.category?.id === spot.categoryId ? -1 : 0
       return aMatch - bMatch
     })
     .slice(0, 3)
-    .map((s) => ({
+    .map((s: SpotListItem) => ({
       id: s.id,
       name: s.name,
       slug: s.slug,
@@ -478,7 +480,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </Button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-              {relatedSpots.map((s) => (
+              {relatedSpots.map((s: TouristSpotCard) => (
                 <DestinationCard key={s.id} spot={s} />
               ))}
             </div>

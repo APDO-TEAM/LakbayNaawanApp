@@ -58,6 +58,12 @@ interface Circuit {
   _count: { stops: number }
 }
 
+interface PendingStop {
+  spotId: string
+  sequence: number
+  notes?: string
+}
+
 interface CircuitEditorProps {
   circuits: Circuit[]
   publishedSpots: SpotOption[]
@@ -102,7 +108,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
 
   function startEditStops(circuit: Circuit) {
     setEditStopsCircuitId(circuit.id)
-    setPendingStops(circuit.stops.map((s) => ({ spotId: s.spotId, sequence: s.sequence, notes: s.notes ?? undefined })))
+    setPendingStops(circuit.stops.map((s: CircuitStop) => ({ spotId: s.spotId, sequence: s.sequence, notes: s.notes ?? undefined })))
   }
 
   function addStop() {
@@ -113,7 +119,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
   }
 
   function removeStop(idx: number) {
-    const updated = pendingStops.filter((_, i) => i !== idx).map((s, i) => ({ ...s, sequence: i + 1 }))
+    const updated = pendingStops.filter((_: PendingStop, i: number) => i !== idx).map((s: PendingStop, i: number) => ({ ...s, sequence: i + 1 }))
     setPendingStops(updated)
   }
 
@@ -122,7 +128,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
     const targetIdx = dir === "up" ? idx - 1 : idx + 1
     if (targetIdx < 0 || targetIdx >= newStops.length) return
     ;[newStops[idx], newStops[targetIdx]] = [newStops[targetIdx], newStops[idx]]
-    setPendingStops(newStops.map((s, i) => ({ ...s, sequence: i + 1 })))
+    setPendingStops(newStops.map((s: PendingStop, i: number) => ({ ...s, sequence: i + 1 })))
   }
 
   function saveStops() {
@@ -135,7 +141,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
     })
   }
 
-  const spotMap = new Map(publishedSpots.map((s) => [s.id, s]))
+  const spotMap = new Map(publishedSpots.map((s: SpotOption) => [s.id, s]))
 
   return (
     <div className="space-y-4">
@@ -156,7 +162,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
         />
       ) : (
         <div className="space-y-3">
-          {circuits.map((circuit) => (
+          {circuits.map((circuit: Circuit) => (
             <div key={circuit.id} className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
               <div
                 className="flex items-center gap-4 px-5 py-4 cursor-pointer hover:bg-stone-50 transition-colors"
@@ -184,7 +190,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
                   {editStopsCircuitId === circuit.id ? (
                     <div className="space-y-3">
                       <p className="text-sm font-medium text-stone-700">Edit Stops</p>
-                      {pendingStops.map((stop, idx) => {
+                      {pendingStops.map((stop: PendingStop, idx: number) => {
                         const spot = spotMap.get(stop.spotId)
                         return (
                           <div key={idx} className="flex items-center gap-3 rounded-xl bg-stone-50 px-3 py-2">
@@ -207,7 +213,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
                             <SelectValue placeholder="Add a stop…" />
                           </SelectTrigger>
                           <SelectContent>
-                            {publishedSpots.filter((s) => !pendingStops.some((p) => p.spotId === s.id)).map((s) => (
+                            {publishedSpots.filter((s: SpotOption) => !pendingStops.some((p: PendingStop) => p.spotId === s.id)).map((s: SpotOption) => (
                               <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                             ))}
                           </SelectContent>
@@ -227,7 +233,7 @@ export function CircuitEditor({ circuits, publishedSpots }: CircuitEditorProps) 
                       {circuit.stops.length === 0 ? (
                         <p className="text-sm text-stone-400">No stops added yet.</p>
                       ) : (
-                        circuit.stops.map((s) => (
+                        circuit.stops.map((s: CircuitStop) => (
                           <div key={s.id} className="flex items-center gap-3 rounded-xl bg-stone-50 px-3 py-2">
                             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-stone-200 text-xs font-bold text-stone-600 shrink-0">{s.sequence}</span>
                             <span className="flex-1 text-sm text-stone-800">{s.spot.name}</span>

@@ -54,7 +54,7 @@ export function Navbar() {
         <Logo variant={transparent ? "light" : "dark"} />
 
         <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
-          {NAV_LINKS.map(({ href, label }) => (
+          {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => (
             <Link
               key={href}
               href={href}
@@ -121,7 +121,7 @@ export function Navbar() {
               </Button>
             </div>
             <nav className="flex flex-col gap-1 p-4" aria-label="Mobile navigation">
-              {NAV_LINKS.map(({ href, label, icon: Icon }) => (
+              {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => (
                 <Link
                   key={href}
                   href={href}

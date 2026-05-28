@@ -30,7 +30,9 @@ import { CostBreakdownCard } from "./cost-breakdown-card"
 import { BudgetHealthIndicator } from "./budget-health-indicator"
 import { ItineraryMapPreview } from "./itinerary-map-preview"
 import { THEMES } from "./theme-selector"
-import type { GeneratedItinerary } from "@/lib/services/itinerary.service"
+
+type ThemeItem = (typeof THEMES)[number]
+import type { GeneratedItinerary, GeneratedStop } from "@/lib/services/itinerary.service"
 import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 
@@ -50,17 +52,17 @@ export function GeneratedItineraryView({
   const [copied, setCopied] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
-  const themeConfig = THEMES.find((t) => t.value === itinerary.theme)
+  const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
 
   // Group stops by day
-  const stopsByDay: Record<number, (typeof itinerary.stops)[number][]> = {}
+  const stopsByDay: Record<number, GeneratedStop[]> = {}
   for (const stop of itinerary.stops) {
     if (!stopsByDay[stop.dayNumber]) stopsByDay[stop.dayNumber] = []
     stopsByDay[stop.dayNumber].push(stop)
   }
 
   // Map stops
-  const mapStops = itinerary.stops.map((s) => ({
+  const mapStops = itinerary.stops.map((s: GeneratedStop) => ({
     name: s.spot.name,
     lat: s.spot.lat,
     lng: s.spot.lng,
@@ -84,7 +86,7 @@ export function GeneratedItineraryView({
           pace: "BALANCED" as const,
         },
         theme: itinerary.theme,
-        stops: itinerary.stops.map((s) => ({
+        stops: itinerary.stops.map((s: GeneratedStop) => ({
           spotId: s.spot.id,
           dayNumber: s.dayNumber,
           order: s.order,
@@ -182,7 +184,7 @@ export function GeneratedItineraryView({
             <p className="text-sm font-semibold text-sky-800">Itinerary Notes</p>
           </div>
           <ul className="space-y-1">
-            {itinerary.generationNotes.map((note, i) => (
+            {itinerary.generationNotes.map((note: string, i: number) => (
               <li key={i} className="text-xs text-sky-700">{note}</li>
             ))}
           </ul>
@@ -194,8 +196,8 @@ export function GeneratedItineraryView({
         {/* Day-by-day itinerary */}
         <div className="lg:col-span-2 space-y-8">
           {Object.entries(stopsByDay)
-            .sort(([a], [b]) => Number(a) - Number(b))
-            .map(([dayNum, stops]) => (
+            .sort(([a]: [string, GeneratedStop[]], [b]: [string, GeneratedStop[]]) => Number(a) - Number(b))
+            .map(([dayNum, stops]: [string, GeneratedStop[]]) => (
               <ItineraryDayCard
                 key={dayNum}
                 dayNumber={Number(dayNum)}

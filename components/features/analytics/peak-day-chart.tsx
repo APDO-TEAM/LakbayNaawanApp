@@ -15,7 +15,7 @@ interface PeakDayChartProps {
 }
 
 export function PeakDayChart({ data }: PeakDayChartProps) {
-  const hasData = data.some((d) => d.visits > 0)
+  const hasData = data.some((d: PeakDayData) => d.visits > 0)
 
   if (!hasData) {
     return (
@@ -26,8 +26,8 @@ export function PeakDayChart({ data }: PeakDayChartProps) {
     )
   }
 
-  const totalWeekend = data.filter((d) => d.isWeekend).reduce((s, d) => s + d.visits, 0)
-  const totalWeekday = data.filter((d) => !d.isWeekend).reduce((s, d) => s + d.visits, 0)
+  const totalWeekend = data.filter((d: PeakDayData) => d.isWeekend).reduce((s: number, d: PeakDayData) => s + d.visits, 0)
+  const totalWeekday = data.filter((d: PeakDayData) => !d.isWeekend).reduce((s: number, d: PeakDayData) => s + d.visits, 0)
   const total = totalWeekend + totalWeekday || 1
   const weekendPct = Math.round((totalWeekend / total) * 100)
 
@@ -43,7 +43,7 @@ export function PeakDayChart({ data }: PeakDayChartProps) {
             contentStyle={{ borderRadius: "10px", border: "1px solid #E7E5E4", fontSize: 12 }}
           />
           <Bar dataKey="visits" name="Groups" radius={[3, 3, 0, 0]}>
-            {data.map((entry) => (
+            {data.map((entry: PeakDayData) => (
               <Cell key={entry.day} fill={entry.isWeekend ? "#0284C7" : "#059669"} />
             ))}
           </Bar>

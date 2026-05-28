@@ -291,7 +291,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No preference</SelectItem>
-                    {TRANSPORT_OPTIONS.map((opt) => (
+                    {TRANSPORT_OPTIONS.map((opt: (typeof TRANSPORT_OPTIONS)[number]) => (
                       <SelectItem key={opt.value} value={opt.value}>
                         <span className="font-medium">{opt.label}</span>
                         <span className="text-stone-400 ml-1.5 text-xs">— {opt.sub}</span>
@@ -307,7 +307,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
           <div className="space-y-2">
             <Label className="text-sm font-semibold text-stone-700">Trip Pace</Label>
             <div className="grid grid-cols-3 gap-3">
-              {PACE_OPTIONS.map((opt) => {
+              {PACE_OPTIONS.map((opt: (typeof PACE_OPTIONS)[number]) => {
                 const Icon = opt.icon
                 const active = pace === opt.value
                 return (

@@ -69,7 +69,7 @@ export function DestinationsFilter({ categories }: { categories: Category[] }) {
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="ALL">All Categories</SelectItem>
-          {categories.map((c) => (
+          {categories.map((c: Category) => (
             <SelectItem key={c.id} value={c.id}>
               {c.name}
             </SelectItem>

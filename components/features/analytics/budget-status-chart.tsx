@@ -20,7 +20,7 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 export function BudgetStatusChart({ data }: BudgetStatusChartProps) {
-  const total = data.reduce((sum, d) => sum + d.count, 0)
+  const total = data.reduce((sum: number, d: { status: string; count: number }) => sum + d.count, 0)
 
   if (total === 0) {
     return (
@@ -31,7 +31,7 @@ export function BudgetStatusChart({ data }: BudgetStatusChartProps) {
     )
   }
 
-  const chartData = data.map((d) => ({
+  const chartData = data.map((d: { status: string; count: number }) => ({
     name: STATUS_LABELS[d.status] ?? d.status,
     value: d.count,
     color: STATUS_COLORS[d.status] ?? "#6B7280",
@@ -49,7 +49,7 @@ export function BudgetStatusChart({ data }: BudgetStatusChartProps) {
           paddingAngle={3}
           dataKey="value"
         >
-          {chartData.map((entry, idx) => (
+          {chartData.map((entry: { name: string; value: number; color: string }, idx: number) => (
             <Cell key={idx} fill={entry.color} />
           ))}
         </Pie>

@@ -207,10 +207,10 @@ export default async function AdminDashboardPage() {
         </CardHeader>
         <CardContent>
           <QRSourceCard
-            qrCount={demographics.bySource.find(s => s.source === "QR")?.count ?? 0}
-            manualCount={demographics.bySource.find(s => s.source === "MANUAL")?.count ?? 0}
-            qrHeadcount={demographics.bySource.find(s => s.source === "QR")?.headcount ?? 0}
-            manualHeadcount={demographics.bySource.find(s => s.source === "MANUAL")?.headcount ?? 0}
+            qrCount={demographics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "QR")?.count ?? 0}
+            manualCount={demographics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "MANUAL")?.count ?? 0}
+            qrHeadcount={demographics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "QR")?.headcount ?? 0}
+            manualHeadcount={demographics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "MANUAL")?.headcount ?? 0}
           />
         </CardContent>
       </Card>

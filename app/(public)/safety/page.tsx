@@ -166,7 +166,7 @@ export default async function SafetyPage() {
           </div>
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
             <div className="space-y-3">
-              {SAFETY_TIPS.map((tip, i) => (
+              {SAFETY_TIPS.map((tip: string, i: number) => (
                 <div key={i} className="flex items-start gap-3">
                   <CheckCircle2 className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-stone-700 text-sm leading-relaxed">{tip}</p>
@@ -190,7 +190,7 @@ export default async function SafetyPage() {
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {WEATHER_TIPS.map(({ season, tip }) => (
+            {WEATHER_TIPS.map(({ season, tip }: { season: string; tip: string }) => (
               <div key={season} className="rounded-2xl border border-sky-200 bg-sky-50 p-5">
                 <p className="font-bold text-sky-700 text-sm mb-2">{season}</p>
                 <p className="text-stone-600 text-sm leading-relaxed">{tip}</p>
@@ -214,7 +214,7 @@ export default async function SafetyPage() {
           </div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
             <div className="space-y-3">
-              {ECO_REMINDERS.map((r, i) => (
+              {ECO_REMINDERS.map((r: string, i: number) => (
                 <div key={i} className="flex items-start gap-3">
                   <Leaf className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
                   <p className="text-stone-700 text-sm leading-relaxed">{r}</p>

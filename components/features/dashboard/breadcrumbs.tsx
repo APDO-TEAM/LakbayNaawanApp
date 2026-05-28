@@ -31,7 +31,7 @@ export function Breadcrumbs() {
 
   if (segments.length <= 1) return null
 
-  const crumbs = segments.map((seg, i) => ({
+  const crumbs = segments.map((seg: string, i: number) => ({
     label: formatSegment(seg),
     href: "/" + segments.slice(0, i + 1).join("/"),
     isLast: i === segments.length - 1,
@@ -49,7 +49,7 @@ export function Breadcrumbs() {
             <Home className="h-3.5 w-3.5" />
           </Link>
         </li>
-        {crumbs.map(({ label, href, isLast }) => (
+        {crumbs.map(({ label, href, isLast }: { label: string; href: string; isLast: boolean }) => (
           <li key={href} className="flex items-center gap-1">
             <ChevronRight className="h-3.5 w-3.5 text-stone-300" />
             {isLast ? (

@@ -21,6 +21,8 @@ import { CostBreakdownCard } from "@/components/features/itinerary/cost-breakdow
 import { BudgetHealthIndicator } from "@/components/features/itinerary/budget-health-indicator"
 import { ItineraryMapPreview } from "@/components/features/itinerary/itinerary-map-preview"
 import { THEMES } from "@/components/features/itinerary/theme-selector"
+
+type ThemeItem = (typeof THEMES)[number]
 import { PrintShareButtons } from "./print-share-buttons"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 import type { BudgetStatus } from "@prisma/client"
@@ -34,7 +36,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const itinerary = await getPublicItinerary(shareToken)
   if (!itinerary) return { title: "Itinerary Not Found" }
 
-  const themeLabel = THEMES.find((t) => t.value === itinerary.theme)?.label ?? itinerary.theme
+  const themeLabel = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)?.label ?? itinerary.theme
 
   return {
     title: itinerary.name,
@@ -52,16 +54,16 @@ export default async function PublicItineraryPage({ params }: PageProps) {
 
   if (!itinerary) notFound()
 
-  const themeConfig = THEMES.find((t) => t.value === itinerary.theme)
+  const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
 
   // Group stops by day
-  const stopsByDay: Record<number, (typeof itinerary.stops)> = {}
+  const stopsByDay: Record<number, ItineraryStop[]> = {}
   for (const stop of itinerary.stops) {
     if (!stopsByDay[stop.dayNumber]) stopsByDay[stop.dayNumber] = []
     stopsByDay[stop.dayNumber].push(stop)
   }
 
-  const mapStops = itinerary.stops.map((s) => ({
+  const mapStops = itinerary.stops.map((s: ItineraryStop) => ({
     name: s.spot.name,
     lat: s.spot.lat,
     lng: s.spot.lng,
@@ -157,8 +159,8 @@ export default async function PublicItineraryPage({ params }: PageProps) {
           {/* Day-by-day */}
           <div className="lg:col-span-2 space-y-10">
             {Object.entries(stopsByDay)
-              .sort(([a], [b]) => Number(a) - Number(b))
-              .map(([dayNum, stops]) => {
+              .sort(([a]: [string, ItineraryStop[]], [b]: [string, ItineraryStop[]]) => Number(a) - Number(b))
+              .map(([dayNum, stops]: [string, ItineraryStop[]]) => {
                 const dayDate = itinerary.startDate
                   ? (() => {
                       try {

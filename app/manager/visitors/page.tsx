@@ -92,7 +92,7 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
             { label: "All", value: "" },
             { label: "QR", value: "QR" },
             { label: "Manual", value: "MANUAL" },
-          ].map(({ label, value }) => (
+          ].map(({ label, value }: { label: string; value: string }) => (
             <Link
               key={label}
               href={buildUrl({ source: value || undefined, page: "1" })}

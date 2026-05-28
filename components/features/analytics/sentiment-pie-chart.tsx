@@ -27,7 +27,7 @@ export function SentimentPieChart({ positive, neutral, negative }: SentimentPieC
     { name: "Positive", value: positive, color: COLORS.POSITIVE },
     { name: "Neutral", value: neutral, color: COLORS.NEUTRAL },
     { name: "Negative", value: negative, color: COLORS.NEGATIVE },
-  ].filter((d) => d.value > 0)
+  ].filter((d: { name: string; value: number; color: string }) => d.value > 0)
 
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -41,7 +41,7 @@ export function SentimentPieChart({ positive, neutral, negative }: SentimentPieC
           paddingAngle={3}
           dataKey="value"
         >
-          {data.map((entry, idx) => (
+          {data.map((entry: { name: string; value: number; color: string }, idx: number) => (
             <Cell key={idx} fill={entry.color} />
           ))}
         </Pie>

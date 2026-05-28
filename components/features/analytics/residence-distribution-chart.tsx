@@ -8,7 +8,7 @@ interface ResidenceDistributionChartProps {
 }
 
 export function ResidenceDistributionChart({ data }: ResidenceDistributionChartProps) {
-  if (data.length === 0 || data.every((d) => !d.residence || d.residence === "Unknown")) {
+  if (data.length === 0 || data.every((d: { residence: string; headcount: number }) => !d.residence || d.residence === "Unknown")) {
     return (
       <div className="flex flex-col items-center justify-center h-48 text-stone-400">
         <Globe className="h-8 w-8 mb-2" />
@@ -18,9 +18,9 @@ export function ResidenceDistributionChart({ data }: ResidenceDistributionChartP
   }
 
   const top = data
-    .filter((d) => d.residence && d.residence !== "Unknown")
+    .filter((d: { residence: string; headcount: number }) => d.residence && d.residence !== "Unknown")
     .slice(0, 8)
-    .map((d) => ({
+    .map((d: { residence: string; headcount: number }) => ({
       name: d.residence.length > 14 ? d.residence.slice(0, 12) + "…" : d.residence,
       headcount: d.headcount,
     }))

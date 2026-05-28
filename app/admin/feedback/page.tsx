@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import type React from "react"
 import Link from "next/link"
 import { MessageSquare, Star, Download, ThumbsUp, Minus, ThumbsDown } from "lucide-react"
 import type { FeedbackSentiment } from "@prisma/client"
@@ -79,7 +80,7 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
           { label: "Positive", value: formatNumber(posCount), icon: ThumbsUp, color: "text-emerald-600", bg: "bg-emerald-50" },
           { label: "Neutral", value: formatNumber(neuCount), icon: Minus, color: "text-amber-600", bg: "bg-amber-50" },
           { label: "Negative", value: formatNumber(negCount), icon: ThumbsDown, color: "text-red-600", bg: "bg-red-50" },
-        ].map(({ label, value, icon: Icon, color, bg }) => (
+        ].map(({ label, value, icon: Icon, color, bg }: { label: string; value: string; icon: React.FC<{ className?: string }>; color: string; bg: string }) => (
           <div key={label} className="bg-white rounded-2xl border border-stone-200 p-4 flex items-center gap-3">
             <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${bg} shrink-0`}>
               <Icon className={`h-5 w-5 ${color}`} />
@@ -97,7 +98,7 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
           <Input name="search" placeholder="Search feedback…" defaultValue={params.search ?? ""} />
         </form>
         <div className="flex flex-wrap gap-2">
-          {["ALL", "POSITIVE", "NEUTRAL", "NEGATIVE"].map((s) => (
+          {["ALL", "POSITIVE", "NEUTRAL", "NEGATIVE"].map((s: string) => (
             <Link
               key={s}
               href={buildUrl({ sentiment: s === "ALL" ? undefined : s, page: "1" })}

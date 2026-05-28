@@ -117,7 +117,7 @@ export function FareRatesTable({ fares }: { fares: Fare[] }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {fares.map((f) => (
+              {fares.map((f: Fare) => (
                 <TableRow key={f.id} className="hover:bg-stone-50">
                   <TableCell>
                     <p className="text-sm font-medium text-stone-900">{f.originName}</p>
@@ -171,7 +171,7 @@ export function FareRatesTable({ fares }: { fares: Fare[] }) {
               <Select defaultValue={editFare?.transportType} onValueChange={(v) => setValue("transportType", v as TransportType)}>
                 <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                 <SelectContent>
-                  {Object.entries(TRANSPORT_LABELS).map(([k, v]) => (
+                  {Object.entries(TRANSPORT_LABELS).map(([k, v]: [string, string]) => (
                     <SelectItem key={k} value={k}>{v}</SelectItem>
                   ))}
                 </SelectContent>

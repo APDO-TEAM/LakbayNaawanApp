@@ -56,7 +56,7 @@ export async function GET(_req: NextRequest) {
 
       csvRows = [
         "Visitor Name,Group Size,Male,Female,Residence,Province,Country,Purpose,Source,Spot,Date",
-        ...logs.map((l) =>
+        ...logs.map((l: (typeof logs)[number]) =>
           [
             l.visitorName ?? "",
             l.groupSize,
@@ -69,7 +69,7 @@ export async function GET(_req: NextRequest) {
             l.source,
             l.spot.name,
             l.visitedAt.toISOString().split("T")[0],
-          ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")
+          ].map((v: string | number) => `"${String(v).replace(/"/g, '""')}"`).join(",")
         ),
       ]
     } else if (type === "feedback") {
@@ -86,7 +86,7 @@ export async function GET(_req: NextRequest) {
 
       csvRows = [
         "Visitor Name,Rating,Sentiment,Comment,Source,Reviewed,Spot,Date",
-        ...fb.map((f) =>
+        ...fb.map((f: (typeof fb)[number]) =>
           [
             f.visitorName ?? "",
             f.rating,
@@ -96,7 +96,7 @@ export async function GET(_req: NextRequest) {
             f.isReviewed ? "Yes" : "No",
             f.spot.name,
             f.createdAt.toISOString().split("T")[0],
-          ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")
+          ].map((v: string | number) => `"${String(v).replace(/"/g, '""')}"`).join(",")
         ),
       ]
     }

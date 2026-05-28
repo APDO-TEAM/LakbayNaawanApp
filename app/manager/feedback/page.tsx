@@ -33,7 +33,7 @@ const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
 function RatingStars({ rating }: { rating: number }) {
   return (
     <div className="flex items-center gap-0.5">
-      {Array.from({ length: 5 }).map((_, i) => (
+      {Array.from({ length: 5 }).map((_: unknown, i: number) => (
         <Star
           key={i}
           className={`h-4 w-4 ${i < rating ? "fill-amber-400 text-amber-400" : "text-stone-200"}`}
@@ -97,7 +97,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
           />
         </form>
         <div className="flex flex-wrap gap-2">
-          {["ALL", "5", "4", "3", "2", "1"].map((r) => (
+          {["ALL", "5", "4", "3", "2", "1"].map((r: string) => (
             <Link
               key={r}
               href={buildUrl({ rating: r === "ALL" ? undefined : r, page: "1" })}

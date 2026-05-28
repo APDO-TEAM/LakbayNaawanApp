@@ -65,7 +65,7 @@ export function Footer() {
           <div>
             <h3 className="text-base font-bold text-white mb-4">Explore</h3>
             <ul className="space-y-3">
-              {EXPLORE_LINKS.map(({ href, label }) => (
+              {EXPLORE_LINKS.map(({ href, label }: { href: string; label: string }) => (
                 <li key={href}>
                   <Link
                     href={href}
@@ -81,7 +81,7 @@ export function Footer() {
           <div>
             <h3 className="text-base font-bold text-white mb-4">Visit</h3>
             <ul className="space-y-3">
-              {VISIT_LINKS.map(({ href, label }) => (
+              {VISIT_LINKS.map(({ href, label }: { href: string; label: string }) => (
                 <li key={href}>
                   <Link
                     href={href}
@@ -97,7 +97,7 @@ export function Footer() {
           <div>
             <h3 className="text-base font-bold text-white mb-4">Connect</h3>
             <ul className="space-y-3">
-              {CONNECT_LINKS.map(({ href, label }) => (
+              {CONNECT_LINKS.map(({ href, label }: { href: string; label: string }) => (
                 <li key={href}>
                   <Link
                     href={href}

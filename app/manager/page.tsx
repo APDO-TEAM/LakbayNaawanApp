@@ -140,10 +140,10 @@ export default async function ManagerDashboardPage() {
         </CardHeader>
         <CardContent>
           <QRSourceCard
-            qrCount={analytics.bySource.find(s => s.source === "QR")?.count ?? 0}
-            manualCount={analytics.bySource.find(s => s.source === "MANUAL")?.count ?? 0}
-            qrHeadcount={analytics.bySource.find(s => s.source === "QR")?.headcount ?? 0}
-            manualHeadcount={analytics.bySource.find(s => s.source === "MANUAL")?.headcount ?? 0}
+            qrCount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "QR")?.count ?? 0}
+            manualCount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "MANUAL")?.count ?? 0}
+            qrHeadcount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "QR")?.headcount ?? 0}
+            manualHeadcount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "MANUAL")?.headcount ?? 0}
           />
         </CardContent>
       </Card>

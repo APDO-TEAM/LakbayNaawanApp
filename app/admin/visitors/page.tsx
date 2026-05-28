@@ -72,7 +72,7 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
           { label: "Female", value: formatNumber(demographics.femaleCount) },
           { label: "Local", value: formatNumber(demographics.localHeadcount) },
           { label: "Foreign", value: formatNumber(demographics.foreignHeadcount) },
-        ].map(({ label, value }) => (
+        ].map(({ label, value }: { label: string; value: string }) => (
           <div key={label} className="bg-white rounded-2xl border border-stone-200 p-4 text-center">
             <p className="text-xl font-bold text-stone-900">{value}</p>
             <p className="text-xs text-stone-500 mt-0.5">{label}</p>
@@ -86,7 +86,7 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
           <Input name="search" placeholder="Search by name or residence…" defaultValue={params.search ?? ""} />
         </form>
         <div className="flex gap-2">
-          {[{ label: "All", value: "" }, { label: "QR", value: "QR" }, { label: "Manual", value: "MANUAL" }].map(({ label, value }) => (
+          {[{ label: "All", value: "" }, { label: "QR", value: "QR" }, { label: "Manual", value: "MANUAL" }].map(({ label, value }: { label: string; value: string }) => (
             <Link
               key={label}
               href={buildUrl({ source: value || undefined, page: "1" })}

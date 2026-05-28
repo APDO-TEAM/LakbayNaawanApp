@@ -36,7 +36,7 @@ export function AuditLogFilters({ currentAction }: { currentAction: string }) {
           <SelectValue placeholder="Filter by action" />
         </SelectTrigger>
         <SelectContent>
-          {ACTIONS.map((a) => (
+          {ACTIONS.map((a: string) => (
             <SelectItem key={a} value={a}>{a === "ALL" ? "All Actions" : a}</SelectItem>
           ))}
         </SelectContent>

@@ -83,7 +83,7 @@ export function PublicDestinationsFilter({
             <SelectValue placeholder="Sort by" />
           </SelectTrigger>
           <SelectContent>
-            {SORT_OPTIONS.map((o) => (
+            {SORT_OPTIONS.map((o: { value: SortOption; label: string }) => (
               <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
             ))}
           </SelectContent>
@@ -98,7 +98,7 @@ export function PublicDestinationsFilter({
             <SelectValue placeholder="Rating" />
           </SelectTrigger>
           <SelectContent>
-            {RATING_OPTIONS.map((o) => (
+            {RATING_OPTIONS.map((o: { value: string; label: string }) => (
               <SelectItem key={o.value} value={o.value || "any"}>{o.label}</SelectItem>
             ))}
           </SelectContent>
@@ -118,7 +118,7 @@ export function PublicDestinationsFilter({
           All
         </Badge>
 
-        {categories.map((cat) => (
+        {categories.map((cat: FilterItem) => (
           <Badge
             key={cat.id}
             variant="outline"

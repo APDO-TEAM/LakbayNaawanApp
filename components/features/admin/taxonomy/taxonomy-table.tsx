@@ -132,7 +132,7 @@ export function TaxonomyTable({ title, items, onSave }: TaxonomyTableProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item) => (
+              {items.map((item: TaxonomyItem) => (
                 <TableRow key={item.id} className="hover:bg-stone-50">
                   <TableCell className="font-medium text-stone-900">{item.name}</TableCell>
                   <TableCell className="hidden sm:table-cell text-xs text-stone-500">{item.slug}</TableCell>

@@ -42,7 +42,7 @@ export function ItineraryDayCard({ dayNumber, date, stops }: ItineraryDayCardPro
       </div>
 
       <div className="space-y-2 pl-5 border-l-2 border-emerald-100">
-        {stops.map((stop, idx) => (
+        {stops.map((stop: GeneratedStop, idx: number) => (
           <ItineraryStopCard
             key={stop.spot.id}
             stop={stop}

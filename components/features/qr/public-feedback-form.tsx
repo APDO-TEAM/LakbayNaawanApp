@@ -71,7 +71,7 @@ export function PublicFeedbackForm({ spotId, spotName, spotSlug }: PublicFeedbac
 
         {/* Rating recap */}
         <div className="flex gap-1 mb-4">
-          {[1, 2, 3, 4, 5].map((star) => (
+          {[1, 2, 3, 4, 5].map((star: number) => (
             <Star
               key={star}
               className={cn("h-7 w-7", star <= submittedRating ? "fill-amber-400 text-amber-400" : "text-stone-200")}
@@ -144,7 +144,7 @@ export function PublicFeedbackForm({ spotId, spotName, spotSlug }: PublicFeedbac
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <div className="flex gap-1" role="group" aria-label="Star rating">
-                  {[1, 2, 3, 4, 5].map((star) => (
+                  {[1, 2, 3, 4, 5].map((star: number) => (
                     <button
                       key={star}
                       type="button"

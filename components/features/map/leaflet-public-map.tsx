@@ -56,7 +56,7 @@ function AutoFit({ spots }: { spots: MapSpot[] }) {
       map.setView([spots[0].lat, spots[0].lng], 15)
       return
     }
-    const bounds = L.latLngBounds(spots.map((s) => [s.lat, s.lng] as LatLngTuple))
+    const bounds = L.latLngBounds(spots.map((s: MapSpot) => [s.lat, s.lng] as LatLngTuple))
     map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 })
   }, [map, spots])
   return null
@@ -113,7 +113,7 @@ export default function LeafletPublicMap({
       )}
 
       {/* Destination pins */}
-      {spots.map((spot) => {
+      {spots.map((spot: MapSpot) => {
         const color = spot.category?.color ?? "#059669"
         const isSelected = selectedSpot?.id === spot.id
         return (
