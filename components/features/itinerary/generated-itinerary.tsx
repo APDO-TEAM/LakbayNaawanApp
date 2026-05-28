@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useRef } from "react"
 import Link from "next/link"
 import {
   Save,
@@ -59,6 +59,8 @@ export function GeneratedItineraryView({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
   const [selectedDay, setSelectedDay] = useState(1)
+  const [savingImage, setSavingImage] = useState(false)
+  const printRef = useRef<HTMLDivElement>(null)
 
   const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
 
@@ -138,10 +140,40 @@ export function GeneratedItineraryView({
   }
 
   function handlePrint() {
+    // Temporarily add id to the print root so CSS can target it
+    const el = printRef.current
+    if (!el) { window.print(); return }
+    el.id = "itinerary-print-root"
     window.print()
+    // Remove after print dialog closes
+    setTimeout(() => { el.removeAttribute("id") }, 2000)
   }
 
-  const exportFileName = itineraryName.replace(/\s+/g, "-").toLowerCase() + "-naawan"
+  async function handleSaveImage() {
+    const el = printRef.current
+    if (!el) return
+    setSavingImage(true)
+    try {
+      const { default: html2canvas } = await import("html2canvas")
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#f8f8f8",
+        logging: false,
+        windowWidth: 800,
+      })
+      const link = document.createElement("a")
+      link.download = `${exportFileName}.png`
+      link.href = canvas.toDataURL("image/png")
+      link.click()
+    } catch {
+      // fallback to print
+      handlePrint()
+    }
+    setSavingImage(false)
+  }
+
+  const exportFileName = `Naawan-Itinerary-${itinerary.numberOfDays}Days-${itinerary.startDate ?? "trip"}`
 
   // Build Google Maps URL from stops
   function buildGoogleMapsUrl() {
@@ -154,7 +186,7 @@ export function GeneratedItineraryView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={printRef}>
       {/* Success banner */}
       <div className="flex items-center gap-2 rounded-xl bg-green-50 border border-green-200 px-4 py-3">
         <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
@@ -388,7 +420,7 @@ export function GeneratedItineraryView({
       )}
 
       {/* Bottom action buttons */}
-      <div className="flex flex-wrap gap-3 pt-2 print:hidden">
+      <div className="flex flex-wrap gap-3 pt-2 print-hidden">
         <Button
           variant="outline"
           className="rounded-xl"
@@ -441,12 +473,20 @@ export function GeneratedItineraryView({
       </div>
 
       {/* Export section */}
-      <div className="rounded-2xl border border-stone-200 bg-white p-5 print:hidden">
-        <p className="text-sm font-bold text-stone-900 mb-3">Export Your Itinerary</p>
+      <div className="rounded-2xl border border-stone-200 bg-white p-5 print-hidden">
+        <div className="flex items-center gap-2 mb-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100">
+            <FileText className="h-4 w-4 text-stone-600" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-stone-900">Export Your Itinerary</p>
+            <p className="text-xs text-stone-500">Download for offline access or share with friends</p>
+          </div>
+        </div>
         <div className="flex flex-wrap gap-2 mb-3">
           <Button
             size="sm"
-            className="rounded-xl bg-red-600 hover:bg-red-700 text-white"
+            className="rounded-xl bg-red-600 hover:bg-red-700 text-white flex-1"
             onClick={handlePrint}
           >
             <FileText className="mr-1.5 h-4 w-4" />
@@ -454,14 +494,21 @@ export function GeneratedItineraryView({
           </Button>
           <Button
             size="sm"
-            className="rounded-xl bg-violet-600 hover:bg-violet-700 text-white"
-            onClick={handlePrint}
+            className="rounded-xl bg-violet-600 hover:bg-violet-700 text-white flex-1"
+            onClick={handleSaveImage}
+            disabled={savingImage}
           >
-            <FileImage className="mr-1.5 h-4 w-4" />
-            Save as Image
+            {savingImage ? (
+              <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Saving…</>
+            ) : (
+              <><FileImage className="mr-1.5 h-4 w-4" />Save as Image</>
+            )}
           </Button>
         </div>
-        <p className="text-xs text-stone-400">File: {exportFileName}.pdf / {exportFileName}.png</p>
+        <div className="flex items-center justify-between rounded-lg bg-stone-50 border border-stone-100 px-3 py-2">
+          <p className="text-xs text-stone-500 font-mono truncate">{exportFileName}</p>
+          <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5 ml-2 shrink-0">Ready</span>
+        </div>
       </div>
 
       {/* Save dialog */}

@@ -134,96 +134,31 @@
     size: A4 portrait;
   }
 
-  /* Hide all chrome */
-  nav,
-  footer,
-  header[class*="sticky"],
-  .print\:hidden,
-  [data-print-hide] {
+  /* Hide EVERYTHING except the itinerary print root */
+  body > * {
     display: none !important;
   }
 
-  .print\:block { display: block !important; }
-  .print\:bg-white { background-color: white !important; }
+  #itinerary-print-root,
+  #itinerary-print-root * {
+    display: revert !important;
+  }
 
-  /* Reset backgrounds for print */
+  #itinerary-print-root .print-hidden {
+    display: none !important;
+  }
+
   body {
     background-color: white !important;
     color: black !important;
-    font-size: 12pt;
+    font-size: 11pt;
     line-height: 1.5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  /* Itinerary-specific print layout */
-  .itinerary-print-header {
-    display: block !important;
-    border-bottom: 2px solid #059669;
-    padding-bottom: 12pt;
-    margin-bottom: 16pt;
-  }
+  a { color: inherit !important; text-decoration: none !important; }
+  * { box-shadow: none !important; text-shadow: none !important; }
 
-  .itinerary-print-header h1 {
-    font-size: 18pt;
-    font-weight: bold;
-    color: #064e3b;
-    margin: 0 0 4pt 0;
-  }
-
-  .itinerary-print-header p {
-    font-size: 10pt;
-    color: #374151;
-    margin: 0;
-  }
-
-  /* Day sections */
-  .itinerary-day-section {
-    page-break-inside: avoid;
-    break-inside: avoid;
-    margin-bottom: 16pt;
-  }
-
-  /* Stop cards */
-  .itinerary-stop-card {
-    page-break-inside: avoid;
-    break-inside: avoid;
-    border: 1px solid #e5e7eb;
-    border-radius: 6pt;
-    padding: 8pt;
-    margin-bottom: 6pt;
-    background: white !important;
-  }
-
-  /* Cost summary table */
-  .itinerary-cost-summary {
-    page-break-before: avoid;
-    break-before: avoid;
-    margin-top: 16pt;
-    border-top: 1pt solid #d1d5db;
-    padding-top: 12pt;
-  }
-
-  /* Ensure links are not blue underlined */
-  a {
-    color: inherit !important;
-    text-decoration: none !important;
-  }
-
-  /* Remove shadows and gradients */
-  * {
-    box-shadow: none !important;
-    text-shadow: none !important;
-  }
-
-  /* Page numbers */
-  @page {
-    @bottom-center {
-      content: "LakbayNaawan · Page " counter(page) " of " counter(pages);
-      font-size: 9pt;
-      color: #6b7280;
-    }
-  }
-
-  .rounded-2xl, .rounded-xl, .rounded-lg {
-    border-radius: 4pt;
-  }
+  .rounded-2xl, .rounded-xl, .rounded-lg { border-radius: 4pt; }
 }
