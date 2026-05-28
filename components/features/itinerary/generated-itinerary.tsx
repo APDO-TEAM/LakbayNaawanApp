@@ -4,7 +4,6 @@ import { useState, useTransition } from "react"
 import Link from "next/link"
 import {
   Save,
-  Printer,
   Share2,
   RotateCcw,
   Check,
@@ -12,29 +11,36 @@ import {
   MapPin,
   Users,
   CalendarDays,
-  Info,
+  Sparkles,
+  CheckCircle2,
+  ShieldCheck,
+  Map,
+  Navigation,
+  Phone,
+  AlertTriangle,
+  Bus,
+  UtensilsCrossed,
   ExternalLink,
+  FileImage,
+  FileText,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { ItineraryDayCard } from "./itinerary-day-card"
-import { CostBreakdownCard } from "./cost-breakdown-card"
-import { BudgetHealthIndicator } from "./budget-health-indicator"
-import { ItineraryMapPreview } from "./itinerary-map-preview"
+import { ItineraryDayCard, DayTabs } from "./itinerary-day-card"
 import { THEMES } from "./theme-selector"
-
-type ThemeItem = (typeof THEMES)[number]
 import type { GeneratedItinerary, GeneratedStop } from "@/lib/services/itinerary.service"
 import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
+import { cn } from "@/lib/utils"
+
+type ThemeItem = (typeof THEMES)[number]
 
 interface GeneratedItineraryViewProps {
   itinerary: GeneratedItinerary
@@ -51,6 +57,8 @@ export function GeneratedItineraryView({
   const [saved, setSaved] = useState<{ id: string; shareToken: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
+  const [selectedDay, setSelectedDay] = useState(1)
 
   const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
 
@@ -61,15 +69,17 @@ export function GeneratedItineraryView({
     stopsByDay[stop.dayNumber].push(stop)
   }
 
-  // Map stops
-  const mapStops = itinerary.stops.map((s: GeneratedStop) => ({
-    name: s.spot.name,
-    lat: s.spot.lat,
-    lng: s.spot.lng,
-    order: (s.dayNumber - 1) * 10 + s.order,
-    dayNumber: s.dayNumber,
-    color: s.spot.category?.color ?? "#059669",
-  }))
+  const currentDayStops = stopsByDay[selectedDay] ?? []
+  const totalDestinations = itinerary.stops.length
+  const budgetPercent = itinerary.budget > 0
+    ? Math.min(100, Math.round((itinerary.totalEstimatedCost / itinerary.budget) * 100))
+    : 0
+  const remaining = itinerary.budget - itinerary.totalEstimatedCost
+
+  // Day budget estimate
+  const dayBudget = itinerary.numberOfDays > 0
+    ? Math.round(itinerary.totalEstimatedCost / itinerary.numberOfDays)
+    : itinerary.totalEstimatedCost
 
   function handleSave() {
     setSaveError(null)
@@ -131,58 +141,164 @@ export function GeneratedItineraryView({
     window.print()
   }
 
+  const exportFileName = itineraryName.replace(/\s+/g, "-").toLowerCase() + "-naawan"
+
+  // Build Google Maps URL from stops
+  function buildGoogleMapsUrl() {
+    const stops = itinerary.stops.filter((s: GeneratedStop) => s.spot.lat !== 0 && s.spot.lng !== 0)
+    if (stops.length === 0) return "https://maps.google.com"
+    const waypoints = stops.slice(1, -1).map((s: GeneratedStop) => `${s.spot.lat},${s.spot.lng}`).join("|")
+    const origin = `${stops[0].spot.lat},${stops[0].spot.lng}`
+    const destination = `${stops[stops.length - 1].spot.lat},${stops[stops.length - 1].spot.lng}`
+    return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}${waypoints ? `&waypoints=${waypoints}` : ""}&travelmode=driving`
+  }
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-emerald-950 rounded-2xl p-6 text-white">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            {themeConfig && (
-              <Badge
-                className="mb-3 rounded-full text-xs border-0"
-                style={{ backgroundColor: themeConfig.color + "33", color: themeConfig.color === "#059669" ? "#6EE7B7" : themeConfig.color }}
-              >
-                {themeConfig.label}
-              </Badge>
-            )}
-            <h2 className="text-2xl font-bold leading-tight">Your Naawan Itinerary</h2>
-            <div className="flex flex-wrap gap-4 mt-3 text-emerald-300 text-sm">
-              <span className="flex items-center gap-1.5">
-                <CalendarDays className="h-4 w-4" />
-                {formatDate(itinerary.startDate)} · {itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Users className="h-4 w-4" />
-                {itinerary.groupSize} person{itinerary.groupSize !== 1 ? "s" : ""}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-4 w-4" />
-                {itinerary.startingLocation}
-              </span>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-emerald-400 text-sm">Total Estimated</p>
-            <p className="text-3xl font-bold">{formatCurrency(itinerary.totalEstimatedCost)}</p>
-            <p className="text-xs text-emerald-400 mt-1">of {formatCurrency(itinerary.budget)} budget</p>
-          </div>
-        </div>
+      {/* Success banner */}
+      <div className="flex items-center gap-2 rounded-xl bg-green-50 border border-green-200 px-4 py-3">
+        <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
+        <p className="text-sm font-semibold text-green-800">✓ Itinerary Generated Successfully</p>
       </div>
 
-      {/* Budget health */}
-      <BudgetHealthIndicator
-        budget={itinerary.budget}
-        estimated={itinerary.totalEstimatedCost}
-        status={itinerary.budgetStatus}
+      {/* Header card */}
+      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        <h2 className="text-2xl font-bold text-stone-900 mb-4">Your Naawan Adventure Plan</h2>
+        <div className="flex flex-wrap gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-stone-700">
+            <CalendarDays className="h-4 w-4 text-violet-500" />
+            {itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-stone-700">
+            <MapPin className="h-4 w-4 text-violet-500" />
+            {totalDestinations} Destinations
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-stone-700">
+            <Sparkles className="h-4 w-4 text-violet-500" />
+            {itinerary.groupSize} Traveler{itinerary.groupSize !== 1 ? "s" : ""}
+          </span>
+          {themeConfig && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-white"
+              style={{ backgroundColor: themeConfig.color }}
+            >
+              {themeConfig.label}
+            </span>
+          )}
+        </div>
+        {itinerary.startDate && (
+          <p className="text-sm text-stone-500 mt-3">
+            Starting {formatDate(itinerary.startDate)} · From {itinerary.startingLocation}
+          </p>
+        )}
+      </div>
+
+      {/* Day tabs */}
+      {itinerary.numberOfDays > 1 && (
+        <DayTabs
+          totalDays={itinerary.numberOfDays}
+          stopsByDay={stopsByDay}
+          selectedDay={selectedDay}
+          onSelect={setSelectedDay}
+        />
+      )}
+
+      {/* Current day card */}
+      <ItineraryDayCard
+        dayNumber={selectedDay}
+        totalDays={itinerary.numberOfDays}
+        date={itinerary.startDate}
+        stops={currentDayStops}
+        startingLocation={itinerary.startingLocation}
+        dayBudget={dayBudget}
+        groupSize={itinerary.groupSize}
       />
+
+      {/* Budget Overview */}
+      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-green-100">
+            <ShieldCheck className="h-5 w-5 text-green-600" />
+          </div>
+          <h3 className="text-base font-bold text-stone-900">Budget Overview</h3>
+        </div>
+
+        {/* Progress bar */}
+        <div className="space-y-2 mb-5">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-stone-600">{budgetPercent}% of budget used</span>
+            <span className={cn("font-semibold", remaining >= 0 ? "text-green-600" : "text-red-600")}>
+              {remaining >= 0 ? "Under budget" : "Over budget"}
+            </span>
+          </div>
+          <div className="h-3 rounded-full bg-stone-100 overflow-hidden">
+            <div
+              className={cn("h-full rounded-full transition-all duration-500", remaining >= 0 ? "bg-green-500" : "bg-red-500")}
+              style={{ width: `${budgetPercent}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Stats boxes */}
+        <div className="grid grid-cols-3 gap-3 mb-5">
+          <div className="rounded-xl bg-stone-50 border border-stone-100 p-3 text-center">
+            <p className="text-xs text-stone-500 mb-1">Total Cost</p>
+            <p className="font-bold text-stone-900 text-sm">{formatCurrency(itinerary.totalEstimatedCost)}</p>
+          </div>
+          <div className="rounded-xl bg-stone-50 border border-stone-100 p-3 text-center">
+            <p className="text-xs text-stone-500 mb-1">Your Budget</p>
+            <p className="font-bold text-stone-900 text-sm">{formatCurrency(itinerary.budget)}</p>
+          </div>
+          <div className={cn("rounded-xl border p-3 text-center", remaining >= 0 ? "bg-green-50 border-green-100" : "bg-red-50 border-red-100")}>
+            <p className="text-xs text-stone-500 mb-1">Remaining</p>
+            <p className={cn("font-bold text-sm", remaining >= 0 ? "text-green-700" : "text-red-700")}>
+              {formatCurrency(Math.abs(remaining))}
+            </p>
+            <p className={cn("text-[10px] font-medium", remaining >= 0 ? "text-green-600" : "text-red-600")}>
+              {remaining >= 0 ? "Under budget" : "Over budget"}
+            </p>
+          </div>
+        </div>
+
+        {/* Cost breakdown rows */}
+        <div className="space-y-2 border-t border-stone-100 pt-4 mb-4">
+          <div className="flex items-center justify-between text-sm">
+            <div className="flex items-center gap-2 text-stone-600">
+              <Bus className="h-4 w-4 text-blue-500" />
+              Destinations &amp; Transport
+            </div>
+            <span className="font-semibold text-stone-900">
+              {formatCurrency(itinerary.totalEntranceCost + itinerary.totalTransportCost)}
+            </span>
+          </div>
+          {itinerary.totalMealCost > 0 && (
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2 text-stone-600">
+                <UtensilsCrossed className="h-4 w-4 text-amber-500" />
+                Meals
+              </div>
+              <span className="font-semibold text-stone-900">{formatCurrency(itinerary.totalMealCost)}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Budget status banner */}
+        <div className={cn(
+          "rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2",
+          remaining >= 0 ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
+        )}>
+          {remaining >= 0 ? (
+            <><CheckCircle2 className="h-4 w-4" /> Budget Approved! You have {formatCurrency(remaining)} to spare.</>
+          ) : (
+            <><AlertTriangle className="h-4 w-4" /> You are {formatCurrency(Math.abs(remaining))} over budget.</>
+          )}
+        </div>
+      </div>
 
       {/* Generation notes */}
       {itinerary.generationNotes.length > 0 && (
         <div className="bg-sky-50 rounded-2xl border border-sky-200 p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Info className="h-4 w-4 text-sky-600" />
-            <p className="text-sm font-semibold text-sky-800">Itinerary Notes</p>
-          </div>
+          <p className="text-sm font-semibold text-sky-800 mb-2">Itinerary Notes</p>
           <ul className="space-y-1">
             {itinerary.generationNotes.map((note: string, i: number) => (
               <li key={i} className="text-xs text-sky-700">{note}</li>
@@ -191,59 +307,35 @@ export function GeneratedItineraryView({
         </div>
       )}
 
-      {/* Main content: itinerary + sidebar */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Day-by-day itinerary */}
-        <div className="lg:col-span-2 space-y-8">
-          {Object.entries(stopsByDay)
-            .sort(([a]: [string, GeneratedStop[]], [b]: [string, GeneratedStop[]]) => Number(a) - Number(b))
-            .map(([dayNum, stops]: [string, GeneratedStop[]]) => (
-              <ItineraryDayCard
-                key={dayNum}
-                dayNumber={Number(dayNum)}
-                date={itinerary.startDate}
-                stops={stops}
-              />
-            ))}
-        </div>
-
-        {/* Sidebar */}
-        <div className="space-y-4">
-          <CostBreakdownCard
-            totalEntranceCost={itinerary.totalEntranceCost}
-            totalTransportCost={itinerary.totalTransportCost}
-            totalMealCost={itinerary.totalMealCost}
-            totalEstimatedCost={itinerary.totalEstimatedCost}
-            budget={itinerary.budget}
-            budgetStatus={itinerary.budgetStatus}
-            groupSize={itinerary.groupSize}
-          />
-
-          {/* Map preview */}
-          {mapStops.length > 0 && (
-            <ItineraryMapPreview stops={mapStops} className="h-56" />
-          )}
-        </div>
-      </div>
-
-      {/* Action bar */}
+      {/* Bottom action buttons */}
       <div className="flex flex-wrap gap-3 pt-2 print:hidden">
+        <Button
+          variant="outline"
+          className="rounded-xl"
+          onClick={onStartOver}
+        >
+          <RotateCcw className="mr-2 h-4 w-4" />
+          Generate New Plan
+        </Button>
+
+        <Button
+          className="rounded-xl bg-green-800 hover:bg-green-900 text-white"
+          onClick={() => setMapOpen(true)}
+        >
+          <Map className="mr-2 h-4 w-4" />
+          ✦ View Interactive Map
+        </Button>
+
         {saved ? (
           <>
             <Button
               onClick={handleCopyLink}
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="rounded-xl bg-violet-600 hover:bg-violet-700 text-white"
             >
               {copied ? (
-                <>
-                  <Check className="mr-2 h-4 w-4" />
-                  Copied!
-                </>
+                <><Check className="mr-2 h-4 w-4" />Copied!</>
               ) : (
-                <>
-                  <Share2 className="mr-2 h-4 w-4" />
-                  Copy Share Link
-                </>
+                <><Share2 className="mr-2 h-4 w-4" />Copy Share Link</>
               )}
             </Button>
             <Button asChild variant="outline" className="rounded-xl">
@@ -256,7 +348,7 @@ export function GeneratedItineraryView({
         ) : (
           <Button
             onClick={() => setSaveOpen(true)}
-            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="rounded-xl bg-violet-600 hover:bg-violet-700 text-white"
           >
             <Save className="mr-2 h-4 w-4" />
             Save Itinerary
@@ -264,14 +356,32 @@ export function GeneratedItineraryView({
         )}
 
         <Button variant="outline" className="rounded-xl" onClick={handlePrint}>
-          <Printer className="mr-2 h-4 w-4" />
-          Print
+          Print / Share
         </Button>
+      </div>
 
-        <Button variant="outline" className="rounded-xl" onClick={onStartOver}>
-          <RotateCcw className="mr-2 h-4 w-4" />
-          Start Over
-        </Button>
+      {/* Export section */}
+      <div className="rounded-2xl border border-stone-200 bg-white p-5 print:hidden">
+        <p className="text-sm font-bold text-stone-900 mb-3">Export Your Itinerary</p>
+        <div className="flex flex-wrap gap-2 mb-3">
+          <Button
+            size="sm"
+            className="rounded-xl bg-red-600 hover:bg-red-700 text-white"
+            onClick={handlePrint}
+          >
+            <FileText className="mr-1.5 h-4 w-4" />
+            Save as PDF
+          </Button>
+          <Button
+            size="sm"
+            className="rounded-xl bg-violet-600 hover:bg-violet-700 text-white"
+            onClick={handlePrint}
+          >
+            <FileImage className="mr-1.5 h-4 w-4" />
+            Save as Image
+          </Button>
+        </div>
+        <p className="text-xs text-stone-400">File: {exportFileName}.pdf / {exportFileName}.png</p>
       </div>
 
       {/* Save dialog */}
@@ -304,18 +414,97 @@ export function GeneratedItineraryView({
                 Cancel
               </Button>
               <Button
-                className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white"
                 onClick={handleSave}
                 disabled={isPending || !itineraryName.trim()}
               >
-                {isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  "Save"
-                )}
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Interactive Map Modal */}
+      <Dialog open={mapOpen} onOpenChange={setMapOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Interactive Route Map — Day {selectedDay} · {currentDayStops.length} destination{currentDayStops.length !== 1 ? "s" : ""} optimized
+            </DialogTitle>
+          </DialogHeader>
+
+          {/* Stop list */}
+          <div className="space-y-2 py-2">
+            {currentDayStops.map((stop: GeneratedStop, idx: number) => (
+              <div key={stop.spot.id} className="flex items-start gap-3 rounded-xl border border-stone-100 bg-stone-50 p-3">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white text-xs font-bold">
+                  {idx + 1}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-stone-900 text-sm">{stop.spot.name}</p>
+                  <div className="flex flex-wrap gap-2 mt-1 text-xs text-stone-500">
+                    {idx > 0 && stop.distanceFromPreviousKm != null && (
+                      <span className="flex items-center gap-1">
+                        <Navigation className="h-3 w-3 text-blue-500" />
+                        {stop.distanceFromPreviousKm.toFixed(1)} km
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1">
+                      <Users className="h-3 w-3 text-violet-500" />
+                      ~15 min
+                    </span>
+                    <span className="font-medium text-stone-700">
+                      {formatCurrency(stop.entranceCost + (idx > 0 ? stop.transportCostFromPrevious : 0))}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Summary row */}
+          <div className="grid grid-cols-3 gap-2 rounded-xl bg-stone-50 border border-stone-200 p-3">
+            <div className="text-center">
+              <p className="text-[10px] text-stone-400 font-medium uppercase">Distance</p>
+              <p className="text-sm font-bold text-stone-900">
+                {currentDayStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0).toFixed(1)} km
+              </p>
+            </div>
+            <div className="text-center border-x border-stone-200">
+              <p className="text-[10px] text-stone-400 font-medium uppercase">Travel Time</p>
+              <p className="text-sm font-bold text-stone-900">~{currentDayStops.length * 15} min</p>
+            </div>
+            <div className="text-center">
+              <p className="text-[10px] text-stone-400 font-medium uppercase">Total Cost</p>
+              <p className="text-sm font-bold text-stone-900">
+                {formatCurrency(currentDayStops.reduce((sum, s) => sum + s.entranceCost + s.transportCostFromPrevious, 0))}
+              </p>
+            </div>
+          </div>
+
+          {/* Safety + Emergency buttons */}
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" className="rounded-xl border-orange-200 text-orange-700 hover:bg-orange-50">
+              <AlertTriangle className="mr-2 h-4 w-4" />
+              Safety Protocols
+            </Button>
+            <Button variant="outline" className="rounded-xl border-green-200 text-green-700 hover:bg-green-50">
+              <Phone className="mr-2 h-4 w-4" />
+              Emergency Contacts
+            </Button>
+          </div>
+
+          {/* Google Maps CTA */}
+          <Button
+            asChild
+            className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold h-12"
+          >
+            <a href={buildGoogleMapsUrl()} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="mr-2 h-4 w-4" />
+              Open in Google Maps for Navigation
+            </a>
+          </Button>
         </DialogContent>
       </Dialog>
     </div>

@@ -85,15 +85,27 @@ export const THEMES = [
 
 export type ThemeValue = (typeof THEMES)[number]["value"]
 
+// The 4 themes shown in the 2×2 grid on the builder UI
+const DISPLAYED_THEME_VALUES: ThemeValue[] = [
+  "COMPLETE_CIRCUIT",
+  "MOUNTAIN_ADVENTURE",
+  "RELAXATION_WELLNESS",
+  "NATURE_WATERFALLS",
+]
+
 interface ThemeSelectorProps {
   value: ThemeValue | null
   onChange: (v: ThemeValue) => void
 }
 
 export function ThemeSelector({ value, onChange }: ThemeSelectorProps) {
+  const displayedThemes = THEMES.filter((t) =>
+    (DISPLAYED_THEME_VALUES as string[]).includes(t.value)
+  )
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-      {THEMES.map(({ value: v, label, desc, icon: Icon, bg, border, text, iconBg, color }) => {
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {displayedThemes.map(({ value: v, label, desc, icon: Icon, bg, border, text, iconBg, color }) => {
         const selected = value === v
         return (
           <button
@@ -101,7 +113,7 @@ export function ThemeSelector({ value, onChange }: ThemeSelectorProps) {
             type="button"
             onClick={() => onChange(v)}
             className={cn(
-              "relative flex items-start gap-4 rounded-2xl border-2 p-4 text-left transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-emerald-500",
+              "relative flex items-start gap-4 rounded-2xl border-2 p-4 text-left transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-violet-500",
               selected
                 ? `${bg} ${border} shadow-md`
                 : "border-stone-200 bg-white hover:border-stone-300 hover:shadow-sm"
@@ -118,13 +130,18 @@ export function ThemeSelector({ value, onChange }: ThemeSelectorProps) {
               />
             </div>
             <div className="min-w-0 flex-1">
-              <p className={cn(
-                "font-bold text-sm leading-tight",
-                selected ? text : "text-stone-800"
-              )}>
-                {label}
-              </p>
-              <p className="text-xs text-stone-500 mt-1 leading-snug">{desc}</p>
+              <div className="flex items-start gap-2 flex-wrap mb-1">
+                <p className={cn(
+                  "font-bold text-sm leading-tight",
+                  selected ? text : "text-stone-800"
+                )}>
+                  {label}
+                </p>
+                <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold bg-green-100 text-green-700 shrink-0">
+                  Flexible Multi-Day
+                </span>
+              </div>
+              <p className="text-xs text-stone-500 leading-snug">{desc}</p>
             </div>
             {selected && (
               <div
