@@ -39,6 +39,18 @@ export interface GeneratedStop {
   notes: string | null
 }
 
+export interface DiningRecommendation {
+  meal: "Breakfast" | "Lunch" | "Dinner"
+  name: string
+  cuisine: string
+  description: string
+  bestTime: string
+  priceRange: string
+  estimatedCost: number
+  spotId?: string
+  slug?: string
+}
+
 export interface GeneratedItinerary {
   theme: ItineraryTheme
   startDate: string
@@ -53,6 +65,7 @@ export interface GeneratedItinerary {
   totalEstimatedCost: number
   budgetStatus: BudgetStatus
   generationNotes: string[]
+  recommendedDining: DiningRecommendation[]
 }
 
 // ─── Theme-to-category/activity mapping ──────────────────────────────────────
@@ -157,6 +170,121 @@ function formatTime12(time24: string): string {
   const suffix = h >= 12 ? "PM" : "AM"
   const h12 = h % 12 || 12
   return `${h12}:${String(m).padStart(2, "0")} ${suffix}`
+}
+
+// ─── AI + DB: generate dining recommendations ────────────────────────────────
+
+async function generateDiningRecommendations(
+  groupSize: number,
+  numberOfDays: number,
+  budget: number
+): Promise<DiningRecommendation[]> {
+  // 1. Try to get real food spots from DB
+  const dbSpots = await prisma.touristSpot.findMany({
+    where: {
+      status: "PUBLISHED",
+      OR: [
+        { category: { slug: { in: ["food", "dining", "restaurant", "cafe"] } } },
+        { activities: { some: { name: { contains: "food", mode: "insensitive" } } } },
+      ],
+    },
+    select: {
+      id: true, name: true, slug: true, shortDesc: true, adultFee: true, entryFee: true,
+      category: { select: { name: true } },
+    },
+    take: 6,
+    orderBy: { visitCount: "desc" },
+  })
+
+  const budgetPerMeal = Math.round((budget / numberOfDays / groupSize) * 0.33)
+
+  // 2. Try Gemini for rich descriptions
+  const apiKey = process.env.GEMINI_API_KEY
+  if (apiKey) {
+    const ai = new GoogleGenAI({ apiKey })
+    const spotContext = dbSpots.length > 0
+      ? `Real local spots available: ${dbSpots.map(s => s.name).join(", ")}.`
+      : "No specific spots on record — suggest authentic Naawan/Misamis Oriental dining."
+
+    const prompt = `You are a local food guide for Naawan, Misamis Oriental, Philippines.
+
+Generate 3 dining recommendations (Breakfast, Lunch, Dinner) for tourists visiting Naawan.
+${spotContext}
+Budget context: ~₱${budgetPerMeal}/person per meal.
+
+Respond ONLY with a JSON array of exactly 3 objects. No markdown, no explanation.
+Each object must have:
+- meal: "Breakfast" | "Lunch" | "Dinner"
+- name: restaurant/place name (use real spots if listed, otherwise suggest authentic local names)
+- cuisine: cuisine type (e.g. "Filipino Breakfast", "Filipino Grilled", "Local Delicacies")
+- description: 1 sentence describing the food experience (max 15 words)
+- bestTime: time string e.g. "7:30 AM"
+- priceRange: e.g. "₱80-150"
+- estimatedCostPerPerson: number (PHP)`
+
+    try {
+      const response = await ai.models.generateContent({ model: "gemini-2.5-flash", contents: prompt })
+      const text = response.text?.trim() ?? ""
+      const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim()
+      const parsed = JSON.parse(cleaned) as Array<{
+        meal: "Breakfast" | "Lunch" | "Dinner"
+        name: string
+        cuisine: string
+        description: string
+        bestTime: string
+        priceRange: string
+        estimatedCostPerPerson: number
+      }>
+
+      return parsed.map((d) => {
+        const dbMatch = dbSpots.find(s => s.name.toLowerCase().includes(d.name.toLowerCase().split(" ")[0]))
+        return {
+          meal: d.meal,
+          name: d.name,
+          cuisine: d.cuisine,
+          description: d.description,
+          bestTime: d.bestTime,
+          priceRange: d.priceRange,
+          estimatedCost: (d.estimatedCostPerPerson ?? budgetPerMeal) * groupSize,
+          spotId: dbMatch?.id,
+          slug: dbMatch?.slug,
+        }
+      })
+    } catch {
+      // fall through to hardcoded fallback
+    }
+  }
+
+  // 3. Hardcoded fallback — real Naawan dining context
+  return [
+    {
+      meal: "Breakfast",
+      name: "Local Carinderia",
+      cuisine: "Filipino Breakfast",
+      description: "Start your day with silog meals and fresh brewed coffee.",
+      bestTime: "7:00 AM",
+      priceRange: `₱${Math.round(budgetPerMeal * 0.5)}-${budgetPerMeal}`,
+      estimatedCost: budgetPerMeal * groupSize,
+    },
+    {
+      meal: "Lunch",
+      name: "Naawan Public Market",
+      cuisine: "Filipino Local",
+      description: "Fresh seafood from Macajalar Bay — grilled fish and kinilaw.",
+      bestTime: "12:00 PM",
+      priceRange: `₱${budgetPerMeal}-${Math.round(budgetPerMeal * 1.5)}`,
+      estimatedCost: Math.round(budgetPerMeal * 1.2) * groupSize,
+    },
+    {
+      meal: "Dinner",
+      name: "Seaside Grill",
+      cuisine: "Filipino Grilled",
+      description: "End the day with BBQ and fresh catch along the bay.",
+      bestTime: "6:30 PM",
+      priceRange: `₱${Math.round(budgetPerMeal * 1.2)}-${Math.round(budgetPerMeal * 2)}`,
+      estimatedCost: Math.round(budgetPerMeal * 1.5) * groupSize,
+    },
+  ]
 }
 
 // ─── AI: generate personalized notes per stop ────────────────────────────────
@@ -379,14 +507,18 @@ export async function generateItinerary(
     prevLng = spot.lng
   }
 
-  // 5. Meals
-  const mealCostPerPersonPerDay = 250 // ₱250/day estimate
+  // 5. Meals + dining recommendations
+  const mealCostPerPersonPerDay = 250
   const totalMealCost = input.includeMeals
     ? mealCostPerPersonPerDay * input.groupSize * input.numberOfDays
     : 0
   if (input.includeMeals) {
     notes.push(`Meal estimate: ₱${mealCostPerPersonPerDay}/person/day (market estimate).`)
   }
+
+  const recommendedDining = input.includeMeals
+    ? await generateDiningRecommendations(input.groupSize, input.numberOfDays, input.budget)
+    : []
 
   // 6. Total and budget status
   const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost
@@ -418,6 +550,7 @@ export async function generateItinerary(
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
     budgetStatus,
     generationNotes: notes,
+    recommendedDining,
   }
 }
 

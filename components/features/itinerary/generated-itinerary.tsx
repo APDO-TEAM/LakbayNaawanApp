@@ -214,6 +214,86 @@ export function GeneratedItineraryView({
         groupSize={itinerary.groupSize}
       />
 
+      {/* Recommended Dining */}
+      {itinerary.recommendedDining.length > 0 && (
+        <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100">
+              <UtensilsCrossed className="h-5 w-5 text-amber-600" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-stone-900">Recommended Dining</h3>
+              <p className="text-xs text-stone-500">Curated restaurants for authentic local cuisine</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+            {itinerary.recommendedDining.map((d) => (
+              <div key={d.meal} className="rounded-2xl border border-stone-100 overflow-hidden bg-stone-50">
+                {/* Meal type tag */}
+                <div className={cn(
+                  "px-3 py-2 flex items-center justify-between",
+                  d.meal === "Breakfast" ? "bg-amber-50 border-b border-amber-100" :
+                  d.meal === "Lunch" ? "bg-orange-50 border-b border-orange-100" :
+                  "bg-violet-50 border-b border-violet-100"
+                )}>
+                  <span className={cn(
+                    "text-xs font-bold rounded-full px-2 py-0.5",
+                    d.meal === "Breakfast" ? "bg-amber-200 text-amber-800" :
+                    d.meal === "Lunch" ? "bg-orange-200 text-orange-800" :
+                    "bg-violet-200 text-violet-800"
+                  )}>{d.meal}</span>
+                  <div className="flex gap-0.5">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <span key={i} className="text-amber-400 text-[10px]">★</span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Image placeholder */}
+                <div className="h-20 bg-gradient-to-br from-stone-100 to-stone-200 flex items-center justify-center">
+                  <UtensilsCrossed className="h-8 w-8 text-stone-300" />
+                </div>
+
+                <div className="p-3">
+                  <p className="font-bold text-stone-900 text-sm leading-tight">{d.name}</p>
+                  <p className="text-xs text-stone-500 mb-1">{d.cuisine}</p>
+                  <p className="text-xs text-stone-600 leading-relaxed mb-3">{d.description}</p>
+
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between text-stone-500">
+                      <span>Best Time</span>
+                      <span className="font-semibold text-stone-700">{d.bestTime}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-stone-500">
+                      <span>Price Range</span>
+                      <span className="font-semibold text-stone-700">{d.priceRange}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-stone-100 pt-1.5">
+                      <span className="text-stone-500">Est. Cost</span>
+                      <span className="font-bold text-orange-600">{formatCurrency(d.estimatedCost)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Daily meal budget total */}
+          <div className="flex items-center justify-between rounded-xl bg-amber-50 border border-amber-100 px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold text-stone-800">
+                Daily Meal Budget ({itinerary.groupSize} {itinerary.groupSize === 1 ? "person" : "people"})
+              </p>
+              <p className="text-xs text-stone-500">Breakfast, lunch &amp; dinner included</p>
+            </div>
+            <p className="font-bold text-amber-700 text-lg">
+              {formatCurrency(itinerary.recommendedDining.reduce((s, d) => s + d.estimatedCost, 0))}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Budget Overview */}
       <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-3 mb-5">
