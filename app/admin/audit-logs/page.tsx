@@ -11,8 +11,14 @@ import {
 } from "@/components/ui/table"
 import { AuditLogFilters } from "./audit-log-filters"
 
-import type { Prisma } from "@prisma/client"
-type AuditLogWithUser = Prisma.AuditLogGetPayload<{ include: { user: { select: { name: true; email: true } } } }>
+type AuditLogWithUser = {
+  id: string
+  action: string
+  entity: string
+  entityId: string | null
+  createdAt: Date
+  user: { name: string | null; email: string | null } | null
+}
 
 export const metadata: Metadata = {
   title: "Audit Logs",

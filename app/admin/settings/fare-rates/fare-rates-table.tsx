@@ -35,7 +35,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { formatCurrency } from "@/lib/utils/format"
 import { transportFareSchema, type TransportFareInput } from "@/lib/validations/fare-rate.schema"
 import { createFareAction, updateFareAction } from "./actions"
-import type { TransportType } from "@prisma/client"
+type TransportType = "HABAL_HABAL" | "TRICYCLE" | "BAJAJ" | "VAN" | "WALKING"
 
 const TRANSPORT_LABELS: Record<TransportType, string> = {
   HABAL_HABAL: "Habal-habal",

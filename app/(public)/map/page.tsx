@@ -3,16 +3,21 @@ import { MapPin } from "lucide-react"
 import { prisma } from "@/lib/db/prisma"
 import { PublicMap } from "@/components/features/map/public-map"
 import type { MapSpot, MapCategory } from "@/components/features/map/public-map"
-import type { Prisma } from "@prisma/client"
-
-type RawSpot = Prisma.TouristSpotGetPayload<{
-  select: {
-    id: true; name: true; slug: true; shortDesc: true; coverImage: true
-    lat: true; lng: true; rating: true; reviewCount: true; address: true
-    barangay: true; googleMapsUrl: true
-    category: { select: { id: true; name: true; color: true } }
-  }
-}>
+type RawSpot = {
+  id: string
+  name: string
+  slug: string
+  shortDesc: string
+  coverImage: string | null
+  lat: number
+  lng: number
+  rating: number
+  reviewCount: number
+  address: string
+  barangay: string | null
+  googleMapsUrl: string | null
+  category: { id: string; name: string; color: string } | null
+}
 
 export const metadata: Metadata = {
   title: "Interactive Map",

@@ -1,7 +1,7 @@
 import { Banknote, Bus, UtensilsCrossed, Wallet } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/utils/format"
-import type { BudgetStatus } from "@prisma/client"
+type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
 
 interface CostBreakdownCardProps {
   totalEntranceCost: number

@@ -4,9 +4,8 @@ import {
   Clock, AlertTriangle, CheckCircle2, Info,
 } from "lucide-react"
 import { getEmergencyContacts } from "@/lib/services/emergency-contacts.service"
-import type { Prisma } from "@prisma/client"
 
-type EmergencyContact = Prisma.EmergencyContactGetPayload<Record<string, never>>
+type EmergencyContact = Awaited<ReturnType<typeof getEmergencyContacts>>[number]
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 

@@ -1,8 +1,6 @@
 import type { Metadata } from "next"
 import { getAmenities } from "@/lib/services/amenities.service"
-import type { Prisma } from "@prisma/client"
-
-type AmenityWithCount = Prisma.AmenityGetPayload<{ include: { _count: { select: { spots: true } } } }>
+type AmenityWithCount = Awaited<ReturnType<typeof getAmenities>>[number]
 import { TaxonomyTable } from "@/components/features/admin/taxonomy/taxonomy-table"
 import { createAmenityAction, updateAmenityAction } from "./actions"
 import { PageHeader } from "@/components/shared/page-header"

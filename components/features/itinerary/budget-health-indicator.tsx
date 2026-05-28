@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 import { TrendingUp, AlertTriangle, XCircle } from "lucide-react"
-import type { BudgetStatus } from "@prisma/client"
+type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
 import { formatCurrency } from "@/lib/utils/format"
 
 interface BudgetHealthIndicatorProps {

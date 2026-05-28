@@ -38,7 +38,7 @@ import { QRSourceCard } from "@/components/features/analytics/qr-source-card"
 import { PeakHourChart } from "@/components/features/analytics/peak-hour-chart"
 import { PeakDayChart } from "@/components/features/analytics/peak-day-chart"
 import { formatNumber, formatDate } from "@/lib/utils/format"
-import type { FeedbackSentiment } from "@prisma/client"
+type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
 
 type VisitorLog = Awaited<ReturnType<typeof getVisitorLogs>>["logs"][number]
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]

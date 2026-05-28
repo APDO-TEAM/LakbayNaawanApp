@@ -1,8 +1,6 @@
 import type { Metadata } from "next"
 import { getActivities } from "@/lib/services/activities.service"
-import type { Prisma } from "@prisma/client"
-
-type ActivityWithCount = Prisma.ActivityGetPayload<{ include: { _count: { select: { spots: true } } } }>
+type ActivityWithCount = Awaited<ReturnType<typeof getActivities>>[number]
 import { TaxonomyTable } from "@/components/features/admin/taxonomy/taxonomy-table"
 import { createActivityAction, updateActivityAction } from "./actions"
 import { PageHeader } from "@/components/shared/page-header"

@@ -1,8 +1,6 @@
 import type { MetadataRoute } from "next"
 import { prisma } from "@/lib/db/prisma"
-import type { Prisma } from "@prisma/client"
-
-type SpotSlug = Prisma.TouristSpotGetPayload<{ select: { slug: true; updatedAt: true } }>
+type SpotSlug = { slug: string; updatedAt: Date }
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
 

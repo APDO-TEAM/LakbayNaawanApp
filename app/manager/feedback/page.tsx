@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Star, Store, MessageSquare } from "lucide-react"
-import type { FeedbackSentiment } from "@prisma/client"
+type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
 import { getManagerSpot } from "@/lib/auth/ownership"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { PageHeader } from "@/components/shared/page-header"
