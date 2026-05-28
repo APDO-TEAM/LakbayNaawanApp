@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next"
 import { prisma } from "@/lib/db/prisma"
 type SpotSlug = { slug: string; updatedAt: Date }
 
+export const dynamic = "force-dynamic"
+
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

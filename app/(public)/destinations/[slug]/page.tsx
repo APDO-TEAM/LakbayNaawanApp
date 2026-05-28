@@ -58,12 +58,7 @@ export async function generateMetadata({ params }: DestinationPageProps): Promis
   }
 }
 
-export async function generateStaticParams() {
-  const { spots } = await getPublishedSpots({ pageSize: 100 })
-  return spots.map((s: SpotListItem) => ({ slug: s.slug }))
-}
-
-export const revalidate = 3600
+export const dynamic = "force-dynamic"
 
 export default async function DestinationPage({ params }: DestinationPageProps) {
   const { slug } = await params
