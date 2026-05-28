@@ -4,6 +4,9 @@ import {
   Clock, AlertTriangle, CheckCircle2, Info,
 } from "lucide-react"
 import { getEmergencyContacts } from "@/lib/services/emergency-contacts.service"
+import type { Prisma } from "@prisma/client"
+
+type EmergencyContact = Prisma.EmergencyContactGetPayload<Record<string, never>>
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 
@@ -99,7 +102,7 @@ export default async function SafetyPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {contacts.map((contact) => {
+              {contacts.map((contact: EmergencyContact) => {
                 const style = ROLE_STYLES[contact.role] ?? DEFAULT_STYLE
                 return (
                   <div

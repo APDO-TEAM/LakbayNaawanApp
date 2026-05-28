@@ -22,6 +22,8 @@ import { getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getAdminDashboardMetrics } from "@/lib/services/reports.service"
 import type { TouristSpotCard } from "@/types"
 
+type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
+
 export const revalidate = 300 // revalidate every 5 minutes
 
 const CIRCUITS = [
@@ -98,7 +100,7 @@ export default async function HomePage() {
     metricsResult.status === "fulfilled" ? metricsResult.value : null
 
   // Map DB spots to TouristSpotCard type
-  const featuredSpots: TouristSpotCard[] = rawSpots.slice(0, 3).map((s) => ({
+  const featuredSpots: TouristSpotCard[] = rawSpots.slice(0, 3).map((s: SpotListItem) => ({
     id: s.id,
     name: s.name,
     slug: s.slug,

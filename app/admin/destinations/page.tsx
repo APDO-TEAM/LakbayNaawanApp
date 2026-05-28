@@ -20,6 +20,8 @@ import { SpotTableActions } from "@/components/features/admin/destinations/spot-
 import { DestinationsFilter } from "./destinations-filter"
 import type { SpotStatus } from "@/types/spot"
 
+type SpotListItem = Awaited<ReturnType<typeof getSpots>>["spots"][number]
+
 export const metadata: Metadata = {
   title: "Tourist Spots",
   description: "Manage tourist spots in Naawan.",
@@ -91,7 +93,7 @@ export default async function AdminDestinationsPage({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {spots.map((spot) => (
+              {spots.map((spot: SpotListItem) => (
                 <TableRow key={spot.id} className="hover:bg-stone-50">
                   <TableCell>
                     <div>

@@ -21,6 +21,10 @@ import { formatNumber, formatDate } from "@/lib/utils/format"
 import type { UserRole } from "@/types/user"
 import type { FeedbackSentiment } from "@prisma/client"
 
+type VisitorLog = Awaited<ReturnType<typeof getVisitorLogs>>["logs"][number]
+type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
+type TrendItem = Awaited<ReturnType<typeof getManagerSpotAnalytics>>["trend"][number]
+
 export const metadata: Metadata = {
   title: "Manager Dashboard",
 }
@@ -74,7 +78,7 @@ export default async function ManagerDashboardPage() {
     getPeakDayData(spot.id),
   ])
 
-  const trendData = analytics.trend.map((t) => ({
+  const trendData = analytics.trend.map((t: TrendItem) => ({
     month: t.month,
     visitors: t.visitors,
     headcount: 0,
@@ -208,7 +212,7 @@ export default async function ManagerDashboardPage() {
               <p className="text-sm text-stone-400 text-center py-6">No visitor logs yet</p>
             ) : (
               <div className="divide-y divide-stone-100">
-                {recentLogs.map((log) => (
+                {recentLogs.map((log: VisitorLog) => (
                   <div key={log.id} className="flex items-center gap-3 px-6 py-3">
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-stone-600 text-xs font-semibold shrink-0">
                       {(log.visitorName ?? "?").charAt(0).toUpperCase()}
@@ -241,7 +245,7 @@ export default async function ManagerDashboardPage() {
               <p className="text-sm text-stone-400 text-center py-6">No feedback yet</p>
             ) : (
               <div className="divide-y divide-stone-100">
-                {recentFeedback.map((fb) => (
+                {recentFeedback.map((fb: FeedbackItem) => (
                   <div key={fb.id} className="flex items-center gap-3 px-6 py-3">
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-stone-600 text-xs font-semibold shrink-0">
                       {(fb.visitorName ?? "A").charAt(0).toUpperCase()}

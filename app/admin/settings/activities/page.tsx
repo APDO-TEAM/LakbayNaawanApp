@@ -1,5 +1,8 @@
 import type { Metadata } from "next"
 import { getActivities } from "@/lib/services/activities.service"
+import type { Prisma } from "@prisma/client"
+
+type ActivityWithCount = Prisma.ActivityGetPayload<{ include: { _count: { select: { spots: true } } } }>
 import { TaxonomyTable } from "@/components/features/admin/taxonomy/taxonomy-table"
 import { createActivityAction, updateActivityAction } from "./actions"
 import { PageHeader } from "@/components/shared/page-header"
@@ -20,7 +23,7 @@ export default async function ActivitiesPage() {
       <PageHeader title="Activities" description="Manage available activities for tourist spots." />
       <TaxonomyTable
         title="Activities"
-        items={activities.map((a) => ({
+        items={activities.map((a: ActivityWithCount) => ({
           id: a.id,
           name: a.name,
           slug: a.slug,

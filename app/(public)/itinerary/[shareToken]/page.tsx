@@ -13,6 +13,9 @@ import {
   Info,
 } from "lucide-react"
 import { getPublicItinerary } from "@/lib/services/itinerary.service"
+
+type PublicItinerary = NonNullable<Awaited<ReturnType<typeof getPublicItinerary>>>
+type ItineraryStop = PublicItinerary["stops"][number]
 import { Badge } from "@/components/ui/badge"
 import { CostBreakdownCard } from "@/components/features/itinerary/cost-breakdown-card"
 import { BudgetHealthIndicator } from "@/components/features/itinerary/budget-health-indicator"
@@ -179,7 +182,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
                     </div>
 
                     <div className="space-y-3 pl-5 border-l-2 border-emerald-100">
-                      {stops.map((stop, idx) => (
+                      {stops.map((stop: ItineraryStop, idx: number) => (
                         <div key={stop.id} className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
                           <div className="flex gap-3 p-3 sm:p-4">
                             <div className="flex flex-col items-center gap-1 shrink-0">

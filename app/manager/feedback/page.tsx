@@ -13,6 +13,8 @@ import { FeedbackReviewButton } from "./feedback-review-button"
 import { ReplyForm } from "./reply-form"
 import { formatDate } from "@/lib/utils/format"
 
+type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
+
 export const metadata: Metadata = {
   title: "Feedback",
   description: "Review visitor feedback for your assigned spot.",
@@ -119,7 +121,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
         />
       ) : (
         <div className="space-y-3">
-          {feedback.map((fb) => (
+          {feedback.map((fb: FeedbackItem) => (
             <div
               key={fb.id}
               className="bg-white rounded-2xl border border-stone-200 p-5"

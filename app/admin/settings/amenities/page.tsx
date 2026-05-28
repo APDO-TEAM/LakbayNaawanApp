@@ -1,5 +1,8 @@
 import type { Metadata } from "next"
 import { getAmenities } from "@/lib/services/amenities.service"
+import type { Prisma } from "@prisma/client"
+
+type AmenityWithCount = Prisma.AmenityGetPayload<{ include: { _count: { select: { spots: true } } } }>
 import { TaxonomyTable } from "@/components/features/admin/taxonomy/taxonomy-table"
 import { createAmenityAction, updateAmenityAction } from "./actions"
 import { PageHeader } from "@/components/shared/page-header"
@@ -20,7 +23,7 @@ export default async function AmenitiesPage() {
       <PageHeader title="Amenities" description="Manage available amenities for tourist spots." />
       <TaxonomyTable
         title="Amenities"
-        items={amenities.map((a) => ({
+        items={amenities.map((a: AmenityWithCount) => ({
           id: a.id,
           name: a.name,
           slug: a.slug,

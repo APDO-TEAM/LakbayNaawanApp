@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/table"
 import { formatDate, formatNumber } from "@/lib/utils/format"
 
+type VisitorLog = Awaited<ReturnType<typeof getVisitorLogs>>["logs"][number]
+
 export const metadata: Metadata = {
   title: "Visitor Records",
   description: "View all visitor check-in records.",
@@ -115,7 +117,7 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {logs.map((log) => (
+              {logs.map((log: VisitorLog) => (
                 <TableRow key={log.id} className="hover:bg-stone-50">
                   <TableCell>
                     <p className="text-sm font-medium text-stone-900">{log.visitorName ?? "—"}</p>

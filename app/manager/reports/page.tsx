@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Store, FileBarChart, Download, Users, MessageSquare, BarChart3 } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { requireManager } from "@/lib/auth/require-manager"
 import { getManagerSpot } from "@/lib/auth/ownership"
 import { getManagerSpotAnalytics } from "@/lib/services/reports.service"
@@ -10,6 +11,21 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { formatNumber } from "@/lib/utils/format"
+
+interface ReportExport {
+  label: string
+  href: string
+  variant: "outline" | "default"
+}
+
+interface ReportCard {
+  icon: LucideIcon
+  title: string
+  desc: string
+  iconBg: string
+  iconColor: string
+  exports: ReportExport[]
+}
 
 export const metadata: Metadata = {
   title: "Reports",
@@ -124,7 +140,7 @@ export default async function ManagerReportsPage() {
 
       {/* Report cards */}
       <div className="space-y-4">
-        {REPORT_CARDS.map(({ icon: Icon, title, desc, iconBg, iconColor, exports }) => (
+        {(REPORT_CARDS as ReportCard[]).map(({ icon: Icon, title, desc, iconBg, iconColor, exports }) => (
           <Card key={title} className="rounded-2xl border-stone-200">
             <CardHeader className="pb-3">
               <div className="flex items-start gap-4">
@@ -139,7 +155,7 @@ export default async function ManagerReportsPage() {
             </CardHeader>
             <CardContent className="pt-0">
               <div className="flex flex-wrap gap-2">
-                {exports.map((exp) => (
+                {exports.map((exp: ReportExport) => (
                   <Button
                     key={exp.label}
                     asChild

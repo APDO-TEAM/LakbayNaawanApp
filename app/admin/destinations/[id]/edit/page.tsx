@@ -9,6 +9,9 @@ import { TouristSpotForm } from "@/components/features/admin/destinations/touris
 import { SpotImageManager } from "@/components/features/admin/destinations/spot-image-manager"
 import type { SpotStatus } from "@/types/spot"
 
+type SpotAmenityItem = NonNullable<Awaited<ReturnType<typeof getSpotById>>>["amenities"][number]
+type SpotActivityItem = NonNullable<Awaited<ReturnType<typeof getSpotById>>>["activities"][number]
+
 interface EditPageProps {
   params: Promise<{ id: string }>
 }
@@ -41,8 +44,8 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
     lat: spot.lat,
     lng: spot.lng,
     categoryId: spot.categoryId ?? undefined,
-    amenityIds: spot.amenities.map((a) => a.id),
-    activityIds: spot.activities.map((a) => a.id),
+    amenityIds: spot.amenities.map((a: SpotAmenityItem) => a.id),
+    activityIds: spot.activities.map((a: SpotActivityItem) => a.id),
     adultFee: spot.adultFee ?? undefined,
     childFee: spot.childFee ?? undefined,
     seniorFee: spot.seniorFee ?? undefined,

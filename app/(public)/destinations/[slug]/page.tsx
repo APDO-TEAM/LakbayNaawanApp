@@ -26,6 +26,11 @@ import { DestinationCard } from "@/components/shared/destination-card"
 import { formatCurrency } from "@/lib/utils/format"
 import type { TouristSpotCard } from "@/types"
 
+type SpotDetail = NonNullable<Awaited<ReturnType<typeof getSpotBySlug>>>
+type SpotAmenityItem = SpotDetail["amenities"][number]
+type SpotActivityItem = SpotDetail["activities"][number]
+type SpotFareRateItem = SpotDetail["fareRates"][number]
+
 interface DestinationPageProps {
   params: Promise<{ slug: string }>
 }
@@ -216,7 +221,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Amenities</h2>
                 <div className="flex flex-wrap gap-2">
-                  {spot.amenities.map((a) => (
+                  {spot.amenities.map((a: SpotAmenityItem) => (
                     <Badge
                       key={a.id}
                       variant="outline"
@@ -234,7 +239,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Activities</h2>
                 <div className="flex flex-wrap gap-2">
-                  {spot.activities.map((a) => (
+                  {spot.activities.map((a: SpotActivityItem) => (
                     <Badge
                       key={a.id}
                       variant="outline"
@@ -278,7 +283,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Entrance Fees</h2>
                 <div className="space-y-2">
-                  {spot.fareRates.map((r) => (
+                  {spot.fareRates.map((r: SpotFareRateItem) => (
                     <div
                       key={r.id}
                       className="flex items-center justify-between py-2 border-b border-stone-100 last:border-0"

@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { PublicDestinationsFilter } from "./destinations-filter"
 import type { TouristSpotCard } from "@/types"
 
+type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
+
 export const metadata: Metadata = {
   title: "Destinations",
   description:
@@ -52,7 +54,7 @@ export default async function DestinationsPage({
     getCategories(),
   ])
 
-  const cards: TouristSpotCard[] = spots.map((s) => ({
+  const cards: TouristSpotCard[] = spots.map((s: SpotListItem) => ({
     id: s.id,
     name: s.name,
     slug: s.slug,

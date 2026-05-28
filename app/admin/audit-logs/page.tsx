@@ -11,6 +11,9 @@ import {
 } from "@/components/ui/table"
 import { AuditLogFilters } from "./audit-log-filters"
 
+import type { Prisma } from "@prisma/client"
+type AuditLogWithUser = Prisma.AuditLogGetPayload<{ include: { user: { select: { name: true; email: true } } } }>
+
 export const metadata: Metadata = {
   title: "Audit Logs",
   description: "System audit trail for admin actions.",
@@ -85,7 +88,7 @@ export default async function AuditLogsPage({ searchParams }: PageProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {logs.map((log) => (
+              {logs.map((log: AuditLogWithUser) => (
                 <TableRow key={log.id} className="hover:bg-stone-50">
                   <TableCell>
                     <Badge

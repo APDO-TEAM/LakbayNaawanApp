@@ -15,6 +15,8 @@ import {
 import { formatDate, formatNumber } from "@/lib/utils/format"
 import { ModerationButtons } from "./moderation-buttons"
 
+type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
+
 export const metadata: Metadata = {
   title: "Feedback",
   description: "View all visitor feedback across destinations.",
@@ -129,7 +131,7 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {feedback.map((fb) => (
+              {feedback.map((fb: FeedbackItem) => (
                 <TableRow key={fb.id} className="hover:bg-stone-50">
                   <TableCell className="text-sm font-medium text-stone-900">{fb.visitorName ?? "Anonymous"}</TableCell>
                   <TableCell className="hidden md:table-cell text-sm text-stone-600">{fb.spot.name}</TableCell>

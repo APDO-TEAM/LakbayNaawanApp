@@ -43,6 +43,10 @@ const THEME_LABELS: Record<string, string> = {
 }
 
 type ReportData = Awaited<ReturnType<typeof generateTourismReport>>
+type BudgetStatusItem = ReportData["itineraries"]["byBudgetStatus"][number]
+type TopDestination = ReportData["topDestinations"][number]
+type TopResidence = ReportData["demographics"]["topResidences"][number]
+type ThemeItem = ReportData["itineraries"]["byTheme"][number]
 
 export function ReportGenerator() {
   const [isPending, startTransition] = useTransition()
@@ -275,12 +279,12 @@ export function ReportGenerator() {
             </div>
             <div className="bg-white rounded-2xl border border-stone-200 p-5">
               <p className="text-sm font-semibold text-stone-900 mb-3">Itinerary Budget Status</p>
-              <BudgetStatusChart data={report.itineraries.byBudgetStatus.map((s) => ({ status: s.status, count: s.count }))} />
+              <BudgetStatusChart data={report.itineraries.byBudgetStatus.map((s: BudgetStatusItem) => ({ status: s.status, count: s.count }))} />
             </div>
             <div className="bg-white rounded-2xl border border-stone-200 p-5">
               <p className="text-sm font-semibold text-stone-900 mb-3">Top Destinations</p>
               <DestinationBarChart
-                data={report.topDestinations.slice(0, 5).map((d) => ({
+                data={report.topDestinations.slice(0, 5).map((d: TopDestination) => ({
                   name: d.name,
                   visitCount: d.visitCount,
                   categoryColor: d.categoryColor,
@@ -311,7 +315,7 @@ export function ReportGenerator() {
               <>
                 <p className="text-sm font-medium text-stone-700 mb-2">Top Residences</p>
                 <div className="space-y-1">
-                  {report.demographics.topResidences.slice(0, 5).map((r) => (
+                  {report.demographics.topResidences.slice(0, 5).map((r: TopResidence) => (
                     <div key={r.residence} className="flex items-center justify-between text-sm">
                       <span className="text-stone-700">{r.residence}</span>
                       <span className="font-medium text-stone-900">{formatNumber(r.headcount)} visitors</span>
@@ -343,7 +347,7 @@ export function ReportGenerator() {
               <>
                 <p className="text-sm font-medium text-stone-700 mb-2">Theme Distribution</p>
                 <div className="flex flex-wrap gap-2">
-                  {report.itineraries.byTheme.slice(0, 5).map((t) => (
+                  {report.itineraries.byTheme.slice(0, 5).map((t: ThemeItem) => (
                     <Badge key={t.theme} variant="outline" className="rounded-full text-xs">
                       {THEME_LABELS[t.theme] ?? t.theme}: {t.count}
                     </Badge>

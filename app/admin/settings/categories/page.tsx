@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { getCategories } from "@/lib/services/categories.service"
+import type { CategoryListItem } from "@/lib/services/categories.service"
 import { TaxonomyTable } from "@/components/features/admin/taxonomy/taxonomy-table"
 import { createCategoryAction, updateCategoryAction } from "./actions"
 import { PageHeader } from "@/components/shared/page-header"
@@ -20,7 +21,7 @@ export default async function CategoriesPage() {
       <PageHeader title="Categories" description="Manage tourist spot categories." />
       <TaxonomyTable
         title="Categories"
-        items={categories.map((c) => ({
+        items={categories.map((c: CategoryListItem) => ({
           id: c.id,
           name: c.name,
           slug: c.slug,

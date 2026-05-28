@@ -20,6 +20,8 @@ import { SpotStatusBadge } from "@/components/features/admin/destinations/spot-s
 import { AdminQRFilter } from "./admin-qr-filter"
 import type { SpotStatus } from "@/types/spot"
 
+type SpotListItem = Awaited<ReturnType<typeof getSpots>>["spots"][number]
+
 export const metadata: Metadata = {
   title: "QR Code Management",
   description: "Generate and download QR codes for all tourist destinations.",
@@ -72,7 +74,7 @@ export default async function AdminQRCodesPage({ searchParams }: PageProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {spots.map((spot) => (
+              {spots.map((spot: SpotListItem) => (
                 <TableRow key={spot.id} className="hover:bg-stone-50">
                   <TableCell>
                     <div>

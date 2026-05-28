@@ -20,6 +20,8 @@ import { ManualVisitorLogDialog } from "@/components/features/manager/visitors/m
 import { EditVisitorLogDialog } from "@/components/features/manager/visitors/edit-visitor-log-dialog"
 import { formatDate } from "@/lib/utils/format"
 
+type VisitorLog = Awaited<ReturnType<typeof getVisitorLogs>>["logs"][number]
+
 export const metadata: Metadata = {
   title: "Visitor Records",
   description: "View visitor logs for your assigned tourist spot.",
@@ -128,7 +130,7 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {logs.map((log) => (
+              {logs.map((log: VisitorLog) => (
                 <TableRow key={log.id} className="hover:bg-stone-50">
                   <TableCell>
                     <p className="text-sm font-medium text-stone-900">
