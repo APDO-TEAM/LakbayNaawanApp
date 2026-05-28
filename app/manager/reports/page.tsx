@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 import { Store, FileBarChart, Download, Users, MessageSquare, BarChart3 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { requireManager } from "@/lib/auth/require-manager"

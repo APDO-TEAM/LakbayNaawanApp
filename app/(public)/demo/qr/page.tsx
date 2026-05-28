@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import {
   QrCode, Users, Star, BarChart3, Bell, ArrowRight,
-  CheckCircle2, Database, Smartphone, Zap, MapPin,
+  CheckCircle2, Database, Zap, MapPin,
   ClipboardList, TrendingUp, Shield,
 } from "lucide-react"
 import { prisma } from "@/lib/db/prisma"

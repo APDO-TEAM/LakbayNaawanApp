@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   Loader2, CheckCircle2, AlertCircle, Users,
-  MapPin, Star, ArrowRight, Home,
+  MapPin, Star, Home,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"

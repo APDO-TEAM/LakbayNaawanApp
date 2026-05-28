@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useLayoutEffect } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Menu, X, MapPin, Map, CalendarDays, Route, LogIn } from "lucide-react"
@@ -21,21 +21,15 @@ export function Navbar() {
   const pathname = usePathname()
   const isHome = pathname === "/"
 
-  // Always start transparent — useEffect immediately corrects non-home pages
-  // before the browser paints (effect runs synchronously in some bundlers,
-  // and the 300ms CSS transition hides any flicker on home page navigation)
-  const [pastHero, setPastHero] = useState(false)
+  // Non-home pages start with solid navbar; home page starts transparent until scrolled past hero
+  const [pastHero, setPastHero] = useState(!isHome)
 
   useEffect(() => {
     if (!isHome) {
-      // Non-home: immediately force solid (before paint via layout effect timing)
-      setPastHero(true)
       return
     }
 
     // Homepage: transparent until past the hero
-    setPastHero(false)
-
     const THRESHOLD = Math.max(window.innerHeight * 0.8, 100)
     const check = () => setPastHero(window.scrollY > THRESHOLD)
     check()

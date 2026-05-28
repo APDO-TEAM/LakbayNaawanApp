@@ -23,7 +23,7 @@ interface QRCardInnerProps {
   type: "visitor-log" | "feedback"
 }
 
-function QRCardInner({ slugOrId, spotId, spotName, type }: QRCardInnerProps) {
+function QRCardInner({ slugOrId, spotName, type }: QRCardInnerProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)

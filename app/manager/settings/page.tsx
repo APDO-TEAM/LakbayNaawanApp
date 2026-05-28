@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import { auth } from "@/lib/auth/auth"
 import { PageHeader } from "@/components/shared/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 import { User, ShieldCheck, Bell } from "lucide-react"
 

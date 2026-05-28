@@ -551,7 +551,6 @@ async function main() {
     }
     const batchLogs: LogEntry[] = []
 
-    const now = new Date()
     // 6 months of data, volume varies by month
     const monthConfigs = [
       { daysBack: 180, daysRange: 30, count: 40 }, // Month 6 (oldest)

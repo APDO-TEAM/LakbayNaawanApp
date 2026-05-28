@@ -28,7 +28,6 @@ const TYPE_COLORS: Record<string, string> = {
 
 export function NotificationsList({
   notifications,
-  userId: _userId,
 }: {
   notifications: Notification[]
   userId: string

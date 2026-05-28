@@ -149,7 +149,6 @@ async function main() {
   }
 
   // Verify QR URL format — should use slug-based paths
-  const EXPECTED_QR_ROUTES = ["visit", "review"]
   for (const spot of spots) {
     if (!spot.slug) {
       fail(`${spot.name} — slug missing`, "QR URLs cannot be generated")

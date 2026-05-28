@@ -2,11 +2,9 @@ import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { MapPin, QrCode, AlertCircle, Users, ClipboardList } from "lucide-react"
+import { MapPin, QrCode, Users, ClipboardList } from "lucide-react"
 import { prisma } from "@/lib/db/prisma"
 import { PublicVisitorLogForm } from "@/components/features/qr/public-visitor-log-form"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 
 interface PageProps {
   params: Promise<{ slug: string }>

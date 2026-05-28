@@ -90,7 +90,6 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const groupSize = watch("groupSize") ?? 1
   const numberOfDays = watch("numberOfDays") ?? 1
   const pace = watch("pace") ?? "BALANCED"
-  const includeMeals = watch("includeMeals") ?? false
 
   function onSubmit(data: unknown) {
     onNext(data as TripDetailsInput)

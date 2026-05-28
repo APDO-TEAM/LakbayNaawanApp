@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { MessageSquare, Star, Download, ThumbsUp, Minus, ThumbsDown, CheckCircle2, XCircle } from "lucide-react"
+import { MessageSquare, Star, Download, ThumbsUp, Minus, ThumbsDown } from "lucide-react"
 import type { FeedbackSentiment } from "@prisma/client"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getFeedbackSummary } from "@/lib/services/reports.service"
