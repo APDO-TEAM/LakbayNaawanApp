@@ -3,6 +3,8 @@ import { CalendarDays, MapPin, Route, ClipboardList } from "lucide-react"
 import { ItineraryBuilder } from "./itinerary-builder"
 import { getCircuitById } from "@/lib/services/tourism-circuit.service"
 
+type CircuitStop = Awaited<ReturnType<typeof getCircuitById>> extends { stops: (infer S)[] } | null ? S : never
+
 export const metadata: Metadata = {
   title: "Plan Your Itinerary",
   description:
@@ -73,7 +75,7 @@ export default async function ItineraryPage({ searchParams }: ItineraryPageProps
             <div>
               <p className="font-bold text-stone-900 text-sm">Generating from circuit: {circuit.name}</p>
               <p className="text-xs text-stone-500 mt-0.5">
-                {circuit.stops.filter(s => s.isActive).length} stops pre-loaded ·
+                {circuit.stops.filter((s: CircuitStop) => s.isActive).length} stops pre-loaded ·
                 Theme will be set to Complete Circuit
               </p>
             </div>
