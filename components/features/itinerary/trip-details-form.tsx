@@ -17,6 +17,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { tripDetailsSchema, type TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import { cn } from "@/lib/utils"
+import { LocationPickerModal } from "./location-picker-modal"
 
 const NAAWAN_BARANGAYS = [
   "Poblacion (Naawan)",
@@ -92,6 +93,8 @@ interface TripDetailsFormProps {
 
 export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps) {
   const [locating, setLocating] = useState(false)
+  const [gpsLocation, setGpsLocation] = useState<string | null>(null)
+  const [mapModalOpen, setMapModalOpen] = useState(false)
 
   const {
     register,
@@ -137,9 +140,13 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
           const readable = addr
             ? [addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean).join(", ")
             : data.display_name ?? `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
-          setValue("startingLocation", readable || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, { shouldValidate: true })
+          const loc = readable || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+          setGpsLocation(loc)
+          setValue("startingLocation", loc, { shouldValidate: true })
         } catch {
-          setValue("startingLocation", `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, { shouldValidate: true })
+          const loc = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+          setGpsLocation(loc)
+          setValue("startingLocation", loc, { shouldValidate: true })
         }
         setLocating(false)
       },
@@ -217,30 +224,47 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               Starting Location <span className="text-red-500">*</span>
             </Label>
             <div className="flex gap-2">
-              <Controller
-                name="startingLocation"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value ?? ""}
-                    onValueChange={field.onChange}
+              {gpsLocation ? (
+                <div className="flex-1 relative">
+                  <Input
+                    value={gpsLocation}
+                    readOnly
+                    className="h-11 text-base pr-8 bg-emerald-50 border-emerald-200 text-emerald-800"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => { setGpsLocation(null); setValue("startingLocation", "", { shouldValidate: false }) }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
                   >
-                    <SelectTrigger className="h-11 text-base flex-1">
-                      <SelectValue placeholder="Select your starting point" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <div className="px-2 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider">Naawan Barangays</div>
-                      {NAAWAN_BARANGAYS.map((b: string) => (
-                        <SelectItem key={b} value={b}>{b}</SelectItem>
-                      ))}
-                      <div className="px-2 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider border-t border-stone-100 mt-1">Nearby Areas</div>
-                      {NEARBY_LOCATIONS.map((l: string) => (
-                        <SelectItem key={l} value={l}>{l}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
+                    <span className="text-xs">✕</span>
+                  </button>
+                </div>
+              ) : (
+                <Controller
+                  name="startingLocation"
+                  control={control}
+                  render={({ field }) => (
+                    <Select
+                      value={field.value ?? ""}
+                      onValueChange={field.onChange}
+                    >
+                      <SelectTrigger className="h-11 text-base flex-1">
+                        <SelectValue placeholder="Select your starting point" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider">Naawan Barangays</div>
+                        {NAAWAN_BARANGAYS.map((b: string) => (
+                          <SelectItem key={b} value={b}>{b}</SelectItem>
+                        ))}
+                        <div className="px-2 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider border-t border-stone-100 mt-1">Nearby Areas</div>
+                        {NEARBY_LOCATIONS.map((l: string) => (
+                          <SelectItem key={l} value={l}>{l}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              )}
               <button
                 type="button"
                 onClick={handleGPS}
@@ -253,7 +277,23 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                   : <LocateFixed className="h-4 w-4" />
                 }
               </button>
+              <button
+                type="button"
+                onClick={() => setMapModalOpen(true)}
+                title="Pin location on map"
+                className="flex items-center gap-1.5 px-3 h-11 rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors text-sm font-semibold shrink-0"
+              >
+                <MapPin className="h-4 w-4" />
+              </button>
             </div>
+            <LocationPickerModal
+              open={mapModalOpen}
+              onClose={() => setMapModalOpen(false)}
+              onConfirm={(label) => {
+                setGpsLocation(label)
+                setValue("startingLocation", label, { shouldValidate: true })
+              }}
+            />
             {errors.startingLocation && (
               <p className="text-xs text-red-600">{errors.startingLocation.message as string}</p>
             )}
