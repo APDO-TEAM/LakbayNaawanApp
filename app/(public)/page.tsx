@@ -24,7 +24,7 @@ import type { TouristSpotCard } from "@/types"
 
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
 
-export const revalidate = 300 // revalidate every 5 minutes
+export const dynamic = "force-dynamic"
 
 const CIRCUITS = [
   {

@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   description: "Live demonstration of the LakbayNaawan QR visitor logging and feedback system.",
 }
 
-export const revalidate = 60
+export const dynamic = "force-dynamic"
 
 export default async function QRDemoPage() {
   // Load all published spots for the demo

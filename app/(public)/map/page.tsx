@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   description: "Explore all Naawan tourist destinations on an interactive map.",
 }
 
-export const revalidate = 300
+export const dynamic = "force-dynamic"
 
 export default async function MapPage() {
   const [rawSpots, rawCategories] = await Promise.all([

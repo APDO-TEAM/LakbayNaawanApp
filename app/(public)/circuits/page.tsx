@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   description: "Curated themed travel routes across Naawan, Misamis Oriental.",
 }
 
-export const revalidate = 300
+export const dynamic = "force-dynamic"
 
 export default async function CircuitsPage() {
   const circuits = await getCircuits(true) // published only

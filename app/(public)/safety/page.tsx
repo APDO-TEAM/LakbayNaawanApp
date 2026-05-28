@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Emergency contacts, safety guidelines, and travel tips for visiting Naawan, Misamis Oriental.",
 }
 
-export const revalidate = 3600
+export const dynamic = "force-dynamic"
 
 const ROLE_STYLES: Record<string, { bg: string; text: string; border: string; iconBg: string }> = {
   Police:             { bg: "bg-blue-50",    text: "text-blue-700",    border: "border-blue-200",    iconBg: "bg-blue-100" },
