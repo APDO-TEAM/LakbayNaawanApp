@@ -25,7 +25,7 @@ import { THEMES } from "@/components/features/itinerary/theme-selector"
 type ThemeItem = (typeof THEMES)[number]
 import { PrintShareButtons } from "./print-share-buttons"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
-import type { BudgetStatus } from "@prisma/client"
+type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
 
 interface PageProps {
   params: Promise<{ shareToken: string }>
