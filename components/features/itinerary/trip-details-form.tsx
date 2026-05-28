@@ -5,12 +5,13 @@ import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   CalendarDays, MapPin, Users, Wallet,
-  LocateFixed, ChevronRight,
+  LocateFixed, ChevronRight, UtensilsCrossed,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { DatePicker } from "@/components/ui/date-picker"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { tripDetailsSchema, type TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import { LocationPickerModal } from "./location-picker-modal"
 
@@ -46,6 +47,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const budget = watch("budget") ?? 0
   const groupSize = watch("groupSize") ?? 1
   const numberOfDays = watch("numberOfDays") ?? 1
+  const includeMeals = watch("includeMeals") ?? false
 
   function onSubmit(data: unknown) {
     onNext(data as TripDetailsInput)
@@ -131,7 +133,9 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               )}
             />
             {errors.startDate && (
-              <p className="text-xs text-red-600">{errors.startDate.message as string}</p>
+              <p className="text-xs text-red-600 flex items-center gap-1">
+                <span>⚠</span> Please pick a start date before continuing.
+              </p>
             )}
           </div>
 
@@ -238,7 +242,9 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
             }}
           />
           {errors.startingLocation && (
-            <p className="text-xs text-red-600">{errors.startingLocation.message as string}</p>
+            <p className="text-xs text-red-600 flex items-center gap-1">
+              <span>⚠</span> Please enter or pin your starting location.
+            </p>
           )}
         </div>
       </div>
@@ -292,6 +298,34 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               <p className="text-xs text-red-600">{errors.budget.message as string}</p>
             )}
           </div>
+
+          {/* Include Meals */}
+          <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100">
+                <UtensilsCrossed className="h-4 w-4 text-amber-600" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-stone-800">Include Meals</p>
+                <p className="text-xs text-stone-500">Add ₱250/person/day meal estimate</p>
+              </div>
+            </div>
+            <Controller
+              name="includeMeals"
+              control={control}
+              render={({ field }) => (
+                <Switch
+                  checked={field.value ?? false}
+                  onCheckedChange={field.onChange}
+                />
+              )}
+            />
+          </div>
+          {includeMeals && (
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              Meal recommendations will be included in your itinerary results.
+            </p>
+          )}
 
           {/* Budget health indicator */}
           {budgetLabel && (

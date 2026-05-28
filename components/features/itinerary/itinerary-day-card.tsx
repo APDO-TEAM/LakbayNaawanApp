@@ -152,15 +152,23 @@ export function ItineraryDayCard({
         </div>
       )}
 
-      {/* Stop cards */}
-      <div className="space-y-3">
-        {stops.map((stop: GeneratedStop, idx: number) => (
-          <ItineraryStopCard
-            key={stop.spot.id}
-            stop={stop}
-            showTransport={idx > 0}
-          />
-        ))}
+      {/* Stop cards with timeline */}
+      <div className="relative">
+        {/* Vertical timeline line */}
+        {stops.length > 1 && (
+          <div className="absolute left-[18px] top-7 bottom-7 w-0.5 bg-gradient-to-b from-orange-400 via-orange-300 to-orange-200 z-0" />
+        )}
+        <div className="space-y-3 relative z-10">
+          {stops.map((stop: GeneratedStop, idx: number) => (
+            <ItineraryStopCard
+              key={stop.spot.id}
+              stop={stop}
+              stopNumber={idx + 1}
+              showTransport={idx > 0}
+              isLast={idx === stops.length - 1}
+            />
+          ))}
+        </div>
       </div>
 
       {/* End of Day */}

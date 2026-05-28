@@ -179,7 +179,32 @@ export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderPr
         </div>
       )}
 
-      {step === "result" && itinerary && (
+      {/* AI generation loading screen */}
+      {isPending && (
+        <div className="flex flex-col items-center justify-center py-20 space-y-6">
+          <div className="relative flex h-20 w-20 items-center justify-center">
+            <div className="absolute inset-0 rounded-full border-4 border-violet-100" />
+            <div className="absolute inset-0 rounded-full border-4 border-violet-600 border-t-transparent animate-spin" />
+            <Sparkles className="h-8 w-8 text-violet-600" />
+          </div>
+          <div className="text-center space-y-2">
+            <h3 className="text-xl font-bold text-stone-900">Building Your Itinerary…</h3>
+            <p className="text-sm text-stone-500 max-w-xs">
+              Our AI is picking the best spots, calculating routes, and generating personalized tips for you.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 w-full max-w-xs">
+            {["Finding matching destinations", "Calculating travel routes", "Generating AI tips", "Estimating costs"].map((label, i) => (
+              <div key={label} className="flex items-center gap-3 rounded-xl bg-violet-50 border border-violet-100 px-4 py-2.5">
+                <Loader2 className="h-4 w-4 text-violet-500 animate-spin shrink-0" style={{ animationDelay: `${i * 0.2}s` }} />
+                <span className="text-sm text-violet-700 font-medium">{label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {step === "result" && itinerary && !isPending && (
         <GeneratedItineraryView
           itinerary={itinerary}
           onStartOver={handleStartOver}
