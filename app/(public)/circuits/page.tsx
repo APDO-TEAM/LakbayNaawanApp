@@ -8,6 +8,7 @@ import {
 import { getCircuits } from "@/lib/services/tourism-circuit.service"
 
 type CircuitWithStops = Awaited<ReturnType<typeof getCircuits>>[number]
+type CircuitStop = CircuitWithStops["stops"][number]
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -111,7 +112,7 @@ export default async function CircuitsPage() {
 // ─── Circuit card ─────────────────────────────────────────────────────────────
 
 function CircuitCard({ circuit }: { circuit: CircuitWithStops }) {
-  const activeStops = circuit.stops.filter((s) => s.isActive)
+  const activeStops = circuit.stops.filter((s: CircuitStop) => s.isActive)
   const coverSpot = activeStops[0]?.spot
 
   return (
@@ -168,7 +169,7 @@ function CircuitCard({ circuit }: { circuit: CircuitWithStops }) {
         {activeStops.length > 0 && (
           <div className="space-y-2 mb-6">
             <p className="text-xs font-bold text-stone-400 uppercase tracking-wider mb-3">Route Stops</p>
-            {activeStops.map((stop, idx) => (
+            {activeStops.map((stop: CircuitStop, idx: number) => (
               <div key={stop.id} className="flex items-center gap-3">
                 <div
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
