@@ -6,6 +6,8 @@ import {
   CalendarDays, ClipboardList,
 } from "lucide-react"
 import { getCircuits } from "@/lib/services/tourism-circuit.service"
+
+type CircuitWithStops = Awaited<ReturnType<typeof getCircuits>>[number]
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -49,7 +51,7 @@ export default async function CircuitsPage() {
               </div>
               <div className="text-center">
                 <p className="text-2xl font-bold text-white">
-                  {circuits.reduce((sum: number, c: { stops: unknown[] }) => sum + c.stops.length, 0)}
+                  {(circuits as CircuitWithStops[]).reduce((sum: number, c: CircuitWithStops) => sum + c.stops.length, 0)}
                 </p>
                 <p className="text-xs text-white/60">Total Stops</p>
               </div>
@@ -79,7 +81,7 @@ export default async function CircuitsPage() {
             </div>
           ) : (
             <div className="space-y-8">
-              {circuits.map((circuit) => (
+              {(circuits as CircuitWithStops[]).map((circuit: CircuitWithStops) => (
                 <CircuitCard key={circuit.id} circuit={circuit} />
               ))}
             </div>
@@ -107,8 +109,6 @@ export default async function CircuitsPage() {
 }
 
 // ─── Circuit card ─────────────────────────────────────────────────────────────
-
-type CircuitWithStops = Awaited<ReturnType<typeof getCircuits>>[number]
 
 function CircuitCard({ circuit }: { circuit: CircuitWithStops }) {
   const activeStops = circuit.stops.filter((s) => s.isActive)
