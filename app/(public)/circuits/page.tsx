@@ -49,7 +49,7 @@ export default async function CircuitsPage() {
               </div>
               <div className="text-center">
                 <p className="text-2xl font-bold text-white">
-                  {circuits.reduce((sum, c) => sum + c.stops.length, 0)}
+                  {circuits.reduce((sum: number, c) => sum + c.stops.length, 0)}
                 </p>
                 <p className="text-xs text-white/60">Total Stops</p>
               </div>
