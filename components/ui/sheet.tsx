@@ -54,6 +54,7 @@ const SheetContent = React.forwardRef<
       )}
       {...props}
     >
+      <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
       {children}
       <DialogPrimitive.Close
         data-slot="sheet-close"
