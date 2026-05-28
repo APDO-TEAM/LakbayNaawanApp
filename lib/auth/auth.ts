@@ -43,18 +43,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const parsed = credentialsSchema.safeParse(credentials)
         if (!parsed.success) return null
 
-        const user = await prisma.user.findUnique({
-          where: { email: parsed.data.email },
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            image: true,
-            password: true,
-            role: true,
-            status: true,
-          },
-        })
+        let user
+        try {
+          user = await prisma.user.findUnique({
+            where: { email: parsed.data.email },
+            select: {
+              id: true,
+              email: true,
+              name: true,
+              image: true,
+              password: true,
+              role: true,
+              status: true,
+            },
+          })
+        } catch (err) {
+          console.error("[auth] DB error during login:", err)
+          return null
+        }
 
         if (!user?.password) return null
 
