@@ -6,6 +6,18 @@ import {
   ClipboardList, TrendingUp, Shield,
 } from "lucide-react"
 import { prisma } from "@/lib/db/prisma"
+
+type DemoSpot = {
+  id: string
+  name: string
+  slug: string
+  coverImage: string | null
+  rating: number
+  reviewCount: number
+  visitCount: number
+  category: { name: string; color: string } | null
+}
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -191,7 +203,7 @@ export default async function QRDemoPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {spots.map((spot) => (
+              {(spots as DemoSpot[]).map((spot: DemoSpot) => (
                 <QRDemoCard key={spot.id} spot={spot} />
               ))}
             </div>
