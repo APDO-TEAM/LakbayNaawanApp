@@ -1,0 +1,481 @@
+import { prisma } from "@/lib/db/prisma"
+import type { GenerateItineraryInput, SaveItineraryInput } from "@/lib/validations/itinerary.schema"
+import type { BudgetStatus, ItineraryTheme, TransportType } from "@prisma/client"
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+export interface ItinerarySpot {
+  id: string
+  name: string
+  slug: string
+  shortDesc: string
+  coverImage: string | null
+  address: string
+  barangay: string | null
+  lat: number
+  lng: number
+  adultFee: number | null
+  childFee: number | null
+  seniorFee: number | null
+  entryFee: number | null
+  openingTime: string | null
+  closingTime: string | null
+  safetyNotes: string | null
+  travelTips: string | null
+  category: { id: string; name: string; color: string; icon: string | null } | null
+  activities: { id: string; name: string }[]
+}
+
+export interface GeneratedStop {
+  spot: ItinerarySpot
+  dayNumber: number
+  order: number
+  estimatedArrivalTime: string
+  estimatedDurationMinutes: number
+  entranceCost: number
+  transportCostFromPrevious: number
+  distanceFromPreviousKm: number | null
+  notes: string | null
+}
+
+export interface GeneratedItinerary {
+  theme: ItineraryTheme
+  startDate: string
+  startingLocation: string
+  numberOfDays: number
+  groupSize: number
+  budget: number
+  stops: GeneratedStop[]
+  totalEntranceCost: number
+  totalTransportCost: number
+  totalMealCost: number
+  totalEstimatedCost: number
+  budgetStatus: BudgetStatus
+  generationNotes: string[]
+}
+
+// ─── Theme-to-category/activity mapping ──────────────────────────────────────
+
+const THEME_CATEGORY_SLUGS: Record<string, string[]> = {
+  COMPLETE_CIRCUIT: [],
+  NATURE_WATERFALLS: ["nature", "beach"],
+  MOUNTAIN_ADVENTURE: ["mountain", "adventure", "nature"],
+  RELAXATION_WELLNESS: ["beach", "nature"],
+  FOOD_LOCAL: ["cultural", "food"],
+  FAMILY_FRIENDLY: ["beach", "nature", "cultural", "heritage"],
+  BUDGET_FRIENDLY: [],
+}
+
+const THEME_ACTIVITY_NAMES: Record<string, string[]> = {
+  NATURE_WATERFALLS: ["swimming", "bird watching", "photography"],
+  MOUNTAIN_ADVENTURE: ["hiking", "sightseeing", "photography", "camping"],
+  RELAXATION_WELLNESS: ["swimming", "sightseeing"],
+  FOOD_LOCAL: ["food trip", "photography"],
+  FAMILY_FRIENDLY: ["swimming", "sightseeing", "photography"],
+  BUDGET_FRIENDLY: [],
+  COMPLETE_CIRCUIT: [],
+}
+
+// ─── Helper: haversine distance (km) ─────────────────────────────────────────
+
+function haversineKm(
+  lat1: number, lng1: number,
+  lat2: number, lng2: number
+): number {
+  const R = 6371
+  const dLat = ((lat2 - lat1) * Math.PI) / 180
+  const dLng = ((lng2 - lng1) * Math.PI) / 180
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+// ─── Helper: estimate transport cost ─────────────────────────────────────────
+
+async function estimateTransportCost(
+  fromLat: number | null,
+  fromLng: number | null,
+  toLat: number,
+  toLng: number,
+  preferredTransport: TransportType | null,
+  groupSize: number,
+  fares: Awaited<ReturnType<typeof getTransportFares>>,
+  notes: string[]
+): Promise<{ cost: number; distanceKm: number | null }> {
+  let distanceKm: number | null = null
+
+  if (fromLat !== null && fromLng !== null) {
+    distanceKm = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 10) / 10
+  }
+
+  // Try to find a matching fare
+  if (fares.length > 0) {
+    const best = fares.find(
+      (f) =>
+        (!preferredTransport || f.transportType === preferredTransport) &&
+        f.isActive
+    ) ?? fares[0]
+
+    if (best) {
+      const cost = best.baseFare + best.farePerPerson * Math.max(0, groupSize - 1)
+      return { cost: Math.round(cost * 100) / 100, distanceKm }
+    }
+  }
+
+  // Fallback: simple distance-based estimate
+  if (distanceKm !== null) {
+    const ratePerKm = preferredTransport === "HABAL_HABAL" ? 12 : preferredTransport === "VAN" ? 8 : 10
+    const estimated = Math.max(20, distanceKm * ratePerKm)
+    notes.push(`Transport cost estimated at ₱${ratePerKm}/km (no exact fare on record).`)
+    return { cost: Math.round(estimated * 100) / 100, distanceKm }
+  }
+
+  notes.push("Transport cost unavailable — no fare data found.")
+  return { cost: 0, distanceKm: null }
+}
+
+async function getTransportFares() {
+  return prisma.transportFare.findMany({ where: { isActive: true } })
+}
+
+// ─── Helper: arrival time strings ────────────────────────────────────────────
+
+function addMinutes(time: string, minutes: number): string {
+  const [h, m] = time.split(":").map(Number)
+  const total = h * 60 + m + minutes
+  const nh = Math.floor(total / 60) % 24
+  const nm = total % 60
+  return `${String(nh).padStart(2, "0")}:${String(nm).padStart(2, "0")}`
+}
+
+function formatTime12(time24: string): string {
+  const [h, m] = time24.split(":").map(Number)
+  const suffix = h >= 12 ? "PM" : "AM"
+  const h12 = h % 12 || 12
+  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`
+}
+
+// ─── Main: generate itinerary ─────────────────────────────────────────────────
+
+export async function generateItinerary(
+  input: GenerateItineraryInput
+): Promise<GeneratedItinerary> {
+  const notes: string[] = []
+  const fares = await getTransportFares()
+
+  // 1. Fetch relevant published spots
+  let spots: ItinerarySpot[] = []
+
+  if (input.theme === "COMPLETE_CIRCUIT" || input.circuitId) {
+    // Use specific circuit by ID if provided, otherwise first published circuit
+    const circuitWhere = input.circuitId
+      ? { id: input.circuitId }
+      : { isPublished: true }
+    const circuit = await prisma.tourismCircuit.findFirst({
+      where: circuitWhere,
+      include: {
+        stops: {
+          where: { isActive: true },
+          include: {
+            spot: {
+              select: {
+                id: true, name: true, slug: true, shortDesc: true,
+                coverImage: true, address: true, barangay: true,
+                lat: true, lng: true,
+                adultFee: true, childFee: true, seniorFee: true, entryFee: true,
+                openingTime: true, closingTime: true,
+                safetyNotes: true, travelTips: true, status: true,
+                category: { select: { id: true, name: true, color: true, icon: true } },
+                activities: { select: { id: true, name: true } },
+              },
+            },
+          },
+          orderBy: { sequence: "asc" },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    })
+
+    if (circuit && circuit.stops.length > 0) {
+      spots = circuit.stops
+        .filter((s) => s.spot.status === "PUBLISHED")
+        .map((s) => s.spot as ItinerarySpot)
+    } else {
+      notes.push("No published circuit found — using all available published spots.")
+    }
+  }
+
+  // Fallback or non-circuit themes: query by category/activity
+  if (spots.length === 0) {
+    const categorySlugs = THEME_CATEGORY_SLUGS[input.theme] ?? []
+    const activityNames = THEME_ACTIVITY_NAMES[input.theme] ?? []
+
+    const rawSpots = await prisma.touristSpot.findMany({
+      where: {
+        status: "PUBLISHED",
+        ...(categorySlugs.length > 0 && {
+          category: { slug: { in: categorySlugs } },
+        }),
+        ...(activityNames.length > 0 && {
+          activities: {
+            some: { name: { in: activityNames.map((n) => n), mode: "insensitive" } },
+          },
+        }),
+      },
+      select: {
+        id: true, name: true, slug: true, shortDesc: true,
+        coverImage: true, address: true, barangay: true,
+        lat: true, lng: true,
+        adultFee: true, childFee: true, seniorFee: true, entryFee: true,
+        openingTime: true, closingTime: true,
+        safetyNotes: true, travelTips: true,
+        category: { select: { id: true, name: true, color: true, icon: true } },
+        activities: { select: { id: true, name: true } },
+        featured: true,
+      },
+      orderBy: [{ featured: "desc" }, { visitCount: "desc" }],
+    })
+
+    spots = rawSpots as ItinerarySpot[]
+
+    // If budget-friendly, sort by cost ascending
+    if (input.theme === "BUDGET_FRIENDLY") {
+      spots = [...spots].sort(
+        (a, b) => (a.adultFee ?? a.entryFee ?? 0) - (b.adultFee ?? b.entryFee ?? 0)
+      )
+    }
+  }
+
+  if (spots.length === 0) {
+    notes.push("No destinations matched your theme. Showing all available published spots.")
+    const fallback = await prisma.touristSpot.findMany({
+      where: { status: "PUBLISHED" },
+      select: {
+        id: true, name: true, slug: true, shortDesc: true,
+        coverImage: true, address: true, barangay: true,
+        lat: true, lng: true,
+        adultFee: true, childFee: true, seniorFee: true, entryFee: true,
+        openingTime: true, closingTime: true,
+        safetyNotes: true, travelTips: true,
+        category: { select: { id: true, name: true, color: true, icon: true } },
+        activities: { select: { id: true, name: true } },
+      },
+      orderBy: { visitCount: "desc" },
+    })
+    spots = fallback as ItinerarySpot[]
+  }
+
+  // 2. Determine stops per day based on pace
+  const stopsPerDay =
+    input.pace === "PACKED" ? 4 : input.pace === "RELAXED" ? 2 : 3
+  const maxStops = input.numberOfDays * stopsPerDay
+
+  // Trim to max stops
+  const selectedSpots = spots.slice(0, maxStops)
+
+  // 3. Distribute stops across days
+  const dailyStartTime = "08:00"
+  const stopDuration = input.pace === "PACKED" ? 90 : input.pace === "RELAXED" ? 150 : 120
+  const travelBuffer = 30 // minutes between stops
+
+  const generatedStops: GeneratedStop[] = []
+  let totalEntranceCost = 0
+  let totalTransportCost = 0
+
+  let prevLat: number | null = null
+  let prevLng: number | null = null
+
+  // Track per-day arrival time
+  const dayCurrentTime: Record<number, string> = {}
+
+  for (let i = 0; i < selectedSpots.length; i++) {
+    const spot = selectedSpots[i]
+    const dayNumber = Math.floor(i / stopsPerDay) + 1
+    const order = (i % stopsPerDay) + 1
+
+    // Initialize day time
+    if (!dayCurrentTime[dayNumber]) {
+      dayCurrentTime[dayNumber] = dailyStartTime
+    }
+
+    const arrivalTime = dayCurrentTime[dayNumber]
+
+    // Entrance cost
+    const feePerPerson = spot.adultFee ?? spot.entryFee ?? 0
+    const entrance = feePerPerson * input.groupSize
+    totalEntranceCost += entrance
+
+    // Transport from previous
+    const { cost: transportCost, distanceKm } = await estimateTransportCost(
+      prevLat, prevLng, spot.lat, spot.lng,
+      (input.preferredTransport as TransportType | undefined) ?? null,
+      input.groupSize, fares, notes
+    )
+    totalTransportCost += transportCost
+
+    generatedStops.push({
+      spot,
+      dayNumber,
+      order,
+      estimatedArrivalTime: formatTime12(arrivalTime),
+      estimatedDurationMinutes: stopDuration,
+      entranceCost: entrance,
+      transportCostFromPrevious: transportCost,
+      distanceFromPreviousKm: distanceKm,
+      notes: spot.travelTips ?? null,
+    })
+
+    // Advance time
+    dayCurrentTime[dayNumber] = addMinutes(arrivalTime, stopDuration + travelBuffer)
+    prevLat = spot.lat
+    prevLng = spot.lng
+  }
+
+  // 4. Meals
+  const mealCostPerPersonPerDay = 250 // ₱250/day estimate
+  const totalMealCost = input.includeMeals
+    ? mealCostPerPersonPerDay * input.groupSize * input.numberOfDays
+    : 0
+  if (input.includeMeals) {
+    notes.push(`Meal estimate: ₱${mealCostPerPersonPerDay}/person/day (market estimate).`)
+  }
+
+  // 5. Total and budget status
+  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost
+  const budgetRatio = totalEstimatedCost / input.budget
+  const budgetStatus: BudgetStatus =
+    budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
+
+  if (budgetStatus === "OVER_BUDGET") {
+    notes.push(
+      `Total estimated cost (₱${totalEstimatedCost.toLocaleString()}) exceeds your budget of ₱${input.budget.toLocaleString()}.`
+    )
+  }
+
+  if (selectedSpots.length < spots.length) {
+    notes.push(`Showing ${selectedSpots.length} of ${spots.length} matching destinations based on your pace and days.`)
+  }
+
+  return {
+    theme: input.theme as ItineraryTheme,
+    startDate: input.startDate,
+    startingLocation: input.startingLocation,
+    numberOfDays: input.numberOfDays,
+    groupSize: input.groupSize,
+    budget: input.budget,
+    stops: generatedStops,
+    totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
+    totalTransportCost: Math.round(totalTransportCost * 100) / 100,
+    totalMealCost: Math.round(totalMealCost * 100) / 100,
+    totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
+    budgetStatus,
+    generationNotes: notes,
+  }
+}
+
+// ─── Save itinerary ───────────────────────────────────────────────────────────
+
+export async function saveItinerary(
+  input: SaveItineraryInput,
+  userId: string | null
+): Promise<{ id: string; shareToken: string }> {
+  const itinerary = await prisma.itinerary.create({
+    data: {
+      name: input.name,
+      userId: userId ?? undefined,
+      theme: input.tripDetails ? (input.theme as ItineraryTheme) : "COMPLETE_CIRCUIT",
+      startDate: new Date(input.tripDetails.startDate),
+      startingLocation: input.tripDetails.startingLocation,
+      numberOfDays: input.tripDetails.numberOfDays,
+      groupSize: input.tripDetails.groupSize,
+      budget: input.tripDetails.budget,
+      preferredTransport:
+        (input.tripDetails.preferredTransport as TransportType | undefined) ?? undefined,
+      includeMeals: input.tripDetails.includeMeals,
+      pace: input.tripDetails.pace,
+      totalEntranceCost: input.totalEntranceCost,
+      totalTransportCost: input.totalTransportCost,
+      totalMealCost: input.totalMealCost,
+      totalEstimatedCost: input.totalEstimatedCost,
+      budgetStatus: input.budgetStatus as BudgetStatus,
+      generationNotes: input.generationNotes,
+      isPublic: true,
+      stops: {
+        create: input.stops.map((s) => ({
+          spotId: s.spotId,
+          dayNumber: s.dayNumber,
+          order: s.order,
+          estimatedArrivalTime: s.estimatedArrivalTime,
+          estimatedDurationMinutes: s.estimatedDurationMinutes,
+          entranceCost: s.entranceCost,
+          transportCostFromPrevious: s.transportCostFromPrevious,
+          distanceFromPreviousKm: s.distanceFromPreviousKm,
+          notes: s.notes,
+        })),
+      },
+    },
+    select: { id: true, shareToken: true },
+  })
+
+  return itinerary
+}
+
+// ─── Fetch public itinerary ───────────────────────────────────────────────────
+
+export async function getPublicItinerary(idOrToken: string) {
+  return prisma.itinerary.findFirst({
+    where: {
+      OR: [{ id: idOrToken }, { shareToken: idOrToken }],
+      isPublic: true,
+    },
+    select: {
+      id: true,
+      shareToken: true,
+      name: true,
+      theme: true,
+      startDate: true,
+      startingLocation: true,
+      numberOfDays: true,
+      groupSize: true,
+      budget: true,
+      preferredTransport: true,
+      includeMeals: true,
+      pace: true,
+      totalEntranceCost: true,
+      totalTransportCost: true,
+      totalMealCost: true,
+      totalEstimatedCost: true,
+      budgetStatus: true,
+      generationNotes: true,
+      createdAt: true,
+      stops: {
+        select: {
+          id: true,
+          dayNumber: true,
+          order: true,
+          estimatedArrivalTime: true,
+          estimatedDurationMinutes: true,
+          entranceCost: true,
+          transportCostFromPrevious: true,
+          distanceFromPreviousKm: true,
+          notes: true,
+          spot: {
+            select: {
+              id: true, name: true, slug: true, shortDesc: true,
+              coverImage: true, address: true, barangay: true,
+              lat: true, lng: true,
+              adultFee: true, openingTime: true, closingTime: true,
+              safetyNotes: true,
+              category: { select: { name: true, color: true, icon: true } },
+              activities: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: [{ dayNumber: "asc" }, { order: "asc" }],
+      },
+    },
+  })
+}

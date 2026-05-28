@@ -1,0 +1,452 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  TOURIST
+  MANAGER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BANNED
+}
+
+enum SpotStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum FeedbackSentiment {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  CHECKIN
+  PUBLISH
+  ARCHIVE
+  RESTORE
+  ASSIGN
+  UNASSIGN
+}
+
+enum TransportType {
+  HABAL_HABAL
+  TRICYCLE
+  BAJAJ
+  VAN
+  WALKING
+}
+
+enum ItineraryTheme {
+  COMPLETE_CIRCUIT
+  NATURE_WATERFALLS
+  MOUNTAIN_ADVENTURE
+  RELAXATION_WELLNESS
+  FOOD_LOCAL
+  FAMILY_FRIENDLY
+  BUDGET_FRIENDLY
+}
+
+enum BudgetStatus {
+  WITHIN_BUDGET
+  NEAR_LIMIT
+  OVER_BUDGET
+}
+
+model User {
+  id            String         @id @default(cuid())
+  name          String?
+  email         String         @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          UserRole       @default(TOURIST)
+  status        UserStatus     @default(ACTIVE)
+  phone         String?
+  bio           String?
+  accounts      Account[]
+  sessions      Session[]
+  visitorLogs   VisitorLog[]
+  feedbacks     Feedback[]
+  itineraries   Itinerary[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  managedSpots  TouristSpot[]  @relation("SpotManager")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Category {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  slug        String        @unique
+  description String?
+  icon        String?
+  color       String        @default("#10b981")
+  isActive    Boolean       @default(true)
+  spots       TouristSpot[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Amenity {
+  id       String        @id @default(cuid())
+  name     String        @unique
+  slug     String        @unique @default("")
+  icon     String?
+  isActive Boolean       @default(true)
+  spots    TouristSpot[]
+  createdAt DateTime     @default(now())
+}
+
+model Activity {
+  id       String        @id @default(cuid())
+  name     String        @unique
+  slug     String        @unique @default("")
+  icon     String?
+  isActive Boolean       @default(true)
+  spots    TouristSpot[]
+  createdAt DateTime     @default(now())
+}
+
+model TouristSpot {
+  id              String             @id @default(cuid())
+  name            String
+  slug            String             @unique
+  description     String
+  shortDesc       String
+  address         String
+  barangay        String?
+  lat             Float
+  lng             Float
+  coverImage      String?
+  status          SpotStatus         @default(DRAFT)
+  featured        Boolean            @default(false)
+  // Entrance fees
+  adultFee        Float?
+  childFee        Float?
+  seniorFee       Float?
+  // Legacy single fee (kept for backward compatibility)
+  entryFee        Float?
+  // Hours
+  openingTime     String?
+  closingTime     String?
+  // Contact
+  contactPhone    String?
+  contactEmail    String?
+  website         String?
+  facebookUrl     String?
+  googleMapsUrl   String?
+  // Content
+  safetyNotes     String?
+  travelTips      String?
+  // Metrics
+  rating          Float              @default(0)
+  reviewCount     Int                @default(0)
+  visitCount      Int                @default(0)
+  // Relations
+  categoryId      String?
+  category        Category?          @relation(fields: [categoryId], references: [id])
+  managerId       String?
+  manager         User?              @relation("SpotManager", fields: [managerId], references: [id])
+  images          TouristSpotImage[]
+  amenities       Amenity[]
+  activities      Activity[]
+  fareRates       FareRate[]
+  visitorLogs     VisitorLog[]
+  feedbacks       Feedback[]
+  itineraryStops  ItineraryStop[]
+  qrCodes         QRCode[]
+  circuitStops    TourismCircuitStop[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([status])
+  @@index([categoryId])
+  @@index([featured])
+  @@index([visitCount(sort: Desc)])
+}
+
+model TouristSpotImage {
+  id        String      @id @default(cuid())
+  spotId    String
+  spot      TouristSpot @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  order     Int         @default(0)
+  isCover   Boolean     @default(false)
+  createdAt DateTime    @default(now())
+}
+
+model FareRate {
+  id          String      @id @default(cuid())
+  spotId      String
+  spot        TouristSpot @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  label       String
+  amount      Float
+  description String?
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+}
+
+model TransportFare {
+  id               String        @id @default(cuid())
+  originName       String
+  destinationName  String
+  originLat        Float?
+  originLng        Float?
+  destLat          Float?
+  destLng          Float?
+  transportType    TransportType
+  baseFare         Float
+  farePerPerson    Float         @default(0)
+  durationMinutes  Int?
+  distanceKm       Float?
+  notes            String?
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model TourismCircuit {
+  id          String               @id @default(cuid())
+  name        String               @unique
+  slug        String               @unique
+  description String?
+  coverImage  String?
+  color       String               @default("#10b981")
+  isPublished Boolean              @default(false)
+  stops       TourismCircuitStop[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+}
+
+model TourismCircuitStop {
+  id         String         @id @default(cuid())
+  circuitId  String
+  circuit    TourismCircuit @relation(fields: [circuitId], references: [id], onDelete: Cascade)
+  spotId     String
+  spot       TouristSpot    @relation(fields: [spotId], references: [id])
+  sequence   Int
+  notes      String?
+  isActive   Boolean        @default(true)
+  createdAt  DateTime       @default(now())
+
+  @@unique([circuitId, spotId])
+  @@unique([circuitId, sequence])
+}
+
+model QRCode {
+  id          String       @id @default(cuid())
+  spotId      String
+  spot        TouristSpot  @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  code        String       @unique @default(cuid())
+  label       String?
+  isActive    Boolean      @default(true)
+  visitorLogs VisitorLog[]
+  createdAt   DateTime     @default(now())
+}
+
+model VisitorLog {
+  id              String      @id @default(cuid())
+  spotId          String
+  spot            TouristSpot @relation(fields: [spotId], references: [id])
+  userId          String?
+  user            User?       @relation(fields: [userId], references: [id])
+  qrCodeId        String?
+  qrCode          QRCode?     @relation(fields: [qrCodeId], references: [id])
+  // Group details
+  visitorName     String?
+  groupSize       Int         @default(1)
+  maleCount       Int         @default(0)
+  femaleCount     Int         @default(0)
+  // Origin
+  residence       String?
+  province        String?
+  country         String?
+  // Visit context
+  visitPurpose    String?
+  visitorType     String?
+  source          String      @default("MANUAL")
+  // Legacy location fields
+  lat             Float?
+  lng             Float?
+  deviceInfo      String?
+  notes           String?
+  visitedAt       DateTime    @default(now())
+
+  @@index([spotId])
+  @@index([visitedAt(sort: Desc)])
+  @@index([source])
+}
+
+model Feedback {
+  id          String            @id @default(cuid())
+  spotId      String
+  spot        TouristSpot       @relation(fields: [spotId], references: [id])
+  userId      String?
+  user        User?             @relation(fields: [userId], references: [id])
+  rating      Int
+  comment     String?
+  sentiment   FeedbackSentiment @default(NEUTRAL)
+  visitorName String?
+  source      String            @default("MANUAL")
+  isApproved    Boolean           @default(false)
+  isReviewed    Boolean           @default(false)
+  managerReply  String?
+  repliedAt     DateTime?
+  createdAt   DateTime          @default(now())
+
+  @@index([spotId])
+  @@index([createdAt(sort: Desc)])
+  @@index([sentiment])
+}
+
+model Itinerary {
+  id                   String          @id @default(cuid())
+  userId               String?
+  user                 User?           @relation(fields: [userId], references: [id])
+  shareToken           String          @unique @default(cuid())
+  name                 String
+  description          String?
+  theme                ItineraryTheme  @default(COMPLETE_CIRCUIT)
+  startDate            DateTime?
+  endDate              DateTime?
+  startingLocation     String?
+  numberOfDays         Int             @default(1)
+  groupSize            Int             @default(1)
+  budget               Float           @default(0)
+  preferredTransport   TransportType?
+  includeMeals         Boolean         @default(false)
+  pace                 String?
+  totalEntranceCost    Float           @default(0)
+  totalTransportCost   Float           @default(0)
+  totalMealCost        Float           @default(0)
+  totalEstimatedCost   Float           @default(0)
+  budgetStatus         BudgetStatus    @default(WITHIN_BUDGET)
+  generationNotes      String?
+  isPublic             Boolean         @default(true)
+  stops                ItineraryStop[]
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+}
+
+model ItineraryStop {
+  id                        String      @id @default(cuid())
+  itineraryId               String
+  itinerary                 Itinerary   @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  spotId                    String
+  spot                      TouristSpot @relation(fields: [spotId], references: [id])
+  dayNumber                 Int
+  order                     Int
+  estimatedArrivalTime      String?
+  estimatedDurationMinutes  Int         @default(120)
+  entranceCost              Float       @default(0)
+  transportCostFromPrevious Float       @default(0)
+  distanceFromPreviousKm    Float?
+  notes                     String?
+  createdAt                 DateTime    @default(now())
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType @default(INFO)
+  isRead    Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  userId    String?
+  user      User?       @relation(fields: [userId], references: [id])
+  action    AuditAction
+  entity    String
+  entityId  String?
+  oldValues Json?
+  newValues Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime    @default(now())
+
+  @@index([action])
+  @@index([createdAt(sort: Desc)])
+  @@index([userId])
+}
+
+model EmergencyContact {
+  id           String   @id @default(cuid())
+  name         String
+  role         String
+  phone        String
+  altPhone     String?
+  address      String?
+  availability String?
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

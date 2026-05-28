@@ -1,0 +1,66 @@
+import { z } from "zod"
+
+export const ITINERARY_THEMES = [
+  "COMPLETE_CIRCUIT",
+  "NATURE_WATERFALLS",
+  "MOUNTAIN_ADVENTURE",
+  "RELAXATION_WELLNESS",
+  "FOOD_LOCAL",
+  "FAMILY_FRIENDLY",
+  "BUDGET_FRIENDLY",
+] as const
+
+export const PACE_OPTIONS = ["RELAXED", "BALANCED", "PACKED"] as const
+
+export const tripDetailsSchema = z.object({
+  startDate: z.string().min(1, "Start date is required"),
+  startingLocation: z.string().min(2, "Starting location is required").max(120),
+  numberOfDays: z.number().int().min(1, "At least 1 day required").max(7, "Maximum 7 days"),
+  groupSize: z.number().int().min(1, "At least 1 person").max(200, "Maximum 200 persons"),
+  budget: z.number().min(1, "Budget must be greater than 0"),
+  preferredTransport: z
+    .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "WALKING"])
+    .optional(),
+  includeMeals: z.boolean().default(false),
+  pace: z.enum(PACE_OPTIONS).default("BALANCED"),
+})
+
+export type TripDetailsInput = z.infer<typeof tripDetailsSchema>
+
+export const themeSchema = z.object({
+  theme: z.enum(ITINERARY_THEMES),
+})
+
+export type ThemeInput = z.infer<typeof themeSchema>
+
+export const generateItinerarySchema = tripDetailsSchema
+  .merge(themeSchema)
+  .extend({ circuitId: z.string().optional() })
+export type GenerateItineraryInput = z.infer<typeof generateItinerarySchema>
+
+export const saveItinerarySchema = z.object({
+  name: z.string().min(2, "Name is required").max(120).default("My Naawan Trip"),
+  tripDetails: tripDetailsSchema,
+  theme: z.enum(ITINERARY_THEMES),
+  stops: z.array(
+    z.object({
+      spotId: z.string().min(1),
+      dayNumber: z.number().int().min(1),
+      order: z.number().int().min(1),
+      estimatedArrivalTime: z.string().optional(),
+      estimatedDurationMinutes: z.number().int().min(15).default(120),
+      entranceCost: z.number().min(0).default(0),
+      transportCostFromPrevious: z.number().min(0).default(0),
+      distanceFromPreviousKm: z.number().min(0).optional(),
+      notes: z.string().optional(),
+    })
+  ),
+  totalEntranceCost: z.number().min(0),
+  totalTransportCost: z.number().min(0),
+  totalMealCost: z.number().min(0),
+  totalEstimatedCost: z.number().min(0),
+  budgetStatus: z.enum(["WITHIN_BUDGET", "NEAR_LIMIT", "OVER_BUDGET"]),
+  generationNotes: z.string().optional(),
+})
+
+export type SaveItineraryInput = z.infer<typeof saveItinerarySchema>

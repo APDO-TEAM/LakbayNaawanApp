@@ -1,0 +1,792 @@
+import { config } from "dotenv"
+import { PrismaPg } from "@prisma/adapter-pg"
+import { PrismaClient, type TouristSpot } from "@prisma/client"
+import { hash } from "bcryptjs"
+
+config({ path: ".env.local" })
+config({ path: ".env" })
+
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! })
+const prisma = new PrismaClient({ adapter })
+
+async function main() {
+  console.log("🌱 Seeding database...")
+
+  // Categories
+  const categories = await Promise.all([
+    prisma.category.upsert({
+      where: { slug: "beach" },
+      update: {},
+      create: { name: "Beach", slug: "beach", description: "Coastal beach destinations", icon: "Waves", color: "#0284C7" },
+    }),
+    prisma.category.upsert({
+      where: { slug: "mountain" },
+      update: {},
+      create: { name: "Mountain", slug: "mountain", description: "Mountain trails and highlands", icon: "Mountain", color: "#059669" },
+    }),
+    prisma.category.upsert({
+      where: { slug: "heritage" },
+      update: {},
+      create: { name: "Heritage", slug: "heritage", description: "Historical and cultural heritage sites", icon: "Landmark", color: "#D97706" },
+    }),
+    prisma.category.upsert({
+      where: { slug: "nature" },
+      update: {},
+      create: { name: "Nature", slug: "nature", description: "Natural parks and scenic spots", icon: "Leaf", color: "#16A34A" },
+    }),
+    prisma.category.upsert({
+      where: { slug: "adventure" },
+      update: {},
+      create: { name: "Adventure", slug: "adventure", description: "Outdoor adventure activities", icon: "Zap", color: "#EA580C" },
+    }),
+    prisma.category.upsert({
+      where: { slug: "cultural" },
+      update: {},
+      create: { name: "Cultural", slug: "cultural", description: "Cultural centers and performance venues", icon: "Theater", color: "#7C3AED" },
+    }),
+  ])
+
+  console.log(`✅ ${categories.length} categories created`)
+
+  // Amenities
+  const amenities = await Promise.all([
+    prisma.amenity.upsert({ where: { name: "Parking" }, update: {}, create: { name: "Parking", slug: "parking", icon: "ParkingCircle" } }),
+    prisma.amenity.upsert({ where: { name: "Restroom" }, update: {}, create: { name: "Restroom", slug: "restroom", icon: "Toilet" } }),
+    prisma.amenity.upsert({ where: { name: "Food Stalls" }, update: {}, create: { name: "Food Stalls", slug: "food-stalls", icon: "UtensilsCrossed" } }),
+    prisma.amenity.upsert({ where: { name: "Lifeguard" }, update: {}, create: { name: "Lifeguard", slug: "lifeguard", icon: "Anchor" } }),
+    prisma.amenity.upsert({ where: { name: "WiFi" }, update: {}, create: { name: "WiFi", slug: "wifi", icon: "Wifi" } }),
+  ])
+
+  console.log(`✅ ${amenities.length} amenities created`)
+
+  // Activities
+  const activities = await Promise.all([
+    prisma.activity.upsert({ where: { name: "Swimming" }, update: {}, create: { name: "Swimming", slug: "swimming", icon: "Waves" } }),
+    prisma.activity.upsert({ where: { name: "Hiking" }, update: {}, create: { name: "Hiking", slug: "hiking", icon: "TrendingUp" } }),
+    prisma.activity.upsert({ where: { name: "Snorkeling" }, update: {}, create: { name: "Snorkeling", slug: "snorkeling", icon: "Fish" } }),
+    prisma.activity.upsert({ where: { name: "Photography" }, update: {}, create: { name: "Photography", slug: "photography", icon: "Camera" } }),
+    prisma.activity.upsert({ where: { name: "Bird Watching" }, update: {}, create: { name: "Bird Watching", slug: "bird-watching", icon: "Bird" } }),
+  ])
+
+  console.log(`✅ ${activities.length} activities created`)
+
+  // Users
+  const adminPassword = await hash("Admin123!", 12)
+  const managerPassword = await hash("Manager123!", 12)
+  const touristPassword = await hash("Tourist123!", 12)
+
+  await prisma.user.upsert({
+    where: { email: "admin@lakbaynaawan.ph" },
+    update: {},
+    create: {
+      name: "System Admin",
+      email: "admin@lakbaynaawan.ph",
+      password: adminPassword,
+      role: "ADMIN",
+      status: "ACTIVE",
+    },
+  })
+
+  const manager = await prisma.user.upsert({
+    where: { email: "manager@lakbaynaawan.ph" },
+    update: {},
+    create: {
+      name: "Cultural Center Manager",
+      email: "manager@lakbaynaawan.ph",
+      password: managerPassword,
+      role: "MANAGER",
+      status: "ACTIVE",
+    },
+  })
+
+  const tourist = await prisma.user.upsert({
+    where: { email: "tourist@lakbaynaawan.ph" },
+    update: {},
+    create: {
+      name: "Maria Santos",
+      email: "tourist@lakbaynaawan.ph",
+      password: touristPassword,
+      role: "TOURIST",
+      status: "ACTIVE",
+    },
+  })
+
+  console.log("✅ 3 users created")
+
+  // Tourist Spots
+  const [catBeach, catMountain, catHeritage, catNature, catAdventure, catCultural] = categories
+  const [amenParking, amenRestroom, amenFood, amenLifeguard, amenWifi] = amenities
+  const [actSwimming, , actSnorkeling, actPhotography, actBirdWatching] = activities
+
+  // Curated Unsplash images — Philippines/tropical destinations
+  // All use Unsplash CDN which is allowlisted in next.config.ts
+  // Local image paths — stored in /public/images/destinations/
+  // Downloaded from Unsplash (Unsplash License — free for commercial/non-commercial use)
+  // See IMAGE_SOURCES.md at project root for full attribution.
+  const SPOT_IMAGES: Record<string, string> = {
+    "naawan-white-beach":       "/images/destinations/naawan-white-beach-hero.jpg",
+    "mount-naawan-trail":       "/images/destinations/mount-naawan-trail-hero.jpg",
+    "naawan-heritage-church":   "/images/destinations/naawan-heritage-church-hero.jpg",
+    "balingasag-natural-spring":"/images/destinations/balingasag-natural-spring-hero.jpg",
+    "iponan-cove":              "/images/destinations/iponan-cove-hero.jpg",
+    "naawan-eco-adventure-park":"/images/destinations/naawan-eco-adventure-park-hero.jpg",
+    "naawan-cultural-center":   "/images/destinations/naawan-cultural-center-hero.jpg",
+    "macajalar-bay-overlook":   "/images/destinations/macajalar-bay-overlook-hero.jpg",
+  }
+
+  // Gallery images per spot (2 per spot)
+  const SPOT_GALLERIES: Record<string, { url: string; alt: string }[]> = {
+    "naawan-white-beach": [
+      { url: "/images/destinations/naawan-white-beach-gallery-1.jpg", alt: "Naawan White Beach coastline with clear water" },
+      { url: "/images/destinations/naawan-white-beach-gallery-2.jpg", alt: "Visitors enjoying Naawan White Beach at sunset" },
+    ],
+    "mount-naawan-trail": [
+      { url: "/images/destinations/mount-naawan-trail-gallery-1.jpg", alt: "Scenic viewpoint along Mount Naawan Trail" },
+      { url: "/images/destinations/mount-naawan-trail-gallery-2.jpg", alt: "Hikers on the Mount Naawan Trail" },
+    ],
+    "naawan-heritage-church": [
+      { url: "/images/destinations/naawan-heritage-church-gallery-1.jpg", alt: "Interior of Naawan Heritage Church" },
+      { url: "/images/destinations/naawan-heritage-church-gallery-2.jpg", alt: "Bell tower of the Naawan Heritage Church" },
+    ],
+    "balingasag-natural-spring": [
+      { url: "/images/destinations/balingasag-natural-spring-gallery-1.jpg", alt: "Crystal clear waters of Balingasag Natural Spring" },
+      { url: "/images/destinations/balingasag-natural-spring-gallery-2.jpg", alt: "Lush surroundings of Balingasag Natural Spring" },
+    ],
+    "iponan-cove": [
+      { url: "/images/destinations/iponan-cove-gallery-1.jpg", alt: "Turquoise waters of Iponan Cove" },
+      { url: "/images/destinations/iponan-cove-gallery-2.jpg", alt: "Snorkeling at Iponan Cove Naawan" },
+    ],
+    "naawan-eco-adventure-park": [
+      { url: "/images/destinations/naawan-eco-adventure-park-gallery-1.jpg", alt: "Zip line activity at Naawan Eco Adventure Park" },
+      { url: "/images/destinations/naawan-eco-adventure-park-gallery-2.jpg", alt: "Rope course at Naawan Eco Adventure Park" },
+    ],
+    "naawan-cultural-center": [
+      { url: "/images/destinations/naawan-cultural-center-gallery-1.jpg", alt: "Cultural performance at Naawan Cultural Center" },
+      { url: "/images/destinations/naawan-cultural-center-gallery-2.jpg", alt: "Exhibition at Naawan Cultural Center" },
+    ],
+    "macajalar-bay-overlook": [
+      { url: "/images/destinations/macajalar-bay-overlook-gallery-1.jpg", alt: "Panoramic view of Macajalar Bay from the overlook" },
+      { url: "/images/destinations/macajalar-bay-overlook-gallery-2.jpg", alt: "Sunset at Macajalar Bay Overlook Naawan" },
+    ],
+  }
+
+  const spotsData = [
+    {
+      name: "Naawan White Beach",
+      slug: "naawan-white-beach",
+      coverImage: SPOT_IMAGES["naawan-white-beach"],
+      safetyNotes: "Follow lifeguard instructions at all times. Avoid swimming during red flag conditions or after heavy rainfall. Children must be accompanied by adults near the water.",
+      travelTips: "Visit early morning (6–8 AM) for the calmest waters and least crowds. Bring reef-safe sunscreen and pack out all trash. Habal-habal rides available from Naawan town center.",
+      description:
+        "Naawan White Beach is one of Misamis Oriental's best-kept secrets — a stunning stretch of powdery white sand lapped by the calm, crystal-clear waters of Macajalar Bay. Framed by coconut palms and gentle sea breezes, this beach is the perfect escape from the city. The waters are ideal for swimming, snorkeling, and kayaking, with vibrant marine life just beneath the surface.",
+      shortDesc:
+        "A pristine white sand beach with crystal-clear waters perfect for swimming and snorkeling along Macajalar Bay.",
+      address: "Barangay Poblacion, Naawan, Misamis Oriental",
+      barangay: "Poblacion",
+      lat: 8.47,
+      lng: 124.35,
+      status: "PUBLISHED" as const,
+      entryFee: 50,
+      openingTime: "6:00 AM",
+      closingTime: "6:00 PM",
+      contactPhone: "+63 88 856-1234",
+      contactEmail: "tourism@naawan.gov.ph",
+      rating: 4.8,
+      reviewCount: 124,
+      visitCount: 3200,
+      categoryId: catBeach.id,
+      managerId: manager.id,
+      amenities: [amenParking.id, amenRestroom.id, amenFood.id, amenLifeguard.id],
+      activities: [actSwimming.id, actSnorkeling.id, actPhotography.id],
+      fareRates: [
+        { label: "Adult", amount: 50, description: "Per person" },
+        { label: "Student", amount: 30, description: "With valid school ID" },
+        { label: "Child (below 12)", amount: 20, description: "Accompanied by adult" },
+      ],
+    },
+    {
+      name: "Mount Naawan Trail",
+      slug: "mount-naawan-trail",
+      coverImage: SPOT_IMAGES["mount-naawan-trail"],
+      safetyNotes: "Wear proper hiking footwear and bring sufficient water (at least 1.5L per person). Inform someone of your itinerary. Hire a local guide for safety — the trail has steep sections. Avoid hiking during or after heavy rain.",
+      travelTips: "Start the hike before 7 AM to avoid the midday heat. Bring a light jacket for the summit — it can be cool and windy. The best views are on clear mornings; visibility can be poor after 11 AM.",
+      description:
+        "The Mount Naawan Trail is a rewarding hike through lush tropical forest that culminates in breathtaking panoramic views of Macajalar Bay and the surrounding municipalities of Misamis Oriental. The trail winds through native flora and fauna, offering a peaceful communion with nature. Experienced local guides are available to lead groups safely through the ascent.",
+      shortDesc:
+        "A scenic mountain trail offering panoramic views of Macajalar Bay and the lush foothills of Misamis Oriental.",
+      address: "Barangay Upper Naawan, Naawan, Misamis Oriental",
+      barangay: "Upper Naawan",
+      lat: 8.48,
+      lng: 124.36,
+      status: "PUBLISHED" as const,
+      entryFee: 30,
+      openingTime: "5:00 AM",
+      closingTime: "4:00 PM",
+      contactPhone: "+63 88 856-1235",
+      contactEmail: "tourism@naawan.gov.ph",
+      rating: 4.6,
+      reviewCount: 89,
+      visitCount: 1800,
+      categoryId: catMountain.id,
+      amenities: [amenParking.id, amenRestroom.id],
+      activities: [actPhotography.id, actBirdWatching.id],
+      fareRates: [
+        { label: "Adult", amount: 30, description: "Per person" },
+        { label: "Guide Fee", amount: 200, description: "Optional, per group" },
+      ],
+    },
+    {
+      name: "Naawan Heritage Church",
+      slug: "naawan-heritage-church",
+      coverImage: SPOT_IMAGES["naawan-heritage-church"],
+      safetyNotes: "Be respectful of ongoing religious services. Dress modestly — shoulders and knees should be covered. Photography is permitted in designated areas only.",
+      travelTips: "Visit during the 6 AM Mass for an authentic local experience. The church is most beautifully lit in the early morning and late afternoon. Combine with a visit to the adjacent heritage plaza.",
+      description:
+        "The Naawan Heritage Church, officially known as the Saint John the Baptist Parish Church, stands as a testament to the deep Catholic faith of the Naawanon people and the enduring legacy of Spanish colonial architecture in Mindanao. Built in the 19th century, the church features thick stone walls, ornate wooden altars, and a bell tower that has witnessed generations of local history.",
+      shortDesc:
+        "A centuries-old church showcasing Spanish colonial architecture and the deep-rooted faith of the Naawanon people.",
+      address: "Poblacion, Naawan, Misamis Oriental",
+      barangay: "Poblacion",
+      lat: 8.468,
+      lng: 124.348,
+      status: "PUBLISHED" as const,
+      entryFee: null,
+      openingTime: "6:00 AM",
+      closingTime: "7:00 PM",
+      contactPhone: "+63 88 856-1001",
+      contactEmail: null,
+      rating: 4.9,
+      reviewCount: 56,
+      visitCount: 5100,
+      categoryId: catHeritage.id,
+      amenities: [amenParking.id, amenRestroom.id],
+      activities: [actPhotography.id],
+      fareRates: [],
+    },
+    {
+      name: "Balingasag Natural Spring",
+      slug: "balingasag-natural-spring",
+      coverImage: SPOT_IMAGES["balingasag-natural-spring"],
+      safetyNotes: "The spring water is cold — acclimate gradually before diving in. Do not use soap or shampoo in the spring to protect the water source. Watch for slippery rocks near the water's edge.",
+      travelTips: "Bring extra clothes as you will likely get wet. The spring is most refreshing during the dry months (November–April). Pack your own food and drinks as facilities are limited.",
+      description:
+        "Tucked away in the rolling hills of Naawan, the Balingasag Natural Spring is a refreshing freshwater oasis surrounded by dense tropical vegetation. The spring's crystal-clear water emerges from ancient limestone formations, creating a serene pool perfect for a cool dip on a hot afternoon. The surrounding area is rich with native bird species and diverse plant life.",
+      shortDesc:
+        "A refreshing natural freshwater spring surrounded by lush tropical vegetation and local wildlife.",
+      address: "Barangay Balingasag, Naawan, Misamis Oriental",
+      barangay: "Balingasag",
+      lat: 8.455,
+      lng: 124.34,
+      status: "PUBLISHED" as const,
+      entryFee: 15,
+      openingTime: "7:00 AM",
+      closingTime: "5:00 PM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.5,
+      reviewCount: 43,
+      visitCount: 980,
+      categoryId: catNature.id,
+      amenities: [amenRestroom.id, amenParking.id],
+      activities: [actSwimming.id, actPhotography.id, actBirdWatching.id],
+      fareRates: [
+        { label: "Day Pass", amount: 15, description: "Per person" },
+      ],
+    },
+    {
+      name: "Iponan Cove",
+      slug: "iponan-cove",
+      coverImage: SPOT_IMAGES["iponan-cove"],
+      description:
+        "Iponan Cove is a secluded coastal gem nestled between rocky headlands on Naawan's eastern shoreline. The cove's turquoise waters are calm and clear, making it an ideal spot for kayaking, snorkeling, and lazy beach days. Its relative seclusion from major roads gives it a peaceful, undiscovered feel — perfect for travelers seeking an authentic Naawan beach experience.",
+      shortDesc:
+        "A secluded coastal cove with turquoise waters ideal for kayaking, snorkeling, and peaceful beach picnics.",
+      address: "Barangay Iponan, Naawan, Misamis Oriental",
+      barangay: "Iponan",
+      lat: 8.475,
+      lng: 124.358,
+      status: "PUBLISHED" as const,
+      entryFee: 20,
+      openingTime: "6:00 AM",
+      closingTime: "5:30 PM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.7,
+      reviewCount: 77,
+      visitCount: 2100,
+      categoryId: catBeach.id,
+      amenities: [amenFood.id, amenRestroom.id],
+      activities: [actSwimming.id, actSnorkeling.id, actPhotography.id],
+      fareRates: [
+        { label: "Entrance Fee", amount: 20, description: "Per person" },
+      ],
+    },
+    {
+      name: "Naawan Eco Adventure Park",
+      slug: "naawan-eco-adventure-park",
+      coverImage: SPOT_IMAGES["naawan-eco-adventure-park"],
+      description:
+        "The Naawan Eco Adventure Park is a thrilling outdoor destination offering a range of adrenaline-pumping activities set against the backdrop of Naawan's natural landscape. From zip lines that soar above the treetops to rope courses and rappelling walls, the park caters to adventurers of all ages. Conservation efforts are woven into the park's operations, ensuring the surrounding ecosystem remains protected.",
+      shortDesc:
+        "An outdoor adventure park offering zip lines, rope courses, and eco-friendly thrills for the whole family.",
+      address: "Barangay Taguanao, Naawan, Misamis Oriental",
+      barangay: "Taguanao",
+      lat: 8.49,
+      lng: 124.37,
+      status: "PUBLISHED" as const,
+      entryFee: 150,
+      openingTime: "8:00 AM",
+      closingTime: "5:00 PM",
+      contactPhone: "+63 912 345-6789",
+      contactEmail: "ecoadventure@naawan.ph",
+      rating: 4.7,
+      reviewCount: 62,
+      visitCount: 1560,
+      categoryId: catAdventure.id,
+      amenities: [amenParking.id, amenRestroom.id, amenFood.id],
+      activities: [actPhotography.id],
+      fareRates: [
+        { label: "Adult Package", amount: 150, description: "All activities included" },
+        { label: "Child Package", amount: 100, description: "Ages 5-12" },
+      ],
+    },
+    {
+      name: "Naawan Cultural Center",
+      slug: "naawan-cultural-center",
+      coverImage: SPOT_IMAGES["naawan-cultural-center"],
+      description:
+        "The Naawan Cultural Center is the vibrant heart of the municipality's arts and cultural scene. Managed by the local government, the center hosts regular exhibitions of traditional Misamis Oriental craftsmanship, theatrical performances by local troupes, and community festivals celebrating the rich indigenous heritage of the region. The center also serves as an educational hub for visiting school groups.",
+      shortDesc:
+        "The heart of Naawan's cultural scene — hosting festivals, exhibits, and traditional performing arts year-round.",
+      address: "Poblacion, Naawan, Misamis Oriental",
+      barangay: "Poblacion",
+      lat: 8.469,
+      lng: 124.349,
+      status: "PUBLISHED" as const,
+      entryFee: null,
+      openingTime: "8:00 AM",
+      closingTime: "5:00 PM",
+      contactPhone: "+63 88 856-2000",
+      contactEmail: "cultural@naawan.gov.ph",
+      rating: 4.4,
+      reviewCount: 31,
+      visitCount: 1450,
+      categoryId: catCultural.id,
+      managerId: manager.id,
+      amenities: [amenParking.id, amenRestroom.id, amenWifi.id],
+      activities: [actPhotography.id],
+      fareRates: [],
+    },
+    {
+      name: "Macajalar Bay Overlook",
+      slug: "macajalar-bay-overlook",
+      coverImage: SPOT_IMAGES["macajalar-bay-overlook"],
+      description:
+        "Perched on a natural ridge overlooking the vast expanse of Macajalar Bay, this scenic viewpoint offers some of the most spectacular sunsets in Misamis Oriental. The overlook is accessible via a short 15-minute trek from the main road, and the reward at the top is a sweeping 180-degree panorama of the bay, the neighboring coastline, and on clear days, the distant outline of Camiguin Island.",
+      shortDesc:
+        "A scenic ridge viewpoint with sweeping panoramas of Macajalar Bay — ideal for sunset watching and photography.",
+      address: "Barangay Maputi, Naawan, Misamis Oriental",
+      barangay: "Maputi",
+      lat: 8.462,
+      lng: 124.355,
+      status: "PUBLISHED" as const,
+      entryFee: null,
+      openingTime: "5:00 AM",
+      closingTime: "7:00 PM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.8,
+      reviewCount: 48,
+      visitCount: 2800,
+      categoryId: catNature.id,
+      amenities: [],
+      activities: [actPhotography.id, actBirdWatching.id],
+      fareRates: [],
+    },
+  ]
+
+  const spots: TouristSpot[] = []
+  for (const spotData of spotsData) {
+    const { amenities: amenityIds, activities: activityIds, fareRates, ...data } = spotData
+    const spot = await prisma.touristSpot.upsert({
+      where: { slug: data.slug },
+      update: {
+        coverImage: data.coverImage ?? undefined,
+        safetyNotes: data.safetyNotes ?? undefined,
+        travelTips: data.travelTips ?? undefined,
+      },
+      create: {
+        ...data,
+        amenities: { connect: amenityIds.map((id) => ({ id })) },
+        activities: { connect: activityIds.map((id) => ({ id })) },
+        fareRates: { create: fareRates },
+      },
+    })
+    spots.push(spot)
+
+    // Seed gallery images (skip if already present)
+    const existingImages = await prisma.touristSpotImage.count({ where: { spotId: spot.id } })
+    if (existingImages === 0) {
+      const gallery = SPOT_GALLERIES[data.slug] ?? []
+      for (let i = 0; i < gallery.length; i++) {
+        await prisma.touristSpotImage.create({
+          data: {
+            spotId: spot.id,
+            url: gallery[i].url,
+            alt: gallery[i].alt,
+            order: i + 1,
+            isCover: false,
+          },
+        })
+      }
+    }
+  }
+
+  console.log(`✅ ${spots.length} tourist spots created`)
+
+  // QR Codes
+  for (const spot of spots) {
+    await prisma.qRCode.upsert({
+      where: { code: `qr-${spot.slug}` },
+      update: {},
+      create: {
+        spotId: spot.id,
+        code: `qr-${spot.slug}`,
+        label: `Main QR — ${spot.name}`,
+        isActive: true,
+      },
+    })
+  }
+
+  console.log(`✅ ${spots.length} QR codes created`)
+
+  // ── DEFENSE-QUALITY SEED DATA ────────────────────────────────────────────
+  // 350+ visitor logs with realistic seasonal patterns across 6 months
+
+  const existingLogCount = await prisma.visitorLog.count()
+  if (existingLogCount < 50) {
+    const visitorNames = [
+      "Maria Santos", "Juan dela Cruz", "Ana Reyes", "Carlos Mapa", "Rosa Flores",
+      "Miguel Lim", "Patricia Go", "Rafael Torres", "Cristina Dy", "Eduardo Tan",
+      "Lourdes Villanueva", "Fernando Aquino", "Marites Bautista", "Roberto Castillo",
+      "Josephine Mendoza", "Antonio Salazar", "Carmen Herrera", "Ricardo Morales",
+      "Teresita Navarro", "Emmanuel Ocampo", "Luz Pedrosa", "Bernardo Quizon",
+      "Nora Ramos", "Agustin Sison", "Pilar Uy", "Conrado Valdez",
+      "Remedios Wee", "Alfredo Xavier", "Gloria Yap", "Marcos Zamora",
+      "David Chen", "Sarah Kim", "James Wilson", "Emily Johnson",
+      "Hiroshi Tanaka", "Park Jinhee", "Wang Lei", "Ahmad Hassan",
+    ]
+
+    const residences = [
+      "Cagayan de Oro City", "Cagayan de Oro City", "Cagayan de Oro City",
+      "Iligan City", "Iligan City", "Gingoog City",
+      "Butuan City", "Davao City", "Davao City",
+      "Manila", "Manila", "Manila", "Manila",
+      "Cebu City", "Cebu City", "Quezon City",
+      "Makati City", "Pasig City", "Taguig City",
+      "Bacolod City", "Iloilo City", "Zamboanga City",
+      "General Santos City", "Koronadal City",
+    ]
+
+    const provinces = [
+      "Misamis Oriental", "Misamis Oriental", "Lanao del Norte",
+      "Bukidnon", "Agusan del Norte", "Davao del Norte",
+      "Davao del Sur", "Metro Manila", "Metro Manila",
+      "Metro Manila", "Cebu", "Cebu", "Negros Occidental",
+      "Iloilo", "Zamboanga del Sur",
+    ]
+
+    const foreignResidences = [
+      "Tokyo, Japan", "Seoul, South Korea", "Beijing, China",
+      "Kuala Lumpur, Malaysia", "Singapore", "Sydney, Australia",
+      "Los Angeles, USA", "Dubai, UAE",
+    ]
+
+    const purposes = [
+      "Leisure / Tourism", "Leisure / Tourism", "Leisure / Tourism",
+      "Family Outing", "Family Outing",
+      "School Field Trip", "Research / Study",
+      "Photography", "Adventure / Sports",
+    ]
+
+    // Spot weights: popular spots get more visits
+    const spotWeights = spots.map((s, i) => ({ spot: s, weight: i < 3 ? 4 : i < 5 ? 3 : 2 }))
+    const weightedSpots: TouristSpot[] = []
+    for (const { spot, weight } of spotWeights) {
+      for (let w = 0; w < weight; w++) weightedSpots.push(spot)
+    }
+
+    function pickWeightedSpot() {
+      return weightedSpots[Math.floor(Math.random() * weightedSpots.length)]
+    }
+
+    function pick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)] }
+
+    function seededDate(daysAgo: number, hourOverride?: number): Date {
+      const d = new Date()
+      d.setDate(d.getDate() - daysAgo)
+      // Peak hours: 9AM–11AM and 1PM–3PM; weekend spikes
+      const isWeekend = d.getDay() === 0 || d.getDay() === 6
+      const baseHour = hourOverride ?? (isWeekend ? pick([8, 9, 9, 10, 10, 11, 13, 14, 14, 15]) : pick([9, 9, 10, 11, 13, 14, 15, 16]))
+      d.setHours(baseHour, Math.floor(Math.random() * 60), 0, 0)
+      return d
+    }
+
+    // Monthly volume pattern: dry season peaks (Dec-Apr), wet season drops (Jun-Sep)
+    // Working back from today: last 6 months
+    type LogEntry = {
+      spotId: string
+      visitorName: string | null
+      groupSize: number
+      maleCount: number
+      femaleCount: number
+      residence: string | null
+      province: string | null
+      country: string | null
+      visitPurpose: string | null
+      visitorType: string
+      source: string
+      visitedAt: Date
+      userId: string | null
+    }
+    const batchLogs: LogEntry[] = []
+
+    const now = new Date()
+    // 6 months of data, volume varies by month
+    const monthConfigs = [
+      { daysBack: 180, daysRange: 30, count: 40 }, // Month 6 (oldest)
+      { daysBack: 150, daysRange: 30, count: 45 }, // Month 5
+      { daysBack: 120, daysRange: 30, count: 55 }, // Month 4
+      { daysBack: 90,  daysRange: 30, count: 65 }, // Month 3
+      { daysBack: 60,  daysRange: 30, count: 70 }, // Month 2
+      { daysBack: 30,  daysRange: 30, count: 80 }, // Last month (peak)
+    ]
+
+    let logIdx = 0
+    for (const mc of monthConfigs) {
+      for (let i = 0; i < mc.count; i++) {
+        const daysAgo = mc.daysBack - Math.floor(Math.random() * mc.daysRange)
+        const spot = pickWeightedSpot()
+        const isForeign = Math.random() < 0.08
+        const isLocal = Math.random() < 0.35
+        const groupSize = pick([1, 2, 2, 3, 4, 4, 5, 6, 8, 10, 15, 20])
+        const male = Math.floor(groupSize * (0.4 + Math.random() * 0.3))
+        const female = groupSize - male
+
+        const visitedAt = seededDate(daysAgo)
+
+        batchLogs.push({
+          spotId: spot.id,
+          visitorName: pick(visitorNames),
+          groupSize,
+          maleCount: male,
+          femaleCount: female,
+          residence: isForeign ? pick(foreignResidences) : pick(residences),
+          province: isForeign ? null : pick(provinces),
+          country: isForeign ? pick(["Japan", "South Korea", "China", "Australia", "USA", "Singapore"]) : (Math.random() < 0.9 ? "Philippines" : null),
+          visitPurpose: pick(purposes),
+          visitorType: isLocal ? "Local" : "Tourist",
+          source: Math.random() < 0.65 ? "QR" : "MANUAL",
+          visitedAt,
+          userId: logIdx % 8 === 0 ? tourist.id : null,
+        })
+        logIdx++
+      }
+    }
+
+    // Create in batches of 50
+    for (let i = 0; i < batchLogs.length; i += 50) {
+      const chunk = batchLogs.slice(i, i + 50)
+      await prisma.visitorLog.createMany({ data: chunk })
+    }
+
+    // Update visitCount for each spot
+    for (const spot of spots) {
+      const hc = await prisma.visitorLog.aggregate({
+        where: { spotId: spot.id },
+        _sum: { groupSize: true },
+      })
+      await prisma.touristSpot.update({
+        where: { id: spot.id },
+        data: { visitCount: hc._sum.groupSize ?? 0 },
+      })
+    }
+
+    console.log(`✅ ${batchLogs.length} visitor logs created`)
+  } else {
+    console.log(`⏭️  Visitor logs already present (${existingLogCount}), skipping`)
+  }
+
+  // ── FEEDBACK (rich dataset) ──────────────────────────────────────────────
+  const existingFeedbackCount = await prisma.feedback.count()
+  if (existingFeedbackCount < 20) {
+    const feedbackPool = [
+      // 5-star
+      { rating: 5, comment: "Absolutely beautiful! The water is crystal clear and the sand is pristine.", sentiment: "POSITIVE" as const },
+      { rating: 5, comment: "Mount Naawan Trail is worth every step. The view from the top is breathtaking.", sentiment: "POSITIVE" as const },
+      { rating: 5, comment: "Iponan Cove is my new favorite beach spot. So peaceful and uncrowded.", sentiment: "POSITIVE" as const },
+      { rating: 5, comment: "Macajalar Bay Overlook has the most stunning sunset views. Absolutely worth it.", sentiment: "POSITIVE" as const },
+      { rating: 5, comment: "Naawan is truly a paradise. Every destination we visited was memorable!", sentiment: "POSITIVE" as const },
+      { rating: 5, comment: "We came as a family of 6 and had an incredible time. The kids loved the beach.", sentiment: "POSITIVE" as const },
+      { rating: 5, comment: "Best day trip we've had in Mindanao. Clean, beautiful, and peaceful.", sentiment: "POSITIVE" as const },
+      { rating: 5, comment: "I've been to many beaches in the Philippines, but Naawan's coast is special.", sentiment: "POSITIVE" as const },
+      // 4-star
+      { rating: 4, comment: "Naawan Heritage Church is a piece of living history. Beautiful architecture.", sentiment: "POSITIVE" as const },
+      { rating: 4, comment: "The Cultural Center has well-curated exhibits. Learned a lot about local culture.", sentiment: "POSITIVE" as const },
+      { rating: 4, comment: "Balingasag Spring is a hidden gem. The water is refreshingly cool.", sentiment: "POSITIVE" as const },
+      { rating: 4, comment: "Eco Adventure Park was thrilling! Staff were very professional and safety-conscious.", sentiment: "POSITIVE" as const },
+      { rating: 4, comment: "Good experience overall. The trail is well-marked and the views are amazing.", sentiment: "POSITIVE" as const },
+      { rating: 4, comment: "Nice spot for photography. The heritage architecture is stunning in the morning light.", sentiment: "POSITIVE" as const },
+      // 3-star neutral
+      { rating: 3, comment: "Nice beach but could use better facilities. More trash bins would make a big difference.", sentiment: "NEUTRAL" as const },
+      { rating: 3, comment: "Beautiful place but the access road needs improvement. Bring a good vehicle.", sentiment: "NEUTRAL" as const },
+      { rating: 3, comment: "Decent experience. The area has potential but needs more maintenance.", sentiment: "NEUTRAL" as const },
+      // 2-star negative
+      { rating: 2, comment: "Restroom facilities were not clean. Management should improve sanitation standards.", sentiment: "NEGATIVE" as const },
+      { rating: 2, comment: "We were disappointed by the lack of shade and seating. Beautiful view but uncomfortable.", sentiment: "NEGATIVE" as const },
+      // 1-star negative
+      { rating: 1, comment: "Too much plastic waste on the beach when we visited. Needs a cleanup crew.", sentiment: "NEGATIVE" as const },
+    ]
+
+    const visitorNamesForFeedback = [
+      "Maria Santos", "Juan dela Cruz", "Ana Reyes", "Rosa Flores",
+      "Miguel Lim", "Patricia Go", "Eduardo Tan", "Lourdes Villanueva",
+      "David Chen", "Sarah Kim", "Marites Bautista", "Carlos Mapa",
+    ]
+
+    const feedbackRecords = []
+    for (let i = 0; i < feedbackPool.length; i++) {
+      const fd = feedbackPool[i]
+      const spot = spots[i % spots.length]
+      const daysAgo = Math.floor(Math.random() * 90)
+      const createdAt = new Date()
+      createdAt.setDate(createdAt.getDate() - daysAgo)
+
+      feedbackRecords.push(
+        prisma.feedback.create({
+          data: {
+            spotId: spot.id,
+            userId: i % 3 === 0 ? tourist.id : null,
+            rating: fd.rating,
+            comment: fd.comment,
+            sentiment: fd.sentiment,
+            visitorName: visitorNamesForFeedback[i % visitorNamesForFeedback.length],
+            isApproved: fd.rating >= 2,
+            createdAt,
+          },
+        })
+      )
+    }
+
+    await Promise.all(feedbackRecords)
+    console.log(`✅ ${feedbackPool.length} feedback records created`)
+  } else {
+    console.log(`⏭️  Feedback already present (${existingFeedbackCount}), skipping`)
+  }
+
+  // Update ratings based on feedback
+  for (const spot of spots) {
+    const feedbacks = await prisma.feedback.findMany({
+      where: { spotId: spot.id },
+    })
+    if (feedbacks.length > 0) {
+      const avg = feedbacks.reduce((sum, f) => sum + f.rating, 0) / feedbacks.length
+      await prisma.touristSpot.update({
+        where: { id: spot.id },
+        data: { rating: Math.round(avg * 10) / 10, reviewCount: feedbacks.length },
+      })
+    }
+  }
+
+  console.log("✅ Ratings updated")
+
+  // ── TOURISM CIRCUITS ────────────────────────────────────────────────────
+  const circuitCount = await prisma.tourismCircuit.count()
+  if (circuitCount === 0 && spots.length >= 4) {
+    const circuitsData = [
+      {
+        name: "Coastal Bliss Circuit",
+        slug: "coastal-bliss-circuit",
+        description: "Follow Naawan's stunning coastline from cove to bay, discovering hidden beaches and scenic overlooks along Macajalar Bay.",
+        color: "#0284C7",
+        coverImage: "/images/destinations/circuit-coastal-bliss-banner.jpg",
+        isPublished: true,
+        stopSlugs: ["naawan-white-beach", "iponan-cove", "macajalar-bay-overlook"].filter(sl => spots.find(s => s.slug === sl)),
+      },
+      {
+        name: "Heritage & Culture Trail",
+        slug: "heritage-culture-trail",
+        description: "Journey through centuries of Naawan's history — from centuries-old churches to ancestral homes and cultural landmarks.",
+        color: "#D97706",
+        coverImage: "/images/destinations/circuit-heritage-culture-banner.jpg",
+        isPublished: true,
+        stopSlugs: ["naawan-heritage-church", "naawan-cultural-center"].filter(sl => spots.find(s => s.slug === sl)),
+      },
+      {
+        name: "Nature & Highlands Loop",
+        slug: "nature-highlands-loop",
+        description: "Explore Naawan's lush mountains, natural springs, and highland trails with breathtaking panoramic views.",
+        color: "#059669",
+        coverImage: "/images/destinations/circuit-nature-highlands-banner.jpg",
+        isPublished: true,
+        stopSlugs: ["mount-naawan-trail", "balingasag-natural-spring", "naawan-eco-adventure-park"].filter(sl => spots.find(s => s.slug === sl)),
+      },
+    ]
+
+    for (const cd of circuitsData) {
+      if (cd.stopSlugs.length < 2) continue
+      const circuit = await prisma.tourismCircuit.create({
+        data: {
+          name: cd.name,
+          slug: cd.slug,
+          description: cd.description,
+          color: cd.color,
+          coverImage: cd.coverImage,
+          isPublished: cd.isPublished,
+        },
+      })
+
+      for (let seq = 0; seq < cd.stopSlugs.length; seq++) {
+        const spot = spots.find(s => s.slug === cd.stopSlugs[seq])
+        if (!spot) continue
+        await prisma.tourismCircuitStop.create({
+          data: {
+            circuitId: circuit.id,
+            spotId: spot.id,
+            sequence: seq + 1,
+            isActive: true,
+          },
+        })
+      }
+    }
+    console.log("✅ Tourism circuits seeded")
+  }
+
+  // Emergency contacts
+  const ecCount = await prisma.emergencyContact.count()
+  if (ecCount === 0) {
+    await prisma.emergencyContact.createMany({
+      data: [
+        { name: "Naawan Police Station", role: "Police", phone: "0920-911-NAAWAN", address: "Poblacion, Naawan, Misamis Oriental", availability: "24/7", sortOrder: 1 },
+        { name: "Naawan Health Center", role: "Medical / Hospital", phone: "0917-555-HLTH", address: "Naawan Municipal Hall Compound", availability: "Mon-Fri 8AM-5PM", sortOrder: 2 },
+        { name: "Bureau of Fire Protection - Naawan", role: "Fire Department", phone: "0915-342-FIRE", address: "Poblacion, Naawan", availability: "24/7", sortOrder: 3 },
+        { name: "Philippine Coast Guard - CDO Station", role: "Coast Guard", phone: "(088) 856-4518", address: "CDO Port, Misamis Oriental", availability: "24/7", sortOrder: 4 },
+        { name: "Naawan Tourism Office", role: "Tourism Office", phone: "0918-888-TOUR", address: "Naawan Municipal Hall, Poblacion", availability: "Mon-Fri 8AM-5PM", sortOrder: 5 },
+        { name: "NDRRMC Hotline", role: "Disaster Response", phone: "911", availability: "24/7", sortOrder: 6 },
+      ],
+    })
+    console.log("✅ Emergency contacts seeded")
+  }
+
+  console.log("🎉 Seeding complete!")
+}
+
+main()
+  .then(async () => {
+    await prisma.$disconnect()
+  })
+  .catch(async (e) => {
+    console.error(e)
+    await prisma.$disconnect()
+    process.exit(1)
+  })

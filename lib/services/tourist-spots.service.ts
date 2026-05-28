@@ -1,0 +1,303 @@
+import { prisma } from "@/lib/db/prisma"
+import type { SpotStatus } from "@prisma/client"
+
+const SPOT_CARD_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  shortDesc: true,
+  coverImage: true,
+  address: true,
+  barangay: true,
+  adultFee: true,
+  entryFee: true,
+  rating: true,
+  reviewCount: true,
+  visitCount: true,
+  status: true,
+  featured: true,
+  openingTime: true,
+  closingTime: true,
+  category: { select: { id: true, name: true, icon: true, color: true } },
+} as const
+
+const SPOT_DETAIL_SELECT = {
+  ...SPOT_CARD_SELECT,
+  categoryId: true,
+  description: true,
+  lat: true,
+  lng: true,
+  childFee: true,
+  seniorFee: true,
+  contactPhone: true,
+  contactEmail: true,
+  website: true,
+  facebookUrl: true,
+  googleMapsUrl: true,
+  safetyNotes: true,
+  travelTips: true,
+  managerId: true,
+  manager: { select: { id: true, name: true, email: true } },
+  images: { orderBy: { order: "asc" as const } },
+  amenities: { select: { id: true, name: true, icon: true } },
+  activities: { select: { id: true, name: true, icon: true } },
+  fareRates: { where: { isActive: true }, orderBy: { createdAt: "asc" as const } },
+  createdAt: true,
+  updatedAt: true,
+} as const
+
+export type SortOption = "featured" | "rating" | "visits" | "newest" | "budget"
+
+export interface GetSpotsParams {
+  search?: string
+  status?: SpotStatus | "ALL"
+  categoryId?: string
+  activityId?: string
+  featuredOnly?: boolean
+  minRating?: number
+  maxFee?: number
+  freeOnly?: boolean
+  sort?: SortOption
+  page?: number
+  pageSize?: number
+}
+
+function buildOrderBy(sort?: SortOption) {
+  switch (sort) {
+    case "rating":  return [{ rating: "desc" as const }]
+    case "visits":  return [{ visitCount: "desc" as const }]
+    case "newest":  return [{ createdAt: "desc" as const }]
+    case "budget":  return [{ adultFee: "asc" as const }, { entryFee: "asc" as const }]
+    default:        return [{ featured: "desc" as const }, { visitCount: "desc" as const }]
+  }
+}
+
+export async function getSpots({
+  search,
+  status,
+  categoryId,
+  activityId,
+  featuredOnly,
+  minRating,
+  maxFee,
+  freeOnly,
+  sort,
+  page = 1,
+  pageSize = 20,
+}: GetSpotsParams = {}) {
+  const where = {
+    AND: [
+      search
+        ? {
+            OR: [
+              { name: { contains: search, mode: "insensitive" as const } },
+              { address: { contains: search, mode: "insensitive" as const } },
+              { barangay: { contains: search, mode: "insensitive" as const } },
+            ],
+          }
+        : {},
+      status && status !== "ALL" ? { status } : {},
+      categoryId ? { categoryId } : {},
+      activityId ? { activities: { some: { id: activityId } } } : {},
+      featuredOnly ? { featured: true } : {},
+      minRating ? { rating: { gte: minRating } } : {},
+      freeOnly ? { OR: [{ adultFee: 0 }, { adultFee: null }, { entryFee: 0 }, { entryFee: null }] } : {},
+      maxFee != null && !freeOnly
+        ? { OR: [{ adultFee: { lte: maxFee } }, { adultFee: null }] }
+        : {},
+    ],
+  }
+
+  const [spots, total] = await Promise.all([
+    prisma.touristSpot.findMany({
+      where,
+      select: SPOT_CARD_SELECT,
+      orderBy: buildOrderBy(sort),
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.touristSpot.count({ where }),
+  ])
+
+  return { spots, total, totalPages: Math.ceil(total / pageSize) }
+}
+
+export async function getPublishedSpots(params: Omit<GetSpotsParams, "status"> = {}) {
+  return getSpots({ ...params, status: "PUBLISHED" })
+}
+
+export async function getSpotBySlug(slug: string) {
+  return prisma.touristSpot.findUnique({
+    where: { slug },
+    select: SPOT_DETAIL_SELECT,
+  })
+}
+
+export async function getSpotById(id: string) {
+  return prisma.touristSpot.findUnique({
+    where: { id },
+    select: SPOT_DETAIL_SELECT,
+  })
+}
+
+export async function createSpot(data: {
+  name: string
+  slug: string
+  description: string
+  shortDesc: string
+  address: string
+  barangay?: string
+  lat: number
+  lng: number
+  categoryId?: string
+  adultFee?: number
+  childFee?: number
+  seniorFee?: number
+  entryFee?: number
+  openingTime?: string
+  closingTime?: string
+  contactPhone?: string
+  contactEmail?: string
+  website?: string
+  facebookUrl?: string
+  googleMapsUrl?: string
+  safetyNotes?: string
+  travelTips?: string
+  amenityIds?: string[]
+  activityIds?: string[]
+  status?: SpotStatus
+  featured?: boolean
+}) {
+  const { amenityIds = [], activityIds = [], ...rest } = data
+  return prisma.touristSpot.create({
+    data: {
+      ...rest,
+      amenities: { connect: amenityIds.map((id) => ({ id })) },
+      activities: { connect: activityIds.map((id) => ({ id })) },
+    },
+    select: SPOT_DETAIL_SELECT,
+  })
+}
+
+export async function updateSpot(
+  id: string,
+  data: {
+    name?: string
+    slug?: string
+    description?: string
+    shortDesc?: string
+    address?: string
+    barangay?: string
+    lat?: number
+    lng?: number
+    categoryId?: string | null
+    adultFee?: number | null
+    childFee?: number | null
+    seniorFee?: number | null
+    entryFee?: number | null
+    openingTime?: string | null
+    closingTime?: string | null
+    contactPhone?: string | null
+    contactEmail?: string | null
+    website?: string | null
+    facebookUrl?: string | null
+    googleMapsUrl?: string | null
+    safetyNotes?: string | null
+    travelTips?: string | null
+    amenityIds?: string[]
+    activityIds?: string[]
+    status?: SpotStatus
+    featured?: boolean
+    managerId?: string | null
+    coverImage?: string | null
+  }
+) {
+  const { amenityIds, activityIds, ...rest } = data
+  return prisma.touristSpot.update({
+    where: { id },
+    data: {
+      ...rest,
+      ...(amenityIds !== undefined && {
+        amenities: { set: amenityIds.map((aid) => ({ id: aid })) },
+      }),
+      ...(activityIds !== undefined && {
+        activities: { set: activityIds.map((aid) => ({ id: aid })) },
+      }),
+    },
+    select: SPOT_DETAIL_SELECT,
+  })
+}
+
+export async function archiveSpot(id: string) {
+  return prisma.touristSpot.update({
+    where: { id },
+    data: { status: "ARCHIVED" },
+    select: { id: true, name: true, status: true },
+  })
+}
+
+export async function restoreSpot(id: string) {
+  return prisma.touristSpot.update({
+    where: { id },
+    data: { status: "DRAFT" },
+    select: { id: true, name: true, status: true },
+  })
+}
+
+export async function assignManager(spotId: string, managerId: string | null) {
+  return prisma.touristSpot.update({
+    where: { id: spotId },
+    data: { managerId },
+    select: { id: true, name: true, managerId: true },
+  })
+}
+
+// Images
+export async function addSpotImage(data: {
+  spotId: string
+  url: string
+  alt?: string
+  order?: number
+  isCover?: boolean
+}) {
+  return prisma.touristSpotImage.create({ data })
+}
+
+export async function deleteSpotImage(imageId: string) {
+  return prisma.touristSpotImage.delete({ where: { id: imageId } })
+}
+
+export async function setCoverImage(spotId: string, imageId: string) {
+  await prisma.touristSpotImage.updateMany({
+    where: { spotId },
+    data: { isCover: false },
+  })
+  await prisma.touristSpotImage.update({
+    where: { id: imageId },
+    data: { isCover: true },
+  })
+  // Update spot coverImage URL
+  const image = await prisma.touristSpotImage.findUnique({ where: { id: imageId } })
+  if (image) {
+    await prisma.touristSpot.update({
+      where: { id: spotId },
+      data: { coverImage: image.url },
+    })
+  }
+}
+
+export async function getSpotImages(spotId: string) {
+  return prisma.touristSpotImage.findMany({
+    where: { spotId },
+    orderBy: { order: "asc" },
+  })
+}
+
+// Managers
+export async function getAvailableManagers() {
+  return prisma.user.findMany({
+    where: { role: "MANAGER", status: "ACTIVE" },
+    select: { id: true, name: true, email: true, managedSpots: { select: { id: true, name: true } } },
+    orderBy: { name: "asc" },
+  })
+}

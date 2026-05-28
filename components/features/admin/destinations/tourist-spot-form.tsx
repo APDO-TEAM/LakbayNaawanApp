@@ -1,0 +1,578 @@
+"use client"
+
+import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import { useForm, Controller } from "react-hook-form"
+import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
+import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
+import { TimePicker } from "@/components/ui/time-picker"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { touristSpotSchema, type TouristSpotInput } from "@/lib/validations/tourist-spot.schema"
+import { slugify } from "@/lib/utils/format"
+import { createSpotAction, updateSpotAction } from "@/app/admin/destinations/actions"
+import type { CategoryListItem } from "@/lib/services/categories.service"
+
+interface TouristSpotFormProps {
+  mode: "create" | "edit"
+  spotId?: string
+  defaultValues?: Partial<TouristSpotInput>
+  categories: CategoryListItem[]
+  amenities: { id: string; name: string; icon: string | null }[]
+  activities: { id: string; name: string; icon: string | null }[]
+  managers: { id: string; name: string | null; email: string }[]
+}
+
+export function TouristSpotForm({
+  mode,
+  spotId,
+  defaultValues,
+  categories,
+  amenities,
+  activities,
+  managers,
+}: TouristSpotFormProps) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    control,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(touristSpotSchema),
+    defaultValues: {
+      status: "DRAFT",
+      featured: false,
+      amenityIds: [],
+      activityIds: [],
+      ...defaultValues,
+    },
+  })
+
+  const nameValue = watch("name")
+  const selectedAmenityIds = watch("amenityIds") ?? []
+  const selectedActivityIds = watch("activityIds") ?? []
+  const statusValue = watch("status")
+
+  function handleNameBlur() {
+    if (!defaultValues?.slug) {
+      setValue("slug", slugify(nameValue ?? ""))
+    }
+  }
+
+  function toggleAmenity(id: string) {
+    const current = watch("amenityIds") ?? []
+    setValue(
+      "amenityIds",
+      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+    )
+  }
+
+  function toggleActivity(id: string) {
+    const current = watch("activityIds") ?? []
+    setValue(
+      "activityIds",
+      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+    )
+  }
+
+  function onSubmit(data: TouristSpotInput) {
+    setSuccessMsg(null)
+    setErrorMsg(null)
+    startTransition(async () => {
+      const result =
+        mode === "create"
+          ? await createSpotAction(data)
+          : await updateSpotAction(spotId!, data)
+
+      if (!result.success) {
+        setErrorMsg(result.error)
+        return
+      }
+      setSuccessMsg(mode === "create" ? "Tourist spot created!" : "Changes saved.")
+      if (mode === "create" && result.data) {
+        setTimeout(() => router.push("/admin/destinations"), 1200)
+      }
+    })
+  }
+
+  const err = (field: keyof TouristSpotInput) =>
+    errors[field]?.message as string | undefined
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit as unknown as Parameters<typeof handleSubmit>[0])} className="space-y-6" noValidate>
+      {successMsg && (
+        <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {successMsg}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {errorMsg}
+        </div>
+      )}
+
+      <Tabs defaultValue="basic" className="w-full">
+        <TabsList className="flex flex-wrap h-auto gap-1 mb-4 sm:mb-6 bg-stone-100 p-1 rounded-xl">
+          {["basic", "location", "pricing", "details", "contact", "content", "publish"].map(
+            (tab) => (
+              <TabsTrigger
+                key={tab}
+                value={tab}
+                className="rounded-lg capitalize text-xs px-3 py-1.5"
+              >
+                {tab === "pricing"
+                  ? "Pricing & Hours"
+                  : tab === "details"
+                  ? "Amenities"
+                  : tab === "contact"
+                  ? "Links & Contact"
+                  : tab === "content"
+                  ? "Tips & Notes"
+                  : tab}
+              </TabsTrigger>
+            )
+          )}
+        </TabsList>
+
+        {/* TAB: Basic Information */}
+        <TabsContent value="basic" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Basic Information</h2>
+            <Separator />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="name">Name *</Label>
+                <Input
+                  id="name"
+                  placeholder="Naawan White Beach"
+                  {...register("name", { onBlur: handleNameBlur })}
+                />
+                {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="slug">Slug *</Label>
+                <Input id="slug" placeholder="naawan-white-beach" {...register("slug")} />
+                {err("slug") && <p className="text-xs text-red-600">{err("slug")}</p>}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="shortDesc">Short Description *</Label>
+              <Input
+                id="shortDesc"
+                placeholder="A brief, enticing description (max 280 chars)"
+                {...register("shortDesc")}
+              />
+              {err("shortDesc") && <p className="text-xs text-red-600">{err("shortDesc")}</p>}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="description">Full Description *</Label>
+              <Textarea
+                id="description"
+                rows={5}
+                placeholder="Detailed description of the tourist spot…"
+                {...register("description")}
+              />
+              {err("description") && (
+                <p className="text-xs text-red-600">{err("description")}</p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Category *</Label>
+              <Select
+                defaultValue={defaultValues?.categoryId ?? ""}
+                onValueChange={(v) => setValue("categoryId", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {err("categoryId") && (
+                <p className="text-xs text-red-600">{err("categoryId")}</p>
+              )}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* TAB: Location */}
+        <TabsContent value="location" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Location</h2>
+            <Separator />
+
+            <div className="space-y-1.5">
+              <Label htmlFor="address">Address *</Label>
+              <Input
+                id="address"
+                placeholder="Barangay Poblacion, Naawan, Misamis Oriental"
+                {...register("address")}
+              />
+              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="barangay">Barangay</Label>
+              <Input id="barangay" placeholder="Poblacion" {...register("barangay")} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="lat">Latitude *</Label>
+                <Input
+                  id="lat"
+                  type="number"
+                  step="any"
+                  placeholder="8.470"
+                  {...register("lat", { valueAsNumber: true })}
+                />
+                {err("lat") && <p className="text-xs text-red-600">{err("lat")}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lng">Longitude *</Label>
+                <Input
+                  id="lng"
+                  type="number"
+                  step="any"
+                  placeholder="124.350"
+                  {...register("lng", { valueAsNumber: true })}
+                />
+                {err("lng") && <p className="text-xs text-red-600">{err("lng")}</p>}
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* TAB: Pricing & Hours */}
+        <TabsContent value="pricing" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Entrance Fees</h2>
+            <Separator />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="adultFee">Adult Fee (₱)</Label>
+                <Input
+                  id="adultFee"
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="0 = Free"
+                  {...register("adultFee", { valueAsNumber: true })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="childFee">Child Fee (₱)</Label>
+                <Input
+                  id="childFee"
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="0 = Free"
+                  {...register("childFee", { valueAsNumber: true })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="seniorFee">Senior/PWD Fee (₱)</Label>
+                <Input
+                  id="seniorFee"
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="0 = Free"
+                  {...register("seniorFee", { valueAsNumber: true })}
+                />
+              </div>
+            </div>
+
+            <h2 className="font-semibold text-stone-900 pt-2">Operating Hours</h2>
+            <Separator />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label>Opens at</Label>
+                <Controller
+                  name="openingTime"
+                  control={control}
+                  render={({ field }) => (
+                    <TimePicker
+                      value={field.value ?? undefined}
+                      onChange={(v) => field.onChange(v ?? "")}
+                    />
+                  )}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Closes at</Label>
+                <Controller
+                  name="closingTime"
+                  control={control}
+                  render={({ field }) => (
+                    <TimePicker
+                      value={field.value ?? undefined}
+                      onChange={(v) => field.onChange(v ?? "")}
+                    />
+                  )}
+                />
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* TAB: Amenities & Activities */}
+        <TabsContent value="details" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Amenities</h2>
+            <Separator />
+            <div className="flex flex-wrap gap-2">
+              {amenities.map((a) => {
+                const selected = selectedAmenityIds.includes(a.id)
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => toggleAmenity(a.id)}
+                    className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                      selected
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                        : "border-stone-300 bg-white text-stone-600 hover:border-stone-400"
+                    }`}
+                  >
+                    {a.name}
+                  </button>
+                )
+              })}
+            </div>
+
+            <h2 className="font-semibold text-stone-900 pt-2">Activities</h2>
+            <Separator />
+            <div className="flex flex-wrap gap-2">
+              {activities.map((a) => {
+                const selected = selectedActivityIds.includes(a.id)
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => toggleActivity(a.id)}
+                    className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                      selected
+                        ? "border-sky-500 bg-sky-50 text-sky-700"
+                        : "border-stone-300 bg-white text-stone-600 hover:border-stone-400"
+                    }`}
+                  >
+                    {a.name}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* TAB: Links & Contact */}
+        <TabsContent value="contact" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Contact Information</h2>
+            <Separator />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="contactPhone">Phone Number</Label>
+                <Input
+                  id="contactPhone"
+                  placeholder="+63 88 856-1234"
+                  {...register("contactPhone")}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="contactEmail">Email</Label>
+                <Input
+                  id="contactEmail"
+                  type="email"
+                  placeholder="info@naawan.gov.ph"
+                  {...register("contactEmail")}
+                />
+                {err("contactEmail") && (
+                  <p className="text-xs text-red-600">{err("contactEmail")}</p>
+                )}
+              </div>
+            </div>
+
+            <h2 className="font-semibold text-stone-900 pt-2">External Links</h2>
+            <Separator />
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="website">Website URL</Label>
+                <Input
+                  id="website"
+                  placeholder="https://naawan.gov.ph"
+                  {...register("website")}
+                />
+                {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="facebookUrl">Facebook Page URL</Label>
+                <Input
+                  id="facebookUrl"
+                  placeholder="https://facebook.com/..."
+                  {...register("facebookUrl")}
+                />
+                {err("facebookUrl") && (
+                  <p className="text-xs text-red-600">{err("facebookUrl")}</p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
+                <Input
+                  id="googleMapsUrl"
+                  placeholder="https://maps.google.com/..."
+                  {...register("googleMapsUrl")}
+                />
+                {err("googleMapsUrl") && (
+                  <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* TAB: Tips & Notes */}
+        <TabsContent value="content" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Safety Notes</h2>
+            <Separator />
+            <Textarea
+              rows={4}
+              placeholder="Important safety information for visitors…"
+              {...register("safetyNotes")}
+            />
+
+            <h2 className="font-semibold text-stone-900 pt-2">Travel Tips</h2>
+            <Separator />
+            <Textarea
+              rows={4}
+              placeholder="Tips for getting there, best time to visit, what to bring…"
+              {...register("travelTips")}
+            />
+          </div>
+        </TabsContent>
+
+        {/* TAB: Publishing */}
+        <TabsContent value="publish" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Publishing</h2>
+            <Separator />
+
+            <div className="space-y-1.5">
+              <Label>Status</Label>
+              <Select
+                defaultValue={statusValue}
+                onValueChange={(v) => setValue("status", v as TouristSpotInput["status"])}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="DRAFT">Draft</SelectItem>
+                  <SelectItem value="PUBLISHED">Published</SelectItem>
+                  <SelectItem value="ARCHIVED">Archived</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+              <input
+                id="featured"
+                type="checkbox"
+                className="h-4 w-4 rounded border-stone-300 text-emerald-600"
+                {...register("featured")}
+              />
+              <div>
+                <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">
+                  Feature this spot
+                </label>
+                <p className="text-xs text-stone-500">
+                  Featured spots appear prominently on the homepage.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Assign Manager</Label>
+              <Select
+                defaultValue={defaultValues?.managerId ?? "none"}
+                onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="No manager assigned" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No manager</SelectItem>
+                  {managers.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name ?? m.email}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      <div className="flex items-center justify-between gap-4 pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="rounded-xl"
+          onClick={() => router.push("/admin/destinations")}
+          disabled={isPending}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={isPending}
+          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white min-w-[120px]"
+        >
+          {isPending ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Saving…
+            </>
+          ) : mode === "create" ? (
+            "Create Spot"
+          ) : (
+            "Save Changes"
+          )}
+        </Button>
+      </div>
+    </form>
+  )
+}

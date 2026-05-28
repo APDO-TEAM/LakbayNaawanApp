@@ -1,0 +1,81 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { requireManager } from "@/lib/auth/require-manager"
+import { getManagerSpot } from "@/lib/auth/ownership"
+import { updateSpot } from "@/lib/services/tourist-spots.service"
+import { writeAuditLog } from "@/lib/services/audit.service"
+import { managerSpotUpdateSchema } from "@/lib/validations/feedback.schema"
+import {
+  uploadSpotImageAction,
+  deleteSpotImageAction,
+  setCoverImageAction,
+} from "@/app/admin/destinations/actions"
+
+type ActionResult<T = void> =
+  | { success: true; data: T }
+  | { success: false; error: string }
+
+export async function updateManagerSpotAction(
+  formData: unknown
+): Promise<ActionResult<void>> {
+  const session = await requireManager()
+  const spot = await getManagerSpot()
+
+  if (!spot) {
+    return { success: false, error: "No tourist spot assigned to your account." }
+  }
+
+  const parsed = managerSpotUpdateSchema.safeParse(formData)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0].message }
+  }
+
+  await updateSpot(spot.id, parsed.data)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "TouristSpot",
+    entityId: spot.id,
+    newValues: parsed.data as Record<string, unknown>,
+  })
+
+  revalidatePath("/manager/spot")
+  revalidatePath(`/destinations/${spot.slug}`)
+  return { success: true, data: undefined }
+}
+
+// Re-export image actions (they already do admin check — for manager we use a wrapper)
+export async function managerUploadImageAction(
+  spotId: string,
+  formData: FormData
+): Promise<ActionResult<{ id: string; url: string }>> {
+  const spot = await getManagerSpot()
+  if (!spot || spot.id !== spotId) {
+    return { success: false, error: "Unauthorized." }
+  }
+  return uploadSpotImageAction(spotId, formData)
+}
+
+export async function managerDeleteImageAction(
+  imageId: string,
+  imageUrl: string,
+  spotId: string
+): Promise<ActionResult<void>> {
+  const spot = await getManagerSpot()
+  if (!spot || spot.id !== spotId) {
+    return { success: false, error: "Unauthorized." }
+  }
+  return deleteSpotImageAction(imageId, imageUrl)
+}
+
+export async function managerSetCoverAction(
+  spotId: string,
+  imageId: string
+): Promise<ActionResult<void>> {
+  const spot = await getManagerSpot()
+  if (!spot || spot.id !== spotId) {
+    return { success: false, error: "Unauthorized." }
+  }
+  return setCoverImageAction(spotId, imageId)
+}

@@ -1,0 +1,87 @@
+/**
+ * Lightweight in-memory rate limiter.
+ * For production, swap the store with Redis/Upstash by replacing LimitStore.
+ */
+
+interface RateLimitEntry {
+  count: number
+  resetAt: number
+}
+
+// Module-level map — persists across requests in a single Node.js process.
+// In serverless (e.g. Vercel), each instance has its own map; use Upstash for shared state.
+const store = new Map<string, RateLimitEntry>()
+
+// Periodically prune expired entries (every 5 minutes)
+if (typeof setInterval !== "undefined") {
+  setInterval(() => {
+    const now = Date.now()
+    for (const [key, entry] of store) {
+      if (entry.resetAt < now) store.delete(key)
+    }
+  }, 5 * 60 * 1000)
+}
+
+export interface RateLimitConfig {
+  windowMs: number  // time window in ms
+  max: number       // max requests per window
+}
+
+export interface RateLimitResult {
+  allowed: boolean
+  remaining: number
+  resetAt: number
+}
+
+export function rateLimit(
+  identifier: string,
+  config: RateLimitConfig
+): RateLimitResult {
+  const now = Date.now()
+  const key = identifier
+
+  const existing = store.get(key)
+
+  if (!existing || existing.resetAt < now) {
+    // New window
+    const resetAt = now + config.windowMs
+    store.set(key, { count: 1, resetAt })
+    return { allowed: true, remaining: config.max - 1, resetAt }
+  }
+
+  if (existing.count >= config.max) {
+    return { allowed: false, remaining: 0, resetAt: existing.resetAt }
+  }
+
+  existing.count += 1
+  return { allowed: true, remaining: config.max - existing.count, resetAt: existing.resetAt }
+}
+
+// Preset configurations
+export const RATE_LIMITS = {
+  /** QR visitor log submissions: 10 per IP per 10 minutes */
+  QR_SUBMISSION: { windowMs: 10 * 60 * 1000, max: 10 },
+  /** QR feedback submissions: 5 per IP per 10 minutes */
+  FEEDBACK_SUBMISSION: { windowMs: 10 * 60 * 1000, max: 5 },
+  /** Login attempts: 5 per IP per 15 minutes */
+  LOGIN_ATTEMPT: { windowMs: 15 * 60 * 1000, max: 5 },
+  /** Export endpoint: 10 per IP per hour */
+  EXPORT: { windowMs: 60 * 60 * 1000, max: 10 },
+} as const
+
+/**
+ * Extract a stable identifier from the request.
+ * Uses X-Forwarded-For when behind a proxy, falls back to a generic key.
+ */
+export function getClientId(
+  req: { headers?: { get?: (k: string) => string | null } },
+  prefix: string
+): string {
+  const headers = req.headers
+  const forwardedFor =
+    headers?.get?.("x-forwarded-for") ??
+    headers?.get?.("x-real-ip") ??
+    "unknown"
+  const ip = forwardedFor.split(",")[0].trim()
+  return `${prefix}:${ip}`
+}

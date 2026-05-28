@@ -1,0 +1,35 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/.next
+/.env.local
+/.env.development.local
+/.env.test.local
+/.env.production.local
+/.DS_Store
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+debug.log*
+*.log
+
+# Build output
+out/
+build/
+
+# Prisma generated client
+/app/generated/prisma
+
+# IDE and editor folders
+.idea/
+.vscode/
+
+# macOS
+Thumbs.db
+
+# Generated documentation
+DEFENSE_READY.md
+IMAGE_SOURCES.md
+AGENT.md

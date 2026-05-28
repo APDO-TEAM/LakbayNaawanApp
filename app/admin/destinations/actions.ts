@@ -1,0 +1,161 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { requireAdmin } from "@/lib/auth/require-admin"
+import {
+  createSpot,
+  updateSpot,
+  archiveSpot,
+  restoreSpot,
+  assignManager,
+  addSpotImage,
+  deleteSpotImage,
+  setCoverImage,
+} from "@/lib/services/tourist-spots.service"
+import { writeAuditLog } from "@/lib/services/audit.service"
+import { deleteImage } from "@/lib/services/storage.service"
+import { touristSpotSchema } from "@/lib/validations/tourist-spot.schema"
+
+type ActionResult<T = void> =
+  | { success: true; data: T }
+  | { success: false; error: string }
+
+export async function createSpotAction(
+  formData: unknown
+): Promise<ActionResult<{ id: string; slug: string }>> {
+  const session = await requireAdmin()
+  const parsed = touristSpotSchema.safeParse(formData)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0].message }
+  }
+
+  const spot = await createSpot(parsed.data)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "CREATE",
+    entity: "TouristSpot",
+    entityId: spot.id,
+    newValues: { name: spot.name, slug: spot.slug },
+  })
+  revalidatePath("/admin/destinations")
+  revalidatePath("/destinations")
+  return { success: true, data: { id: spot.id, slug: spot.slug } }
+}
+
+export async function updateSpotAction(
+  id: string,
+  formData: unknown
+): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  const parsed = touristSpotSchema.partial().safeParse(formData)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0].message }
+  }
+
+  await updateSpot(id, parsed.data)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "TouristSpot",
+    entityId: id,
+    newValues: parsed.data as Record<string, unknown>,
+  })
+  revalidatePath("/admin/destinations")
+  revalidatePath(`/admin/destinations/${id}`)
+  revalidatePath("/destinations")
+  return { success: true, data: undefined }
+}
+
+export async function archiveSpotAction(id: string): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  await archiveSpot(id)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "ARCHIVE",
+    entity: "TouristSpot",
+    entityId: id,
+  })
+  revalidatePath("/admin/destinations")
+  revalidatePath("/destinations")
+  return { success: true, data: undefined }
+}
+
+export async function restoreSpotAction(id: string): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  await restoreSpot(id)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "RESTORE",
+    entity: "TouristSpot",
+    entityId: id,
+  })
+  revalidatePath("/admin/destinations")
+  return { success: true, data: undefined }
+}
+
+export async function assignManagerAction(
+  spotId: string,
+  managerId: string | null
+): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  await assignManager(spotId, managerId)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: managerId ? "ASSIGN" : "UNASSIGN",
+    entity: "TouristSpot",
+    entityId: spotId,
+    newValues: { managerId },
+  })
+  revalidatePath("/admin/destinations")
+  return { success: true, data: undefined }
+}
+
+export async function uploadSpotImageAction(
+  spotId: string,
+  formData: FormData
+): Promise<ActionResult<{ id: string; url: string }>> {
+  await requireAdmin()
+  const file = formData.get("image")
+  if (!(file instanceof File)) {
+    return { success: false, error: "No file provided." }
+  }
+
+  const { uploadImage } = await import("@/lib/services/storage.service")
+  let uploaded: { url: string }
+  try {
+    uploaded = await uploadImage(file)
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Upload failed." }
+  }
+
+  const image = await addSpotImage({
+    spotId,
+    url: uploaded.url,
+    alt: file.name,
+    isCover: false,
+  })
+  revalidatePath(`/admin/destinations/${spotId}/edit`)
+  return { success: true, data: { id: image.id, url: image.url } }
+}
+
+export async function deleteSpotImageAction(
+  imageId: string,
+  imageUrl: string
+): Promise<ActionResult<void>> {
+  await requireAdmin()
+  await deleteSpotImage(imageId)
+  await deleteImage(imageUrl)
+  revalidatePath("/admin/destinations")
+  return { success: true, data: undefined }
+}
+
+export async function setCoverImageAction(
+  spotId: string,
+  imageId: string
+): Promise<ActionResult<void>> {
+  await requireAdmin()
+  await setCoverImage(spotId, imageId)
+  revalidatePath(`/admin/destinations/${spotId}/edit`)
+  revalidatePath("/destinations")
+  return { success: true, data: undefined }
+}
