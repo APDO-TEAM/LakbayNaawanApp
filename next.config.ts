@@ -22,7 +22,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline' https://unpkg.com",
       "img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://images.unsplash.com https://res.cloudinary.com https://lh3.googleusercontent.com",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.tile.openstreetmap.org",
+      "connect-src 'self' https://*.tile.openstreetmap.org https://nominatim.openstreetmap.org",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
