@@ -1,10 +1,11 @@
 "use client"
 
+import { useState } from "react"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   CalendarDays, MapPin, Users, Wallet, Bus, UtensilsCrossed,
-  Zap, Info, ChevronRight, Turtle, Gauge, Flame,
+  Zap, Info, ChevronRight, Turtle, Gauge, Flame, Navigation, LocateFixed,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -16,6 +17,29 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { tripDetailsSchema, type TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import { cn } from "@/lib/utils"
+
+const NAAWAN_BARANGAYS = [
+  "Poblacion (Naawan)",
+  "Barangay Linangkuan",
+  "Barangay Moog",
+  "Barangay Patag",
+  "Barangay Kibungsod",
+  "Barangay Naawan Upper",
+  "Barangay Iponan",
+  "Barangay Baluarte",
+  "Barangay Manaol",
+  "Barangay Gimangpang",
+  "Barangay Laguitas",
+  "Barangay Lanao",
+]
+
+const NEARBY_LOCATIONS = [
+  "Cagayan de Oro City",
+  "CDO Port / Pier 1",
+  "Opol, Misamis Oriental",
+  "Tagoloan, Misamis Oriental",
+  "Balingasag, Misamis Oriental",
+]
 
 const TRANSPORT_OPTIONS = [
   { value: "HABAL_HABAL", label: "Habal-habal", sub: "Motorcycle taxi" },
@@ -67,6 +91,8 @@ interface TripDetailsFormProps {
 }
 
 export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps) {
+  const [locating, setLocating] = useState(false)
+
   const {
     register,
     handleSubmit,
@@ -93,6 +119,20 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
 
   function onSubmit(data: unknown) {
     onNext(data as TripDetailsInput)
+  }
+
+  function handleGPS() {
+    if (!navigator.geolocation) return
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords
+        setValue("startingLocation", `GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, { shouldValidate: true })
+        setLocating(false)
+      },
+      () => setLocating(false),
+      { timeout: 8000 }
+    )
   }
 
   const budgetPerPersonPerDay =
@@ -159,16 +199,49 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="startingLocation" className="text-sm font-semibold text-stone-700 flex items-center gap-1.5">
+            <Label className="text-sm font-semibold text-stone-700 flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-stone-400" />
               Starting Location <span className="text-red-500">*</span>
             </Label>
-            <Input
-              id="startingLocation"
-              placeholder="e.g. Cagayan de Oro City, CDO Port, Naawan Poblacion"
-              className="h-11 text-base"
-              {...register("startingLocation")}
-            />
+            <div className="flex gap-2">
+              <Controller
+                name="startingLocation"
+                control={control}
+                render={({ field }) => (
+                  <Select
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                  >
+                    <SelectTrigger className="h-11 text-base flex-1">
+                      <SelectValue placeholder="Select your starting point" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <div className="px-2 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider">Naawan Barangays</div>
+                      {NAAWAN_BARANGAYS.map((b: string) => (
+                        <SelectItem key={b} value={b}>{b}</SelectItem>
+                      ))}
+                      <div className="px-2 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider border-t border-stone-100 mt-1">Nearby Areas</div>
+                      {NEARBY_LOCATIONS.map((l: string) => (
+                        <SelectItem key={l} value={l}>{l}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              <button
+                type="button"
+                onClick={handleGPS}
+                disabled={locating}
+                title="Use my current location"
+                className="flex items-center gap-1.5 px-3 h-11 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors text-sm font-semibold disabled:opacity-60 shrink-0"
+              >
+                {locating
+                  ? <LocateFixed className="h-4 w-4 animate-spin" />
+                  : <Navigation className="h-4 w-4" />
+                }
+                <span className="hidden sm:inline">{locating ? "Locating…" : "GPS"}</span>
+              </button>
+            </div>
             {errors.startingLocation && (
               <p className="text-xs text-red-600">{errors.startingLocation.message as string}</p>
             )}
