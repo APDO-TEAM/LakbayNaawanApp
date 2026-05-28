@@ -128,24 +128,21 @@
     @apply font-sans;
   }
 }
+/* JS adds this class to body before window.print(), removes it after */
+body.printing-itinerary > *:not(#__next) {
+  display: none !important;
+}
+body.printing-itinerary #__next > *:not(#itinerary-print-root-wrap) {
+  display: none !important;
+}
+body.printing-itinerary #itinerary-print-root-wrap {
+  display: block !important;
+}
+
 @media print {
   @page {
     margin: 1.5cm;
     size: A4 portrait;
-  }
-
-  /* Hide EVERYTHING except the itinerary print root */
-  body > * {
-    display: none !important;
-  }
-
-  #itinerary-print-root,
-  #itinerary-print-root * {
-    display: revert !important;
-  }
-
-  #itinerary-print-root .print-hidden {
-    display: none !important;
   }
 
   body {
@@ -157,8 +154,9 @@
     print-color-adjust: exact;
   }
 
+  .print-hidden { display: none !important; }
+
   a { color: inherit !important; text-decoration: none !important; }
   * { box-shadow: none !important; text-shadow: none !important; }
-
   .rounded-2xl, .rounded-xl, .rounded-lg { border-radius: 4pt; }
 }

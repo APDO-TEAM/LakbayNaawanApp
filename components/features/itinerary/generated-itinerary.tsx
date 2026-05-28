@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ItineraryDayCard, DayTabs } from "./itinerary-day-card"
+import { ItineraryMapPreview } from "./itinerary-map-preview"
 import { THEMES } from "./theme-selector"
 import type { GeneratedItinerary, GeneratedStop } from "@/lib/services/itinerary.service"
 import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
@@ -140,13 +141,25 @@ export function GeneratedItineraryView({
   }
 
   function handlePrint() {
-    // Temporarily add id to the print root so CSS can target it
     const el = printRef.current
     if (!el) { window.print(); return }
-    el.id = "itinerary-print-root"
+    // Wrap the itinerary div so CSS can isolate it
+    const wrap = document.createElement("div")
+    wrap.id = "itinerary-print-root-wrap"
+    el.parentNode?.insertBefore(wrap, el)
+    wrap.appendChild(el)
+    document.body.classList.add("printing-itinerary")
     window.print()
-    // Remove after print dialog closes
-    setTimeout(() => { el.removeAttribute("id") }, 2000)
+    // Restore DOM after print dialog closes
+    const restore = () => {
+      wrap.parentNode?.insertBefore(el, wrap)
+      wrap.remove()
+      document.body.classList.remove("printing-itinerary")
+      window.removeEventListener("afterprint", restore)
+    }
+    window.addEventListener("afterprint", restore)
+    // Fallback if afterprint doesn't fire
+    setTimeout(restore, 60000)
   }
 
   async function handleSaveImage() {
@@ -554,84 +567,97 @@ export function GeneratedItineraryView({
 
       {/* Interactive Map Modal */}
       <Dialog open={mapOpen} onOpenChange={setMapOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              Interactive Route Map — Day {selectedDay} · {currentDayStops.length} destination{currentDayStops.length !== 1 ? "s" : ""} optimized
+        <DialogContent className="sm:max-w-lg p-0 overflow-hidden max-h-[90vh] flex flex-col">
+          <DialogHeader className="px-4 pt-4 pb-3 border-b border-stone-100 shrink-0">
+            <DialogTitle className="flex items-center gap-2 text-sm">
+              <Map className="h-4 w-4 text-violet-600" />
+              Day {selectedDay} Route · {currentDayStops.length} stop{currentDayStops.length !== 1 ? "s" : ""}
             </DialogTitle>
           </DialogHeader>
 
-          {/* Stop list */}
-          <div className="space-y-2 py-2">
-            {currentDayStops.map((stop: GeneratedStop, idx: number) => (
-              <div key={stop.spot.id} className="flex items-start gap-3 rounded-xl border border-stone-100 bg-stone-50 p-3">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white text-xs font-bold">
-                  {idx + 1}
+          <div className="overflow-y-auto flex-1">
+            {/* Leaflet map */}
+            <ItineraryMapPreview
+              stops={currentDayStops.map((s: GeneratedStop, i: number) => ({
+                name: s.spot.name,
+                lat: s.spot.lat,
+                lng: s.spot.lng,
+                order: i + 1,
+                dayNumber: s.dayNumber,
+                color: s.spot.category?.color ?? "#7c3aed",
+              }))}
+              className="h-48 rounded-none"
+            />
+
+            {/* Compact stop list */}
+            <div className="px-4 py-3 space-y-2">
+              {/* Starting point */}
+              <div className="flex items-center gap-2 text-xs text-stone-500 py-1">
+                <div className="h-5 w-5 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                  <MapPin className="h-3 w-3 text-blue-600" />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-stone-900 text-sm">{stop.spot.name}</p>
-                  <div className="flex flex-wrap gap-2 mt-1 text-xs text-stone-500">
+                <span className="font-semibold text-stone-700">{itinerary.startingLocation}</span>
+                <span className="ml-auto text-stone-400">Start</span>
+              </div>
+
+              {currentDayStops.map((stop: GeneratedStop, idx: number) => (
+                <div key={stop.spot.id} className="flex items-center gap-2">
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white text-[10px] font-bold">
+                    {idx + 1}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-stone-900 truncate">{stop.spot.name}</p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-stone-500 shrink-0">
                     {idx > 0 && stop.distanceFromPreviousKm != null && (
-                      <span className="flex items-center gap-1">
-                        <Navigation className="h-3 w-3 text-blue-500" />
-                        {stop.distanceFromPreviousKm.toFixed(1)} km
-                      </span>
+                      <span className="text-blue-600 font-medium">{stop.distanceFromPreviousKm.toFixed(1)}km</span>
                     )}
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3 text-violet-500" />
-                      ~15 min
-                    </span>
-                    <span className="font-medium text-stone-700">
-                      {formatCurrency(stop.entranceCost + (idx > 0 ? stop.transportCostFromPrevious : 0))}
-                    </span>
+                    <span className="text-stone-600 font-semibold">{formatCurrency(stop.entranceCost + (idx > 0 ? stop.transportCostFromPrevious : 0))}</span>
                   </div>
                 </div>
+              ))}
+            </div>
+
+            {/* Summary strip */}
+            <div className="grid grid-cols-3 border-t border-stone-100 divide-x divide-stone-100">
+              <div className="p-3 text-center">
+                <p className="text-[10px] text-stone-400 uppercase font-medium">Distance</p>
+                <p className="text-sm font-bold text-stone-900">
+                  {currentDayStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0).toFixed(1)} km
+                </p>
               </div>
-            ))}
-          </div>
-
-          {/* Summary row */}
-          <div className="grid grid-cols-3 gap-2 rounded-xl bg-stone-50 border border-stone-200 p-3">
-            <div className="text-center">
-              <p className="text-[10px] text-stone-400 font-medium uppercase">Distance</p>
-              <p className="text-sm font-bold text-stone-900">
-                {currentDayStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0).toFixed(1)} km
-              </p>
-            </div>
-            <div className="text-center border-x border-stone-200">
-              <p className="text-[10px] text-stone-400 font-medium uppercase">Travel Time</p>
-              <p className="text-sm font-bold text-stone-900">~{currentDayStops.length * 15} min</p>
-            </div>
-            <div className="text-center">
-              <p className="text-[10px] text-stone-400 font-medium uppercase">Total Cost</p>
-              <p className="text-sm font-bold text-stone-900">
-                {formatCurrency(currentDayStops.reduce((sum, s) => sum + s.entranceCost + s.transportCostFromPrevious, 0))}
-              </p>
+              <div className="p-3 text-center">
+                <p className="text-[10px] text-stone-400 uppercase font-medium">Travel</p>
+                <p className="text-sm font-bold text-stone-900">~{currentDayStops.length * 15} min</p>
+              </div>
+              <div className="p-3 text-center">
+                <p className="text-[10px] text-stone-400 uppercase font-medium">Cost</p>
+                <p className="text-sm font-bold text-violet-700">
+                  {formatCurrency(currentDayStops.reduce((sum, s) => sum + s.entranceCost + s.transportCostFromPrevious, 0))}
+                </p>
+              </div>
             </div>
           </div>
 
-          {/* Safety + Emergency buttons */}
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" className="rounded-xl border-orange-200 text-orange-700 hover:bg-orange-50">
-              <AlertTriangle className="mr-2 h-4 w-4" />
-              Safety Protocols
-            </Button>
-            <Button variant="outline" className="rounded-xl border-green-200 text-green-700 hover:bg-green-50">
-              <Phone className="mr-2 h-4 w-4" />
-              Emergency Contacts
+          {/* Footer actions */}
+          <div className="shrink-0 border-t border-stone-100 p-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" size="sm" className="rounded-xl text-orange-700 border-orange-200 hover:bg-orange-50 text-xs">
+                <AlertTriangle className="mr-1.5 h-3.5 w-3.5" />
+                Safety
+              </Button>
+              <Button variant="outline" size="sm" className="rounded-xl text-green-700 border-green-200 hover:bg-green-50 text-xs">
+                <Phone className="mr-1.5 h-3.5 w-3.5" />
+                Emergency
+              </Button>
+            </div>
+            <Button asChild className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white h-10 text-sm font-semibold">
+              <a href={buildGoogleMapsUrl()} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="mr-2 h-4 w-4" />
+                Open in Google Maps
+              </a>
             </Button>
           </div>
-
-          {/* Google Maps CTA */}
-          <Button
-            asChild
-            className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold h-12"
-          >
-            <a href={buildGoogleMapsUrl()} target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="mr-2 h-4 w-4" />
-              Open in Google Maps for Navigation
-            </a>
-          </Button>
         </DialogContent>
       </Dialog>
     </div>

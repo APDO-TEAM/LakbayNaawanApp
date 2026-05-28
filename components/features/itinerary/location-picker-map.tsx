@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet"
+import { useRef, useState } from "react"
+import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from "react-leaflet"
 import type { LatLng } from "leaflet"
 import "leaflet/dist/leaflet.css"
 import L from "leaflet"
@@ -21,7 +21,13 @@ interface LocationPickerMapProps {
   onPick: (lat: number, lng: number, label: string) => void
 }
 
-function DraggableMarker({
+function PanToPin({ position }: { position: [number, number] }) {
+  const map = useMap()
+  map.panTo(position, { animate: true })
+  return null
+}
+
+function ClickAndDragMarker({
   position,
   onMove,
 }: {
@@ -29,11 +35,13 @@ function DraggableMarker({
   onMove: (latlng: LatLng) => void
 }) {
   const markerRef = useRef<L.Marker>(null)
+
   useMapEvents({
     click(e) {
       onMove(e.latlng)
     },
   })
+
   return (
     <Marker
       position={position}
@@ -54,6 +62,7 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
     initialLat && initialLng ? [initialLat, initialLng] : NAAWAN_CENTER
   )
   const [resolving, setResolving] = useState(false)
+  const [pickedLabel, setPickedLabel] = useState<string | null>(null)
 
   async function resolveAndPick(latlng: LatLng) {
     const lat = latlng.lat
@@ -67,15 +76,19 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
       )
       const data = await res.json() as {
         display_name?: string
-        address?: { village?: string; town?: string; city?: string; county?: string; state?: string }
+        address?: { village?: string; town?: string; city?: string; county?: string; state?: string; road?: string }
       }
       const addr = data.address
-      const label = addr
-        ? [addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean).join(", ") || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`
-        : data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+      const parts = addr
+        ? [addr.road ?? addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean)
+        : []
+      const label = parts.join(", ") || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+      setPickedLabel(label)
       onPick(lat, lng, label)
     } catch {
-      onPick(lat, lng, `${lat.toFixed(5)}, ${lng.toFixed(5)}`)
+      const label = `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+      setPickedLabel(label)
+      onPick(lat, lng, label)
     }
     setResolving(false)
   }
@@ -84,27 +97,33 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
     <div className="relative">
       <MapContainer
         center={pin}
-        zoom={13}
-        style={{ height: "380px", width: "100%" }}
+        zoom={14}
+        style={{ height: "340px", width: "100%" }}
         scrollWheelZoom
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <DraggableMarker
+        <PanToPin position={pin} />
+        <ClickAndDragMarker
           position={pin}
           onMove={(latlng) => resolveAndPick(latlng)}
         />
       </MapContainer>
-      {resolving && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-white/90 text-xs text-stone-600 px-3 py-1.5 rounded-full shadow-md border border-stone-200">
-          Getting address…
-        </div>
-      )}
-      <p className="text-center text-xs text-stone-500 mt-2">
-        Tap anywhere on the map or drag the pin to set your starting point
-      </p>
+
+      {/* Address preview */}
+      <div className="mt-2 min-h-[32px] flex items-center justify-center">
+        {resolving ? (
+          <span className="text-xs text-stone-500 animate-pulse">Getting address…</span>
+        ) : pickedLabel ? (
+          <span className="text-xs text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 truncate max-w-full">
+            📍 {pickedLabel}
+          </span>
+        ) : (
+          <span className="text-xs text-stone-400">Tap on the map or drag the pin to set your starting point</span>
+        )}
+      </div>
     </div>
   )
 }
