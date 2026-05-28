@@ -5,7 +5,7 @@ import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   CalendarDays, MapPin, Users, Wallet, Bus, UtensilsCrossed,
-  Zap, Info, ChevronRight, Turtle, Gauge, Flame, Navigation, LocateFixed,
+  Zap, Info, ChevronRight, Turtle, Gauge, Flame, LocateFixed,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -125,9 +125,22 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
     if (!navigator.geolocation) return
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         const { latitude, longitude } = pos.coords
-        setValue("startingLocation", `GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, { shouldValidate: true })
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`,
+            { headers: { "Accept-Language": "en" } }
+          )
+          const data = await res.json() as { display_name?: string; address?: { village?: string; town?: string; city?: string; county?: string; state?: string } }
+          const addr = data.address
+          const readable = addr
+            ? [addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean).join(", ")
+            : data.display_name ?? `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+          setValue("startingLocation", readable || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, { shouldValidate: true })
+        } catch {
+          setValue("startingLocation", `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, { shouldValidate: true })
+        }
         setLocating(false)
       },
       () => setLocating(false),
@@ -237,9 +250,8 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               >
                 {locating
                   ? <LocateFixed className="h-4 w-4 animate-spin" />
-                  : <Navigation className="h-4 w-4" />
+                  : <LocateFixed className="h-4 w-4" />
                 }
-                <span className="hidden sm:inline">{locating ? "Locating…" : "GPS"}</span>
               </button>
             </div>
             {errors.startingLocation && (
