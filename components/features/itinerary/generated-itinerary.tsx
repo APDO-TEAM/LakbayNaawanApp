@@ -142,24 +142,47 @@ export function GeneratedItineraryView({
 
   function handlePrint() {
     const el = printRef.current
-    if (!el) { window.print(); return }
-    // Wrap the itinerary div so CSS can isolate it
-    const wrap = document.createElement("div")
-    wrap.id = "itinerary-print-root-wrap"
-    el.parentNode?.insertBefore(wrap, el)
-    wrap.appendChild(el)
-    document.body.classList.add("printing-itinerary")
-    window.print()
-    // Restore DOM after print dialog closes
-    const restore = () => {
-      wrap.parentNode?.insertBefore(el, wrap)
-      wrap.remove()
-      document.body.classList.remove("printing-itinerary")
-      window.removeEventListener("afterprint", restore)
-    }
-    window.addEventListener("afterprint", restore)
-    // Fallback if afterprint doesn't fire
-    setTimeout(restore, 60000)
+    if (!el) return
+
+    // Collect all stylesheets from the current page
+    const styleLinks = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
+      .map((l) => l.outerHTML)
+      .join("\n")
+    const styleBlocks = Array.from(document.querySelectorAll("style"))
+      .map((s) => `<style>${s.innerHTML}</style>`)
+      .join("\n")
+
+    const content = el.innerHTML
+
+    const printWindow = window.open("", "_blank", "width=900,height=700")
+    if (!printWindow) return
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${exportFileName}</title>
+  ${styleLinks}
+  ${styleBlocks}
+  <style>
+    @page { margin: 1.2cm; size: A4 portrait; }
+    body { background: white; font-family: sans-serif; padding: 0; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .print-hidden { display: none !important; }
+    * { box-shadow: none !important; }
+    .rounded-2xl, .rounded-xl { border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="p-6 space-y-6 max-w-2xl mx-auto">${content}</div>
+  <script>
+    window.onload = function() {
+      setTimeout(function() { window.print(); window.close(); }, 500);
+    };
+  </script>
+</body>
+</html>`)
+    printWindow.document.close()
   }
 
   async function handleSaveImage() {

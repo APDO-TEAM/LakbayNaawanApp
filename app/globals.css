@@ -128,17 +128,6 @@
     @apply font-sans;
   }
 }
-/* JS adds this class to body before window.print(), removes it after */
-body.printing-itinerary > *:not(#__next) {
-  display: none !important;
-}
-body.printing-itinerary #__next > *:not(#itinerary-print-root-wrap) {
-  display: none !important;
-}
-body.printing-itinerary #itinerary-print-root-wrap {
-  display: block !important;
-}
-
 @media print {
   @page {
     margin: 1.5cm;
