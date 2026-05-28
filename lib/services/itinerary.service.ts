@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma"
 import type { GenerateItineraryInput, SaveItineraryInput } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType } from "@prisma/client"
+import { GoogleGenAI } from "@google/genai"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -158,6 +159,47 @@ function formatTime12(time24: string): string {
   return `${h12}:${String(m).padStart(2, "0")} ${suffix}`
 }
 
+// ─── AI: generate personalized notes per stop ────────────────────────────────
+
+async function generateAINotes(
+  stops: ItinerarySpot[],
+  theme: string,
+  groupSize: number,
+  pace: string
+): Promise<Record<string, string>> {
+  const apiKey = process.env.GEMINI_API_KEY
+  if (!apiKey) return {}
+
+  const ai = new GoogleGenAI({ apiKey })
+
+  const spotSummaries = stops.map((s, i) =>
+    `${i + 1}. ${s.name} (${s.category?.name ?? "Tourist Spot"}, ${s.barangay ?? "Naawan"}) — ${s.shortDesc ?? ""}`
+  ).join("\n")
+
+  const prompt = `You are a friendly local tourism guide for Naawan, Misamis Oriental, Philippines.
+
+Generate a short, helpful travel tip (1-2 sentences max) for each tourist spot below. Tips should be practical, warm, and specific to the location — mention what to bring, best time to visit, local advice, or a highlight not to miss. Keep each tip under 30 words.
+
+Trip context: ${groupSize} person(s), ${pace.toLowerCase()} pace, theme: ${theme.replace(/_/g, " ").toLowerCase()}.
+
+Spots:
+${spotSummaries}
+
+Respond ONLY with a JSON object where keys are the spot names and values are the tips. No markdown, no explanation.`
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+    })
+    const text = response.text?.trim() ?? ""
+    const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim()
+    return JSON.parse(cleaned) as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
 // ─── Main: generate itinerary ─────────────────────────────────────────────────
 
 export async function generateItinerary(
@@ -276,7 +318,10 @@ export async function generateItinerary(
   // Trim to max stops
   const selectedSpots = spots.slice(0, maxStops)
 
-  // 3. Distribute stops across days
+  // 3. Generate AI tips for all selected spots (in parallel with distribution)
+  const aiNotes = await generateAINotes(selectedSpots, input.theme, input.groupSize, input.pace)
+
+  // 4. Distribute stops across days
   const dailyStartTime = "08:00"
   const stopDuration = input.pace === "PACKED" ? 90 : input.pace === "RELAXED" ? 150 : 120
   const travelBuffer = 30 // minutes between stops
@@ -325,7 +370,7 @@ export async function generateItinerary(
       entranceCost: entrance,
       transportCostFromPrevious: transportCost,
       distanceFromPreviousKm: distanceKm,
-      notes: spot.travelTips ?? null,
+      notes: aiNotes[spot.name] ?? spot.travelTips ?? null,
     })
 
     // Advance time
@@ -334,7 +379,7 @@ export async function generateItinerary(
     prevLng = spot.lng
   }
 
-  // 4. Meals
+  // 5. Meals
   const mealCostPerPersonPerDay = 250 // ₱250/day estimate
   const totalMealCost = input.includeMeals
     ? mealCostPerPersonPerDay * input.groupSize * input.numberOfDays
@@ -343,7 +388,7 @@ export async function generateItinerary(
     notes.push(`Meal estimate: ₱${mealCostPerPersonPerDay}/person/day (market estimate).`)
   }
 
-  // 5. Total and budget status
+  // 6. Total and budget status
   const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost
   const budgetRatio = totalEstimatedCost / input.budget
   const budgetStatus: BudgetStatus =
