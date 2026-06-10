@@ -1,0 +1,22 @@
+import type { Metadata } from "next"
+import { AdminLoginForm } from "./admin-login-form"
+
+export const metadata: Metadata = {
+  title: "Admin Sign In",
+  description: "Sign in to the LakbayNaawan admin panel.",
+}
+
+export default function AdminLoginPage() {
+  return (
+    <div className="relative min-h-screen flex items-center justify-center px-4 py-12 sm:py-16">
+      <div
+        className="absolute inset-0 bg-cover bg-center"
+        style={{ backgroundImage: "url('/naawan-cover.png')" }}
+      />
+      <div className="absolute inset-0 bg-black/60" />
+      <div className="relative z-10 w-full flex flex-col items-center justify-center">
+        <AdminLoginForm />
+      </div>
+    </div>
+  )
+}

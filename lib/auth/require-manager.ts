@@ -1,5 +1,11 @@
-import { requireRole } from "@/lib/auth/require-role"
+import { auth } from "@/lib/auth/auth"
+import { redirect } from "next/navigation"
+import type { UserRole } from "@/types/user"
 
 export async function requireManager() {
-  return requireRole("ADMIN", "MANAGER")
+  const session = await auth()
+  if (!session?.user) redirect("/admin/login")
+  const role = session.user.role as UserRole
+  if (role !== "ADMIN" && role !== "MANAGER") redirect("/unauthorized")
+  return session
 }

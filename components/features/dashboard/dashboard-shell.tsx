@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
   MapPin,
+  UtensilsCrossed,
   Users,
   BarChart2,
   QrCode,
@@ -38,6 +39,7 @@ interface NavItem {
 const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/destinations", label: "Tourist Spots", icon: MapPin },
+  { href: "/admin/dining", label: "Dining", icon: UtensilsCrossed },
   { href: "/admin/tourism-circuit", label: "Circuits", icon: Route },
   { href: "/admin/visitors", label: "Visitor Records", icon: Users },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },

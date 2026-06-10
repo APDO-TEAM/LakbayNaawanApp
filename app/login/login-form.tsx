@@ -52,8 +52,8 @@ export function LoginForm() {
   }
 
   return (
-    <div className="w-full max-w-md">
-      <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-5 sm:p-8">
+    <div className="w-full max-w-md mx-auto">
+      <div className="bg-white rounded-2xl border border-stone-200 shadow-lg p-5 sm:p-8">
         <div className="flex flex-col items-center mb-8">
           <Logo className="mb-6" />
           <h1 className="text-2xl font-bold text-stone-900 tracking-tight">
