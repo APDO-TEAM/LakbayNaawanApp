@@ -1,11 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   CalendarDays, MapPin, Users, Wallet,
-  LocateFixed, ChevronRight, UtensilsCrossed,
+  LocateFixed, ChevronRight, UtensilsCrossed, Car, CheckCircle2,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -14,6 +14,15 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { tripDetailsSchema, type TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import { LocationPickerModal } from "./location-picker-modal"
+import { getAvailableDriversAction } from "@/app/(public)/itinerary/actions"
+
+type DriverOption = {
+  id: string
+  name: string
+  vehicleType: string
+  vehiclePlate: string | null
+  feePerDay: number
+}
 
 interface TripDetailsFormProps {
   defaultValues?: Partial<TripDetailsInput>
@@ -24,6 +33,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const [locating, setLocating] = useState(false)
   const [gpsLocation, setGpsLocation] = useState<string | null>(null)
   const [mapModalOpen, setMapModalOpen] = useState(false)
+  const [drivers, setDrivers] = useState<DriverOption[]>([])
 
   const {
     register,
@@ -40,9 +50,19 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
       budget: 1000,
       includeMeals: false,
       pace: "BALANCED",
+      hasOwnVehicle: false,
       ...defaultValues,
     },
   })
+
+  const hasOwnVehicle = watch("hasOwnVehicle") ?? false
+  const selectedDriverId = watch("driverId")
+
+  useEffect(() => {
+    getAvailableDriversAction().then((res) => {
+      if (res.success) setDrivers(res.data as DriverOption[])
+    })
+  }, [])
 
   const budget = watch("budget") ?? 0
   const groupSize = watch("groupSize") ?? 1
@@ -344,6 +364,111 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                 <span>₱{(minBudget / 1000).toFixed(0)}k – ₱{(maxBudget / 1000).toFixed(0)}k range</span>
                 <span>For {groupSize} {groupSize === 1 ? "person" : "people"} × {numberOfDays} {numberOfDays === 1 ? "day" : "days"}</span>
               </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Section: Transport / Vehicle */}
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+        <div className="flex items-center gap-3 px-6 py-4 border-b border-stone-100">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-l-4 border-violet-400 bg-violet-50">
+            <Car className="h-4 w-4 text-violet-600" />
+          </div>
+          <p className="font-semibold text-stone-900">Vehicle & Transport</p>
+        </div>
+        <div className="p-6 space-y-4">
+          <p className="text-sm text-stone-600 font-medium">Do you have your own vehicle?</p>
+          <div className="grid grid-cols-2 gap-3">
+            {/* Yes card */}
+            <button
+              type="button"
+              onClick={() => { setValue("hasOwnVehicle", true); setValue("driverId", undefined) }}
+              className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-5 transition-all cursor-pointer ${
+                hasOwnVehicle
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                  : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
+              }`}
+            >
+              <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${hasOwnVehicle ? "bg-emerald-100" : "bg-stone-100"}`}>
+                <Car className="h-5 w-5" />
+              </div>
+              <div className="text-center">
+                <p className="text-sm font-semibold">Yes, I have one</p>
+                <p className="text-xs opacity-70 mt-0.5">Skip driver selection</p>
+              </div>
+              {hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
+            </button>
+
+            {/* No card */}
+            <button
+              type="button"
+              onClick={() => setValue("hasOwnVehicle", false)}
+              className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-5 transition-all cursor-pointer ${
+                !hasOwnVehicle
+                  ? "border-violet-500 bg-violet-50 text-violet-700"
+                  : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
+              }`}
+            >
+              <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${!hasOwnVehicle ? "bg-violet-100" : "bg-stone-100"}`}>
+                <Users className="h-5 w-5" />
+              </div>
+              <div className="text-center">
+                <p className="text-sm font-semibold">No, I need a driver</p>
+                <p className="text-xs opacity-70 mt-0.5">Choose from available drivers</p>
+              </div>
+              {!hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-violet-600" />}
+            </button>
+          </div>
+
+          {/* Driver selection when no own vehicle */}
+          {!hasOwnVehicle && (
+            <div className="space-y-2 pt-1">
+              <p className="text-sm font-semibold text-stone-700">Select a Driver</p>
+              {drivers.length === 0 ? (
+                <p className="text-xs text-stone-400 bg-stone-50 border border-stone-200 rounded-xl px-4 py-3">
+                  No available drivers at the moment. You may proceed without selecting one.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {drivers.map((driver) => (
+                    <button
+                      key={driver.id}
+                      type="button"
+                      onClick={() =>
+                        setValue(
+                          "driverId",
+                          selectedDriverId === driver.id ? undefined : driver.id
+                        )
+                      }
+                      className={`w-full flex items-center justify-between rounded-xl border-2 px-4 py-3 transition-all text-left ${
+                        selectedDriverId === driver.id
+                          ? "border-violet-500 bg-violet-50"
+                          : "border-stone-200 bg-white hover:border-stone-300"
+                      }`}
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-stone-900">{driver.name}</p>
+                        <p className="text-xs text-stone-500">
+                          {driver.vehicleType}
+                          {driver.vehiclePlate ? ` · ${driver.vehiclePlate}` : ""}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 ml-3">
+                        <p className="text-sm font-bold text-violet-700">
+                          ₱{driver.feePerDay.toLocaleString()}
+                        </p>
+                        <p className="text-xs text-stone-400">per day</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {selectedDriverId && (
+                <p className="text-xs text-violet-700 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2">
+                  Driver fee will be added to your total estimated cost.
+                </p>
+              )}
             </div>
           )}
         </div>

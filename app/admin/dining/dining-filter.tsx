@@ -36,7 +36,7 @@ export function DiningFilter() {
       <div className="relative flex-1">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
         <Input
-          placeholder="Search dining establishments…"
+          placeholder="Search dining places…"
           defaultValue={searchParams.get("search") ?? ""}
           onChange={(e) => updateParam("search", e.target.value)}
           className="pl-9 rounded-xl"
@@ -44,34 +44,47 @@ export function DiningFilter() {
       </div>
 
       <Select
-        defaultValue={searchParams.get("status") ?? "ALL"}
-        onValueChange={(v) => updateParam("status", v)}
+        defaultValue={searchParams.get("category") ?? "ALL"}
+        onValueChange={(v) => updateParam("category", v)}
       >
-        <SelectTrigger className="w-full sm:w-[180px] rounded-xl">
-          <SelectValue placeholder="All Statuses" />
+        <SelectTrigger className="w-full sm:w-[160px] rounded-xl">
+          <SelectValue placeholder="All Categories" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="ALL">All Statuses</SelectItem>
-          <SelectItem value="ACTIVE">Active</SelectItem>
-          <SelectItem value="INACTIVE">Inactive</SelectItem>
-          <SelectItem value="TEMPORARILY_CLOSED">Temporarily Closed</SelectItem>
-        </SelectContent>
-      </Select>
-
-      <Select
-        defaultValue={searchParams.get("mealType") ?? "ALL"}
-        onValueChange={(v) => updateParam("mealType", v)}
-      >
-        <SelectTrigger className="w-full sm:w-[180px] rounded-xl">
-          <SelectValue placeholder="All Meal Types" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="ALL">All Meal Types</SelectItem>
+          <SelectItem value="ALL">All Categories</SelectItem>
           <SelectItem value="BREAKFAST">Breakfast</SelectItem>
           <SelectItem value="LUNCH">Lunch</SelectItem>
           <SelectItem value="DINNER">Dinner</SelectItem>
           <SelectItem value="ALL_DAY">All Day</SelectItem>
-          <SelectItem value="SNACKS">Snacks</SelectItem>
+        </SelectContent>
+      </Select>
+
+      <Select
+        defaultValue={searchParams.get("priceRange") ?? "ALL"}
+        onValueChange={(v) => updateParam("priceRange", v)}
+      >
+        <SelectTrigger className="w-full sm:w-[160px] rounded-xl">
+          <SelectValue placeholder="All Prices" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="ALL">All Prices</SelectItem>
+          <SelectItem value="BUDGET">Budget</SelectItem>
+          <SelectItem value="MID">Mid-range</SelectItem>
+          <SelectItem value="HIGH">High-end</SelectItem>
+        </SelectContent>
+      </Select>
+
+      <Select
+        defaultValue={searchParams.get("availability") ?? "ALL"}
+        onValueChange={(v) => updateParam("availability", v)}
+      >
+        <SelectTrigger className="w-full sm:w-[170px] rounded-xl">
+          <SelectValue placeholder="All Statuses" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="ALL">All Statuses</SelectItem>
+          <SelectItem value="AVAILABLE">Available</SelectItem>
+          <SelectItem value="NOT_AVAILABLE">Not Available</SelectItem>
         </SelectContent>
       </Select>
     </div>

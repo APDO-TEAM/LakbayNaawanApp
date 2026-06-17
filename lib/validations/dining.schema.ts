@@ -1,7 +1,26 @@
 import { z } from "zod"
 
-const MEAL_TYPES = ["BREAKFAST", "LUNCH", "DINNER", "ALL_DAY", "SNACKS"] as const
-const DINING_STATUSES = ["ACTIVE", "INACTIVE", "TEMPORARILY_CLOSED"] as const
+export const DINING_CATEGORIES = ["BREAKFAST", "LUNCH", "DINNER", "ALL_DAY"] as const
+export const DINING_PRICE_RANGES = ["BUDGET", "MID", "HIGH"] as const
+export const DINING_AVAILABILITIES = ["AVAILABLE", "NOT_AVAILABLE"] as const
+
+export const DINING_CATEGORY_LABELS: Record<typeof DINING_CATEGORIES[number], string> = {
+  BREAKFAST: "Breakfast",
+  LUNCH: "Lunch",
+  DINNER: "Dinner",
+  ALL_DAY: "All Day",
+}
+
+export const DINING_PRICE_LABELS: Record<typeof DINING_PRICE_RANGES[number], string> = {
+  BUDGET: "Budget",
+  MID: "Mid-range",
+  HIGH: "High-end",
+}
+
+export const DINING_AVAILABILITY_LABELS: Record<typeof DINING_AVAILABILITIES[number], string> = {
+  AVAILABLE: "Available",
+  NOT_AVAILABLE: "Not Available",
+}
 
 export const diningSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(120, "Name is too long"),
@@ -12,36 +31,23 @@ export const diningSchema = z.object({
     .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens"),
   shortDesc: z
     .string()
-    .min(10, "Short description must be at least 10 characters")
+    .min(2, "Short description is required")
     .max(280, "Short description is too long (max 280 characters)"),
-  description: z.string().min(10, "Description must be at least 10 characters"),
-  address: z.string().min(5, "Address must be at least 5 characters"),
+  description: z.string().min(2, "Description is required"),
+  address: z.string().min(2, "Address is required"),
   barangay: z.string().optional().nullable(),
   lat: z.number().min(-90).max(90).optional().nullable(),
   lng: z.number().min(-180).max(180).optional().nullable(),
-  cuisineType: z.string().max(80).optional().nullable(),
-  mealTypes: z.array(z.enum(MEAL_TYPES)).default([]).transform((v) => v ?? []),
-  priceRangeMin: z.number().min(0).optional().nullable(),
-  priceRangeMax: z.number().min(0).optional().nullable(),
-  openingTime: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM format")
-    .optional()
-    .nullable(),
-  closingTime: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM format")
-    .optional()
-    .nullable(),
+  category: z.enum(DINING_CATEGORIES).default("ALL_DAY"),
+  priceRange: z.enum(DINING_PRICE_RANGES).default("BUDGET"),
+  availability: z.enum(DINING_AVAILABILITIES).default("AVAILABLE"),
+  featured: z.boolean().default(false),
   contactPhone: z.string().max(30).optional().nullable(),
-  contactEmail: z.string().email("Enter a valid email").optional().nullable().or(z.literal("")),
   website: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
   facebookUrl: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
   googleMapsUrl: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
   specialties: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
-  status: z.enum(DINING_STATUSES).default("ACTIVE"),
-  featured: z.boolean().default(false),
 })
 
 export type DiningInput = z.infer<typeof diningSchema>

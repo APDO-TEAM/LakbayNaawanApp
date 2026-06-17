@@ -451,58 +451,56 @@ model EmergencyContact {
   updatedAt    DateTime @updatedAt
 }
 
-enum DiningStatus {
-  ACTIVE
-  INACTIVE
-  TEMPORARILY_CLOSED
-}
-
-enum MealType {
+enum DiningCategory {
   BREAKFAST
   LUNCH
   DINNER
   ALL_DAY
-  SNACKS
+}
+
+enum DiningPriceRange {
+  BUDGET
+  MID
+  HIGH
+}
+
+enum DiningAvailability {
+  AVAILABLE
+  NOT_AVAILABLE
 }
 
 model DiningEstablishment {
-  id            String         @id @default(cuid())
-  name          String
-  slug          String         @unique
-  description   String
-  shortDesc     String
-  address       String
-  barangay      String?
-  lat           Float?
-  lng           Float?
-  coverImage    String?
-  status        DiningStatus   @default(ACTIVE)
-  featured      Boolean        @default(false)
-  // Cuisine & category
-  cuisineType   String?
-  mealTypes     MealType[]
-  priceRangeMin Float?
-  priceRangeMax Float?
-  // Hours
-  openingTime   String?
-  closingTime   String?
+  id           String             @id @default(cuid())
+  name         String
+  slug         String             @unique
+  description  String
+  shortDesc    String
+  address      String
+  barangay     String?
+  lat          Float?
+  lng          Float?
+  coverImage   String?
+  category     DiningCategory     @default(ALL_DAY)
+  priceRange   DiningPriceRange   @default(BUDGET)
+  availability DiningAvailability @default(AVAILABLE)
+  featured     Boolean            @default(false)
   // Contact
-  contactPhone  String?
-  contactEmail  String?
-  website       String?
-  facebookUrl   String?
+  contactPhone String?
+  website      String?
+  facebookUrl  String?
   googleMapsUrl String?
   // Content
-  specialties   String?
-  notes         String?
+  specialties  String?
+  notes        String?
   // Metrics
-  rating        Float          @default(0)
-  reviewCount   Int            @default(0)
-  images        DiningImage[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  rating       Float              @default(0)
+  reviewCount  Int                @default(0)
+  images       DiningImage[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 
-  @@index([status])
+  @@index([availability])
+  @@index([category])
   @@index([featured])
 }
 
@@ -515,4 +513,25 @@ model DiningImage {
   order        Int                 @default(0)
   isCover      Boolean             @default(false)
   createdAt    DateTime            @default(now())
+}
+
+enum DriverAvailability {
+  AVAILABLE
+  BOOKED
+  INACTIVE
+}
+
+model Driver {
+  id           String             @id @default(cuid())
+  name         String
+  phone        String?
+  vehicleType  String
+  vehiclePlate String?
+  feePerDay    Float              @default(0)
+  availability DriverAvailability @default(AVAILABLE)
+  notes        String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([availability])
 }

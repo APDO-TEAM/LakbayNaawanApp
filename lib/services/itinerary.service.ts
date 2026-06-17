@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma"
 import type { GenerateItineraryInput, SaveItineraryInput } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
+import { getDriverById } from "@/lib/services/driver.service"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -481,12 +482,22 @@ export async function generateItinerary(
     const entrance = feePerPerson * input.groupSize
     totalEntranceCost += entrance
 
-    // Transport from previous
-    const { cost: transportCost, distanceKm } = await estimateTransportCost(
-      prevLat, prevLng, spot.lat, spot.lng,
-      (input.preferredTransport as TransportType | undefined) ?? null,
-      input.groupSize, fares, notes
-    )
+    // Transport from previous (skip per-stop cost when tourist has own vehicle)
+    let transportCost = 0
+    let distanceKm: number | null = null
+    if (!input.hasOwnVehicle) {
+      const result = await estimateTransportCost(
+        prevLat, prevLng, spot.lat, spot.lng,
+        (input.preferredTransport as TransportType | undefined) ?? null,
+        input.groupSize, fares, notes
+      )
+      transportCost = result.cost
+      distanceKm = result.distanceKm
+    } else {
+      distanceKm = prevLat !== null && prevLng !== null && spot.lat !== null && spot.lng !== null
+        ? Math.round(haversineKm(prevLat, prevLng, spot.lat!, spot.lng!) * 10) / 10
+        : null
+    }
     totalTransportCost += transportCost
 
     generatedStops.push({
@@ -520,8 +531,22 @@ export async function generateItinerary(
     ? await generateDiningRecommendations(input.groupSize, input.numberOfDays, input.budget)
     : []
 
+  // Driver fee (only when no own vehicle and a driver is selected)
+  let driverFee = 0
+  if (!input.hasOwnVehicle && input.driverId) {
+    const driver = await getDriverById(input.driverId)
+    if (driver) {
+      driverFee = driver.feePerDay * input.numberOfDays
+      notes.push(
+        `Driver: ${driver.name} (${driver.vehicleType}) — ₱${driver.feePerDay.toLocaleString()}/day × ${input.numberOfDays} day${input.numberOfDays !== 1 ? "s" : ""} = ₱${driverFee.toLocaleString()}.`
+      )
+    }
+  } else if (input.hasOwnVehicle) {
+    notes.push("Transport costs excluded — tourist has own vehicle.")
+  }
+
   // 6. Total and budget status
-  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost
+  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost + driverFee
   const budgetRatio = totalEstimatedCost / input.budget
   const budgetStatus: BudgetStatus =
     budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"

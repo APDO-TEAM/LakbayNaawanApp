@@ -23,6 +23,8 @@ export const tripDetailsSchema = z.object({
     .optional(),
   includeMeals: z.boolean().default(false),
   pace: z.enum(PACE_OPTIONS).default("BALANCED"),
+  hasOwnVehicle: z.boolean().default(false),
+  driverId: z.string().optional(),
 })
 
 export type TripDetailsInput = z.infer<typeof tripDetailsSchema>

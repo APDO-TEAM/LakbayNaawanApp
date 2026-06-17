@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, Pencil, Archive, Trash2 } from "lucide-react"
+import { MoreHorizontal, Pencil, Trash2, ToggleLeft, ToggleRight } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,25 +19,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { archiveDiningAction, deleteDiningAction } from "@/app/admin/dining/actions"
-import type { DiningStatus } from "@prisma/client"
+import { toggleDiningAvailabilityAction, deleteDiningAction } from "@/app/admin/dining/actions"
+import type { DiningAvailability } from "@prisma/client"
 
 interface DiningTableActionsProps {
   id: string
   name: string
-  status: DiningStatus
+  availability: DiningAvailability
 }
 
-export function DiningTableActions({ id, name, status }: DiningTableActionsProps) {
+export function DiningTableActions({ id, name, availability }: DiningTableActionsProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [confirmAction, setConfirmAction] = useState<"archive" | "delete" | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
-  function handleConfirm() {
+  function handleToggleAvailability() {
+    const next: DiningAvailability = availability === "AVAILABLE" ? "NOT_AVAILABLE" : "AVAILABLE"
     startTransition(async () => {
-      if (confirmAction === "archive") await archiveDiningAction(id)
-      if (confirmAction === "delete") await deleteDiningAction(id)
-      setConfirmAction(null)
+      await toggleDiningAvailabilityAction(id, next)
+      router.refresh()
+    })
+  }
+
+  function handleDelete() {
+    startTransition(async () => {
+      await deleteDiningAction(id)
+      setConfirmDelete(false)
       router.refresh()
     })
   }
@@ -50,21 +57,28 @@ export function DiningTableActions({ id, name, status }: DiningTableActionsProps
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuItem onClick={() => router.push(`/admin/dining/${id}/edit`)}>
             <Pencil className="mr-2 h-4 w-4" />
             Edit
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={handleToggleAvailability} disabled={isPending}>
+            {availability === "AVAILABLE" ? (
+              <>
+                <ToggleLeft className="mr-2 h-4 w-4 text-amber-600" />
+                Mark Not Available
+              </>
+            ) : (
+              <>
+                <ToggleRight className="mr-2 h-4 w-4 text-emerald-600" />
+                Mark Available
+              </>
+            )}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
-          {status !== "INACTIVE" && (
-            <DropdownMenuItem onClick={() => setConfirmAction("archive")}>
-              <Archive className="mr-2 h-4 w-4 text-amber-600" />
-              Deactivate
-            </DropdownMenuItem>
-          )}
           <DropdownMenuItem
             className="text-red-600 focus:text-red-600 focus:bg-red-50"
-            onClick={() => setConfirmAction("delete")}
+            onClick={() => setConfirmDelete(true)}
           >
             <Trash2 className="mr-2 h-4 w-4" />
             Delete
@@ -72,36 +86,24 @@ export function DiningTableActions({ id, name, status }: DiningTableActionsProps
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={!!confirmAction} onOpenChange={() => setConfirmAction(null)}>
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>
-              {confirmAction === "delete" ? "Delete" : "Deactivate"} establishment?
-            </DialogTitle>
+            <DialogTitle>Delete dining place?</DialogTitle>
             <DialogDescription>
-              {confirmAction === "delete"
-                ? `"${name}" will be permanently deleted. This cannot be undone.`
-                : `"${name}" will be set to Inactive.`}
+              &ldquo;{name}&rdquo; will be permanently deleted. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={isPending}>
+            <Button variant="outline" onClick={() => setConfirmDelete(false)} disabled={isPending}>
               Cancel
             </Button>
             <Button
-              onClick={handleConfirm}
+              onClick={handleDelete}
               disabled={isPending}
-              className={
-                confirmAction === "delete"
-                  ? "bg-red-600 hover:bg-red-700 text-white"
-                  : "bg-amber-600 hover:bg-amber-700 text-white"
-              }
+              className="bg-red-600 hover:bg-red-700 text-white"
             >
-              {isPending
-                ? "Processing…"
-                : confirmAction === "delete"
-                ? "Delete"
-                : "Deactivate"}
+              {isPending ? "Deleting…" : "Delete"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { getDiningById } from "@/lib/services/dining.service"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
 import { DiningImageManager } from "@/components/features/admin/dining/dining-image-manager"
-import type { DiningStatus, MealType } from "@prisma/client"
+import type { DiningCategory, DiningPriceRange, DiningAvailability } from "@prisma/client"
 
 interface EditDiningPageProps {
   params: Promise<{ id: string }>
@@ -34,20 +34,15 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
     barangay: dining.barangay ?? undefined,
     lat: dining.lat ?? undefined,
     lng: dining.lng ?? undefined,
-    cuisineType: dining.cuisineType ?? undefined,
-    mealTypes: dining.mealTypes as MealType[],
-    priceRangeMin: dining.priceRangeMin ?? undefined,
-    priceRangeMax: dining.priceRangeMax ?? undefined,
-    openingTime: dining.openingTime ?? undefined,
-    closingTime: dining.closingTime ?? undefined,
+    category: dining.category as DiningCategory,
+    priceRange: dining.priceRange as DiningPriceRange,
+    availability: dining.availability as DiningAvailability,
     contactPhone: dining.contactPhone ?? undefined,
-    contactEmail: dining.contactEmail ?? undefined,
     website: dining.website ?? undefined,
     facebookUrl: dining.facebookUrl ?? undefined,
     googleMapsUrl: dining.googleMapsUrl ?? undefined,
     specialties: dining.specialties ?? undefined,
     notes: dining.notes ?? undefined,
-    status: dining.status as DiningStatus,
     featured: dining.featured,
   }
 

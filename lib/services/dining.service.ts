@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
-import type { DiningStatus, MealType } from "@prisma/client"
+import type { DiningCategory, DiningPriceRange, DiningAvailability } from "@prisma/client"
 
 const DINING_CARD_SELECT = {
   id: true,
@@ -9,16 +9,12 @@ const DINING_CARD_SELECT = {
   coverImage: true,
   address: true,
   barangay: true,
-  cuisineType: true,
-  mealTypes: true,
-  priceRangeMin: true,
-  priceRangeMax: true,
-  status: true,
+  category: true,
+  priceRange: true,
+  availability: true,
   featured: true,
   rating: true,
   reviewCount: true,
-  openingTime: true,
-  closingTime: true,
 } as const
 
 const DINING_DETAIL_SELECT = {
@@ -27,7 +23,6 @@ const DINING_DETAIL_SELECT = {
   lat: true,
   lng: true,
   contactPhone: true,
-  contactEmail: true,
   website: true,
   facebookUrl: true,
   googleMapsUrl: true,
@@ -46,22 +41,19 @@ export type DiningCardItem = {
   coverImage: string | null
   address: string
   barangay: string | null
-  cuisineType: string | null
-  mealTypes: MealType[]
-  priceRangeMin: number | null
-  priceRangeMax: number | null
-  status: DiningStatus
+  category: DiningCategory
+  priceRange: DiningPriceRange
+  availability: DiningAvailability
   featured: boolean
   rating: number
   reviewCount: number
-  openingTime: string | null
-  closingTime: string | null
 }
 
 export interface GetDiningParams {
   search?: string
-  status?: DiningStatus | "ALL"
-  mealType?: MealType
+  availability?: DiningAvailability | "ALL"
+  category?: DiningCategory
+  priceRange?: DiningPriceRange
   featuredOnly?: boolean
   page?: number
   pageSize?: number
@@ -69,8 +61,9 @@ export interface GetDiningParams {
 
 export async function getDiningEstablishments({
   search,
-  status,
-  mealType,
+  availability,
+  category,
+  priceRange,
   featuredOnly,
   page = 1,
   pageSize = 20,
@@ -82,12 +75,13 @@ export async function getDiningEstablishments({
             OR: [
               { name: { contains: search, mode: "insensitive" as const } },
               { address: { contains: search, mode: "insensitive" as const } },
-              { cuisineType: { contains: search, mode: "insensitive" as const } },
+              { shortDesc: { contains: search, mode: "insensitive" as const } },
             ],
           }
         : {},
-      status && status !== "ALL" ? { status } : {},
-      mealType ? { mealTypes: { has: mealType } } : {},
+      availability && availability !== "ALL" ? { availability } : {},
+      category ? { category } : {},
+      priceRange ? { priceRange } : {},
       featuredOnly ? { featured: true } : {},
     ],
   }
@@ -106,8 +100,8 @@ export async function getDiningEstablishments({
   return { establishments, total, totalPages: Math.ceil(total / pageSize) }
 }
 
-export async function getActiveDiningEstablishments(params: Omit<GetDiningParams, "status"> = {}) {
-  return getDiningEstablishments({ ...params, status: "ACTIVE" })
+export async function getAvailableDiningEstablishments(params: Omit<GetDiningParams, "availability"> = {}) {
+  return getDiningEstablishments({ ...params, availability: "AVAILABLE" })
 }
 
 export async function getDiningBySlug(slug: string) {
@@ -133,21 +127,16 @@ export async function createDining(data: {
   barangay?: string | null
   lat?: number | null
   lng?: number | null
-  cuisineType?: string | null
-  mealTypes?: MealType[]
-  priceRangeMin?: number | null
-  priceRangeMax?: number | null
-  openingTime?: string | null
-  closingTime?: string | null
+  category?: DiningCategory
+  priceRange?: DiningPriceRange
+  availability?: DiningAvailability
+  featured?: boolean
   contactPhone?: string | null
-  contactEmail?: string | null
   website?: string | null
   facebookUrl?: string | null
   googleMapsUrl?: string | null
   specialties?: string | null
   notes?: string | null
-  status?: DiningStatus
-  featured?: boolean
 }) {
   return prisma.diningEstablishment.create({ data, select: DINING_DETAIL_SELECT })
 }
@@ -163,11 +152,11 @@ export async function updateDining(
   })
 }
 
-export async function archiveDining(id: string) {
+export async function toggleDiningAvailability(id: string, availability: DiningAvailability) {
   return prisma.diningEstablishment.update({
     where: { id },
-    data: { status: "INACTIVE" },
-    select: { id: true, name: true },
+    data: { availability },
+    select: { id: true, name: true, availability: true },
   })
 }
 

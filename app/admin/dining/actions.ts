@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   createDining,
   updateDining,
-  archiveDining,
+  toggleDiningAvailability,
   deleteDining,
   addDiningImage,
   deleteDiningImage,
@@ -14,6 +14,7 @@ import {
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
 import { diningSchema } from "@/lib/validations/dining.schema"
+import type { DiningAvailability } from "@prisma/client"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -63,14 +64,18 @@ export async function updateDiningAction(
   return { success: true, data: undefined }
 }
 
-export async function archiveDiningAction(id: string): Promise<ActionResult<void>> {
+export async function toggleDiningAvailabilityAction(
+  id: string,
+  availability: DiningAvailability
+): Promise<ActionResult<void>> {
   const session = await requireAdmin()
-  await archiveDining(id)
+  await toggleDiningAvailability(id, availability)
   await writeAuditLog({
     userId: session.user.id,
-    action: "ARCHIVE",
+    action: "UPDATE",
     entity: "DiningEstablishment",
     entityId: id,
+    newValues: { availability },
   })
   revalidatePath("/admin/dining")
   return { success: true, data: undefined }

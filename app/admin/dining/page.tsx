@@ -4,7 +4,6 @@ import { Plus, UtensilsCrossed } from "lucide-react"
 import { getDiningEstablishments } from "@/lib/services/dining.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import {
   Table,
   TableBody,
@@ -14,29 +13,26 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { EmptyState } from "@/components/shared/empty-state"
-import { DiningStatusBadge } from "@/components/features/admin/dining/dining-status-badge"
+import {
+  DiningAvailabilityBadge,
+  DiningCategoryBadge,
+  DiningPriceBadge,
+} from "@/components/features/admin/dining/dining-status-badge"
 import { DiningTableActions } from "@/components/features/admin/dining/dining-table-actions"
 import { DiningFilter } from "./dining-filter"
-import type { DiningStatus, MealType } from "@prisma/client"
-
-const MEAL_LABELS: Record<MealType, string> = {
-  BREAKFAST: "Breakfast",
-  LUNCH: "Lunch",
-  DINNER: "Dinner",
-  ALL_DAY: "All Day",
-  SNACKS: "Snacks",
-}
+import type { DiningAvailability, DiningCategory, DiningPriceRange } from "@prisma/client"
 
 export const metadata: Metadata = {
   title: "Dining Management",
-  description: "Manage dining establishments in Naawan.",
+  description: "Manage dining places in Naawan.",
 }
 
 interface DiningPageProps {
   searchParams: Promise<{
     search?: string
-    status?: string
-    mealType?: string
+    category?: string
+    priceRange?: string
+    availability?: string
     page?: string
   }>
 }
@@ -47,8 +43,9 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
 
   const { establishments, total, totalPages } = await getDiningEstablishments({
     search: params.search,
-    status: (params.status as DiningStatus | "ALL") ?? "ALL",
-    mealType: params.mealType as MealType | undefined,
+    category: params.category as DiningCategory | undefined,
+    priceRange: params.priceRange as DiningPriceRange | undefined,
+    availability: (params.availability as DiningAvailability | "ALL") ?? "ALL",
     page,
     pageSize: 20,
   })
@@ -57,7 +54,7 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
     <div>
       <PageHeader
         title="Dining Management"
-        description={`${total} dining establishment${total !== 1 ? "s" : ""} total`}
+        description={`${total} dining place${total !== 1 ? "s" : ""} total`}
       >
         <Button
           asChild
@@ -65,7 +62,7 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
         >
           <Link href="/admin/dining/new">
             <Plus className="mr-2 h-4 w-4" />
-            Add Establishment
+            Add Dining Place
           </Link>
         </Button>
       </PageHeader>
@@ -76,8 +73,8 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
         {establishments.length === 0 ? (
           <EmptyState
             icon={UtensilsCrossed}
-            title="No dining establishments found"
-            description="Try adjusting your filters or add a new dining establishment."
+            title="No dining places found"
+            description="Try adjusting your filters or add a new dining place."
             className="py-12"
           />
         ) : (
@@ -85,10 +82,10 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600">Name</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Cuisine</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Meal Types</TableHead>
+                <TableHead className="text-stone-600 hidden md:table-cell">Category</TableHead>
+                <TableHead className="text-stone-600 hidden md:table-cell">Price</TableHead>
                 <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Price Range</TableHead>
+                <TableHead className="text-stone-600 hidden lg:table-cell">Location</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
             </TableHeader>
@@ -99,52 +96,29 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
                     <div>
                       <p className="text-sm font-medium text-stone-900">{item.name}</p>
                       <p className="text-xs text-stone-500 truncate max-w-[220px]">
-                        {item.barangay ? `${item.barangay}, ` : ""}Naawan
+                        {item.shortDesc}
                       </p>
                     </div>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    {item.cuisineType ? (
-                      <span className="text-sm text-stone-600">{item.cuisineType}</span>
-                    ) : (
-                      <span className="text-xs text-stone-400">—</span>
-                    )}
+                    <DiningCategoryBadge category={item.category as DiningCategory} />
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <div className="flex flex-wrap gap-1">
-                      {item.mealTypes.length > 0 ? (
-                        item.mealTypes.map((mt) => (
-                          <Badge
-                            key={mt}
-                            variant="outline"
-                            className="text-[10px] rounded-full bg-orange-50 text-orange-700 border-orange-200"
-                          >
-                            {MEAL_LABELS[mt]}
-                          </Badge>
-                        ))
-                      ) : (
-                        <span className="text-xs text-stone-400">—</span>
-                      )}
-                    </div>
+                    <DiningPriceBadge priceRange={item.priceRange as DiningPriceRange} />
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
-                    <DiningStatusBadge status={item.status as DiningStatus} />
+                    <DiningAvailabilityBadge availability={item.availability as DiningAvailability} />
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-600">
-                    {item.priceRangeMin != null || item.priceRangeMax != null ? (
-                      <span>
-                        ₱{item.priceRangeMin ?? "?"}
-                        {item.priceRangeMax ? ` – ₱${item.priceRangeMax}` : "+"}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-stone-400">—</span>
-                    )}
+                  <TableCell className="hidden lg:table-cell text-sm text-stone-500">
+                    <span className="text-xs truncate max-w-[160px] block">
+                      {item.barangay ? `${item.barangay}, ` : ""}Naawan
+                    </span>
                   </TableCell>
                   <TableCell>
                     <DiningTableActions
                       id={item.id}
                       name={item.name}
-                      status={item.status as DiningStatus}
+                      availability={item.availability as DiningAvailability}
                     />
                   </TableCell>
                 </TableRow>
@@ -156,9 +130,7 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
 
       {totalPages > 1 && (
         <div className="flex items-center justify-between mt-4 text-sm text-stone-500">
-          <p>
-            Page {page} of {totalPages} ({total} total)
-          </p>
+          <p>Page {page} of {totalPages} ({total} total)</p>
           <div className="flex gap-2">
             {page > 1 && (
               <Button asChild variant="outline" size="sm" className="rounded-lg">

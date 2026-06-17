@@ -17,19 +17,15 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { TimePicker } from "@/components/ui/time-picker"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { diningSchema, type DiningInput } from "@/lib/validations/dining.schema"
+import {
+  diningSchema,
+  type DiningInput,
+  DINING_CATEGORY_LABELS,
+  DINING_PRICE_LABELS,
+  DINING_AVAILABILITY_LABELS,
+} from "@/lib/validations/dining.schema"
 import { slugify } from "@/lib/utils/format"
 import { createDiningAction, updateDiningAction } from "@/app/admin/dining/actions"
-
-const MEAL_TYPE_OPTIONS = [
-  { value: "BREAKFAST", label: "Breakfast" },
-  { value: "LUNCH", label: "Lunch" },
-  { value: "DINNER", label: "Dinner" },
-  { value: "ALL_DAY", label: "All Day" },
-  { value: "SNACKS", label: "Snacks / Merienda" },
-] as const
 
 interface DiningFormProps {
   mode: "create" | "edit"
@@ -54,31 +50,20 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(diningSchema) as any,
     defaultValues: {
-      status: "ACTIVE",
+      category: "ALL_DAY",
+      priceRange: "BUDGET",
+      availability: "AVAILABLE",
       featured: false,
-      mealTypes: [],
       ...defaultValues,
     },
   })
 
   const nameValue = watch("name")
-  const selectedMealTypes = watch("mealTypes") ?? []
-  const statusValue = watch("status")
 
   function handleNameBlur() {
     if (!defaultValues?.slug) {
       setValue("slug", slugify(nameValue ?? ""))
     }
-  }
-
-  function toggleMealType(type: string) {
-    const current = (watch("mealTypes") ?? []) as string[]
-    setValue(
-      "mealTypes",
-      current.includes(type)
-        ? (current.filter((x) => x !== type) as DiningInput["mealTypes"])
-        : ([...current, type] as DiningInput["mealTypes"])
-    )
   }
 
   function onSubmit(data: DiningInput) {
@@ -94,7 +79,7 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
         setErrorMsg(result.error)
         return
       }
-      setSuccessMsg(mode === "create" ? "Dining establishment created!" : "Changes saved.")
+      setSuccessMsg(mode === "create" ? "Dining place created!" : "Changes saved.")
       if (mode === "create") {
         setTimeout(() => router.push("/admin/dining"), 1200)
       }
@@ -105,7 +90,11 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
     errors[field]?.message as string | undefined
 
   return (
-    <form onSubmit={handleSubmit(onSubmit as unknown as Parameters<typeof handleSubmit>[0])} className="space-y-6" noValidate>
+    <form
+      onSubmit={handleSubmit(onSubmit as unknown as Parameters<typeof handleSubmit>[0])}
+      className="space-y-6"
+      noValidate
+    >
       {successMsg && (
         <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -119,346 +108,249 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
         </div>
       )}
 
-      <Tabs defaultValue="basic" className="w-full">
-        <TabsList className="flex flex-wrap h-auto gap-1 mb-4 sm:mb-6 bg-stone-100 p-1 rounded-xl">
-          {[
-            { value: "basic", label: "Basic Info" },
-            { value: "location", label: "Location" },
-            { value: "pricing", label: "Pricing & Hours" },
-            { value: "contact", label: "Links & Contact" },
-            { value: "content", label: "Details" },
-            { value: "publish", label: "Publish" },
-          ].map(({ value, label }) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              className="rounded-lg text-xs px-3 py-1.5"
-            >
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      {/* Basic Information */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Basic Information</h2>
+        <Separator />
 
-        {/* TAB: Basic Information */}
-        <TabsContent value="basic" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Basic Information</h2>
-            <Separator />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="name">Name <span className="text-red-500">*</span></Label>
+            <Input
+              id="name"
+              placeholder="e.g. Naawan Seafood Grill"
+              {...register("name", { onBlur: handleNameBlur })}
+            />
+            {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
+          </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="name">Name *</Label>
-                <Input
-                  id="name"
-                  placeholder="Naawan Seafood Restaurant"
-                  {...register("name", { onBlur: handleNameBlur })}
-                />
-                {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
-              </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="slug">Slug <span className="text-red-500">*</span></Label>
+            <Input id="slug" placeholder="naawan-seafood-grill" {...register("slug")} />
+            {err("slug") && <p className="text-xs text-red-600">{err("slug")}</p>}
+          </div>
+        </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="slug">Slug *</Label>
-                <Input id="slug" placeholder="naawan-seafood-restaurant" {...register("slug")} />
-                {err("slug") && <p className="text-xs text-red-600">{err("slug")}</p>}
-              </div>
-            </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="shortDesc">Short Description <span className="text-red-500">*</span></Label>
+          <Input
+            id="shortDesc"
+            placeholder='e.g. "local breakfast meals" or "fresh seafood grills"'
+            {...register("shortDesc")}
+          />
+          {err("shortDesc") && <p className="text-xs text-red-600">{err("shortDesc")}</p>}
+        </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="shortDesc">Short Description *</Label>
-              <Input
-                id="shortDesc"
-                placeholder="A brief description of this dining spot (max 280 chars)"
-                {...register("shortDesc")}
-              />
-              {err("shortDesc") && <p className="text-xs text-red-600">{err("shortDesc")}</p>}
-            </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="description">Description <span className="text-red-500">*</span></Label>
+          <Textarea
+            id="description"
+            rows={4}
+            placeholder="Describe this dining place in detail…"
+            {...register("description")}
+          />
+          {err("description") && <p className="text-xs text-red-600">{err("description")}</p>}
+        </div>
+      </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="description">Full Description *</Label>
-              <Textarea
-                id="description"
-                rows={5}
-                placeholder="Detailed description of the dining establishment…"
-                {...register("description")}
-              />
-              {err("description") && (
-                <p className="text-xs text-red-600">{err("description")}</p>
+      {/* Category, Price, Status */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Category & Status</h2>
+        <Separator />
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Category */}
+          <div className="space-y-1.5">
+            <Label>Category <span className="text-red-500">*</span></Label>
+            <Controller
+              name="category"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(DINING_CATEGORY_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cuisineType">Cuisine Type</Label>
-              <Input
-                id="cuisineType"
-                placeholder="e.g. Filipino, Seafood, Grilled"
-                {...register("cuisineType")}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label>Meal Service</Label>
-              <div className="flex flex-wrap gap-2">
-                {MEAL_TYPE_OPTIONS.map(({ value, label }) => {
-                  const selected = selectedMealTypes.includes(value as DiningInput["mealTypes"][number])
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => toggleMealType(value)}
-                      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                        selected
-                          ? "border-orange-500 bg-orange-50 text-orange-700"
-                          : "border-stone-300 bg-white text-stone-600 hover:border-stone-400"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
+            />
+            {err("category") && <p className="text-xs text-red-600">{err("category")}</p>}
           </div>
-        </TabsContent>
 
-        {/* TAB: Location */}
-        <TabsContent value="location" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Location</h2>
-            <Separator />
-
-            <div className="space-y-1.5">
-              <Label htmlFor="address">Address *</Label>
-              <Input
-                id="address"
-                placeholder="Barangay Poblacion, Naawan, Misamis Oriental"
-                {...register("address")}
-              />
-              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="barangay">Barangay</Label>
-              <Input id="barangay" placeholder="Poblacion" {...register("barangay")} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="lat">Latitude</Label>
-                <Input
-                  id="lat"
-                  type="number"
-                  step="any"
-                  placeholder="8.470"
-                  {...register("lat", { valueAsNumber: true })}
-                />
-                {err("lat") && <p className="text-xs text-red-600">{err("lat")}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="lng">Longitude</Label>
-                <Input
-                  id="lng"
-                  type="number"
-                  step="any"
-                  placeholder="124.350"
-                  {...register("lng", { valueAsNumber: true })}
-                />
-                {err("lng") && <p className="text-xs text-red-600">{err("lng")}</p>}
-              </div>
-            </div>
+          {/* Price Range */}
+          <div className="space-y-1.5">
+            <Label>Price Range <span className="text-red-500">*</span></Label>
+            <Controller
+              name="priceRange"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select price range" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(DINING_PRICE_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            {err("priceRange") && <p className="text-xs text-red-600">{err("priceRange")}</p>}
           </div>
-        </TabsContent>
 
-        {/* TAB: Pricing & Hours */}
-        <TabsContent value="pricing" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Price Range</h2>
-            <Separator />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="priceRangeMin">Min Price per Person (₱)</Label>
-                <Input
-                  id="priceRangeMin"
-                  type="number"
-                  step="any"
-                  min="0"
-                  placeholder="e.g. 100"
-                  {...register("priceRangeMin", { valueAsNumber: true })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="priceRangeMax">Max Price per Person (₱)</Label>
-                <Input
-                  id="priceRangeMax"
-                  type="number"
-                  step="any"
-                  min="0"
-                  placeholder="e.g. 500"
-                  {...register("priceRangeMax", { valueAsNumber: true })}
-                />
-              </div>
-            </div>
-            <p className="text-xs text-stone-400">
-              Leave blank if no fixed price range. This helps tourists budget their meals.
+          {/* Availability */}
+          <div className="space-y-1.5">
+            <Label>Availability <span className="text-red-500">*</span></Label>
+            <Controller
+              name="availability"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(DINING_AVAILABILITY_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            {err("availability") && <p className="text-xs text-red-600">{err("availability")}</p>}
+          </div>
+        </div>
+
+        {/* Featured */}
+        <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+          <input
+            id="featured"
+            type="checkbox"
+            className="h-4 w-4 rounded border-stone-300 text-emerald-600"
+            {...register("featured")}
+          />
+          <div>
+            <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">
+              Feature this dining place
+            </label>
+            <p className="text-xs text-stone-500">
+              Featured places appear in AI dining recommendations.
             </p>
-
-            <h2 className="font-semibold text-stone-900 pt-2">Operating Hours</h2>
-            <Separator />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>Opens at</Label>
-                <Controller
-                  name="openingTime"
-                  control={control}
-                  render={({ field }) => (
-                    <TimePicker
-                      value={field.value ?? undefined}
-                      onChange={(v) => field.onChange(v ?? "")}
-                    />
-                  )}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Closes at</Label>
-                <Controller
-                  name="closingTime"
-                  control={control}
-                  render={({ field }) => (
-                    <TimePicker
-                      value={field.value ?? undefined}
-                      onChange={(v) => field.onChange(v ?? "")}
-                    />
-                  )}
-                />
-              </div>
-            </div>
           </div>
-        </TabsContent>
+        </div>
+      </div>
 
-        {/* TAB: Links & Contact */}
-        <TabsContent value="contact" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Contact Information</h2>
-            <Separator />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="contactPhone">Phone Number</Label>
-                <Input
-                  id="contactPhone"
-                  placeholder="+63 88 856-1234"
-                  {...register("contactPhone")}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="contactEmail">Email</Label>
-                <Input
-                  id="contactEmail"
-                  type="email"
-                  placeholder="info@restaurant.com"
-                  {...register("contactEmail")}
-                />
-                {err("contactEmail") && (
-                  <p className="text-xs text-red-600">{err("contactEmail")}</p>
-                )}
-              </div>
-            </div>
+      {/* Location */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Location</h2>
+        <Separator />
 
-            <h2 className="font-semibold text-stone-900 pt-2">External Links</h2>
-            <Separator />
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="website">Website URL</Label>
-                <Input id="website" placeholder="https://..." {...register("website")} />
-                {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="facebookUrl">Facebook Page URL</Label>
-                <Input
-                  id="facebookUrl"
-                  placeholder="https://facebook.com/..."
-                  {...register("facebookUrl")}
-                />
-                {err("facebookUrl") && (
-                  <p className="text-xs text-red-600">{err("facebookUrl")}</p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
-                <Input
-                  id="googleMapsUrl"
-                  placeholder="https://maps.google.com/..."
-                  {...register("googleMapsUrl")}
-                />
-                {err("googleMapsUrl") && (
-                  <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>
-                )}
-              </div>
-            </div>
-          </div>
-        </TabsContent>
+        <div className="space-y-1.5">
+          <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
+          <Input
+            id="address"
+            placeholder="e.g. Barangay Poblacion, Naawan, Misamis Oriental"
+            {...register("address")}
+          />
+          {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
+        </div>
 
-        {/* TAB: Details & Notes */}
-        <TabsContent value="content" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Specialties</h2>
-            <Separator />
-            <Textarea
-              rows={4}
-              placeholder="List popular dishes or specialties of this establishment…"
-              {...register("specialties")}
-            />
+        <div className="space-y-1.5">
+          <Label htmlFor="barangay">Barangay</Label>
+          <Input id="barangay" placeholder="e.g. Poblacion" {...register("barangay")} />
+        </div>
 
-            <h2 className="font-semibold text-stone-900 pt-2">Additional Notes</h2>
-            <Separator />
-            <Textarea
-              rows={4}
-              placeholder="Dress code, reservation requirements, parking info, etc."
-              {...register("notes")}
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="lat">Latitude (optional)</Label>
+            <Input
+              id="lat"
+              type="number"
+              step="any"
+              placeholder="8.470"
+              {...register("lat", { valueAsNumber: true })}
             />
           </div>
-        </TabsContent>
-
-        {/* TAB: Publishing */}
-        <TabsContent value="publish" className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Publishing</h2>
-            <Separator />
-
-            <div className="space-y-1.5">
-              <Label>Status</Label>
-              <Select
-                defaultValue={statusValue}
-                onValueChange={(v) => setValue("status", v as DiningInput["status"])}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ACTIVE">Active</SelectItem>
-                  <SelectItem value="INACTIVE">Inactive</SelectItem>
-                  <SelectItem value="TEMPORARILY_CLOSED">Temporarily Closed</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
-              <input
-                id="featured"
-                type="checkbox"
-                className="h-4 w-4 rounded border-stone-300 text-emerald-600"
-                {...register("featured")}
-              />
-              <div>
-                <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">
-                  Feature this establishment
-                </label>
-                <p className="text-xs text-stone-500">
-                  Featured establishments appear in AI dining recommendations.
-                </p>
-              </div>
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lng">Longitude (optional)</Label>
+            <Input
+              id="lng"
+              type="number"
+              step="any"
+              placeholder="124.350"
+              {...register("lng", { valueAsNumber: true })}
+            />
           </div>
-        </TabsContent>
-      </Tabs>
+        </div>
+      </div>
+
+      {/* Contact & Links */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Contact & Links</h2>
+        <Separator />
+
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="contactPhone">Phone Number</Label>
+            <Input id="contactPhone" placeholder="+63 88 856-1234" {...register("contactPhone")} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="facebookUrl">Facebook Page URL</Label>
+            <Input
+              id="facebookUrl"
+              placeholder="https://facebook.com/..."
+              {...register("facebookUrl")}
+            />
+            {err("facebookUrl") && <p className="text-xs text-red-600">{err("facebookUrl")}</p>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
+            <Input
+              id="googleMapsUrl"
+              placeholder="https://maps.google.com/..."
+              {...register("googleMapsUrl")}
+            />
+            {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
+          </div>
+        </div>
+      </div>
+
+      {/* Additional Details */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Additional Details</h2>
+        <Separator />
+
+        <div className="space-y-1.5">
+          <Label htmlFor="specialties">Specialties / Popular Dishes</Label>
+          <Textarea
+            id="specialties"
+            rows={3}
+            placeholder="e.g. Grilled Tuna, Kinilaw, Inato…"
+            {...register("specialties")}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="notes">Notes</Label>
+          <Textarea
+            id="notes"
+            rows={3}
+            placeholder="Any other useful info (hours, seating, parking, etc.)…"
+            {...register("notes")}
+          />
+        </div>
+      </div>
 
       <div className="flex items-center justify-between gap-4 pt-2">
         <Button
@@ -481,7 +373,7 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
               Saving…
             </>
           ) : mode === "create" ? (
-            "Create Establishment"
+            "Create Dining Place"
           ) : (
             "Save Changes"
           )}
