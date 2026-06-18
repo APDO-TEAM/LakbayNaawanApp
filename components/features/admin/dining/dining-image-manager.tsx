@@ -3,12 +3,14 @@
 import { useState, useTransition, useRef } from "react"
 import { useRouter } from "next/navigation"
 import Image from "next/image"
-import { Upload, Trash2, Star, Loader2, ImagePlus } from "lucide-react"
+import { Upload, Trash2, Star, Loader2, ImagePlus, Link2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   uploadDiningImageAction,
   deleteDiningImageAction,
   setDiningCoverImageAction,
+  addDiningImageUrlAction,
 } from "@/app/admin/dining/actions"
 
 interface DiningImageManagerProps {
@@ -20,20 +22,47 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [urlInput, setUrlInput] = useState("")
+  const [showUrlInput, setShowUrlInput] = useState(false)
+  const [uploadingCount, setUploadingCount] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
   function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const files = Array.from(e.target.files ?? [])
+    if (files.length === 0) return
     setError(null)
-    const fd = new FormData()
-    fd.append("image", file)
+    setUploadingCount(files.length)
+
     startTransition(async () => {
-      const result = await uploadDiningImageAction(diningId, fd)
+      for (const file of files) {
+        const fd = new FormData()
+        fd.append("image", file)
+        const result = await uploadDiningImageAction(diningId, fd)
+        if (!result.success) {
+          setError(result.error)
+          break
+        }
+      }
+      setUploadingCount(0)
+      if (inputRef.current) inputRef.current.value = ""
+      router.refresh()
+    })
+  }
+
+  function handleAddUrl() {
+    const url = urlInput.trim()
+    if (!url) return
+    try { new URL(url) } catch { setError("Please enter a valid URL."); return }
+    setError(null)
+
+    startTransition(async () => {
+      const result = await addDiningImageUrlAction(diningId, url)
       if (!result.success) {
         setError(result.error)
         return
       }
+      setUrlInput("")
+      setShowUrlInput(false)
       router.refresh()
     })
   }
@@ -58,14 +87,26 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
         <div>
           <h2 className="font-semibold text-stone-900">Photos</h2>
           <p className="text-xs text-stone-500 mt-0.5">
-            Upload JPEG, PNG, or WebP (max 5 MB). Click a photo to set as cover.
+            Upload files or add image URLs. Click a photo to set as cover.
           </p>
         </div>
-        <div>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-xl"
+            onClick={() => { setShowUrlInput(!showUrlInput); setError(null) }}
+            disabled={isPending}
+          >
+            <Link2 className="mr-2 h-4 w-4" />
+            Add URL
+          </Button>
           <input
             ref={inputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple
             className="hidden"
             onChange={handleUpload}
             disabled={isPending}
@@ -78,17 +119,50 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
             onClick={() => inputRef.current?.click()}
             disabled={isPending}
           >
-            {isPending ? (
+            {isPending && uploadingCount > 0 ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
               <ImagePlus className="mr-2 h-4 w-4" />
             )}
-            Upload Photo
+            {isPending && uploadingCount > 0 ? `Uploading ${uploadingCount}…` : "Upload Photos"}
           </Button>
         </div>
       </div>
 
-      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      {showUrlInput && (
+        <div className="flex gap-2 mb-4">
+          <Input
+            placeholder="https://example.com/image.jpg"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleAddUrl()}
+            className="rounded-xl"
+            disabled={isPending}
+          />
+          <Button
+            type="button"
+            size="sm"
+            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+            onClick={handleAddUrl}
+            disabled={isPending || !urlInput.trim()}
+          >
+            Add
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="rounded-xl shrink-0"
+            onClick={() => { setShowUrlInput(false); setUrlInput("") }}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
+
+      {error && (
+        <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error}</p>
+      )}
 
       {initialImages.length === 0 ? (
         <button
@@ -98,7 +172,8 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
           className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 py-10 text-stone-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors"
         >
           <Upload className="h-8 w-8" />
-          <span className="text-sm">Click to upload photos</span>
+          <span className="text-sm font-medium">Click to upload photos</span>
+          <span className="text-xs">JPEG, PNG, WebP — multiple files supported</span>
         </button>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -124,7 +199,6 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
                     onClick={() => handleSetCover(img.id)}
                     disabled={isPending}
                     className="rounded-lg bg-white/90 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white"
-                    title="Set as cover"
                   >
                     Set Cover
                   </button>
@@ -134,7 +208,6 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
                   onClick={() => handleDelete(img.id, img.url)}
                   disabled={isPending}
                   className="rounded-lg bg-red-600/90 p-1 text-white hover:bg-red-600"
-                  title="Delete photo"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -148,8 +221,12 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
             disabled={isPending}
             className="flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-stone-200 aspect-[4/3] text-stone-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors"
           >
-            <Upload className="h-5 w-5" />
-            <span className="text-xs">Add Photo</span>
+            {isPending && uploadingCount > 0 ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Upload className="h-5 w-5" />
+            )}
+            <span className="text-xs">Add More</span>
           </button>
         </div>
       )}

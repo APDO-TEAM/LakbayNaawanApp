@@ -122,6 +122,16 @@ export async function uploadDiningImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
+export async function addDiningImageUrlAction(
+  diningId: string,
+  url: string
+): Promise<ActionResult<{ id: string; url: string }>> {
+  await requireAdmin()
+  const image = await addDiningImage({ diningId, url, alt: undefined, isCover: false })
+  revalidatePath(`/admin/dining/${diningId}/edit`)
+  return { success: true, data: { id: image.id, url: image.url } }
+}
+
 export async function deleteDiningImageAction(
   imageId: string,
   imageUrl: string

@@ -1,9 +1,7 @@
-import { writeFile, mkdir, unlink } from "fs/promises"
-import { existsSync } from "fs"
-import path from "path"
-import { validateUploadedImage, generateSafeFilename } from "@/lib/security/sanitize"
+import { validateUploadedImage } from "@/lib/security/sanitize"
 
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "tourist-spots")
+const CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!
+const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!
 
 export interface UploadResult {
   url: string
@@ -11,43 +9,33 @@ export interface UploadResult {
 }
 
 export async function uploadImage(file: File): Promise<UploadResult> {
-  // Delegate all validation to the hardened sanitize helper
   validateUploadedImage(file)
 
-  if (!existsSync(UPLOAD_DIR)) {
-    await mkdir(UPLOAD_DIR, { recursive: true })
+  const fd = new FormData()
+  fd.append("file", file)
+  fd.append("upload_preset", UPLOAD_PRESET)
+  fd.append("folder", "laag-naawan")
+
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
+    { method: "POST", body: fd }
+  )
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({})) as { error?: { message?: string } }
+    throw new Error(err?.error?.message ?? "Cloudinary upload failed.")
   }
 
-  const filename = generateSafeFilename(file.type)
-  const filepath = path.join(UPLOAD_DIR, filename)
-
-  // Prevent path traversal (redundant but safe)
-  const resolved = path.resolve(filepath)
-  if (!resolved.startsWith(path.resolve(UPLOAD_DIR))) {
-    throw new Error("Invalid upload path.")
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer())
-  await writeFile(filepath, buffer)
+  const data = await res.json() as { secure_url: string; public_id: string }
 
   return {
-    url: `/uploads/tourist-spots/${filename}`,
-    filename,
+    url: data.secure_url,
+    filename: data.public_id,
   }
 }
 
 export async function deleteImage(url: string): Promise<void> {
-  if (!url.startsWith("/uploads/")) return
-  const filepath = path.join(process.cwd(), "public", url)
-
-  // Prevent path traversal
-  const resolved = path.resolve(filepath)
-  const publicDir = path.resolve(path.join(process.cwd(), "public"))
-  if (!resolved.startsWith(publicDir)) return
-
-  try {
-    await unlink(filepath)
-  } catch {
-    // File may already be missing — not fatal
-  }
+  // Cloudinary deletion requires signed requests (API secret) — skip silently for now.
+  // Images remain in Cloudinary but are unlinked from the DB.
+  if (!url || url.startsWith("/uploads/")) return
 }

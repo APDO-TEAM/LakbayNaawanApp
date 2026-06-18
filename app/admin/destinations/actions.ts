@@ -138,6 +138,16 @@ export async function uploadSpotImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
+export async function addSpotImageUrlAction(
+  spotId: string,
+  url: string
+): Promise<ActionResult<{ id: string; url: string }>> {
+  await requireAdmin()
+  const image = await addSpotImage({ spotId, url, alt: undefined, isCover: false })
+  revalidatePath(`/admin/destinations/${spotId}/edit`)
+  return { success: true, data: { id: image.id, url: image.url } }
+}
+
 export async function deleteSpotImageAction(
   imageId: string,
   imageUrl: string
