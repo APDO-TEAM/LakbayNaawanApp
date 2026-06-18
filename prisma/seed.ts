@@ -761,6 +761,210 @@ async function main() {
     console.log("✅ Tourism circuits seeded")
   }
 
+  // Dining establishments
+  const diningCount = await prisma.diningEstablishment.count()
+  if (diningCount === 0) {
+    const diningData = [
+      {
+        name: "Naawan Public Market Carinderia Row",
+        slug: "naawan-public-market-carinderia-row",
+        shortDesc: "Rows of local carinderias inside the Naawan public market serving budget Filipino meals.",
+        description: "The Naawan Public Market carinderia row is the go-to spot for locals and visitors who want authentic and affordable Filipino home-cooked meals. Offerings include adobo, sinigang, pinakbet, grilled fish, and freshly cooked rice. Open early morning for breakfast and serves through lunch.",
+        address: "Naawan Public Market, Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4683,
+        lng: 124.3547,
+        category: "ALL_DAY" as const,
+        priceRange: "BUDGET" as const,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Adobo, Sinigang, Grilled Fish, Pinakbet, Pork Nilaga",
+        notes: "Open from 5AM. Best to visit early morning for fresh ulam.",
+      },
+      {
+        name: "Seafront Grill & Restaurant",
+        slug: "seafront-grill-restaurant",
+        shortDesc: "Seaside grilling restaurant along the Naawan coast serving fresh catch of the day.",
+        description: "Located along the scenic Naawan coastline, Seafront Grill serves freshly caught fish and seafood grilled over charcoal. Known for its bangus, tuna panga, and kinilaw. Enjoy meals with a view of Macajalar Bay. A favorite weekend destination for families and groups.",
+        address: "Coastal Road, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4701,
+        lng: 124.3521,
+        category: "LUNCH" as const,
+        priceRange: "MID" as const,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        contactPhone: "0917-555-0101",
+        specialties: "Grilled Tuna Panga, Kinilaw na Tanigue, Bangus Sisig, Grilled Squid",
+        notes: "Best visited during lunch. Weekends can get busy.",
+      },
+      {
+        name: "Aling Nena's Breakfast Turo-Turo",
+        slug: "aling-nenas-breakfast-turo-turo",
+        shortDesc: "Popular breakfast turo-turo near the Naawan transport terminal serving lugaw, goto, and champorado.",
+        description: "Aling Nena's is a beloved breakfast spot in Naawan, known for its warm and comforting morning meals. The menu features goto, arroz caldo, champorado with tuyo, pan de sal, and hot coffee. A staple stop for commuters and tricycle drivers starting their day.",
+        address: "Near Naawan Transport Terminal, Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4675,
+        lng: 124.3558,
+        category: "BREAKFAST" as const,
+        priceRange: "BUDGET" as const,
+        availability: "AVAILABLE" as const,
+        featured: false,
+        specialties: "Goto, Arroz Caldo, Champorado with Tuyo, Pan de Sal, Tapsilog",
+        notes: "Open from 4:30AM to 10AM only.",
+      },
+      {
+        name: "Barangay Imelda Lechon Manok",
+        slug: "barangay-imelda-lechon-manok",
+        shortDesc: "Famous rotisserie chicken stall in Barangay Imelda known for their charcoal-roasted liempo and manok.",
+        description: "A well-known roadside lechon manok and liempo stall in Barangay Imelda, Naawan. Their rotisserie chicken is marinated in local spices and slow-roasted over charcoal. Perfect for takeaway lunches and family dinners. Pairs well with their homemade atchara.",
+        address: "Barangay Imelda, Naawan, Misamis Oriental",
+        barangay: "Imelda",
+        lat: 8.4620,
+        lng: 124.3490,
+        category: "LUNCH" as const,
+        priceRange: "BUDGET" as const,
+        availability: "AVAILABLE" as const,
+        featured: false,
+        specialties: "Lechon Manok, Inihaw na Liempo, Atchara",
+        notes: "Available starting 11AM. Sells out fast on weekends.",
+      },
+      {
+        name: "Naawan Fishermen's Kainan",
+        slug: "naawan-fishermens-kainan",
+        shortDesc: "Casual diner near the fish landing area serving ultra-fresh seafood straight from the boats.",
+        description: "Strategically located near the Naawan fish landing area, this casual eatery sources its ingredients directly from local fishermen each morning. The menu changes daily depending on the catch but always includes fresh grilled fish, seafood soup, and kinilaw. Rustic, no-frills dining with guaranteed fresh food.",
+        address: "Fish Landing Area, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4712,
+        lng: 124.3510,
+        category: "LUNCH" as const,
+        priceRange: "BUDGET" as const,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Fresh Grilled Fish, Kinilaw, Seafood Sinigang, Tinolang Isda",
+        notes: "Daily menu depends on the morning catch. Open 7AM–2PM.",
+      },
+      {
+        name: "Hilltop Viewdeck Cafe",
+        slug: "hilltop-viewdeck-cafe",
+        shortDesc: "Casual cafe on the hills of Naawan with a panoramic view of Macajalar Bay, serving snacks and light meals.",
+        description: "Perched on one of Naawan's scenic hilltops, Hilltop Viewdeck Cafe offers a relaxing dining experience with a sweeping view of Macajalar Bay. The menu features native kakanin, light snacks, brewed coffee, and cold refreshments. A popular spot for sunset viewing and group hangouts.",
+        address: "Hilltop Area, Naawan, Misamis Oriental",
+        barangay: "Moog",
+        lat: 8.4580,
+        lng: 124.3470,
+        category: "ALL_DAY" as const,
+        priceRange: "MID" as const,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Brewed Coffee, Native Kakanin, Pancit Canton, Pork BBQ Skewers",
+        notes: "Best visited in the afternoon for the sunset view. Reservations for groups recommended.",
+      },
+      {
+        name: "Manang Coring's Dinuguan at Puto",
+        slug: "manang-corings-dinuguan-at-puto",
+        shortDesc: "Beloved local lunch spot famous for slow-cooked dinuguan paired with freshly steamed puto.",
+        description: "Manang Coring's has been a Naawan lunchtime institution for years. Her signature slow-cooked dinuguan is rich, savory, and spiced just right, best enjoyed with warm steamed puto. Also serves pancit bihon, kaldereta, and seasonal native delicacies.",
+        address: "Sitio Centro, Barangay Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4668,
+        lng: 124.3552,
+        category: "LUNCH" as const,
+        priceRange: "BUDGET" as const,
+        availability: "AVAILABLE" as const,
+        featured: false,
+        specialties: "Dinuguan at Puto, Pancit Bihon, Kaldereta, Native Kakanin",
+        notes: "Open for lunch only, 10AM–2PM. Dinuguan sells out fast.",
+      },
+      {
+        name: "Seaside Night Market Naawan",
+        slug: "seaside-night-market-naawan",
+        shortDesc: "Evening food market along the Naawan shoreline with various street food stalls and grilled items.",
+        description: "The Seaside Night Market comes alive after sundown along the Naawan shoreline. Local vendors set up stalls offering a wide variety of street food — isaw, barbeque, kwek-kwek, fish balls, grilled corn, and fresh buko juice. A lively spot for evening hangouts with the whole family.",
+        address: "Naawan Shoreline, Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4695,
+        lng: 124.3530,
+        category: "DINNER" as const,
+        priceRange: "BUDGET" as const,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Isaw, BBQ, Kwek-kwek, Grilled Corn, Buko Juice, Fish Ball",
+        notes: "Opens around 6PM. Best enjoyed on weekends.",
+      },
+    ]
+
+    for (const d of diningData) {
+      await prisma.diningEstablishment.upsert({
+        where: { slug: d.slug },
+        update: {},
+        create: d,
+      })
+    }
+    console.log(`✅ ${diningData.length} dining establishments seeded`)
+  } else {
+    console.log(`⏭️  Dining establishments already seeded (${diningCount} found)`)
+  }
+
+  // Drivers
+  const driverCount = await prisma.driver.count()
+  if (driverCount === 0) {
+    await prisma.driver.createMany({
+      data: [
+        {
+          name: "Rodrigo Dela Cruz",
+          phone: "0917-123-4567",
+          vehicleType: "Multicab",
+          vehiclePlate: "MOR 1234",
+          feePerDay: 1200,
+          availability: "AVAILABLE",
+          notes: "Knows all major tourist spots in Naawan. Can accommodate up to 8 passengers.",
+        },
+        {
+          name: "Ernesto Bautista",
+          phone: "0918-234-5678",
+          vehicleType: "Van",
+          vehiclePlate: "MOR 5678",
+          feePerDay: 2000,
+          availability: "AVAILABLE",
+          notes: "Air-conditioned van. Good for family or group tours. Up to 10 passengers.",
+        },
+        {
+          name: "Juanito Flores",
+          phone: "0919-345-6789",
+          vehicleType: "Habal-habal",
+          vehiclePlate: null,
+          feePerDay: 600,
+          availability: "AVAILABLE",
+          notes: "Best for solo or tandem riders going to hilltop and remote barangays.",
+        },
+        {
+          name: "Marlon Santos",
+          phone: "0916-456-7890",
+          vehicleType: "Tricycle",
+          vehiclePlate: "MOR 9012",
+          feePerDay: 800,
+          availability: "AVAILABLE",
+          notes: "Licensed tricycle operator. Ideal for short-distance town and barangay routes.",
+        },
+        {
+          name: "Danilo Reyes",
+          phone: "0920-567-8901",
+          vehicleType: "Multicab",
+          vehiclePlate: "MOR 3456",
+          feePerDay: 1500,
+          availability: "AVAILABLE",
+          notes: "Experienced tour driver. Familiar with coastal and inland routes of Naawan.",
+        },
+      ],
+    })
+    console.log("✅ 5 drivers seeded")
+  } else {
+    console.log(`⏭️  Drivers already seeded (${driverCount} found)`)
+  }
+
   // Emergency contacts
   const ecCount = await prisma.emergencyContact.count()
   if (ecCount === 0) {
