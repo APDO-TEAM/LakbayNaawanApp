@@ -19,6 +19,7 @@ const SPOT_CARD_SELECT = {
   openingTime: true,
   closingTime: true,
   category: { select: { id: true, name: true, icon: true, color: true } },
+  manager: { select: { id: true, name: true, email: true } },
 } as const
 
 const SPOT_DETAIL_SELECT = {
@@ -37,7 +38,6 @@ const SPOT_DETAIL_SELECT = {
   safetyNotes: true,
   travelTips: true,
   managerId: true,
-  manager: { select: { id: true, name: true, email: true } },
   images: { orderBy: { order: "asc" as const } },
   amenities: { select: { id: true, name: true, icon: true } },
   activities: { select: { id: true, name: true, icon: true } },

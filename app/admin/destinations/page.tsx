@@ -133,7 +133,14 @@ export default async function AdminDestinationsPage({
                     )}
                   </TableCell>
                   <TableCell className="hidden xl:table-cell text-sm text-stone-500">
-                    <span className="text-xs text-stone-400">—</span>
+                    {spot.manager ? (
+                      <div>
+                        <p className="text-xs font-medium text-stone-700">{spot.manager.name}</p>
+                        <p className="text-xs text-stone-400">{spot.manager.email}</p>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-stone-400">Unassigned</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <SpotTableActions
