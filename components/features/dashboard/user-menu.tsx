@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, useTransition } from "react"
 import { signOut } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import {
@@ -10,6 +11,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { LogOut, User, Settings } from "lucide-react"
@@ -25,6 +35,8 @@ interface UserMenuProps {
 
 export function UserMenu({ name, email, image, role }: UserMenuProps) {
   const router = useRouter()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [isPending, startTransition] = useTransition()
   const initials = name
     ? name
         .split(" ")
@@ -34,13 +46,16 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
         .slice(0, 2)
     : "?"
 
-  async function handleLogout() {
-    await signOut({ redirect: false })
-    router.push("/login")
-    router.refresh()
+  function handleLogout() {
+    startTransition(async () => {
+      await signOut({ redirect: false })
+      router.push("/login")
+      router.refresh()
+    })
   }
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
@@ -94,7 +109,7 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onClick={handleLogout}
+          onClick={() => setConfirmOpen(true)}
           className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer"
         >
           <LogOut className="mr-2 h-4 w-4" />
@@ -102,5 +117,29 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Sign out?</DialogTitle>
+          <DialogDescription>
+            You will be signed out of your account and returned to the login page.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setConfirmOpen(false)} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleLogout}
+            disabled={isPending}
+            className="bg-red-600 hover:bg-red-700 text-white"
+          >
+            {isPending ? "Signing out…" : "Sign Out"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   )
 }

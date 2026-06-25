@@ -153,15 +153,6 @@ export function DashboardShell({
             })}
           </ul>
         </nav>
-
-        <div className="border-t border-stone-100 px-5 py-4">
-          <Link
-            href="/"
-            className="text-xs text-stone-400 hover:text-stone-600 transition-colors"
-          >
-            ← Back to site
-          </Link>
-        </div>
       </aside>
 
       {/* Main content */}
