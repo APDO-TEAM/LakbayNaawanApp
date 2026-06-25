@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { requireAdmin } from "@/lib/auth/require-admin"
+import { requireAdmin, requireAdminOrManager } from "@/lib/auth/require-admin"
 import {
   createSpot,
   updateSpot,
@@ -114,7 +114,7 @@ export async function uploadSpotImageAction(
   spotId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string; url: string }>> {
-  await requireAdmin()
+  await requireAdminOrManager()
   const file = formData.get("image")
   if (!(file instanceof File)) {
     return { success: false, error: "No file provided." }
@@ -142,7 +142,7 @@ export async function addSpotImageUrlAction(
   spotId: string,
   url: string
 ): Promise<ActionResult<{ id: string; url: string }>> {
-  await requireAdmin()
+  await requireAdminOrManager()
   const image = await addSpotImage({ spotId, url, alt: undefined, isCover: false })
   revalidatePath(`/admin/destinations/${spotId}/edit`)
   return { success: true, data: { id: image.id, url: image.url } }
@@ -152,7 +152,7 @@ export async function deleteSpotImageAction(
   imageId: string,
   imageUrl: string
 ): Promise<ActionResult<void>> {
-  await requireAdmin()
+  await requireAdminOrManager()
   await deleteSpotImage(imageId)
   await deleteImage(imageUrl)
   revalidatePath("/admin/destinations")
@@ -163,7 +163,7 @@ export async function setCoverImageAction(
   spotId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
-  await requireAdmin()
+  await requireAdminOrManager()
   await setCoverImage(spotId, imageId)
   revalidatePath(`/admin/destinations/${spotId}/edit`)
   revalidatePath("/destinations")
