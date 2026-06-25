@@ -25,6 +25,12 @@ function formatSegment(segment: string): string {
   )
 }
 
+// Dynamic ID segments (e.g. cuid) have no page of their own — only their
+// child route (like /edit) resolves. Treat them as unclickable labels.
+function isDynamicIdSegment(segment: string): boolean {
+  return /^[a-z0-9]{20,}$/i.test(segment)
+}
+
 export function Breadcrumbs() {
   const pathname = usePathname()
   const segments = pathname.split("/").filter(Boolean)
@@ -35,6 +41,7 @@ export function Breadcrumbs() {
     label: formatSegment(seg),
     href: "/" + segments.slice(0, i + 1).join("/"),
     isLast: i === segments.length - 1,
+    isLinkable: !isDynamicIdSegment(seg),
   }))
 
   return (
@@ -49,11 +56,11 @@ export function Breadcrumbs() {
             <Home className="h-3.5 w-3.5" />
           </Link>
         </li>
-        {crumbs.map(({ label, href, isLast }: { label: string; href: string; isLast: boolean }) => (
+        {crumbs.map(({ label, href, isLast, isLinkable }) => (
           <li key={href} className="flex items-center gap-1">
             <ChevronRight className="h-3.5 w-3.5 text-stone-300" />
-            {isLast ? (
-              <span className={cn("font-medium text-stone-900")}>{label}</span>
+            {isLast || !isLinkable ? (
+              <span className={cn(isLast && "font-medium text-stone-900")}>{label}</span>
             ) : (
               <Link
                 href={href}
