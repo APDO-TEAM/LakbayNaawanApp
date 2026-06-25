@@ -87,17 +87,54 @@ async function main() {
     },
   })
 
-  const manager = await prisma.user.upsert({
-    where: { email: "manager@lakbaynaawan.ph" },
-    update: {},
-    create: {
-      name: "Cultural Center Manager",
-      email: "manager@lakbaynaawan.ph",
-      password: managerPassword,
-      role: "MANAGER",
-      status: "ACTIVE",
-    },
-  })
+  // One manager account per destination (13 total)
+  const managerSeedData = [
+    { slug: "naawan-white-beach", name: "Rosario Bagaipo", email: "manager.whitebeach@lakbaynaawan.ph" },
+    { slug: "mount-naawan-trail", name: "Teodoro Lim-it", email: "manager.mountnaawan@lakbaynaawan.ph" },
+    { slug: "naawan-heritage-church", name: "Fr. Vicente Olarte", email: "manager.heritagechurch@lakbaynaawan.ph" },
+    { slug: "balingasag-natural-spring", name: "Corazon Sumalpong", email: "manager.naturalspring@lakbaynaawan.ph" },
+    { slug: "iponan-cove", name: "Benjie Cuizon", email: "manager.iponancove@lakbaynaawan.ph" },
+    { slug: "naawan-eco-adventure-park", name: "Mark Anthony Diaz", email: "manager.ecoadventure@lakbaynaawan.ph" },
+    { slug: "naawan-cultural-center", name: "Lourdes Pacana", email: "manager.culturalcenter@lakbaynaawan.ph" },
+    { slug: "macajalar-bay-overlook", name: "Samuel Tampos", email: "manager.bayoverlook@lakbaynaawan.ph" },
+    { slug: "naawan-marine-sanctuary", name: "Imelda Cagaanan", email: "manager.marinesanctuary@lakbaynaawan.ph" },
+    { slug: "naawan-mangrove-boardwalk", name: "Joel Anoos", email: "manager.mangroveboardwalk@lakbaynaawan.ph" },
+    { slug: "linggang-falls", name: "Vicenta Maputi", email: "manager.linggangfalls@lakbaynaawan.ph" },
+    { slug: "naawan-fish-port-view", name: "Reynaldo Bacolod", email: "manager.fishportview@lakbaynaawan.ph" },
+    { slug: "tagbalogo-ridge-camp", name: "Annalyn Suarez", email: "manager.ridgecamp@lakbaynaawan.ph" },
+    // Existing production destinations (added via admin UI) — one manager each
+    { slug: "bolyok-spring", name: "Wilfredo Cagoco", email: "manager.bolyokspring@lakbaynaawan.ph" },
+    { slug: "elson-peak", name: "Genalyn Dagohoy", email: "manager.elsonpeak@lakbaynaawan.ph" },
+    { slug: "kanapulan-falls", name: "Rommel Sumagang", email: "manager.kanapulanfalls@lakbaynaawan.ph" },
+    { slug: "mahanggob-water-park", name: "Cherry Anne Bolisay", email: "manager.mahanggobwaterpark@lakbaynaawan.ph" },
+    { slug: "berteri-resort", name: "Edgar Pacquiao", email: "manager.berteriresort@lakbaynaawan.ph" },
+    { slug: "mati-mountain-resort", name: "Susana Villarin", email: "manager.matimountainresort@lakbaynaawan.ph" },
+    { slug: "naawan-boulevard", name: "Federico Abragan", email: "manager.naawanboulevard@lakbaynaawan.ph" },
+    { slug: "beat-naawan-resort", name: "Marivic Conol", email: "manager.beatnaawanresort@lakbaynaawan.ph" },
+    { slug: "villa-christina-resort", name: "Noel Espina", email: "manager.villachristinaresort@lakbaynaawan.ph" },
+    { slug: "naawan-town-hall", name: "Perla Buot", email: "manager.naawantownhall@lakbaynaawan.ph" },
+    { slug: "la-concepcion-beach-resort", name: "Arnel Gabuya", email: "manager.laconcepcionbeachresort@lakbaynaawan.ph" },
+    { slug: "redgs-green-village-camping-site-wellness-hub", name: "Leah Mariano", email: "manager.redgsgreenvillage@lakbaynaawan.ph" },
+    { slug: "joehanz-swimming-pool", name: "Dexter Olano", email: "manager.joehanzswimmingpool@lakbaynaawan.ph" },
+  ]
+
+  const managersBySlug: Record<string, { id: string }> = {}
+  for (const m of managerSeedData) {
+    const created = await prisma.user.upsert({
+      where: { email: m.email },
+      update: {},
+      create: {
+        name: m.name,
+        email: m.email,
+        password: managerPassword,
+        role: "MANAGER",
+        status: "ACTIVE",
+      },
+    })
+    managersBySlug[m.slug] = created
+  }
+
+  console.log(`✅ ${managerSeedData.length} destination managers created`)
 
   const tourist = await prisma.user.upsert({
     where: { email: "tourist@lakbaynaawan.ph" },
@@ -195,7 +232,6 @@ async function main() {
       reviewCount: 124,
       visitCount: 3200,
       categoryId: catBeach.id,
-      managerId: manager.id,
       amenities: [amenParking.id, amenRestroom.id, amenFood.id, amenLifeguard.id],
       activities: [actSwimming.id, actSnorkeling.id, actPhotography.id],
       fareRates: [
@@ -372,7 +408,6 @@ async function main() {
       reviewCount: 31,
       visitCount: 1450,
       categoryId: catCultural.id,
-      managerId: manager.id,
       amenities: [amenParking.id, amenRestroom.id, amenWifi.id],
       activities: [actPhotography.id],
       fareRates: [],
@@ -403,20 +438,164 @@ async function main() {
       activities: [actPhotography.id, actBirdWatching.id],
       fareRates: [],
     },
+    {
+      name: "Naawan Marine Sanctuary",
+      slug: "naawan-marine-sanctuary",
+      coverImage: null,
+      description:
+        "The Naawan Marine Sanctuary is a protected reef system established to preserve the rich biodiversity of Macajalar Bay. Home to vibrant coral gardens and schools of tropical fish, the sanctuary offers some of the best snorkeling and diving experiences in Misamis Oriental. Local fisherfolk-turned-guides lead guided tours, supporting community-based conservation efforts.",
+      shortDesc:
+        "A protected coral reef sanctuary teeming with marine life — a top spot for snorkeling and diving in Naawan.",
+      address: "Barangay Mat-i, Naawan, Misamis Oriental",
+      barangay: "Mat-i",
+      lat: 8.478,
+      lng: 124.362,
+      status: "PUBLISHED" as const,
+      entryFee: 100,
+      openingTime: "6:00 AM",
+      closingTime: "4:00 PM",
+      contactPhone: "+63 88 856-3010",
+      contactEmail: "marinesanctuary@naawan.gov.ph",
+      rating: 4.9,
+      reviewCount: 67,
+      visitCount: 1340,
+      categoryId: catNature.id,
+      amenities: [amenParking.id, amenRestroom.id],
+      activities: [actSwimming.id, actSnorkeling.id, actPhotography.id],
+      fareRates: [
+        { label: "Snorkeling Pass", amount: 100, description: "Includes gear rental" },
+        { label: "Boat Tour", amount: 250, description: "Per group, up to 4 pax" },
+      ],
+    },
+    {
+      name: "Naawan Mangrove Boardwalk",
+      slug: "naawan-mangrove-boardwalk",
+      coverImage: null,
+      description:
+        "Winding through a thriving mangrove forest along the Naawan coastline, this elevated boardwalk offers visitors an up-close look at one of the region's most vital ecosystems. Spot herons, kingfishers, and mudskippers as you stroll along the wooden path. The boardwalk is part of a community-led mangrove rehabilitation program that has restored hundreds of hectares of coastal forest.",
+      shortDesc:
+        "An elevated boardwalk through a restored mangrove forest, ideal for birdwatching and nature walks.",
+      address: "Barangay Don Pedro, Naawan, Misamis Oriental",
+      barangay: "Don Pedro",
+      lat: 8.473,
+      lng: 124.345,
+      status: "PUBLISHED" as const,
+      entryFee: 20,
+      openingTime: "6:00 AM",
+      closingTime: "6:00 PM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.6,
+      reviewCount: 29,
+      visitCount: 760,
+      categoryId: catNature.id,
+      amenities: [amenParking.id],
+      activities: [actBirdWatching.id, actPhotography.id],
+      fareRates: [
+        { label: "Entrance Fee", amount: 20, description: "Per person" },
+      ],
+    },
+    {
+      name: "Linggang Falls",
+      slug: "linggang-falls",
+      coverImage: null,
+      description:
+        "Hidden in the upland barangays of Naawan, Linggang Falls cascades down moss-covered rocks into a cool, clear pool below. The short trek to the falls passes through farmland and forest, making for a pleasant nature walk. Locals consider it a hidden gem, often visited by adventurous travelers seeking a refreshing dip away from the crowds.",
+      shortDesc:
+        "A hidden waterfall cascading into a cool natural pool, reached via a scenic upland trek.",
+      address: "Barangay Linggangao, Naawan, Misamis Oriental",
+      barangay: "Linggangao",
+      lat: 8.495,
+      lng: 124.382,
+      status: "PUBLISHED" as const,
+      entryFee: 25,
+      openingTime: "7:00 AM",
+      closingTime: "4:00 PM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.7,
+      reviewCount: 34,
+      visitCount: 890,
+      categoryId: catNature.id,
+      amenities: [amenParking.id],
+      activities: [actSwimming.id, actPhotography.id],
+      fareRates: [
+        { label: "Entrance Fee", amount: 25, description: "Per person" },
+        { label: "Local Guide", amount: 150, description: "Optional, per group" },
+      ],
+    },
+    {
+      name: "Naawan Fish Port View",
+      slug: "naawan-fish-port-view",
+      coverImage: null,
+      description:
+        "Naawan Fish Port View offers visitors a glimpse into the daily life of local fisherfolk as colorful boats return with the morning catch. Early risers can watch the bustling fish auction, browse fresh seafood, and enjoy sweeping views of Macajalar Bay from the pier. It's an authentic, working-class side of Naawan that pairs well with a seafood breakfast nearby.",
+      shortDesc:
+        "A working fish port offering an authentic glimpse of local fishing life and bay views at sunrise.",
+      address: "Naawan Fish Port, Poblacion, Naawan, Misamis Oriental",
+      barangay: "Poblacion",
+      lat: 8.4715,
+      lng: 124.3505,
+      status: "PUBLISHED" as const,
+      entryFee: null,
+      openingTime: "4:00 AM",
+      closingTime: "10:00 AM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.3,
+      reviewCount: 21,
+      visitCount: 610,
+      categoryId: catCultural.id,
+      amenities: [amenParking.id],
+      activities: [actPhotography.id],
+      fareRates: [],
+    },
+    {
+      name: "Tagbalogo Ridge Camp",
+      slug: "tagbalogo-ridge-camp",
+      coverImage: null,
+      description:
+        "Tagbalogo Ridge Camp is a favorite weekend getaway for campers and stargazers, perched on a breezy upland ridge overlooking the Naawan countryside. The camp offers designated tent sites, bonfire areas, and a clear view of the night sky free from city light pollution. By day, visitors can enjoy short nature walks and panoramic views of the surrounding hills.",
+      shortDesc:
+        "A breezy upland camping ground with panoramic countryside views — popular for stargazing and bonfire nights.",
+      address: "Barangay Tagbalogo, Naawan, Misamis Oriental",
+      barangay: "Tagbalogo",
+      lat: 8.501,
+      lng: 124.375,
+      status: "PUBLISHED" as const,
+      entryFee: 80,
+      openingTime: "8:00 AM",
+      closingTime: "10:00 PM",
+      contactPhone: "+63 917 234-5680",
+      contactEmail: null,
+      rating: 4.5,
+      reviewCount: 18,
+      visitCount: 430,
+      categoryId: catAdventure.id,
+      amenities: [amenParking.id, amenRestroom.id],
+      activities: [actPhotography.id, actBirdWatching.id],
+      fareRates: [
+        { label: "Camping Fee", amount: 80, description: "Per person, overnight" },
+        { label: "Day Use", amount: 40, description: "Per person, no overnight stay" },
+      ],
+    },
   ]
 
   const spots: TouristSpot[] = []
   for (const spotData of spotsData) {
     const { amenities: amenityIds, activities: activityIds, fareRates, ...data } = spotData
+    const managerId = managersBySlug[data.slug]?.id
     const spot = await prisma.touristSpot.upsert({
       where: { slug: data.slug },
       update: {
         coverImage: data.coverImage ?? undefined,
         safetyNotes: data.safetyNotes ?? undefined,
         travelTips: data.travelTips ?? undefined,
+        managerId: managerId ?? undefined,
       },
       create: {
         ...data,
+        managerId,
         amenities: { connect: amenityIds.map((id) => ({ id })) },
         activities: { connect: activityIds.map((id) => ({ id })) },
         fareRates: { create: fareRates },
@@ -443,6 +622,21 @@ async function main() {
   }
 
   console.log(`✅ ${spots.length} tourist spots created`)
+
+  // Assign managers to existing production destinations not covered by spotsData above
+  const seededSlugs = new Set(spotsData.map((s) => s.slug))
+  let extraAssigned = 0
+  for (const [slug, managerUser] of Object.entries(managersBySlug)) {
+    if (seededSlugs.has(slug)) continue
+    const updated = await prisma.touristSpot.updateMany({
+      where: { slug },
+      data: { managerId: managerUser.id },
+    })
+    extraAssigned += updated.count
+  }
+  if (extraAssigned > 0) {
+    console.log(`✅ ${extraAssigned} additional destinations assigned a manager`)
+  }
 
   // QR Codes
   for (const spot of spots) {
