@@ -58,7 +58,7 @@ export function ManagerImageManager({
         <div>
           <h2 className="font-semibold text-stone-900">Photos</h2>
           <p className="text-xs text-stone-500 mt-0.5">
-            JPEG, PNG, or WebP · max 5 MB · hover to set cover or delete
+            JPEG, PNG, or WebP · max 25 MB · hover to set cover or delete
           </p>
         </div>
         <div>

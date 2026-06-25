@@ -20,7 +20,7 @@ const securityHeaders = [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Next.js requires unsafe-eval in dev; restrict in prod if possible
       "style-src 'self' 'unsafe-inline' https://unpkg.com",
-      "img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://images.unsplash.com https://res.cloudinary.com https://lh3.googleusercontent.com",
+      "img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://images.unsplash.com https://res.cloudinary.com https://lh3.googleusercontent.com https://kwevwqvplcppriesgajo.supabase.co",
       "font-src 'self' data:",
       "connect-src 'self' https://*.tile.openstreetmap.org https://nominatim.openstreetmap.org",
       "frame-ancestors 'none'",
@@ -40,6 +40,7 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
       { protocol: "https", hostname: "unpkg.com" },
+      { protocol: "https", hostname: "kwevwqvplcppriesgajo.supabase.co" },
     ],
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 3600,
@@ -56,6 +57,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     optimizePackageImports: ["recharts", "lucide-react"],
+    serverActions: {
+      bodySizeLimit: "25mb",
+    },
   },
 }
 

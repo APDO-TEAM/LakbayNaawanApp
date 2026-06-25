@@ -3,7 +3,7 @@ import { randomUUID } from "crypto"
 
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const ALLOWED_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"])
-const MAX_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
+const MAX_SIZE_BYTES = 25 * 1024 * 1024 // 25 MB
 const MAX_FILENAME_LENGTH = 255
 
 /**
@@ -20,7 +20,7 @@ export function validateUploadedImage(file: File): void {
 
   // Check file size
   if (file.size > MAX_SIZE_BYTES) {
-    throw new Error(`File is too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Maximum allowed is 5 MB.`)
+    throw new Error(`File is too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Maximum allowed is 25 MB.`)
   }
 
   if (file.size === 0) {

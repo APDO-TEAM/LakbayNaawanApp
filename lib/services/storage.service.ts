@@ -1,7 +1,18 @@
-import { validateUploadedImage } from "@/lib/security/sanitize"
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"
+import { validateUploadedImage, generateSafeFilename } from "@/lib/security/sanitize"
 
-const CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!
-const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!
+const BUCKET = process.env.SUPABASE_S3_BUCKET!
+const PUBLIC_URL_BASE = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${BUCKET}`
+
+const s3 = new S3Client({
+  endpoint: process.env.SUPABASE_S3_ENDPOINT!,
+  region: process.env.SUPABASE_S3_REGION!,
+  credentials: {
+    accessKeyId: process.env.SUPABASE_S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.SUPABASE_S3_SECRET_ACCESS_KEY!,
+  },
+  forcePathStyle: true,
+})
 
 export interface UploadResult {
   url: string
@@ -11,31 +22,32 @@ export interface UploadResult {
 export async function uploadImage(file: File): Promise<UploadResult> {
   validateUploadedImage(file)
 
-  const fd = new FormData()
-  fd.append("file", file)
-  fd.append("upload_preset", UPLOAD_PRESET)
-  fd.append("folder", "laag-naawan")
+  const filename = generateSafeFilename(file.type)
+  const key = `uploads/${filename}`
+  const buffer = Buffer.from(await file.arrayBuffer())
 
-  const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
-    { method: "POST", body: fd }
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: BUCKET,
+      Key: key,
+      Body: buffer,
+      ContentType: file.type,
+    })
   )
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } }
-    throw new Error(err?.error?.message ?? "Cloudinary upload failed.")
-  }
-
-  const data = await res.json() as { secure_url: string; public_id: string }
-
   return {
-    url: data.secure_url,
-    filename: data.public_id,
+    url: `${PUBLIC_URL_BASE}/${key}`,
+    filename: key,
   }
 }
 
 export async function deleteImage(url: string): Promise<void> {
-  // Cloudinary deletion requires signed requests (API secret) — skip silently for now.
-  // Images remain in Cloudinary but are unlinked from the DB.
-  if (!url || url.startsWith("/uploads/")) return
+  if (!url.startsWith(PUBLIC_URL_BASE)) return
+  const key = url.slice(PUBLIC_URL_BASE.length + 1)
+
+  try {
+    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }))
+  } catch {
+    // Object may already be missing — not fatal
+  }
 }
