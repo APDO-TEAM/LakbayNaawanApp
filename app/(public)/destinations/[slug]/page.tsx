@@ -459,18 +459,12 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                     )}
                   </div>
                 </div>
-                <Link
-                  href={`/review/${spot.slug}`}
-                  className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition-colors"
-                >
-                  Leave a Review
-                </Link>
               </div>
 
               {approvedFeedback.length === 0 ? (
                 <div className="rounded-xl bg-stone-50 border border-stone-100 px-4 py-8 text-center">
                   <Star className="h-8 w-8 text-stone-300 mx-auto mb-2" />
-                  <p className="text-sm text-stone-500">No reviews yet. Be the first to share your experience!</p>
+                  <p className="text-sm text-stone-500">No reviews yet. Scan the QR code at the destination to leave a review.</p>
                 </div>
               ) : (
                 <div className="space-y-3">
