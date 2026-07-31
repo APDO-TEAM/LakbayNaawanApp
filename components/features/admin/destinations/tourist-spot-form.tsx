@@ -480,6 +480,14 @@ export function TouristSpotForm({
               placeholder="Tips for getting there, best time to visit, what to bring…"
               {...register("travelTips")}
             />
+
+            <h2 className="font-semibold text-stone-900 pt-2">Rules &amp; Regulations</h2>
+            <Separator />
+            <Textarea
+              rows={4}
+              placeholder="Visitor rules, prohibited items, conduct guidelines…"
+              {...register("rulesAndRegulations")}
+            />
           </div>
         </TabsContent>
 

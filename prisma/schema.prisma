@@ -194,8 +194,9 @@ model TouristSpot {
   facebookUrl     String?
   googleMapsUrl   String?
   // Content
-  safetyNotes     String?
-  travelTips      String?
+  safetyNotes          String?
+  travelTips           String?
+  rulesAndRegulations  String?
   // Metrics
   rating          Float              @default(0)
   reviewCount     Int                @default(0)

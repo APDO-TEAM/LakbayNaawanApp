@@ -180,7 +180,54 @@ async function generateDiningRecommendations(
   numberOfDays: number,
   budget: number
 ): Promise<DiningRecommendation[]> {
-  // 1. Try to get real food spots from DB
+  // 1. Pull real dining establishments from the DiningEstablishment table
+  const realDining = await prisma.diningEstablishment.findMany({
+    where: { availability: "AVAILABLE" },
+    select: {
+      id: true, name: true, slug: true, shortDesc: true,
+      category: true, priceRange: true, facebookUrl: true,
+    },
+    orderBy: [{ featured: "desc" }, { rating: "desc" }],
+    take: 9,
+  })
+
+  // Map category to meal slot
+  const bySlot: Record<"Breakfast" | "Lunch" | "Dinner", typeof realDining> = {
+    Breakfast: realDining.filter((d) => d.category === "BREAKFAST" || d.category === "ALL_DAY"),
+    Lunch: realDining.filter((d) => d.category === "LUNCH" || d.category === "ALL_DAY"),
+    Dinner: realDining.filter((d) => d.category === "DINNER" || d.category === "ALL_DAY"),
+  }
+
+  const budgetPerMeal = Math.round((budget / numberOfDays / groupSize) * 0.33)
+
+  // If we have enough real records, skip Gemini entirely
+  if (bySlot.Breakfast.length > 0 && bySlot.Lunch.length > 0 && bySlot.Dinner.length > 0) {
+    const priceRangeLabel = (pr: string) =>
+      pr === "BUDGET" ? `₱${Math.round(budgetPerMeal * 0.5)}-${budgetPerMeal}`
+        : pr === "MID" ? `₱${budgetPerMeal}-${Math.round(budgetPerMeal * 1.5)}`
+        : `₱${Math.round(budgetPerMeal * 1.5)}-${Math.round(budgetPerMeal * 2.5)}`
+
+    const pick = (slot: "Breakfast" | "Lunch" | "Dinner") => bySlot[slot][0]!
+
+    return (["Breakfast", "Lunch", "Dinner"] as const).map((meal) => {
+      const d = pick(meal)
+      const bestTime = meal === "Breakfast" ? "7:00 AM" : meal === "Lunch" ? "12:00 PM" : "6:30 PM"
+      const multiplier = meal === "Breakfast" ? 1 : meal === "Lunch" ? 1.2 : 1.5
+      return {
+        meal,
+        name: d.name,
+        cuisine: "Filipino Local",
+        description: d.shortDesc,
+        bestTime,
+        priceRange: priceRangeLabel(d.priceRange),
+        estimatedCost: Math.round(budgetPerMeal * multiplier) * groupSize,
+        spotId: d.id,
+        slug: d.slug,
+      }
+    })
+  }
+
+  // 3. Fallback: try to get food-tagged tourist spots from DB
   const dbSpots = await prisma.touristSpot.findMany({
     where: {
       status: "PUBLISHED",
@@ -197,9 +244,7 @@ async function generateDiningRecommendations(
     orderBy: { visitCount: "desc" },
   })
 
-  const budgetPerMeal = Math.round((budget / numberOfDays / groupSize) * 0.33)
-
-  // 2. Try Gemini for rich descriptions
+  // 4. Try Gemini for rich descriptions
   const apiKey = process.env.GEMINI_API_KEY
   if (apiKey) {
     const ai = new GoogleGenAI({ apiKey })
@@ -444,8 +489,35 @@ export async function generateItinerary(
     input.pace === "PACKED" ? 4 : input.pace === "RELAXED" ? 2 : 3
   const maxStops = input.numberOfDays * stopsPerDay
 
-  // Trim to max stops
-  const selectedSpots = spots.slice(0, maxStops)
+  // Supplement with other published spots if theme has too few destinations
+  let selectedSpots = spots.slice(0, maxStops)
+  if (selectedSpots.length < maxStops && input.theme !== "COMPLETE_CIRCUIT") {
+    const usedIds = new Set(selectedSpots.map((s) => s.id))
+    const supplemental = await prisma.touristSpot.findMany({
+      where: {
+        status: "PUBLISHED",
+        id: { notIn: [...usedIds] },
+      },
+      select: {
+        id: true, name: true, slug: true, shortDesc: true,
+        coverImage: true, address: true, barangay: true,
+        lat: true, lng: true,
+        adultFee: true, childFee: true, seniorFee: true, entryFee: true,
+        openingTime: true, closingTime: true,
+        safetyNotes: true, travelTips: true,
+        category: { select: { id: true, name: true, color: true, icon: true } },
+        activities: { select: { id: true, name: true } },
+      },
+      orderBy: [{ featured: "desc" }, { visitCount: "desc" }],
+      take: maxStops - selectedSpots.length,
+    })
+    selectedSpots = [...selectedSpots, ...(supplemental as ItinerarySpot[])]
+    if (supplemental.length > 0) {
+      notes.push(
+        `${supplemental.length} destination${supplemental.length !== 1 ? "s" : ""} from other categories added to fill your ${input.numberOfDays}-day itinerary.`
+      )
+    }
+  }
 
   // 3. Generate AI tips for all selected spots (in parallel with distribution)
   const aiNotes = await generateAINotes(selectedSpots, input.theme, input.groupSize, input.pace)

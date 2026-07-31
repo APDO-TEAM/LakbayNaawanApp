@@ -15,6 +15,8 @@ const DINING_CARD_SELECT = {
   featured: true,
   rating: true,
   reviewCount: true,
+  contactPhone: true,
+  facebookUrl: true,
 } as const
 
 const DINING_DETAIL_SELECT = {

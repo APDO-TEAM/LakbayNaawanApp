@@ -37,6 +37,7 @@ const SPOT_DETAIL_SELECT = {
   googleMapsUrl: true,
   safetyNotes: true,
   travelTips: true,
+  rulesAndRegulations: true,
   managerId: true,
   images: { orderBy: { order: "asc" as const } },
   amenities: { select: { id: true, name: true, icon: true } },

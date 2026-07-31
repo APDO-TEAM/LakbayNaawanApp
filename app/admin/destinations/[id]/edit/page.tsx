@@ -58,6 +58,7 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
     googleMapsUrl: spot.googleMapsUrl ?? undefined,
     safetyNotes: spot.safetyNotes ?? undefined,
     travelTips: spot.travelTips ?? undefined,
+    rulesAndRegulations: spot.rulesAndRegulations ?? undefined,
     status: spot.status as SpotStatus,
     featured: spot.featured,
     managerId: spot.managerId ?? undefined,

@@ -36,6 +36,7 @@ export const touristSpotSchema = z.object({
   googleMapsUrl: urlOrEmpty.optional(),
   safetyNotes: z.string().optional(),
   travelTips: z.string().optional(),
+  rulesAndRegulations: z.string().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("DRAFT"),
   featured: z.boolean().default(false),
   managerId: z.string().nullable().optional(),
