@@ -100,7 +100,8 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
   // Get approved reviews for this specific spot
-  const spotReviews = await getFeedback({ spotId: spot.id, page: 1, pageSize: 6 })
+  const rawReviews = await getFeedback({ spotId: spot.id, page: 1, pageSize: 12 })
+  const approvedFeedback = rawReviews.feedback.filter((r) => r.isApproved).slice(0, 6)
   const drivers: DriverItem[] = availableDrivers.slice(0, 5)
 
   const coverImage =
@@ -299,14 +300,14 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
             )}
 
             {/* Rules & Regulations */}
-            {(spot as SpotDetail & { rulesAndRegulations?: string | null }).rulesAndRegulations && (
+            {spot.rulesAndRegulations && (
               <div className="bg-red-50 rounded-2xl border border-red-200 p-6">
                 <div className="flex items-center gap-2 mb-3">
                   <ClipboardList className="h-5 w-5 text-red-600" />
                   <h2 className="text-base font-semibold text-red-800">Rules &amp; Regulations</h2>
                 </div>
                 <p className="text-red-700 text-sm leading-relaxed whitespace-pre-line">
-                  {(spot as SpotDetail & { rulesAndRegulations?: string | null }).rulesAndRegulations}
+                  {spot.rulesAndRegulations}
                 </p>
               </div>
             )}
@@ -466,14 +467,14 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                 </Link>
               </div>
 
-              {spotReviews.feedback.length === 0 ? (
+              {approvedFeedback.length === 0 ? (
                 <div className="rounded-xl bg-stone-50 border border-stone-100 px-4 py-8 text-center">
                   <Star className="h-8 w-8 text-stone-300 mx-auto mb-2" />
                   <p className="text-sm text-stone-500">No reviews yet. Be the first to share your experience!</p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {spotReviews.feedback.map((review: FeedbackItem) => (
+                  {approvedFeedback.map((review: FeedbackItem) => (
                     <div key={review.id} className="rounded-xl border border-stone-100 bg-stone-50 p-4">
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div>
@@ -500,9 +501,9 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                       )}
                     </div>
                   ))}
-                  {spotReviews.total > 6 && (
+                  {rawReviews.total > 6 && (
                     <p className="text-xs text-stone-400 text-center pt-1">
-                      Showing 6 of {spotReviews.total} reviews
+                      Showing 6 of {rawReviews.total} reviews
                     </p>
                   )}
                 </div>

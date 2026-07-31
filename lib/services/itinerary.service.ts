@@ -207,10 +207,17 @@ async function generateDiningRecommendations(
         : pr === "MID" ? `₱${budgetPerMeal}-${Math.round(budgetPerMeal * 1.5)}`
         : `₱${Math.round(budgetPerMeal * 1.5)}-${Math.round(budgetPerMeal * 2.5)}`
 
-    const pick = (slot: "Breakfast" | "Lunch" | "Dinner") => bySlot[slot][0]!
+    // Pick different establishments for each meal to avoid repeating the same place
+    const usedIds = new Set<string>()
+    const pickUnique = (slot: "Breakfast" | "Lunch" | "Dinner") => {
+      const preferred = bySlot[slot].find((d) => !usedIds.has(d.id))
+      const chosen = preferred ?? bySlot[slot][0]!
+      usedIds.add(chosen.id)
+      return chosen
+    }
 
     return (["Breakfast", "Lunch", "Dinner"] as const).map((meal) => {
-      const d = pick(meal)
+      const d = pickUnique(meal)
       const bestTime = meal === "Breakfast" ? "7:00 AM" : meal === "Lunch" ? "12:00 PM" : "6:30 PM"
       const multiplier = meal === "Breakfast" ? 1 : meal === "Lunch" ? 1.2 : 1.5
       return {
