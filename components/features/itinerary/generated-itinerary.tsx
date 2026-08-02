@@ -23,6 +23,9 @@ import {
   ExternalLink,
   FileImage,
   FileText,
+  Car,
+  User,
+  CreditCard,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -229,35 +232,153 @@ export function GeneratedItineraryView({
         <p className="text-sm font-semibold text-green-800">✓ Itinerary Generated Successfully</p>
       </div>
 
-      {/* Header card */}
-      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-        <h2 className="text-2xl font-bold text-stone-900 mb-4">Your Naawan Adventure Plan</h2>
-        <div className="flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-stone-700">
-            <CalendarDays className="h-4 w-4 text-violet-500" />
-            {itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-stone-700">
-            <MapPin className="h-4 w-4 text-violet-500" />
-            {totalDestinations} Destinations
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-stone-700">
-            <Sparkles className="h-4 w-4 text-violet-500" />
-            {itinerary.groupSize} Traveler{itinerary.groupSize !== 1 ? "s" : ""}
-          </span>
+      {/* Trip Summary */}
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+        <div className="bg-gradient-to-r from-violet-600 to-blue-600 px-6 py-5 text-white">
+          <div className="flex items-center gap-2 mb-1">
+            <Sparkles className="h-4 w-4 text-violet-200" />
+            <p className="text-xs font-semibold text-violet-200 uppercase tracking-wide">AI-Generated Itinerary</p>
+          </div>
+          <h2 className="text-2xl font-bold">Your Naawan Adventure Plan</h2>
           {themeConfig && (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-white"
-              style={{ backgroundColor: themeConfig.color }}
-            >
+            <span className="inline-flex items-center gap-1.5 mt-2 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white">
               {themeConfig.label}
             </span>
           )}
         </div>
-        {itinerary.startDate && (
-          <p className="text-sm text-stone-500 mt-3">
-            Starting {formatDate(itinerary.startDate)} · From {itinerary.startingLocation}
-          </p>
+
+        <div className="p-6">
+          <p className="text-xs font-bold text-stone-400 uppercase tracking-wider mb-3">Trip Summary</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="flex items-start gap-2.5 rounded-xl bg-stone-50 border border-stone-100 p-3">
+              <CalendarDays className="h-4 w-4 text-violet-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Duration</p>
+                <p className="text-sm font-bold text-stone-900">{itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-xl bg-stone-50 border border-stone-100 p-3">
+              <MapPin className="h-4 w-4 text-orange-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Destinations</p>
+                <p className="text-sm font-bold text-stone-900">{totalDestinations} Stop{totalDestinations !== 1 ? "s" : ""}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-xl bg-stone-50 border border-stone-100 p-3">
+              <Users className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Travelers</p>
+                <p className="text-sm font-bold text-stone-900">{itinerary.groupSize} Person{itinerary.groupSize !== 1 ? "s" : ""}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-xl bg-stone-50 border border-stone-100 p-3">
+              <Navigation className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Total Distance</p>
+                <p className="text-sm font-bold text-stone-900">{itinerary.totalTripDistanceKm.toFixed(1)} km</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-xl bg-stone-50 border border-stone-100 p-3">
+              <MapPin className="h-4 w-4 text-blue-400 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Starting Point</p>
+                <p className="text-sm font-bold text-stone-900 truncate max-w-[100px]">{itinerary.startingLocation}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-xl bg-violet-50 border border-violet-100 p-3">
+              <CreditCard className="h-4 w-4 text-violet-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Total Cost</p>
+                <p className="text-sm font-bold text-violet-700">{formatCurrency(itinerary.totalEstimatedCost)}</p>
+              </div>
+            </div>
+          </div>
+
+          {itinerary.startDate && (
+            <p className="text-xs text-stone-500 mt-3 flex items-center gap-1.5">
+              <CalendarDays className="h-3.5 w-3.5" />
+              Starting {formatDate(itinerary.startDate)}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Transportation Details */}
+      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        <div className="flex items-center gap-3 mb-4">
+          <div className={cn(
+            "flex h-9 w-9 items-center justify-center rounded-xl",
+            itinerary.hasOwnVehicle ? "bg-emerald-100" : "bg-violet-100"
+          )}>
+            {itinerary.hasOwnVehicle ? (
+              <Car className="h-5 w-5 text-emerald-600" />
+            ) : (
+              <User className="h-5 w-5 text-violet-600" />
+            )}
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-stone-900">Transportation Details</h3>
+            <p className="text-xs text-stone-500">
+              {itinerary.hasOwnVehicle ? "Private vehicle" : itinerary.driverDetails ? "Local driver hired" : "No vehicle selected"}
+            </p>
+          </div>
+        </div>
+
+        {itinerary.hasOwnVehicle ? (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Car className="h-5 w-5 text-emerald-600 shrink-0" />
+              <div>
+                <p className="text-sm font-semibold text-stone-900">Private Vehicle</p>
+                <p className="text-xs text-stone-500">Tourist's own vehicle — transport fees excluded</p>
+              </div>
+            </div>
+            <span className="text-sm font-bold text-emerald-600 shrink-0">₱0</span>
+          </div>
+        ) : itinerary.driverDetails ? (
+          <div className="rounded-xl border border-violet-100 bg-violet-50 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <User className="h-4 w-4 text-violet-600 shrink-0" />
+                <p className="text-sm font-bold text-stone-900">{itinerary.driverDetails.name}</p>
+              </div>
+              <span className="text-xs font-bold text-violet-700 bg-violet-100 rounded-full px-2.5 py-0.5">Local Driver</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {itinerary.driverDetails.phone && (
+                <div className="flex items-center gap-1.5 text-stone-600">
+                  <Phone className="h-3.5 w-3.5 text-violet-400" />
+                  <span>{itinerary.driverDetails.phone}</span>
+                </div>
+              )}
+              <div className="flex items-center gap-1.5 text-stone-600">
+                <Bus className="h-3.5 w-3.5 text-violet-400" />
+                <span>{itinerary.driverDetails.vehicleType}</span>
+              </div>
+              {itinerary.driverDetails.vehiclePlate && (
+                <div className="flex items-center gap-1.5 text-stone-600">
+                  <CreditCard className="h-3.5 w-3.5 text-violet-400" />
+                  <span>Plate: {itinerary.driverDetails.vehiclePlate}</span>
+                </div>
+              )}
+              {itinerary.driverDetails.passengerCapacity && (
+                <div className="flex items-center gap-1.5 text-stone-600">
+                  <Users className="h-3.5 w-3.5 text-violet-400" />
+                  <span>Capacity: {itinerary.driverDetails.passengerCapacity} pax</span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-between border-t border-violet-100 pt-3">
+              <p className="text-xs text-stone-500">
+                ₱{itinerary.driverDetails.feePerDay.toLocaleString()}/day × {itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""}
+              </p>
+              <p className="text-sm font-bold text-violet-700">{formatCurrency(itinerary.totalDriverFee)}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl bg-stone-50 border border-stone-100 p-4 text-center text-sm text-stone-500">
+            No driver selected — transport fares estimated per stop
+          </div>
         )}
       </div>
 
@@ -362,16 +483,16 @@ export function GeneratedItineraryView({
         </div>
       )}
 
-      {/* Budget Overview */}
+      {/* Final Cost Breakdown */}
       <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-3 mb-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-green-100">
             <ShieldCheck className="h-5 w-5 text-green-600" />
           </div>
-          <h3 className="text-base font-bold text-stone-900">Budget Overview</h3>
+          <h3 className="text-base font-bold text-stone-900">Final Cost Breakdown</h3>
         </div>
 
-        {/* Progress bar */}
+        {/* Budget progress */}
         <div className="space-y-2 mb-5">
           <div className="flex items-center justify-between text-sm">
             <span className="text-stone-600">{budgetPercent}% of budget used</span>
@@ -379,7 +500,7 @@ export function GeneratedItineraryView({
               {remaining >= 0 ? "Under budget" : "Over budget"}
             </span>
           </div>
-          <div className="h-3 rounded-full bg-stone-100 overflow-hidden">
+          <div className="h-2.5 rounded-full bg-stone-100 overflow-hidden">
             <div
               className={cn("h-full rounded-full transition-all duration-500", remaining >= 0 ? "bg-green-500" : "bg-red-500")}
               style={{ width: `${budgetPercent}%` }}
@@ -387,59 +508,113 @@ export function GeneratedItineraryView({
           </div>
         </div>
 
-        {/* Stats boxes */}
-        <div className="grid grid-cols-3 gap-3 mb-5">
-          <div className="rounded-xl bg-stone-50 border border-stone-100 p-3 text-center">
-            <p className="text-xs text-stone-500 mb-1">Total Cost</p>
-            <p className="font-bold text-stone-900 text-sm">{formatCurrency(itinerary.totalEstimatedCost)}</p>
-          </div>
-          <div className="rounded-xl bg-stone-50 border border-stone-100 p-3 text-center">
-            <p className="text-xs text-stone-500 mb-1">Your Budget</p>
-            <p className="font-bold text-stone-900 text-sm">{formatCurrency(itinerary.budget)}</p>
-          </div>
-          <div className={cn("rounded-xl border p-3 text-center", remaining >= 0 ? "bg-green-50 border-green-100" : "bg-red-50 border-red-100")}>
-            <p className="text-xs text-stone-500 mb-1">Remaining</p>
-            <p className={cn("font-bold text-sm", remaining >= 0 ? "text-green-700" : "text-red-700")}>
-              {formatCurrency(Math.abs(remaining))}
-            </p>
-            <p className={cn("text-[10px] font-medium", remaining >= 0 ? "text-green-600" : "text-red-600")}>
-              {remaining >= 0 ? "Under budget" : "Over budget"}
-            </p>
-          </div>
-        </div>
-
-        {/* Cost breakdown rows */}
-        <div className="space-y-2 border-t border-stone-100 pt-4 mb-4">
-          <div className="flex items-center justify-between text-sm">
-            <div className="flex items-center gap-2 text-stone-600">
-              <Bus className="h-4 w-4 text-blue-500" />
-              Destinations &amp; Transport
-            </div>
-            <span className="font-semibold text-stone-900">
-              {formatCurrency(itinerary.totalEntranceCost + itinerary.totalTransportCost)}
-            </span>
-          </div>
-          {itinerary.totalMealCost > 0 && (
-            <div className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2 text-stone-600">
-                <UtensilsCrossed className="h-4 w-4 text-amber-500" />
-                Meals
+        {/* A/B/C Breakdown */}
+        <div className="space-y-2 mb-5">
+          {/* A. Entrance Fees */}
+          <div className="rounded-xl border border-stone-100 bg-stone-50 p-3">
+            <div className="flex items-center justify-between text-sm mb-2">
+              <div className="flex items-center gap-2 font-semibold text-stone-700">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-orange-700 text-[10px] font-bold">A</span>
+                Entrance Fees
               </div>
-              <span className="font-semibold text-stone-900">{formatCurrency(itinerary.totalMealCost)}</span>
+              <span className="font-bold text-orange-600">{formatCurrency(itinerary.totalEntranceCost)}</span>
+            </div>
+            <div className="space-y-1 pl-7">
+              {itinerary.stops.slice(0, 5).map((s) => (
+                <div key={s.spot.id} className="flex items-center justify-between text-xs text-stone-500">
+                  <span className="truncate mr-2">{s.spot.name}</span>
+                  <span className="font-medium shrink-0">
+                    {s.entranceCost === 0 ? "Free" : formatCurrency(s.entranceCost)}
+                  </span>
+                </div>
+              ))}
+              {itinerary.stops.length > 5 && (
+                <p className="text-xs text-stone-400">+{itinerary.stops.length - 5} more destinations</p>
+              )}
+            </div>
+          </div>
+
+          {/* B. Transportation */}
+          <div className="rounded-xl border border-stone-100 bg-stone-50 p-3">
+            <div className="flex items-center justify-between text-sm mb-2">
+              <div className="flex items-center gap-2 font-semibold text-stone-700">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">B</span>
+                Transportation
+              </div>
+              <span className="font-bold text-blue-600">
+                {itinerary.hasOwnVehicle ? "₱0" : formatCurrency(itinerary.totalDriverFee > 0 ? itinerary.totalDriverFee : itinerary.totalTransportCost)}
+              </span>
+            </div>
+            <div className="pl-7 text-xs text-stone-500 space-y-1">
+              {itinerary.hasOwnVehicle ? (
+                <p>Private vehicle — no transport fees</p>
+              ) : itinerary.driverDetails ? (
+                <>
+                  <div className="flex justify-between">
+                    <span>Driver: {itinerary.driverDetails.name} ({itinerary.driverDetails.vehicleType})</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>₱{itinerary.driverDetails.feePerDay.toLocaleString()}/day × {itinerary.numberOfDays} days</span>
+                    <span className="font-medium">{formatCurrency(itinerary.totalDriverFee)}</span>
+                  </div>
+                </>
+              ) : (
+                <p>Estimated transport fares per stop</p>
+              )}
+            </div>
+          </div>
+
+          {/* C. Other */}
+          {(itinerary.totalMealCost > 0 || itinerary.totalCottageOrRoomCost > 0) && (
+            <div className="rounded-xl border border-stone-100 bg-stone-50 p-3">
+              <div className="flex items-center justify-between text-sm mb-2">
+                <div className="flex items-center gap-2 font-semibold text-stone-700">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">C</span>
+                  Other
+                </div>
+                <span className="font-bold text-amber-600">
+                  {formatCurrency(itinerary.totalMealCost + itinerary.totalCottageOrRoomCost)}
+                </span>
+              </div>
+              <div className="pl-7 space-y-1 text-xs text-stone-500">
+                {itinerary.totalMealCost > 0 && (
+                  <div className="flex justify-between">
+                    <span className="flex items-center gap-1"><UtensilsCrossed className="h-3 w-3" /> Food &amp; Meals</span>
+                    <span className="font-medium">{formatCurrency(itinerary.totalMealCost)}</span>
+                  </div>
+                )}
+                {itinerary.totalCottageOrRoomCost > 0 && (
+                  <div className="flex justify-between">
+                    <span>Cottage / Room Rates</span>
+                    <span className="font-medium">{formatCurrency(itinerary.totalCottageOrRoomCost)}</span>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
 
-        {/* Budget status banner */}
+        {/* Grand Total */}
         <div className={cn(
-          "rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2",
-          remaining >= 0 ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
+          "rounded-xl border-2 px-4 py-4 flex items-center justify-between",
+          remaining >= 0 ? "border-green-200 bg-green-50" : "border-red-200 bg-red-50"
         )}>
-          {remaining >= 0 ? (
-            <><CheckCircle2 className="h-4 w-4" /> Budget Approved! You have {formatCurrency(remaining)} to spare.</>
-          ) : (
-            <><AlertTriangle className="h-4 w-4" /> You are {formatCurrency(Math.abs(remaining))} over budget.</>
-          )}
+          <div>
+            <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide">Grand Total</p>
+            <p className={cn("text-2xl font-extrabold mt-0.5", remaining >= 0 ? "text-green-700" : "text-red-700")}>
+              {formatCurrency(itinerary.totalEstimatedCost)}
+            </p>
+            <p className="text-xs text-stone-500 mt-0.5">
+              Budget: {formatCurrency(itinerary.budget)} · {remaining >= 0 ? `₱${Math.abs(remaining).toLocaleString()} to spare` : `₱${Math.abs(remaining).toLocaleString()} over`}
+            </p>
+          </div>
+          <div className={cn("flex h-12 w-12 items-center justify-center rounded-xl", remaining >= 0 ? "bg-green-100" : "bg-red-100")}>
+            {remaining >= 0 ? (
+              <CheckCircle2 className="h-6 w-6 text-green-600" />
+            ) : (
+              <AlertTriangle className="h-6 w-6 text-red-600" />
+            )}
+          </div>
         </div>
       </div>
 

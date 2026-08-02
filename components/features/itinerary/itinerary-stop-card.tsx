@@ -1,6 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
-import { Clock, MapPin, Bus, ArrowRight } from "lucide-react"
+import { Clock, MapPin, ArrowRight, Navigation } from "lucide-react"
 import { formatCurrency } from "@/lib/utils/format"
 import type { GeneratedStop } from "@/lib/services/itinerary.service"
 
@@ -13,7 +13,7 @@ interface ItineraryStopCardProps {
 
 export function ItineraryStopCard({ stop, stopNumber, showTransport }: ItineraryStopCardProps) {
   const { spot } = stop
-  const stopTotal = stop.entranceCost + (showTransport ? stop.transportCostFromPrevious : 0)
+  const stopTotal = stop.entranceCost
 
   return (
     <div className="flex items-start gap-3">
@@ -88,54 +88,25 @@ export function ItineraryStopCard({ stop, stopNumber, showTransport }: Itinerary
             <span>{stop.estimatedDurationMinutes} minutes visit</span>
           </div>
 
-          {/* Distance + Travel metrics */}
-          {showTransport && (
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl bg-blue-50 border border-blue-100 px-3 py-2 text-center">
-                <p className="text-[10px] text-stone-500 font-medium uppercase tracking-wide">Distance</p>
-                <p className="text-sm font-bold text-blue-700">
-                  {stop.distanceFromPreviousKm != null ? `${stop.distanceFromPreviousKm.toFixed(1)} km` : "—"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-violet-50 border border-violet-100 px-3 py-2 text-center">
-                <p className="text-[10px] text-stone-500 font-medium uppercase tracking-wide">Travel</p>
-                <p className="text-sm font-bold text-violet-700">~15 min</p>
-              </div>
+          {/* Travel info between stops */}
+          {showTransport && stop.distanceFromPreviousKm != null && (
+            <div className="flex items-center gap-2 rounded-xl bg-blue-50 border border-blue-100 px-3 py-2">
+              <Navigation className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+              <span className="text-xs text-blue-700 font-medium">
+                {stop.distanceFromPreviousKm.toFixed(1)} km from previous · ~15 min travel
+              </span>
             </div>
           )}
 
-          {/* Cost breakdown */}
-          <div className="rounded-xl border border-stone-100 bg-stone-50 p-3 space-y-2">
-            <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Cost Breakdown</p>
-
-            {showTransport && (
-              <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center gap-2 text-stone-600">
-                  <Bus className="h-3.5 w-3.5 text-blue-500" />
-                  <span>Transportation</span>
-                </div>
-                <span className="font-semibold text-stone-900">
-                  {stop.transportCostFromPrevious > 0
-                    ? formatCurrency(stop.transportCostFromPrevious)
-                    : "FREE"}
-                </span>
-              </div>
-            )}
-
+          {/* Entrance fee only */}
+          <div className="rounded-xl border border-stone-100 bg-stone-50 p-3">
             <div className="flex items-center justify-between text-sm">
               <div className="flex items-center gap-2 text-stone-600">
                 <MapPin className="h-3.5 w-3.5 text-emerald-500" />
                 <span>Entrance Fee</span>
               </div>
-              <span className={`font-semibold ${stop.entranceCost === 0 ? "text-emerald-600" : "text-stone-900"}`}>
+              <span className={`font-bold ${stop.entranceCost === 0 ? "text-emerald-600" : "text-orange-600"}`}>
                 {stop.entranceCost === 0 ? "FREE" : formatCurrency(stop.entranceCost)}
-              </span>
-            </div>
-
-            <div className="border-t border-stone-200 pt-2 flex items-center justify-between text-sm">
-              <span className="font-bold text-stone-700">Stop Total</span>
-              <span className="font-bold text-orange-600">
-                {formatCurrency(stopTotal)}
               </span>
             </div>
           </div>

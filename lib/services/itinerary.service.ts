@@ -52,6 +52,16 @@ export interface DiningRecommendation {
   slug?: string
 }
 
+export interface DriverDetail {
+  id: string
+  name: string
+  phone: string | null
+  vehicleType: string
+  vehiclePlate: string | null
+  feePerDay: number
+  passengerCapacity: number | null
+}
+
 export interface GeneratedItinerary {
   theme: ItineraryTheme
   startDate: string
@@ -59,11 +69,16 @@ export interface GeneratedItinerary {
   numberOfDays: number
   groupSize: number
   budget: number
+  hasOwnVehicle: boolean
+  driverDetails: DriverDetail | null
   stops: GeneratedStop[]
   totalEntranceCost: number
   totalTransportCost: number
+  totalDriverFee: number
   totalMealCost: number
+  totalCottageOrRoomCost: number
   totalEstimatedCost: number
+  totalTripDistanceKm: number
   budgetStatus: BudgetStatus
   generationNotes: string[]
   recommendedDining: DiningRecommendation[]
@@ -610,12 +625,50 @@ export async function generateItinerary(
     ? await generateDiningRecommendations(input.groupSize, input.numberOfDays, input.budget)
     : []
 
+  // Cottage/room rates from selected spots
+  const spotIds = selectedSpots.map((s) => s.id)
+  const cottageKeywords = ["cottage", "room", "hut", "kubo"]
+  const fareRateRecords = await prisma.fareRate.findMany({
+    where: {
+      spotId: { in: spotIds },
+      isActive: true,
+      label: { contains: "cottage", mode: "insensitive" },
+    },
+  })
+  const additionalCottageRates = await prisma.fareRate.findMany({
+    where: {
+      spotId: { in: spotIds },
+      isActive: true,
+      OR: cottageKeywords.slice(1).map((k) => ({ label: { contains: k, mode: "insensitive" } })),
+    },
+  })
+  const allCottageRates = [...fareRateRecords, ...additionalCottageRates]
+  const uniqueCottageRates = Array.from(new Map(allCottageRates.map((r) => [r.id, r])).values())
+  const totalCottageOrRoomCost = uniqueCottageRates.length > 0
+    ? uniqueCottageRates.reduce((sum, r) => sum + r.amount, 0)
+    : 0
+
+  // Total trip distance
+  const totalTripDistanceKm = Math.round(
+    generatedStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0) * 10
+  ) / 10
+
   // Driver fee (only when no own vehicle and a driver is selected)
   let driverFee = 0
+  let driverDetails: DriverDetail | null = null
   if (!input.hasOwnVehicle && input.driverId) {
     const driver = await getDriverById(input.driverId)
     if (driver) {
       driverFee = driver.feePerDay * input.numberOfDays
+      driverDetails = {
+        id: driver.id,
+        name: driver.name,
+        phone: driver.phone ?? null,
+        vehicleType: driver.vehicleType,
+        vehiclePlate: driver.vehiclePlate ?? null,
+        feePerDay: driver.feePerDay,
+        passengerCapacity: driver.passengerCapacity ?? null,
+      }
       notes.push(
         `Driver: ${driver.name} (${driver.vehicleType}) — ₱${driver.feePerDay.toLocaleString()}/day × ${input.numberOfDays} day${input.numberOfDays !== 1 ? "s" : ""} = ₱${driverFee.toLocaleString()}.`
       )
@@ -625,7 +678,7 @@ export async function generateItinerary(
   }
 
   // 6. Total and budget status
-  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost + driverFee
+  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost + driverFee + totalCottageOrRoomCost
   const budgetRatio = totalEstimatedCost / input.budget
   const budgetStatus: BudgetStatus =
     budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
@@ -647,11 +700,16 @@ export async function generateItinerary(
     numberOfDays: input.numberOfDays,
     groupSize: input.groupSize,
     budget: input.budget,
+    hasOwnVehicle: input.hasOwnVehicle,
+    driverDetails,
     stops: generatedStops,
     totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
     totalTransportCost: Math.round(totalTransportCost * 100) / 100,
+    totalDriverFee: Math.round(driverFee * 100) / 100,
     totalMealCost: Math.round(totalMealCost * 100) / 100,
+    totalCottageOrRoomCost: Math.round(totalCottageOrRoomCost * 100) / 100,
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
+    totalTripDistanceKm,
     budgetStatus,
     generationNotes: notes,
     recommendedDining,

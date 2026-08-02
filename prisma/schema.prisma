@@ -523,16 +523,17 @@ enum DriverAvailability {
 }
 
 model Driver {
-  id           String             @id @default(cuid())
-  name         String
-  phone        String?
-  vehicleType  String
-  vehiclePlate String?
-  feePerDay    Float              @default(0)
-  availability DriverAvailability @default(AVAILABLE)
-  notes        String?
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  id                String             @id @default(cuid())
+  name              String
+  phone             String?
+  vehicleType       String
+  vehiclePlate      String?
+  feePerDay         Float              @default(0)
+  passengerCapacity Int?
+  availability      DriverAvailability @default(AVAILABLE)
+  notes             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   @@index([availability])
 }

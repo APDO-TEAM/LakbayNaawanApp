@@ -8,6 +8,7 @@ const DRIVER_SELECT = {
   vehicleType: true,
   vehiclePlate: true,
   feePerDay: true,
+  passengerCapacity: true,
   availability: true,
   notes: true,
   createdAt: true,
