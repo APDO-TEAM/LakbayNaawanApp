@@ -1,130 +1,86 @@
 import Image from "next/image"
 import Link from "next/link"
-import { Clock, MapPin, ArrowRight, Navigation } from "lucide-react"
+import { MapPin, Clock } from "lucide-react"
 import { formatCurrency } from "@/lib/utils/format"
 import type { GeneratedStop } from "@/lib/services/itinerary.service"
+
+export function formatDurationHrs(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const hrs = minutes / 60
+  return Number.isInteger(hrs) ? `${hrs} hr${hrs !== 1 ? "s" : ""}` : `${hrs.toFixed(1)} hrs`
+}
 
 interface ItineraryStopCardProps {
   stop: GeneratedStop
   stopNumber: number
-  showTransport: boolean
-  isLast: boolean
+  departureTime: string
 }
 
-export function ItineraryStopCard({ stop, stopNumber, showTransport }: ItineraryStopCardProps) {
+export function ItineraryStopCard({ stop, departureTime }: ItineraryStopCardProps) {
   const { spot } = stop
-  const stopTotal = stop.entranceCost
 
   return (
-    <div className="flex items-start gap-3">
-      {/* Timeline number circle */}
-      <div className="flex flex-col items-center shrink-0 pt-1">
-        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-white text-sm font-bold shadow-md z-10 relative">
-          {stopNumber}
-        </div>
+    <div className="flex gap-0 bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm">
+      {/* Thumbnail */}
+      <div className="relative w-20 shrink-0 self-stretch min-h-[96px]">
+        {spot.coverImage ? (
+          <Image
+            src={spot.coverImage}
+            alt={spot.name}
+            fill
+            className="object-cover"
+            sizes="80px"
+          />
+        ) : (
+          <div
+            className="absolute inset-0 flex items-center justify-center"
+            style={{ backgroundColor: (spot.category?.color ?? "#10b981") + "22" }}
+          >
+            <MapPin className="h-6 w-6 opacity-30" style={{ color: spot.category?.color ?? "#10b981" }} />
+          </div>
+        )}
       </div>
 
-      {/* Card */}
-      <div className="flex-1 bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm">
-        {/* Cover image */}
-        <div className="relative h-[120px] w-full bg-stone-100">
-          {spot.coverImage ? (
-            <Image
-              src={spot.coverImage}
-              alt={spot.name}
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 600px"
-            />
-          ) : (
-            <div
-              className="absolute inset-0 flex items-center justify-center"
-              style={{ backgroundColor: (spot.category?.color ?? "#10b981") + "22" }}
-            >
-              <MapPin
-                className="h-8 w-8 opacity-30"
-                style={{ color: spot.category?.color ?? "#10b981" }}
-              />
-            </div>
-          )}
-          {/* Category badge top-left */}
+      {/* Content */}
+      <div className="flex-1 min-w-0 py-3 px-3 flex gap-2 items-start">
+        <div className="flex-1 min-w-0">
           {spot.category && (
-            <div className="absolute top-2 left-2">
-              <span
-                className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
-                style={{ backgroundColor: spot.category.color }}
-              >
-                {spot.category.name}
-              </span>
-            </div>
+            <span
+              className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold text-white mb-1"
+              style={{ backgroundColor: spot.category.color }}
+            >
+              {spot.category.name}
+            </span>
           )}
-          {/* Time badge top-right */}
-          <div className="absolute top-2 right-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-black/50 text-white text-[11px] font-semibold px-2.5 py-0.5 backdrop-blur-sm">
-              <Clock className="h-3 w-3" />
-              {stop.estimatedArrivalTime}
+          <h4 className="font-bold text-stone-900 text-sm leading-tight">
+            <Link href={`/destinations/${spot.slug}`} className="hover:text-violet-700 transition-colors">
+              {spot.name}
+            </Link>
+          </h4>
+          <p className="text-xs text-stone-400 mt-0.5 flex items-center gap-1">
+            <MapPin className="h-3 w-3 shrink-0" />
+            {spot.barangay ? `${spot.barangay}, ` : ""}Naawan
+          </p>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-2 text-xs text-stone-500">
+            <span className="flex items-center gap-1">
+              <Clock className="h-3 w-3 text-blue-400" />
+              Arrival: <span className="font-semibold text-stone-700 ml-0.5">{stop.estimatedArrivalTime}</span>
+            </span>
+            <span>
+              Visit: <span className="font-semibold text-stone-700">{formatDurationHrs(stop.estimatedDurationMinutes)}</span>
+            </span>
+            <span>
+              Departure: <span className="font-semibold text-stone-700">{departureTime}</span>
             </span>
           </div>
         </div>
 
-        {/* Card body */}
-        <div className="p-4 space-y-3">
-          {/* Name */}
-          <div>
-            <h4 className="font-bold text-stone-900 leading-tight">
-              <Link href={`/destinations/${spot.slug}`} className="hover:text-violet-700 transition-colors">
-                {spot.name}
-              </Link>
-            </h4>
-            <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
-              <MapPin className="h-3 w-3 shrink-0" />
-              {spot.barangay ? `${spot.barangay}, ` : ""}Naawan
-            </p>
-          </div>
-
-          {/* Duration */}
-          <div className="flex items-center gap-1.5 text-xs text-stone-600">
-            <Clock className="h-3.5 w-3.5 text-violet-500" />
-            <span>{stop.estimatedDurationMinutes} minutes visit</span>
-          </div>
-
-          {/* Travel info between stops */}
-          {showTransport && stop.distanceFromPreviousKm != null && (
-            <div className="flex items-center gap-2 rounded-xl bg-blue-50 border border-blue-100 px-3 py-2">
-              <Navigation className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-              <span className="text-xs text-blue-700 font-medium">
-                {stop.distanceFromPreviousKm.toFixed(1)} km from previous · ~15 min travel
-              </span>
-            </div>
-          )}
-
-          {/* Entrance fee only */}
-          <div className="rounded-xl border border-stone-100 bg-stone-50 p-3">
-            <div className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2 text-stone-600">
-                <MapPin className="h-3.5 w-3.5 text-emerald-500" />
-                <span>Entrance Fee</span>
-              </div>
-              <span className={`font-bold ${stop.entranceCost === 0 ? "text-emerald-600" : "text-orange-600"}`}>
-                {stop.entranceCost === 0 ? "FREE" : formatCurrency(stop.entranceCost)}
-              </span>
-            </div>
-          </div>
-
-          {stop.notes && (
-            <p className="text-xs text-stone-500 leading-relaxed line-clamp-2 italic">{stop.notes}</p>
-          )}
-
-          {/* Next stop link */}
-          <div className="flex justify-end">
-            <Link
-              href={`/destinations/${spot.slug}`}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-violet-600 hover:text-violet-800 transition-colors"
-            >
-              Next stop
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+        {/* Entrance fee */}
+        <div className="shrink-0 text-right pt-0.5">
+          <p className="text-[10px] text-stone-400 font-medium uppercase tracking-wide">Entrance Fee</p>
+          <p className={`text-sm font-bold mt-0.5 ${stop.entranceCost === 0 ? "text-emerald-600" : "text-orange-600"}`}>
+            {stop.entranceCost === 0 ? "FREE" : formatCurrency(stop.entranceCost)}
+          </p>
         </div>
       </div>
     </div>

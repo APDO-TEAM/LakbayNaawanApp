@@ -6,6 +6,7 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import {
   CalendarDays, MapPin, Users, Wallet,
   LocateFixed, ChevronRight, UtensilsCrossed, Car, CheckCircle2,
+  Minus, Plus, User, Phone, Bus, Lightbulb,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -15,6 +16,8 @@ import { Switch } from "@/components/ui/switch"
 import { tripDetailsSchema, type TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import { LocationPickerModal } from "./location-picker-modal"
 import { getAvailableDriversAction } from "@/app/(public)/itinerary/actions"
+import { formatCurrency } from "@/lib/utils/format"
+import { cn } from "@/lib/utils"
 
 type DriverOption = {
   id: string
@@ -22,6 +25,8 @@ type DriverOption = {
   vehicleType: string
   vehiclePlate: string | null
   feePerDay: number
+  passengerCapacity?: number | null
+  phone?: string | null
 }
 
 interface TripDetailsFormProps {
@@ -29,11 +34,113 @@ interface TripDetailsFormProps {
   onNext: (data: TripDetailsInput) => void
 }
 
+// ─── Sidebar live preview ──────────────────────────────────────────────────────
+
+function TripSummarySidebar({
+  startDate,
+  numberOfDays,
+  groupSize,
+  budget,
+  includeMeals,
+  hasOwnVehicle,
+  selectedDriver,
+}: {
+  startDate?: string
+  numberOfDays: number
+  groupSize: number
+  budget: number
+  includeMeals: boolean
+  hasOwnVehicle: boolean
+  selectedDriver?: DriverOption | null
+}) {
+  const mealAddOn = includeMeals ? groupSize * 250 * numberOfDays : 0
+  const estimatedTotal = budget + mealAddOn
+
+  const formatDateDisplay = (dateStr?: string) => {
+    if (!dateStr) return "Not selected"
+    try {
+      return new Date(dateStr).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })
+    } catch { return dateStr }
+  }
+
+  const transportLabel = hasOwnVehicle
+    ? "Private vehicle"
+    : selectedDriver
+    ? selectedDriver.name
+    : "Suggested driver"
+
+  return (
+    <div className="space-y-4">
+      {/* Trip Summary card */}
+      <div className="rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
+        <div className="flex items-center gap-2 px-5 py-3 border-b border-stone-100 bg-violet-50">
+          <CalendarDays className="h-4 w-4 text-violet-600" />
+          <p className="text-sm font-bold text-violet-800 uppercase tracking-wide">Trip Summary</p>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          {[
+            { icon: <CalendarDays className="h-3.5 w-3.5 text-violet-400" />, label: "Start Date", value: formatDateDisplay(startDate) },
+            { icon: <svg className="h-3.5 w-3.5 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>, label: "Days", value: `${numberOfDays} day${numberOfDays !== 1 ? "s" : ""}` },
+            { icon: <Users className="h-3.5 w-3.5 text-violet-400" />, label: "Travelers", value: `${groupSize} person${groupSize !== 1 ? "s" : ""}` },
+            { icon: <Wallet className="h-3.5 w-3.5 text-violet-400" />, label: "Budget", value: budget > 0 ? formatCurrency(budget) : "—" },
+            { icon: <UtensilsCrossed className="h-3.5 w-3.5 text-violet-400" />, label: "Include Meals", value: includeMeals ? "Yes" : "No" },
+            { icon: <Car className="h-3.5 w-3.5 text-violet-400" />, label: "Transport", value: transportLabel },
+          ].map(({ icon, label, value }) => (
+            <div key={label} className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs text-stone-500">
+                {icon}
+                <span>{label}</span>
+              </div>
+              <p className="text-xs font-semibold text-stone-800 text-right max-w-[120px] truncate">{value}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Estimated Add-ons */}
+      {includeMeals && mealAddOn > 0 && (
+        <div className="rounded-2xl border border-stone-200 bg-white shadow-sm p-5">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-bold text-stone-600 uppercase tracking-wide">Estimated Add-ons</p>
+          </div>
+          <div className="flex items-center justify-between text-xs text-stone-500">
+            <span>Meals (₱250/person/day)</span>
+            <span className="font-semibold text-stone-700">{formatCurrency(mealAddOn)}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Estimated Total Budget */}
+      <div className="rounded-2xl border border-violet-200 bg-violet-50 p-5">
+        <p className="text-xs font-bold text-violet-600 uppercase tracking-wide mb-2">Est. Total Budget</p>
+        <p className="text-3xl font-extrabold text-violet-700">{estimatedTotal > 0 ? formatCurrency(estimatedTotal) : "—"}</p>
+        <p className="text-xs text-violet-500 mt-0.5">(Estimated)</p>
+      </div>
+
+      {/* Tip */}
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+        <div className="flex items-start gap-2">
+          <Lightbulb className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />
+          <div>
+            <p className="text-xs font-bold text-amber-700 mb-1">Tip</p>
+            <p className="text-xs text-amber-600 leading-relaxed">
+              You can adjust these details later before generating your itinerary.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Main Form ────────────────────────────────────────────────────────────────
+
 export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps) {
   const [locating, setLocating] = useState(false)
   const [gpsLocation, setGpsLocation] = useState<string | null>(null)
   const [mapModalOpen, setMapModalOpen] = useState(false)
   const [drivers, setDrivers] = useState<DriverOption[]>([])
+  const [showAllDrivers, setShowAllDrivers] = useState(false)
 
   const {
     register,
@@ -57,6 +164,11 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
 
   const hasOwnVehicle = watch("hasOwnVehicle") ?? false
   const selectedDriverId = watch("driverId")
+  const budget = watch("budget") ?? 0
+  const groupSize = watch("groupSize") ?? 1
+  const numberOfDays = watch("numberOfDays") ?? 1
+  const includeMeals = watch("includeMeals") ?? false
+  const startDate = watch("startDate")
 
   useEffect(() => {
     getAvailableDriversAction().then((res) => {
@@ -64,10 +176,19 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
     })
   }, [])
 
-  const budget = watch("budget") ?? 0
-  const groupSize = watch("groupSize") ?? 1
-  const numberOfDays = watch("numberOfDays") ?? 1
-  const includeMeals = watch("includeMeals") ?? false
+  const selectedDriver = drivers.find((d) => d.id === selectedDriverId) ?? null
+
+  const minBudget = groupSize * numberOfDays * 500
+  const maxBudget = groupSize * numberOfDays * 3000
+  const budgetPercent = budget > 0 && maxBudget > 0
+    ? Math.min(100, Math.round((budget / maxBudget) * 100))
+    : 0
+  const budgetLabel =
+    budget <= 0 ? null
+    : budget < minBudget ? "Low Budget"
+    : budget < maxBudget * 0.7 ? "Healthy Budget"
+    : budget < maxBudget ? "Comfortable Budget"
+    : "Premium Budget"
 
   function onSubmit(data: unknown) {
     onNext(data as TripDetailsInput)
@@ -104,394 +225,466 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
     )
   }
 
-  const minBudget = groupSize * numberOfDays * 500
-  const maxBudget = groupSize * numberOfDays * 3000
-  const budgetPercent = budget > 0 && maxBudget > 0
-    ? Math.min(100, Math.round((budget / maxBudget) * 100))
-    : 0
-  const budgetLabel =
-    budget <= 0
-      ? null
-      : budget < minBudget
-      ? "Low Budget"
-      : budget < maxBudget * 0.7
-      ? "Healthy Budget"
-      : budget < maxBudget
-      ? "Comfortable Budget"
-      : "Premium Budget"
+  const visibleDrivers = showAllDrivers ? drivers : drivers.slice(0, 3)
+
+  // ─── Section header ──────────────────────────────────────
+  const SectionHeader = ({ num, label, sub, color }: { num: string; label: string; sub: string; color: string }) => (
+    <div className={`flex items-center gap-3 px-5 py-4 border-b border-stone-100`}>
+      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-bold text-sm text-white`} style={{ backgroundColor: color }}>
+        {num}
+      </div>
+      <div>
+        <p className={`text-xs font-extrabold uppercase tracking-wider`} style={{ color }}>{label}</p>
+        <p className="text-xs text-stone-400">{sub}</p>
+      </div>
+    </div>
+  )
 
   return (
     <form
       onSubmit={handleSubmit(onSubmit as Parameters<typeof handleSubmit>[0])}
-      className="space-y-4"
       noValidate
     >
-      {/* Section: Trip Schedule */}
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-        <div className="flex items-center gap-3 px-6 py-4 border-b border-stone-100">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-l-4 border-blue-400 bg-blue-50">
-            <CalendarDays className="h-4 w-4 text-blue-600" />
-          </div>
-          <p className="font-semibold text-stone-900">Trip Schedule</p>
-        </div>
-        <div className="p-6 space-y-5">
-          {/* Start Date */}
-          <div className="space-y-2">
-            <Label className="text-sm font-semibold text-stone-700">
-              Travel Start Date <span className="text-red-500">*</span>
-            </Label>
-            <Controller
-              name="startDate"
-              control={control}
-              render={({ field }) => (
-                <DatePicker
-                  value={field.value}
-                  onChange={(v) => field.onChange(v ?? "")}
-                  placeholder="Pick start date"
-                  minDate={new Date()}
-                />
-              )}
-            />
-            {errors.startDate && (
-              <p className="text-xs text-red-600 flex items-center gap-1">
-                <span>⚠</span> Please pick a start date before continuing.
-              </p>
-            )}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6 items-start">
+
+        {/* ── LEFT: Form sections ──────────────────────────── */}
+        <div className="space-y-4">
+
+          {/* 1. Trip Schedule */}
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <SectionHeader num="1" label="Trip Schedule" sub="When will you be visiting Naawan?" color="#3b82f6" />
+            <div className="p-5 space-y-5">
+              {/* Date + Days row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold text-stone-600 uppercase tracking-wide">
+                    Travel Start Date <span className="text-red-500">*</span>
+                  </Label>
+                  <Controller
+                    name="startDate"
+                    control={control}
+                    render={({ field }) => (
+                      <DatePicker
+                        value={field.value}
+                        onChange={(v) => field.onChange(v ?? "")}
+                        placeholder="Select start date"
+                        minDate={new Date()}
+                      />
+                    )}
+                  />
+                  {errors.startDate && (
+                    <p className="text-xs text-red-600">⚠ Please pick a start date.</p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold text-stone-600 uppercase tracking-wide">
+                    Number of Days <span className="text-red-500">*</span>
+                  </Label>
+                  <Controller
+                    name="numberOfDays"
+                    control={control}
+                    render={({ field }) => (
+                      <div className="space-y-3">
+                        {/* +/- counter */}
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => field.onChange(Math.max(1, (field.value ?? 1) - 1))}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40"
+                            disabled={(field.value ?? 1) <= 1}
+                          >
+                            <Minus className="h-4 w-4" />
+                          </button>
+                          <div className="flex-1 text-center rounded-xl border border-stone-200 bg-white h-10 flex items-center justify-center">
+                            <span className="text-sm font-bold text-stone-900">{field.value ?? 1} day{(field.value ?? 1) !== 1 ? "s" : ""}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => field.onChange(Math.min(7, (field.value ?? 1) + 1))}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40"
+                            disabled={(field.value ?? 1) >= 7}
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        </div>
+                        {/* Slider */}
+                        <input
+                          type="range"
+                          min={1}
+                          max={7}
+                          step={1}
+                          value={field.value ?? 1}
+                          onChange={(e) => field.onChange(Number(e.target.value))}
+                          className="w-full h-2 rounded-full appearance-none bg-stone-200 accent-violet-600 cursor-pointer"
+                          style={{
+                            background: `linear-gradient(to right, #7c3aed ${(((field.value ?? 1) - 1) / 6) * 100}%, #e7e5e4 ${(((field.value ?? 1) - 1) / 6) * 100}%)`
+                          }}
+                        />
+                        <div className="flex items-center justify-between text-[10px] text-stone-400">
+                          <span>1 day</span><span>7 days</span>
+                        </div>
+                      </div>
+                    )}
+                  />
+                  {errors.numberOfDays && (
+                    <p className="text-xs text-red-600">{errors.numberOfDays.message as string}</p>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* Number of Days — slider */}
-          <div className="space-y-2">
-            <Label className="text-sm font-semibold text-stone-700">
-              Number of Days <span className="text-red-500">*</span>
-            </Label>
-            <Controller
-              name="numberOfDays"
-              control={control}
-              render={({ field }) => (
-                <div className="space-y-3">
-                  <input
-                    type="range"
-                    min={1}
-                    max={7}
-                    step={1}
-                    value={field.value ?? 1}
-                    onChange={(e) => field.onChange(Number(e.target.value))}
-                    className="w-full h-2 rounded-full appearance-none bg-stone-200 accent-violet-600 cursor-pointer"
-                    style={{
-                      background: `linear-gradient(to right, #7c3aed ${((( field.value ?? 1) - 1) / 6) * 100}%, #e7e5e4 ${(((field.value ?? 1) - 1) / 6) * 100}%)`
-                    }}
+          {/* 2. Starting Location */}
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <SectionHeader num="2" label="Starting Location" sub="Where will your journey begin?" color="#10b981" />
+            <div className="p-5 space-y-3">
+              <div className="relative flex items-center gap-2">
+                <Controller
+                  name="startingLocation"
+                  control={control}
+                  render={({ field }) => (
+                    <div className="relative flex-1">
+                      <Input
+                        {...field}
+                        value={gpsLocation ?? field.value ?? ""}
+                        onChange={(e) => {
+                          if (gpsLocation) setGpsLocation(null)
+                          field.onChange(e.target.value)
+                        }}
+                        placeholder="Type your current location (e.g., Naawan Bus Terminal, My Hotel)"
+                        className="h-11 text-base pr-10"
+                      />
+                      {(gpsLocation ?? field.value) ? (
+                        <button
+                          type="button"
+                          onClick={() => { setGpsLocation(null); field.onChange(""); setValue("startingLocation", "", { shouldValidate: false }) }}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
+                        >
+                          <span className="text-xs">✕</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+                />
+                <button
+                  type="button"
+                  onClick={handleGPS}
+                  disabled={locating}
+                  title="Use my current location"
+                  className="flex items-center justify-center h-11 w-11 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors disabled:opacity-60 shrink-0"
+                >
+                  <LocateFixed className={`h-4 w-4 ${locating ? "animate-spin" : ""}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapModalOpen(true)}
+                  title="Pin location on map"
+                  className="flex items-center justify-center h-11 w-11 rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors shrink-0"
+                >
+                  <MapPin className="h-4 w-4" />
+                </button>
+              </div>
+              <LocationPickerModal
+                open={mapModalOpen}
+                onClose={() => setMapModalOpen(false)}
+                onConfirm={(label) => {
+                  setGpsLocation(label)
+                  setValue("startingLocation", label, { shouldValidate: true })
+                }}
+              />
+              {errors.startingLocation && (
+                <p className="text-xs text-red-600 flex items-center gap-1">
+                  ⚠ Please enter or pin your starting location.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* 3. Group & Budget */}
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <SectionHeader num="3" label="Group & Budget" sub="Tell us about your group and budget" color="#f59e0b" />
+            <div className="p-5 space-y-5">
+              {/* Travelers + Budget row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Travelers */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold text-stone-600 uppercase tracking-wide">
+                    Number of Travelers <span className="text-red-500">*</span>
+                  </Label>
+                  <Controller
+                    name="groupSize"
+                    control={control}
+                    render={({ field }) => (
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-11 items-center justify-center w-9 text-stone-400">
+                          <Users className="h-4 w-4" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => field.onChange(Math.max(1, (field.value ?? 1) - 1))}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40"
+                          disabled={(field.value ?? 1) <= 1}
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <div className="flex-1 text-center rounded-xl border border-stone-200 bg-white h-10 flex items-center justify-center">
+                          <span className="text-sm font-bold text-stone-900">{field.value ?? 1}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => field.onChange(Math.min(200, (field.value ?? 1) + 1))}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                        <span className="text-sm text-stone-500 shrink-0">person{(field.value ?? 1) !== 1 ? "s" : ""}</span>
+                      </div>
+                    )}
                   />
-                  <div className="flex items-center justify-between text-xs text-stone-400">
-                    <span>1 day</span>
-                    <span className="text-sm font-bold text-violet-700 text-center">
-                      {field.value ?? 1} {(field.value ?? 1) === 1 ? "day" : "days"}
-                    </span>
-                    <span>7 days</span>
+                  {errors.groupSize && (
+                    <p className="text-xs text-red-600">{errors.groupSize.message as string}</p>
+                  )}
+                </div>
+
+                {/* Budget */}
+                <div className="space-y-2">
+                  <Label htmlFor="budget" className="text-xs font-bold text-stone-600 uppercase tracking-wide">
+                    Total Budget (PHP) <span className="text-red-500">*</span>
+                  </Label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-semibold text-base">₱</span>
+                    <Input
+                      id="budget"
+                      type="number"
+                      min="1"
+                      step="100"
+                      placeholder="5000"
+                      className="h-11 pl-8 text-base"
+                      {...register("budget", { valueAsNumber: true })}
+                    />
+                  </div>
+                  {errors.budget && (
+                    <p className="text-xs text-red-600">{errors.budget.message as string}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Include Meals */}
+              <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100">
+                    <UtensilsCrossed className="h-4 w-4 text-amber-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-stone-800">Include Meals</p>
+                    <p className="text-xs text-stone-500">Add ₱250/person/day for meal recommendations</p>
+                  </div>
+                </div>
+                <Controller
+                  name="includeMeals"
+                  control={control}
+                  render={({ field }) => (
+                    <Switch checked={field.value ?? false} onCheckedChange={field.onChange} />
+                  )}
+                />
+              </div>
+              {includeMeals && (
+                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  Meal recommendations will be included in your itinerary results.
+                </p>
+              )}
+
+              {/* Budget health */}
+              {budgetLabel && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-emerald-700">{budgetLabel} Guide</span>
+                    <span className="text-xs text-emerald-600">{budgetPercent}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-emerald-100 overflow-hidden">
+                    <div className="h-full rounded-full bg-emerald-500 transition-all duration-300" style={{ width: `${budgetPercent}%` }} />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-emerald-600">
+                    <span>₱{Math.round(budget / numberOfDays).toLocaleString()} / day</span>
+                    <span>For {groupSize} {groupSize === 1 ? "person" : "people"} × {numberOfDays} {numberOfDays === 1 ? "day" : "days"}</span>
                   </div>
                 </div>
               )}
-            />
-            {errors.numberOfDays && (
-              <p className="text-xs text-red-600">{errors.numberOfDays.message as string}</p>
-            )}
+            </div>
           </div>
-        </div>
-      </div>
 
-      {/* Section: Starting Location */}
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-        <div className="flex items-center gap-3 px-6 py-4 border-b border-stone-100">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-l-4 border-emerald-400 bg-emerald-50">
-            <MapPin className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="font-semibold text-stone-900">Starting Location</p>
-        </div>
-        <div className="p-6 space-y-3">
-          <div className="relative flex items-center gap-2">
-            <Controller
-              name="startingLocation"
-              control={control}
-              render={({ field }) => (
-                <div className="relative flex-1">
-                  <Input
-                    {...field}
-                    value={gpsLocation ?? field.value ?? ""}
-                    onChange={(e) => {
-                      if (gpsLocation) setGpsLocation(null)
-                      field.onChange(e.target.value)
-                    }}
-                    placeholder="Type your current location (e.g., Naawan Bus Terminal, My Hotel)"
-                    className="h-11 text-base pr-10"
-                  />
-                  {(gpsLocation ?? field.value) ? (
-                    <button
-                      type="button"
-                      onClick={() => { setGpsLocation(null); field.onChange(""); setValue("startingLocation", "", { shouldValidate: false }) }}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
-                    >
-                      <span className="text-xs">✕</span>
-                    </button>
-                  ) : null}
+          {/* 4. Transportation */}
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <SectionHeader num="4" label="Transportation (Suggested Driver)" sub="We will suggest available drivers for your trip. You can choose one later." color="#8b5cf6" />
+            <div className="p-5 space-y-4">
+              {/* Yes/No cards */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setValue("hasOwnVehicle", false)}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 transition-all cursor-pointer",
+                    !hasOwnVehicle
+                      ? "border-violet-500 bg-violet-50 text-violet-700"
+                      : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
+                  )}
+                >
+                  <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl", !hasOwnVehicle ? "bg-violet-100" : "bg-stone-100")}>
+                    <Users className="h-5 w-5" />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-sm font-semibold leading-tight">Yes, suggest a driver</p>
+                    <p className="text-[11px] opacity-70 mt-0.5">Show available drivers</p>
+                  </div>
+                  {!hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-violet-600" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { setValue("hasOwnVehicle", true); setValue("driverId", undefined) }}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 transition-all cursor-pointer",
+                    hasOwnVehicle
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                      : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
+                  )}
+                >
+                  <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl", hasOwnVehicle ? "bg-emerald-100" : "bg-stone-100")}>
+                    <Car className="h-5 w-5" />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-sm font-semibold leading-tight">No, I&apos;ll arrange my own</p>
+                    <p className="text-[11px] opacity-70 mt-0.5">Skip driver suggestion</p>
+                  </div>
+                  {hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
+                </button>
+              </div>
+
+              {/* Driver list */}
+              {!hasOwnVehicle && (
+                <div className="space-y-3">
+                  <p className="text-xs text-violet-700 bg-violet-50 border border-violet-100 rounded-xl px-3 py-2.5 flex items-center gap-2">
+                    <span className="text-violet-400">ℹ</span>
+                    These are suggested drivers only. You can review and choose one that fits your needs.
+                  </p>
+
+                  {drivers.length === 0 ? (
+                    <p className="text-xs text-stone-400 bg-stone-50 border border-stone-200 rounded-xl px-4 py-3">
+                      No available drivers at the moment. You may proceed without selecting one.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-stone-600 uppercase tracking-wide">Suggested Drivers</p>
+                      {visibleDrivers.map((driver, idx) => (
+                        <button
+                          key={driver.id}
+                          type="button"
+                          onClick={() => setValue("driverId", selectedDriverId === driver.id ? undefined : driver.id)}
+                          className={cn(
+                            "w-full flex items-center gap-3 rounded-xl border-2 px-4 py-3 transition-all text-left",
+                            selectedDriverId === driver.id
+                              ? "border-violet-500 bg-violet-50"
+                              : "border-stone-200 bg-white hover:border-stone-300"
+                          )}
+                        >
+                          {/* Avatar */}
+                          <div className={cn(
+                            "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2",
+                            selectedDriverId === driver.id ? "bg-violet-100 border-violet-300" : "bg-stone-100 border-stone-200"
+                          )}>
+                            <User className={cn("h-5 w-5", selectedDriverId === driver.id ? "text-violet-500" : "text-stone-400")} />
+                          </div>
+
+                          {/* Details */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-sm font-bold text-stone-900">{driver.name}</p>
+                              {idx === 0 && (
+                                <span className="text-[10px] font-bold bg-amber-100 text-amber-700 rounded-full px-2 py-0.5">Top Rated</span>
+                              )}
+                            </div>
+                            <p className="text-xs text-stone-500 mt-0.5">
+                              {driver.vehicleType}
+                              {driver.vehiclePlate ? ` • ${driver.vehiclePlate}` : ""}
+                              {driver.passengerCapacity ? ` • ${driver.passengerCapacity} seats` : ""}
+                            </p>
+                            {driver.phone && (
+                              <p className="text-xs text-stone-400 flex items-center gap-1 mt-0.5">
+                                <Phone className="h-3 w-3" />
+                                {driver.phone}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Price + radio */}
+                          <div className="flex items-center gap-3 shrink-0">
+                            <div className="text-right">
+                              <p className="text-sm font-bold text-violet-700">₱{driver.feePerDay.toLocaleString()}</p>
+                              <p className="text-[10px] text-stone-400">per day</p>
+                            </div>
+                            <div className={cn(
+                              "h-5 w-5 rounded-full border-2 flex items-center justify-center",
+                              selectedDriverId === driver.id
+                                ? "border-violet-600 bg-violet-600"
+                                : "border-stone-300"
+                            )}>
+                              {selectedDriverId === driver.id && <div className="h-2 w-2 rounded-full bg-white" />}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+
+                      {drivers.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllDrivers((v) => !v)}
+                          className="w-full text-xs text-violet-600 font-semibold py-2 hover:text-violet-800 transition-colors flex items-center justify-center gap-1"
+                        >
+                          {showAllDrivers ? "Show fewer drivers" : `View more drivers (${drivers.length - 3} more)`}
+                          <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", showAllDrivers ? "rotate-90" : "")} />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
-            />
-            <button
-              type="button"
-              onClick={handleGPS}
-              disabled={locating}
-              title="Use my current location"
-              className="flex items-center justify-center h-11 w-11 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors disabled:opacity-60 shrink-0"
-            >
-              <LocateFixed className={`h-4 w-4 ${locating ? "animate-spin" : ""}`} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setMapModalOpen(true)}
-              title="Pin location on map"
-              className="flex items-center justify-center h-11 w-11 rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors shrink-0"
-            >
-              <MapPin className="h-4 w-4" />
-            </button>
+            </div>
           </div>
-          <LocationPickerModal
-            open={mapModalOpen}
-            onClose={() => setMapModalOpen(false)}
-            onConfirm={(label) => {
-              setGpsLocation(label)
-              setValue("startingLocation", label, { shouldValidate: true })
-            }}
+
+          {/* Submit buttons */}
+          <div className="flex gap-3 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-xl px-6 h-12 text-base text-stone-600"
+              onClick={() => window.history.back()}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white h-12 text-base font-semibold"
+              size="lg"
+            >
+              Next: Choose Theme
+              <ChevronRight className="ml-2 h-5 w-5" />
+            </Button>
+          </div>
+        </div>
+
+        {/* ── RIGHT: Sidebar ───────────────────────────────── */}
+        <div className="hidden lg:block lg:sticky lg:top-6">
+          <TripSummarySidebar
+            startDate={startDate}
+            numberOfDays={numberOfDays}
+            groupSize={groupSize}
+            budget={budget}
+            includeMeals={includeMeals}
+            hasOwnVehicle={hasOwnVehicle}
+            selectedDriver={selectedDriver}
           />
-          {errors.startingLocation && (
-            <p className="text-xs text-red-600 flex items-center gap-1">
-              <span>⚠</span> Please enter or pin your starting location.
-            </p>
-          )}
         </div>
-      </div>
-
-      {/* Section: Group & Budget */}
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-        <div className="flex items-center gap-3 px-6 py-4 border-b border-stone-100">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-l-4 border-amber-400 bg-amber-50">
-            <Wallet className="h-4 w-4 text-amber-600" />
-          </div>
-          <p className="font-semibold text-stone-900">Group &amp; Budget</p>
-        </div>
-        <div className="p-6 space-y-5">
-          {/* Travelers */}
-          <div className="space-y-2">
-            <Label htmlFor="groupSize" className="text-sm font-semibold text-stone-700 flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 text-stone-400" />
-              Number of Travelers <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              id="groupSize"
-              type="number"
-              min="1"
-              max="200"
-              className="h-11 text-base"
-              {...register("groupSize", { valueAsNumber: true })}
-            />
-            {errors.groupSize && (
-              <p className="text-xs text-red-600">{errors.groupSize.message as string}</p>
-            )}
-          </div>
-
-          {/* Budget */}
-          <div className="space-y-2">
-            <Label htmlFor="budget" className="text-sm font-semibold text-stone-700">
-              Total Budget (PHP) <span className="text-red-500">*</span>
-            </Label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-semibold text-base">₱</span>
-              <Input
-                id="budget"
-                type="number"
-                min="1"
-                step="100"
-                placeholder="5000"
-                className="h-11 pl-8 text-base"
-                {...register("budget", { valueAsNumber: true })}
-              />
-            </div>
-            {errors.budget && (
-              <p className="text-xs text-red-600">{errors.budget.message as string}</p>
-            )}
-          </div>
-
-          {/* Include Meals */}
-          <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100">
-                <UtensilsCrossed className="h-4 w-4 text-amber-600" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-stone-800">Include Meals</p>
-                <p className="text-xs text-stone-500">Add ₱250/person/day meal estimate</p>
-              </div>
-            </div>
-            <Controller
-              name="includeMeals"
-              control={control}
-              render={({ field }) => (
-                <Switch
-                  checked={field.value ?? false}
-                  onCheckedChange={field.onChange}
-                />
-              )}
-            />
-          </div>
-          {includeMeals && (
-            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-              Meal recommendations will be included in your itinerary results.
-            </p>
-          )}
-
-          {/* Budget health indicator */}
-          {budgetLabel && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-emerald-700">{budgetLabel}</span>
-                <span className="text-xs text-emerald-600">{budgetPercent}%</span>
-              </div>
-              <div className="h-2 rounded-full bg-emerald-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                  style={{ width: `${budgetPercent}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs text-emerald-600">
-                <span>₱{(minBudget / 1000).toFixed(0)}k – ₱{(maxBudget / 1000).toFixed(0)}k range</span>
-                <span>For {groupSize} {groupSize === 1 ? "person" : "people"} × {numberOfDays} {numberOfDays === 1 ? "day" : "days"}</span>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Section: Transport / Vehicle */}
-      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-        <div className="flex items-center gap-3 px-6 py-4 border-b border-stone-100">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-l-4 border-violet-400 bg-violet-50">
-            <Car className="h-4 w-4 text-violet-600" />
-          </div>
-          <p className="font-semibold text-stone-900">Vehicle & Transport</p>
-        </div>
-        <div className="p-6 space-y-4">
-          <p className="text-sm text-stone-600 font-medium">Do you have your own vehicle?</p>
-          <div className="grid grid-cols-2 gap-3">
-            {/* Yes card */}
-            <button
-              type="button"
-              onClick={() => { setValue("hasOwnVehicle", true); setValue("driverId", undefined) }}
-              className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-5 transition-all cursor-pointer ${
-                hasOwnVehicle
-                  ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                  : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
-              }`}
-            >
-              <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${hasOwnVehicle ? "bg-emerald-100" : "bg-stone-100"}`}>
-                <Car className="h-5 w-5" />
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-semibold">Yes, I have one</p>
-                <p className="text-xs opacity-70 mt-0.5">Skip driver selection</p>
-              </div>
-              {hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
-            </button>
-
-            {/* No card */}
-            <button
-              type="button"
-              onClick={() => setValue("hasOwnVehicle", false)}
-              className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-5 transition-all cursor-pointer ${
-                !hasOwnVehicle
-                  ? "border-violet-500 bg-violet-50 text-violet-700"
-                  : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
-              }`}
-            >
-              <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${!hasOwnVehicle ? "bg-violet-100" : "bg-stone-100"}`}>
-                <Users className="h-5 w-5" />
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-semibold">No, I need a driver</p>
-                <p className="text-xs opacity-70 mt-0.5">Choose from available drivers</p>
-              </div>
-              {!hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-violet-600" />}
-            </button>
-          </div>
-
-          {/* Driver selection when no own vehicle */}
-          {!hasOwnVehicle && (
-            <div className="space-y-2 pt-1">
-              <p className="text-sm font-semibold text-stone-700">Select a Driver</p>
-              {drivers.length === 0 ? (
-                <p className="text-xs text-stone-400 bg-stone-50 border border-stone-200 rounded-xl px-4 py-3">
-                  No available drivers at the moment. You may proceed without selecting one.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                  {drivers.map((driver) => (
-                    <button
-                      key={driver.id}
-                      type="button"
-                      onClick={() =>
-                        setValue(
-                          "driverId",
-                          selectedDriverId === driver.id ? undefined : driver.id
-                        )
-                      }
-                      className={`w-full flex items-center justify-between rounded-xl border-2 px-4 py-3 transition-all text-left ${
-                        selectedDriverId === driver.id
-                          ? "border-violet-500 bg-violet-50"
-                          : "border-stone-200 bg-white hover:border-stone-300"
-                      }`}
-                    >
-                      <div>
-                        <p className="text-sm font-semibold text-stone-900">{driver.name}</p>
-                        <p className="text-xs text-stone-500">
-                          {driver.vehicleType}
-                          {driver.vehiclePlate ? ` · ${driver.vehiclePlate}` : ""}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0 ml-3">
-                        <p className="text-sm font-bold text-violet-700">
-                          ₱{driver.feePerDay.toLocaleString()}
-                        </p>
-                        <p className="text-xs text-stone-400">per day</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {selectedDriverId && (
-                <p className="text-xs text-violet-700 bg-violet-50 border border-violet-200 rounded-lg px-3 py-2">
-                  Driver fee will be added to your total estimated cost.
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom buttons */}
-      <div className="flex gap-3 pt-1">
-        <Button
-          type="button"
-          variant="outline"
-          className="rounded-xl px-6 h-12 text-base text-stone-600"
-          onClick={() => window.history.back()}
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white h-12 text-base font-semibold"
-          size="lg"
-        >
-          Next: Choose Theme
-          <ChevronRight className="ml-2 h-5 w-5" />
-        </Button>
       </div>
     </form>
   )

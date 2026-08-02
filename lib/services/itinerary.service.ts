@@ -79,6 +79,7 @@ export interface GeneratedItinerary {
   totalCottageOrRoomCost: number
   totalEstimatedCost: number
   totalTripDistanceKm: number
+  otherExpenses: { parking: number; souvenirs: number; contingency: number; total: number }
   budgetStatus: BudgetStatus
   generationNotes: string[]
   recommendedDining: DiningRecommendation[]
@@ -693,6 +694,13 @@ export async function generateItinerary(
     notes.push(`Showing ${selectedSpots.length} of ${spots.length} matching destinations based on your pace and days.`)
   }
 
+  const otherExpenses = {
+    parking: 100,
+    souvenirs: 120,
+    contingency: 100,
+    total: 320,
+  }
+
   return {
     theme: input.theme as ItineraryTheme,
     startDate: input.startDate,
@@ -710,6 +718,7 @@ export async function generateItinerary(
     totalCottageOrRoomCost: Math.round(totalCottageOrRoomCost * 100) / 100,
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
     totalTripDistanceKm,
+    otherExpenses,
     budgetStatus,
     generationNotes: notes,
     recommendedDining,

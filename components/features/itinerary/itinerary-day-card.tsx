@@ -1,35 +1,57 @@
 "use client"
 
-import { useState } from "react"
-import { MapPin, Clock, CheckCircle2, Navigation } from "lucide-react"
-import { ItineraryStopCard } from "./itinerary-stop-card"
+import { MapPin, Clock, Navigation, Car, CheckCircle2, ChevronDown } from "lucide-react"
+import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type { GeneratedStop } from "@/lib/services/itinerary.service"
 import { formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
-interface ItineraryDayCardProps {
-  dayNumber: number
-  totalDays: number
-  date: string | null
-  stops: GeneratedStop[]
-  startingLocation?: string
-  dayBudget?: number
-  groupSize?: number
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function addMinutesToTime12(time12: string, minutes: number): string {
+  const m = time12.match(/(\d+):(\d+)\s*(AM|PM)/i)
+  if (!m) return time12
+  const h = parseInt(m[1])
+  const min = parseInt(m[2])
+  const period = m[3].toUpperCase()
+  let t24 = h
+  if (period === "PM" && h !== 12) t24 = h + 12
+  if (period === "AM" && h === 12) t24 = 0
+  const totalMins = t24 * 60 + min + minutes
+  const nh = Math.floor(totalMins / 60) % 24
+  const nm = totalMins % 60
+  const suffix = nh >= 12 ? "PM" : "AM"
+  const h12 = nh % 12 || 12
+  return `${h12}:${String(nm).padStart(2, "0")} ${suffix}`
 }
 
-function getDayLabel(startDate: string | null, dayNumber: number): { short: string; full: string } {
-  if (!startDate) return { short: `Day ${dayNumber}`, full: `Day ${dayNumber}` }
+function estimateTravelMinutes(distanceKm: number | null): number {
+  if (!distanceKm || distanceKm === 0) return 15
+  return Math.max(10, Math.round(distanceKm * 4))
+}
+
+function getDayThemeLabel(stops: GeneratedStop[]): string {
+  if (stops.length === 0) return ""
+  const counts: Record<string, number> = {}
+  for (const s of stops) {
+    const name = s.spot.category?.name
+    if (name) counts[name] = (counts[name] ?? 0) + 1
+  }
+  return Object.entries(counts).sort(([, a], [, b]) => b - a)[0]?.[0] ?? ""
+}
+
+function getDayDate(date: string | null, dayNumber: number): string {
+  if (!date) return `Day ${dayNumber}`
   try {
-    const d = new Date(startDate)
+    const d = new Date(date)
     d.setDate(d.getDate() + dayNumber - 1)
-    return {
-      short: d.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }),
-      full: d.toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" }),
-    }
+    return d.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" })
   } catch {
-    return { short: `Day ${dayNumber}`, full: `Day ${dayNumber}` }
+    return `Day ${dayNumber}`
   }
 }
+
+// ─── DayTabs ──────────────────────────────────────────────────────────────────
 
 interface DayTabsProps {
   totalDays: number
@@ -42,7 +64,7 @@ export function DayTabs({ totalDays, stopsByDay, selectedDay, onSelect }: DayTab
   return (
     <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
       {Array.from({ length: totalDays }, (_, i) => i + 1).map((day) => {
-        const count = stopsByDay[day]?.length ?? 0
+        const themeLabel = getDayThemeLabel(stopsByDay[day] ?? [])
         const active = day === selectedDay
         return (
           <button
@@ -50,24 +72,277 @@ export function DayTabs({ totalDays, stopsByDay, selectedDay, onSelect }: DayTab
             type="button"
             onClick={() => onSelect(day)}
             className={cn(
-              "flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap transition-all duration-150 shrink-0",
+              "flex flex-col items-start gap-0 rounded-xl px-4 py-2.5 whitespace-nowrap transition-all shrink-0",
               active
                 ? "bg-violet-600 text-white shadow-sm"
                 : "border border-stone-200 bg-white text-stone-600 hover:border-violet-300 hover:text-violet-700"
             )}
           >
-            Day {day}
-            <span className={cn(
-              "inline-flex items-center justify-center h-5 w-5 rounded-full text-xs font-bold",
-              active ? "bg-white/25 text-white" : "bg-stone-100 text-stone-500"
-            )}>
-              {count}
+            <span className={cn("text-xs font-bold", active ? "text-white" : "text-stone-800")}>
+              Day {day}
             </span>
+            {themeLabel && (
+              <span className={cn("text-[10px] leading-tight", active ? "text-violet-200" : "text-stone-400")}>
+                {themeLabel}
+              </span>
+            )}
           </button>
         )
       })}
     </div>
   )
+}
+
+// ─── Collapsed Day Row ────────────────────────────────────────────────────────
+
+interface CollapsedDayRowProps {
+  dayNumber: number
+  stops: GeneratedStop[]
+  date: string | null
+  onClick: () => void
+}
+
+function CollapsedDayRow({ dayNumber, stops, date, onClick }: CollapsedDayRowProps) {
+  const themeLabel = getDayThemeLabel(stops)
+  const dateStr = getDayDate(date, dayNumber)
+  const totalDist = stops.reduce((s, st) => s + (st.distanceFromPreviousKm ?? 0), 0)
+  const totalTravel = stops.reduce((s, st) => s + estimateTravelMinutes(st.distanceFromPreviousKm), 0)
+  const totalEntrance = stops.reduce((s, st) => s + st.entranceCost, 0)
+  const dayTotal = stops.reduce((s, st) => s + st.entranceCost + st.transportCostFromPrevious, 0)
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-5 py-4 hover:border-violet-300 hover:bg-violet-50/50 transition-all text-left group"
+    >
+      <div className="flex items-center gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-stone-100 text-stone-700 text-sm font-bold shrink-0 group-hover:bg-violet-100 group-hover:text-violet-700 transition-colors">
+          {dayNumber}
+        </div>
+        <div>
+          <p className="font-semibold text-stone-900 text-sm">
+            Day {dayNumber}{themeLabel ? ` – ${themeLabel}` : ""}
+          </p>
+          <p className="text-xs text-stone-400">{dateStr}</p>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 text-xs text-stone-500 shrink-0">
+        <span className="hidden sm:flex items-center gap-1">
+          <MapPin className="h-3 w-3" />
+          {stops.length} Place{stops.length !== 1 ? "s" : ""}
+        </span>
+        <span className="hidden md:flex items-center gap-1">
+          <Navigation className="h-3 w-3" />
+          {totalDist.toFixed(1)} km
+        </span>
+        <span className="hidden md:flex items-center gap-1">
+          <Clock className="h-3 w-3" />
+          ~{totalTravel} min
+        </span>
+        <span className="font-bold text-stone-700">{formatCurrency(dayTotal)}</span>
+        <ChevronDown className="h-4 w-4 text-stone-400 group-hover:text-violet-500 transition-colors" />
+      </div>
+    </button>
+  )
+}
+
+// ─── Expanded Day ─────────────────────────────────────────────────────────────
+
+interface ExpandedDayProps {
+  dayNumber: number
+  totalDays: number
+  date: string | null
+  stops: GeneratedStop[]
+  startingLocation?: string
+  onCollapse: () => void
+}
+
+function ExpandedDay({ dayNumber, totalDays, date, stops, startingLocation, onCollapse }: ExpandedDayProps) {
+  const themeLabel = getDayThemeLabel(stops)
+  const dateStr = getDayDate(date, dayNumber)
+  const totalDist = stops.reduce((s, st) => s + (st.distanceFromPreviousKm ?? 0), 0)
+  const totalTravel = stops.reduce((s, st) => s + estimateTravelMinutes(st.distanceFromPreviousKm), 0)
+  const totalEntrance = stops.reduce((s, st) => s + st.entranceCost, 0)
+  const dayTotal = stops.reduce((s, st) => s + st.entranceCost + st.transportCostFromPrevious, 0)
+
+  return (
+    <div className="rounded-2xl border border-violet-200 bg-white overflow-hidden shadow-sm">
+      {/* Day header — click to collapse */}
+      <button
+        type="button"
+        onClick={onCollapse}
+        className="w-full flex items-center justify-between px-5 py-4 border-b border-stone-100 hover:bg-stone-50 transition-colors text-left"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white text-sm font-bold shrink-0">
+            {dayNumber}
+          </div>
+          <div>
+            <p className="font-bold text-stone-900">
+              DAY {dayNumber}{themeLabel ? ` – ${themeLabel}` : ""}
+            </p>
+            <p className="text-xs text-stone-500">{dateStr}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-4 text-xs text-stone-500 flex-wrap justify-end">
+          <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{stops.length} Places</span>
+          <span className="hidden sm:flex items-center gap-1"><Navigation className="h-3 w-3" />{totalDist.toFixed(1)} km</span>
+          <span className="hidden sm:flex items-center gap-1"><Clock className="h-3 w-3" />~{totalTravel} min</span>
+          <span className="font-semibold text-violet-700">{formatCurrency(dayTotal)}</span>
+          <ChevronDown className="h-4 w-4 text-stone-400 rotate-180" />
+        </div>
+      </button>
+
+      {/* Timeline body */}
+      <div className="p-5">
+        {/* Starting point */}
+        {startingLocation && (
+          <div className="flex gap-3 mb-0">
+            {/* Left: time */}
+            <div className="w-16 shrink-0 text-right pt-1">
+              <p className="text-xs font-bold text-stone-700">8:00 AM</p>
+              <p className="text-[10px] text-stone-400">Start</p>
+            </div>
+            {/* Center: circle + line */}
+            <div className="flex flex-col items-center shrink-0 w-9">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 border-2 border-blue-400 z-10">
+                <MapPin className="h-4 w-4 text-blue-600" />
+              </div>
+              <div className="w-0.5 bg-stone-200 flex-1 mt-1 min-h-[24px]" />
+            </div>
+            {/* Right: content */}
+            <div className="flex-1 min-w-0 pb-4">
+              <p className="text-sm font-bold text-stone-900">{startingLocation}</p>
+              <p className="text-xs text-stone-400">Your adventure begins here!</p>
+            </div>
+          </div>
+        )}
+
+        {/* Stops */}
+        {stops.map((stop, idx) => {
+          const departureTime = addMinutesToTime12(stop.estimatedArrivalTime, stop.estimatedDurationMinutes)
+          const isLast = idx === stops.length - 1
+          const nextStop = stops[idx + 1]
+          const nextTravelMins = estimateTravelMinutes(nextStop?.distanceFromPreviousKm ?? null)
+
+          return (
+            <div key={stop.spot.id}>
+              {/* Stop row */}
+              <div className="flex gap-3">
+                {/* Left: arrival time + travel info */}
+                <div className="w-16 shrink-0 text-right pt-1">
+                  <p className="text-xs font-bold text-stone-700">{stop.estimatedArrivalTime}</p>
+                  {idx > 0 && stop.distanceFromPreviousKm != null && (
+                    <p className="text-[10px] text-stone-400 leading-tight mt-0.5">
+                      ~{estimateTravelMinutes(stop.distanceFromPreviousKm)}min
+                      <br />{stop.distanceFromPreviousKm.toFixed(1)}km
+                    </p>
+                  )}
+                </div>
+
+                {/* Center: numbered circle + vertical connector */}
+                <div className="flex flex-col items-center shrink-0 w-9">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-white text-sm font-bold shadow-md z-10">
+                    {idx + 1}
+                  </div>
+                  {!isLast && <div className="w-0.5 bg-stone-200 flex-1 mt-1 min-h-[80px]" />}
+                </div>
+
+                {/* Right: stop card */}
+                <div className="flex-1 min-w-0 pb-4">
+                  <ItineraryStopCard stop={stop} stopNumber={idx + 1} departureTime={departureTime} />
+                </div>
+              </div>
+
+              {/* Travel connector between stops */}
+              {!isLast && (
+                <div className="flex gap-3 mb-3">
+                  <div className="w-16 shrink-0" />
+                  <div className="w-9 shrink-0 flex items-center justify-center">
+                    <Car className="h-3.5 w-3.5 text-stone-400" />
+                  </div>
+                  <div className="flex-1 min-w-0 rounded-xl bg-stone-50 border border-stone-100 px-3 py-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-stone-600">Travel to next destination</span>
+                      <span className="text-stone-400 hidden sm:inline">
+                        {nextStop?.distanceFromPreviousKm != null
+                          ? `Distance: ${nextStop.distanceFromPreviousKm.toFixed(1)} km • `
+                          : ""}
+                        Est. Travel Time: ~{nextTravelMins} min
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Travel back (after last stop) */}
+              {isLast && (
+                <div className="flex gap-3 mt-1">
+                  <div className="w-16 shrink-0" />
+                  <div className="w-9 shrink-0 flex items-center justify-center">
+                    <Car className="h-3.5 w-3.5 text-emerald-500" />
+                  </div>
+                  <div className="flex-1 min-w-0 rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-emerald-700">Travel back to hotel / accommodation</span>
+                      {stop.distanceFromPreviousKm != null && (
+                        <span className="text-emerald-500 hidden sm:inline">
+                          Distance: {stop.distanceFromPreviousKm.toFixed(1)} km • Est. Travel Time: ~{estimateTravelMinutes(stop.distanceFromPreviousKm)} min
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+
+        {/* Day Summary */}
+        <div className="mt-5 rounded-xl bg-stone-50 border border-stone-200 p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+            <p className="text-xs font-bold text-stone-500 uppercase tracking-wider">Day {dayNumber} Summary</p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div>
+              <p className="text-[10px] text-stone-400 font-medium uppercase">Places</p>
+              <p className="text-sm font-bold text-stone-900 mt-0.5">{stops.length}</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-stone-400 font-medium uppercase">Distance</p>
+              <p className="text-sm font-bold text-stone-900 mt-0.5">{totalDist.toFixed(1)} km</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-stone-400 font-medium uppercase">Travel Time</p>
+              <p className="text-sm font-bold text-stone-900 mt-0.5">~{totalTravel} min</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-stone-400 font-medium uppercase">Entrance Fees</p>
+              <p className="text-sm font-bold text-orange-600 mt-0.5">{formatCurrency(totalEntrance)}</p>
+            </div>
+          </div>
+          <div className="mt-3 pt-3 border-t border-stone-200 flex items-center justify-between">
+            <p className="text-xs text-stone-500">Est. Day Cost</p>
+            <p className="text-sm font-bold text-violet-700">{formatCurrency(dayTotal)}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Main ItineraryDayCard ────────────────────────────────────────────────────
+
+interface ItineraryDayCardProps {
+  dayNumber: number
+  totalDays: number
+  date: string | null
+  stops: GeneratedStop[]
+  startingLocation?: string
+  isExpanded: boolean
+  onToggle: () => void
 }
 
 export function ItineraryDayCard({
@@ -76,117 +351,28 @@ export function ItineraryDayCard({
   date,
   stops,
   startingLocation,
-  dayBudget,
-  groupSize = 1,
+  isExpanded,
+  onToggle,
 }: ItineraryDayCardProps) {
-  const { short: dateShort } = getDayLabel(date, dayNumber)
-  const totalDistance = stops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0)
-  const totalTravelMinutes = stops.reduce((sum) => sum + 15, 0) // rough estimate
+  if (!isExpanded) {
+    return (
+      <CollapsedDayRow
+        dayNumber={dayNumber}
+        stops={stops}
+        date={date}
+        onClick={onToggle}
+      />
+    )
+  }
 
   return (
-    <div className="space-y-4">
-      {/* Purple gradient header */}
-      <div className="rounded-2xl bg-gradient-to-r from-violet-600 to-blue-600 p-5 text-white">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-violet-200 text-xs font-semibold uppercase tracking-wide mb-1">
-              Day {dayNumber} of {totalDays}
-            </p>
-            <p className="text-2xl font-bold leading-tight">{dateShort}</p>
-            <div className="flex flex-wrap gap-4 mt-3 text-sm text-violet-100">
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5" />
-                {stops.length} destination{stops.length !== 1 ? "s" : ""}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Navigation className="h-3.5 w-3.5" />
-                {totalDistance.toFixed(1)} km
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5" />
-                ~{totalTravelMinutes} min travel
-              </span>
-            </div>
-          </div>
-          {dayBudget !== undefined && (
-            <div className="shrink-0 rounded-xl bg-white/20 backdrop-blur-sm px-4 py-3 text-right">
-              <p className="text-violet-200 text-[11px] font-medium">Day Budget</p>
-              <p className="font-bold text-white text-lg">{formatCurrency(dayBudget)}</p>
-              <p className="text-violet-200 text-[11px]">for {groupSize} traveler{groupSize !== 1 ? "s" : ""}</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Journey Starts Here */}
-      {startingLocation && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-4">
-          <div className="flex items-start gap-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100">
-              <MapPin className="h-5 w-5 text-blue-600" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap mb-1">
-                <span className="inline-flex items-center rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold px-2.5 py-0.5">
-                  Journey Starts Here
-                </span>
-                <span className="inline-flex items-center rounded-full bg-stone-100 text-stone-600 text-[11px] font-semibold px-2.5 py-0.5">
-                  8:00 AM
-                </span>
-              </div>
-              <p className="font-bold text-stone-900">{startingLocation}</p>
-              <p className="text-xs text-stone-500 mt-0.5">
-                Your adventure begins from this point. Make sure to arrive on time!
-              </p>
-              <div className="flex gap-2 mt-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 rounded-full bg-green-100 text-green-700 text-[11px] font-semibold px-2.5 py-0.5">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Ready to depart
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 text-stone-600 text-[11px] font-semibold px-2.5 py-0.5">
-                  Starting coordinates
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Stop cards with timeline */}
-      <div className="relative">
-        {/* Vertical timeline line */}
-        {stops.length > 1 && (
-          <div className="absolute left-[18px] top-7 bottom-7 w-0.5 bg-gradient-to-b from-orange-400 via-orange-300 to-orange-200 z-0" />
-        )}
-        <div className="space-y-3 relative z-10">
-          {stops.map((stop: GeneratedStop, idx: number) => (
-            <ItineraryStopCard
-              key={stop.spot.id}
-              stop={stop}
-              stopNumber={idx + 1}
-              showTransport={idx > 0}
-              isLast={idx === stops.length - 1}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* End of Day */}
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-          </div>
-          <div>
-            <div className="inline-flex items-center rounded-full bg-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-0.5 mb-1">
-              Day {dayNumber} Complete
-            </div>
-            <p className="text-xs text-emerald-700">
-              End of your itinerary for this day! Return to your accommodation or continue exploring.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+    <ExpandedDay
+      dayNumber={dayNumber}
+      totalDays={totalDays}
+      date={date}
+      stops={stops}
+      startingLocation={startingLocation}
+      onCollapse={onToggle}
+    />
   )
 }
