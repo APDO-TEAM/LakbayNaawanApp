@@ -128,7 +128,7 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
                   <input
                     ref={(el) => { amountRefs.current[idx] = el }}
                     defaultValue={row.amount}
-                    placeholder="500"
+                    placeholder="e.g. 500"
                     className="h-8 w-full rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <button
