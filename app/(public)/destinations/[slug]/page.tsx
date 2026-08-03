@@ -15,7 +15,8 @@ import {
   CalendarPlus,
   Users,
   MessageSquare,
-  ClipboardList,
+  Shield,
+  CheckCircle2,
   Car,
   ThumbsUp,
   ThumbsDown,
@@ -143,10 +144,6 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
   const cottageRates = spot.fareRates.filter((r: SpotFareRateItem) =>
     r.label.toLowerCase().includes("cottage") || r.label.toLowerCase().includes("room") || r.label.toLowerCase().includes("hut")
   )
-  const otherFareRates = spot.fareRates.filter((r: SpotFareRateItem) => !cottageRates.includes(r))
-
-  const cottagePriceMin = cottageRates.length > 0 ? Math.min(...cottageRates.map((r: SpotFareRateItem) => r.amount)) : null
-  const cottagePriceMax = cottageRates.length > 0 ? Math.max(...cottageRates.map((r: SpotFareRateItem) => r.amount)) : null
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -261,81 +258,45 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </div>
             )}
 
-            {/* Amenities */}
-            {spot.amenities.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Amenities</h2>
-                <div className="flex flex-wrap gap-2">
-                  {spot.amenities.map((a: SpotAmenityItem) => (
-                    <Badge
-                      key={a.id}
-                      variant="outline"
-                      className="rounded-full px-3 py-1.5 text-sm border-stone-200"
-                    >
-                      {a.name}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Activities */}
-            {spot.activities.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Activities</h2>
-                <div className="flex flex-wrap gap-2">
-                  {spot.activities.map((a: SpotActivityItem) => (
-                    <Badge
-                      key={a.id}
-                      variant="outline"
-                      className="rounded-full px-3 py-1.5 text-sm bg-emerald-50 text-emerald-700 border-emerald-200"
-                    >
-                      {a.name}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Rules & Regulations */}
-            {spot.rulesAndRegulations && (
-              <div className="bg-red-50 rounded-2xl border border-red-200 p-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <ClipboardList className="h-5 w-5 text-red-600" />
-                  <h2 className="text-base font-semibold text-red-800">Rules &amp; Regulations</h2>
-                </div>
-                <p className="text-red-700 text-sm leading-relaxed whitespace-pre-line">
-                  {spot.rulesAndRegulations}
-                </p>
-              </div>
-            )}
-
-            {/* Fare Rates (entrance fees only) */}
-            {otherFareRates.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Entrance Fees</h2>
-                <div className="space-y-2">
-                  {otherFareRates.map((r: SpotFareRateItem) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between py-2 border-b border-stone-100 last:border-0"
-                    >
-                      <div>
-                        <span className="text-sm font-medium text-stone-800">{r.label}</span>
-                        {r.description && (
-                          <p className="text-xs text-stone-500">{r.description}</p>
-                        )}
-                      </div>
-                      <span className="text-sm font-semibold text-stone-900">
-                        {formatCurrency(r.amount)}
-                      </span>
+            {/* Amenities + Activities side by side */}
+            {(spot.amenities.length > 0 || spot.activities.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {spot.amenities.length > 0 && (
+                  <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+                    <h2 className="text-base font-semibold text-stone-900 mb-4">Amenities</h2>
+                    <div className="flex flex-wrap gap-2">
+                      {spot.amenities.map((a: SpotAmenityItem) => (
+                        <Badge
+                          key={a.id}
+                          variant="outline"
+                          className="rounded-full px-3 py-1.5 text-sm border-stone-200"
+                        >
+                          {a.name}
+                        </Badge>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                )}
+                {spot.activities.length > 0 && (
+                  <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+                    <h2 className="text-base font-semibold text-stone-900 mb-4">Activities</h2>
+                    <div className="flex flex-wrap gap-2">
+                      {spot.activities.map((a: SpotActivityItem) => (
+                        <Badge
+                          key={a.id}
+                          variant="outline"
+                          className="rounded-full px-3 py-1.5 text-sm bg-emerald-50 text-emerald-700 border-emerald-200"
+                        >
+                          {a.name}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Cottage Rates — separate card */}
+            {/* Cottage Rates */}
             {cottageRates.length > 0 && (
               <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <div className="flex items-center gap-2 mb-4">
@@ -365,6 +326,26 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                       ))}
                     </tbody>
                   </table>
+                </div>
+              </div>
+            )}
+
+            {/* Rules & Regulations */}
+            {spot.rulesAndRegulations && (
+              <div className="bg-sky-50 rounded-2xl border border-sky-100 p-4 sm:p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-100">
+                    <Shield className="h-4 w-4 text-sky-700" />
+                  </div>
+                  <h2 className="text-base font-bold text-stone-900">Rules &amp; Regulations</h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+                  {spot.rulesAndRegulations.split("\n").filter((r) => r.trim()).map((rule, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <span className="text-sm text-stone-700 leading-snug">{rule.trim()}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -531,29 +512,10 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                       )}
                     </div>
                   </div>
-                  {cottagePriceMin !== null && <Separator />}
-                </>
-              )}
-
-              {/* Cottage rate summary in sidebar */}
-              {cottagePriceMin !== null && (
-                <>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-2">
-                      Cottage Rates
-                    </p>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-stone-600">From</span>
-                      <span className="font-semibold text-stone-900">{formatCurrency(cottagePriceMin)}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-stone-600">Up to</span>
-                      <span className="font-semibold text-stone-900">{formatCurrency(cottagePriceMax!)}</span>
-                    </div>
-                  </div>
                   <Separator />
                 </>
               )}
+
 
               {/* Hours */}
               {(spot.openingTime || spot.closingTime) && (
