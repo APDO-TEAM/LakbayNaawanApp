@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input"
 import { upsertAdminCottageRatesAction } from "@/app/admin/destinations/actions"
 
 interface CottageRateRow {
-  _key: string
   label: string
   description: string
   amount: string
@@ -18,36 +17,30 @@ interface AdminCottageRatesProps {
   initialRates: { id: string; label: string; amount: number; description: string | null }[]
 }
 
-let _keyCounter = 0
-function nextKey() {
-  return `new-${++_keyCounter}`
-}
-
 export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesProps) {
   const [isPending, startTransition] = useTransition()
   const [rows, setRows] = useState<CottageRateRow[]>(() =>
     initialRates.map((r) => ({
-      _key: r.id,
       label: r.label,
       description: r.description ?? "",
-      amount: r.amount.toString(),
+      amount: String(r.amount),
     }))
   )
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
   function addRow() {
-    setRows((prev) => [...prev, { _key: nextKey(), label: "", description: "", amount: "" }])
+    setRows((prev) => [...prev, { label: "", description: "", amount: "" }])
     setSuccess(false)
   }
 
-  function removeRow(key: string) {
-    setRows((prev) => prev.filter((r) => r._key !== key))
+  function removeRow(idx: number) {
+    setRows((prev) => prev.filter((_, i) => i !== idx))
     setSuccess(false)
   }
 
-  function updateRow(key: string, field: keyof Omit<CottageRateRow, "_key">, value: string) {
-    setRows((prev) => prev.map((r) => (r._key === key ? { ...r, [field]: value } : r)))
+  function setField(idx: number, field: keyof CottageRateRow, value: string) {
+    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)))
     setSuccess(false)
   }
 
@@ -60,8 +53,8 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
         setError("Each cottage rate must have a label.")
         return
       }
-      const amt = parseFloat(row.amount)
-      if (isNaN(amt) || amt <= 0) {
+      const amt = parseFloat(row.amount.replace(/,/g, "").trim())
+      if (!row.amount.trim() || isNaN(amt) || amt <= 0) {
         setError(`Invalid rate for "${row.label}". Enter a positive number.`)
         return
       }
@@ -69,7 +62,7 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
 
     const payload = rows.map((r) => ({
       label: r.label.trim(),
-      amount: parseFloat(r.amount),
+      amount: parseFloat(r.amount.replace(/,/g, "").trim()),
       description: r.description.trim() || undefined,
     }))
 
@@ -113,31 +106,30 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
               <span />
             </div>
             <div className="divide-y divide-stone-100">
-              {rows.map((row) => (
-                <div key={row._key} className="grid grid-cols-[1fr_1fr_120px_40px] gap-3 px-4 py-3 items-center">
+              {rows.map((row, idx) => (
+                <div key={idx} className="grid grid-cols-[1fr_1fr_120px_40px] gap-3 px-4 py-3 items-center">
                   <Input
                     value={row.label}
-                    onChange={(e) => updateRow(row._key, "label", e.target.value)}
+                    onChange={(e) => setField(idx, "label", e.target.value)}
                     placeholder="e.g., Small Cottage"
                     className="h-8 text-sm rounded-lg"
                   />
                   <Input
                     value={row.description}
-                    onChange={(e) => updateRow(row._key, "description", e.target.value)}
+                    onChange={(e) => setField(idx, "description", e.target.value)}
                     placeholder="e.g., 2–4 persons"
                     className="h-8 text-sm rounded-lg"
                   />
                   <Input
-                    type="text"
-                    inputMode="decimal"
                     value={row.amount}
-                    onChange={(e) => updateRow(row._key, "amount", e.target.value)}
+                    onChange={(e) => setField(idx, "amount", e.target.value)}
                     placeholder="500"
+                    inputMode="decimal"
                     className="h-8 text-sm rounded-lg"
                   />
                   <button
                     type="button"
-                    onClick={() => removeRow(row._key)}
+                    onClick={() => removeRow(idx)}
                     className="flex h-8 w-8 items-center justify-center rounded-lg text-stone-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -175,11 +167,7 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
             disabled={isPending}
             className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white gap-2 ml-auto"
           >
-            {isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save Cottage Rates
           </Button>
         </div>
