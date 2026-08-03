@@ -28,6 +28,13 @@ export interface ItinerarySpot {
   activities: { id: string; name: string }[]
 }
 
+export interface CottageOption {
+  id: string
+  label: string
+  description: string | null
+  ratePerDay: number
+}
+
 export interface GeneratedStop {
   spot: ItinerarySpot
   dayNumber: number
@@ -38,6 +45,7 @@ export interface GeneratedStop {
   transportCostFromPrevious: number
   distanceFromPreviousKm: number | null
   notes: string | null
+  availableCottages: CottageOption[]
 }
 
 export interface DiningRecommendation {
@@ -70,13 +78,13 @@ export interface GeneratedItinerary {
   groupSize: number
   budget: number
   hasOwnVehicle: boolean
+  includeCottage: boolean
   driverDetails: DriverDetail | null
   stops: GeneratedStop[]
   totalEntranceCost: number
   totalTransportCost: number
   totalDriverFee: number
   totalMealCost: number
-  totalCottageOrRoomCost: number
   totalEstimatedCost: number
   totalTripDistanceKm: number
   otherExpenses: { parking: number; souvenirs: number; contingency: number; total: number }
@@ -542,6 +550,22 @@ export async function generateItinerary(
     }
   }
 
+  // 3a. Fetch cottage FareRates for all selected spots (single query, grouped by spotId)
+  const cottageKeywordsAll = ["cottage", "room", "hut", "kubo"]
+  const allCottageRateRows = await prisma.fareRate.findMany({
+    where: {
+      spotId: { in: selectedSpots.map((s) => s.id) },
+      isActive: true,
+      OR: cottageKeywordsAll.map((k) => ({ label: { contains: k, mode: "insensitive" as const } })),
+    },
+    select: { id: true, spotId: true, label: true, amount: true, description: true },
+  })
+  const cottagesBySpotId: Record<string, CottageOption[]> = {}
+  for (const r of allCottageRateRows) {
+    if (!cottagesBySpotId[r.spotId]) cottagesBySpotId[r.spotId] = []
+    cottagesBySpotId[r.spotId].push({ id: r.id, label: r.label, description: r.description ?? null, ratePerDay: r.amount })
+  }
+
   // 3. Generate AI tips for all selected spots (in parallel with distribution)
   const aiNotes = await generateAINotes(selectedSpots, input.theme, input.groupSize, input.pace)
 
@@ -605,6 +629,7 @@ export async function generateItinerary(
       transportCostFromPrevious: transportCost,
       distanceFromPreviousKm: distanceKm,
       notes: aiNotes[spot.name] ?? spot.travelTips ?? null,
+      availableCottages: cottagesBySpotId[spot.id] ?? [],
     })
 
     // Advance time
@@ -625,29 +650,6 @@ export async function generateItinerary(
   const recommendedDining = input.includeMeals
     ? await generateDiningRecommendations(input.groupSize, input.numberOfDays, input.budget)
     : []
-
-  // Cottage/room rates from selected spots
-  const spotIds = selectedSpots.map((s) => s.id)
-  const cottageKeywords = ["cottage", "room", "hut", "kubo"]
-  const fareRateRecords = await prisma.fareRate.findMany({
-    where: {
-      spotId: { in: spotIds },
-      isActive: true,
-      label: { contains: "cottage", mode: "insensitive" },
-    },
-  })
-  const additionalCottageRates = await prisma.fareRate.findMany({
-    where: {
-      spotId: { in: spotIds },
-      isActive: true,
-      OR: cottageKeywords.slice(1).map((k) => ({ label: { contains: k, mode: "insensitive" } })),
-    },
-  })
-  const allCottageRates = [...fareRateRecords, ...additionalCottageRates]
-  const uniqueCottageRates = Array.from(new Map(allCottageRates.map((r) => [r.id, r])).values())
-  const totalCottageOrRoomCost = uniqueCottageRates.length > 0
-    ? uniqueCottageRates.reduce((sum, r) => sum + r.amount, 0)
-    : 0
 
   // Total trip distance
   const totalTripDistanceKm = Math.round(
@@ -678,8 +680,8 @@ export async function generateItinerary(
     notes.push("Transport costs excluded — tourist has own vehicle.")
   }
 
-  // 6. Total and budget status
-  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost + driverFee + totalCottageOrRoomCost
+  // 6. Total and budget status — cottage is user-selected client-side, not pre-included
+  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost + driverFee
   const budgetRatio = totalEstimatedCost / input.budget
   const budgetStatus: BudgetStatus =
     budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
@@ -709,13 +711,13 @@ export async function generateItinerary(
     groupSize: input.groupSize,
     budget: input.budget,
     hasOwnVehicle: input.hasOwnVehicle,
+    includeCottage: input.includeCottage ?? false,
     driverDetails,
     stops: generatedStops,
     totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
     totalTransportCost: Math.round(totalTransportCost * 100) / 100,
     totalDriverFee: Math.round(driverFee * 100) / 100,
     totalMealCost: Math.round(totalMealCost * 100) / 100,
-    totalCottageOrRoomCost: Math.round(totalCottageOrRoomCost * 100) / 100,
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
     totalTripDistanceKm,
     otherExpenses,

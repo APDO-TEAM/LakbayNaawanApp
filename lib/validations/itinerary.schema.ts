@@ -22,6 +22,7 @@ export const tripDetailsSchema = z.object({
     .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "WALKING"])
     .optional(),
   includeMeals: z.boolean().default(false),
+  includeCottage: z.boolean().default(false),
   pace: z.enum(PACE_OPTIONS).default("BALANCED"),
   hasOwnVehicle: z.boolean().default(false),
   driverId: z.string().optional(),

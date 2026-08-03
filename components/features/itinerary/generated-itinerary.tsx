@@ -7,7 +7,7 @@ import {
   CalendarDays, Sparkles, CheckCircle2, Map, Navigation,
   Phone, AlertTriangle, Bus, UtensilsCrossed, ExternalLink,
   FileImage, FileText, Car, User, CreditCard, Download,
-  Printer, Info,
+  Printer, Info, Home, Plus, X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -19,9 +19,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ItineraryDayCard, DayTabs } from "./itinerary-day-card"
+import type { CottageState } from "./itinerary-day-card"
 import { ItineraryMapPreview } from "./itinerary-map-preview"
 import { THEMES } from "./theme-selector"
-import type { GeneratedItinerary, GeneratedStop } from "@/lib/services/itinerary.service"
+import type { GeneratedItinerary, GeneratedStop, CottageOption } from "@/lib/services/itinerary.service"
 import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
@@ -55,6 +56,37 @@ export function GeneratedItineraryView({
   const [savingImage, setSavingImage] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
+  // Cottage rental state
+  const [selectedCottages, setSelectedCottages] = useState<Record<string, CottageOption>>({})
+  const [cottageModalSpotId, setCottageModalSpotId] = useState<string | null>(null)
+  const [pendingCottageChoice, setPendingCottageChoice] = useState<string | null>(null)
+
+  const cottageModalStop = itinerary.stops.find((s) => s.spot.id === cottageModalSpotId)
+  const cottageTotal = Object.values(selectedCottages).reduce((sum, c) => sum + c.ratePerDay * itinerary.numberOfDays, 0)
+
+  function openCottageModal(spotId: string) {
+    setPendingCottageChoice(selectedCottages[spotId]?.id ?? null)
+    setCottageModalSpotId(spotId)
+  }
+  function confirmCottage() {
+    if (!cottageModalSpotId || !cottageModalStop) return
+    const chosen = cottageModalStop.availableCottages.find((c) => c.id === pendingCottageChoice)
+    if (chosen) {
+      setSelectedCottages((prev) => ({ ...prev, [cottageModalSpotId]: chosen }))
+    }
+    setCottageModalSpotId(null)
+  }
+  function removeCottage(spotId: string) {
+    setSelectedCottages((prev) => { const n = { ...prev }; delete n[spotId]; return n })
+  }
+
+  const cottageState: CottageState = {
+    includeCottage: itinerary.includeCottage,
+    selectedCottages,
+    onAddCottage: openCottageModal,
+    onRemoveCottage: removeCottage,
+  }
+
   const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
 
   // Group stops by day
@@ -70,7 +102,7 @@ export function GeneratedItineraryView({
     return sum + (km ? Math.max(10, Math.round(km * 4)) : 15)
   }, 0)
 
-  const uiGrandTotal = itinerary.totalEstimatedCost + itinerary.otherExpenses.total
+  const uiGrandTotal = itinerary.totalEstimatedCost + itinerary.otherExpenses.total + cottageTotal
   const remaining = itinerary.budget - uiGrandTotal
   const budgetPercent = itinerary.budget > 0
     ? Math.min(100, Math.round((uiGrandTotal / itinerary.budget) * 100))
@@ -412,6 +444,7 @@ export function GeneratedItineraryView({
                     startingLocation={dayNum === 1 ? itinerary.startingLocation : undefined}
                     isExpanded={selectedDay === dayNum}
                     onToggle={() => setSelectedDay(selectedDay === dayNum ? (dayNum > 1 ? dayNum - 1 : dayNum + 1) : dayNum)}
+                    cottageState={cottageState}
                   />
                 ))}
               </div>
@@ -573,11 +606,52 @@ export function GeneratedItineraryView({
                 </div>
               </div>
 
-              {/* B. Transportation */}
+              {/* B. Cottage Rental (Optional) */}
+              {itinerary.includeCottage && (
+                <div className="border-t border-stone-100 pt-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">B</span>
+                      <span className="text-xs font-bold text-stone-700">Cottage Rental</span>
+                      <span className="text-[10px] text-stone-400">(Optional)</span>
+                    </div>
+                    <span className="text-xs font-bold text-amber-600">
+                      {cottageTotal > 0 ? formatCurrency(cottageTotal) : "None selected"}
+                    </span>
+                  </div>
+                  {cottageTotal === 0 ? (
+                    <p className="pl-6 text-xs text-stone-400">No cottage selected yet. Add one from the timeline above.</p>
+                  ) : (
+                    <div className="space-y-1 pl-6 text-xs text-stone-500">
+                      <div className="grid grid-cols-[1fr_auto_auto] gap-x-2 font-semibold text-stone-600 text-[10px] uppercase tracking-wide pb-1 border-b border-stone-100">
+                        <span>Destination</span><span>Cottage</span><span className="text-right">Cost</span>
+                      </div>
+                      {Object.entries(selectedCottages).map(([spotId, cottage]) => {
+                        const stop = itinerary.stops.find((s) => s.spot.id === spotId)
+                        return stop ? (
+                          <div key={spotId} className="grid grid-cols-[1fr_auto_auto] gap-x-2 items-center">
+                            <span className="truncate">{stop.spot.name}</span>
+                            <span className="text-stone-600 font-medium whitespace-nowrap">{cottage.label}</span>
+                            <span className="font-semibold text-right whitespace-nowrap">{formatCurrency(cottage.ratePerDay * itinerary.numberOfDays)}</span>
+                          </div>
+                        ) : null
+                      })}
+                      <div className="flex justify-between font-medium text-stone-600 pt-1 border-t border-stone-100">
+                        <span>Subtotal</span>
+                        <span>{formatCurrency(cottageTotal)}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* C. Transportation */}
               <div className="border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">B</span>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">
+                      {itinerary.includeCottage ? "C" : "B"}
+                    </span>
                     <span className="text-xs font-bold text-stone-700">Transportation</span>
                   </div>
                   <span className="text-xs font-bold text-blue-600">
@@ -610,12 +684,14 @@ export function GeneratedItineraryView({
                 </div>
               </div>
 
-              {/* C. Meals */}
+              {/* D. Meals */}
               {itinerary.totalMealCost > 0 && (
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">C</span>
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">
+                        {itinerary.includeCottage ? "D" : "C"}
+                      </span>
                       <span className="text-xs font-bold text-stone-700">Meals (Included)</span>
                     </div>
                     <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalMealCost)}</span>
@@ -632,11 +708,13 @@ export function GeneratedItineraryView({
                 </div>
               )}
 
-              {/* D. Other Expenses */}
+              {/* E. Other Expenses */}
               <div className="border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">D</span>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">
+                      {itinerary.includeCottage ? (itinerary.totalMealCost > 0 ? "E" : "D") : (itinerary.totalMealCost > 0 ? "D" : "C")}
+                    </span>
                     <span className="text-xs font-bold text-stone-700">Other Expenses</span>
                     <span className="text-[10px] text-stone-400">(Optional)</span>
                   </div>
@@ -695,6 +773,72 @@ export function GeneratedItineraryView({
           </div>
         </div>
       </div>
+
+      {/* ── Cottage Selection Modal ──────────────────────────────── */}
+      <Dialog open={!!cottageModalSpotId} onOpenChange={(open) => { if (!open) setCottageModalSpotId(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Home className="h-4 w-4 text-amber-600" />
+              Select a Cottage
+            </DialogTitle>
+          </DialogHeader>
+          {cottageModalStop && (
+            <div className="space-y-3">
+              <p className="text-xs text-stone-500">
+                Choose a cottage for <span className="font-semibold text-stone-700">{cottageModalStop.spot.name}</span>
+              </p>
+              <div className="space-y-2">
+                {cottageModalStop.availableCottages.map((cottage) => (
+                  <button
+                    key={cottage.id}
+                    type="button"
+                    onClick={() => setPendingCottageChoice(cottage.id)}
+                    className={cn(
+                      "w-full flex items-center justify-between rounded-xl border-2 px-4 py-3 text-left transition-all",
+                      pendingCottageChoice === cottage.id
+                        ? "border-amber-500 bg-amber-50"
+                        : "border-stone-200 bg-white hover:border-stone-300"
+                    )}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-stone-900">{cottage.label}</p>
+                      {cottage.description && (
+                        <p className="text-xs text-stone-500">Good for {cottage.description}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-amber-700">{formatCurrency(cottage.ratePerDay)}</p>
+                        <p className="text-[10px] text-stone-400">per day</p>
+                      </div>
+                      <div className={cn(
+                        "h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
+                        pendingCottageChoice === cottage.id ? "border-amber-500 bg-amber-500" : "border-stone-300"
+                      )}>
+                        {pendingCottageChoice === cottage.id && <div className="h-2 w-2 rounded-full bg-white" />}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-stone-400">
+                Cost will be added to your Grand Total: {formatCurrency((cottageModalStop.availableCottages.find(c => c.id === pendingCottageChoice)?.ratePerDay ?? 0) * itinerary.numberOfDays)} total for {itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""}
+              </p>
+              <div className="flex gap-2 pt-1">
+                <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setCottageModalSpotId(null)}>Cancel</Button>
+                <Button
+                  className="flex-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
+                  onClick={confirmCottage}
+                  disabled={!pendingCottageChoice}
+                >
+                  Confirm
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ── Save dialog ──────────────────────────────────────────── */}
       <Dialog open={saveOpen} onOpenChange={setSaveOpen}>

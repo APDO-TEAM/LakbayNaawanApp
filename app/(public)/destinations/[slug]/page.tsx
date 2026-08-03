@@ -12,8 +12,6 @@ import {
   Banknote,
   ArrowLeft,
   Navigation,
-  ShieldAlert,
-  Lightbulb,
   CalendarPlus,
   Users,
   MessageSquare,
@@ -312,34 +310,8 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </div>
             )}
 
-            {/* Safety Notes */}
-            {spot.safetyNotes && (
-              <div className="bg-amber-50 rounded-2xl border border-amber-200 p-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <ShieldAlert className="h-5 w-5 text-amber-600" />
-                  <h2 className="text-base font-semibold text-amber-800">Safety Notes</h2>
-                </div>
-                <p className="text-amber-700 text-sm leading-relaxed whitespace-pre-line">
-                  {spot.safetyNotes}
-                </p>
-              </div>
-            )}
-
-            {/* Travel Tips */}
-            {spot.travelTips && (
-              <div className="bg-sky-50 rounded-2xl border border-sky-200 p-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <Lightbulb className="h-5 w-5 text-sky-600" />
-                  <h2 className="text-base font-semibold text-sky-800">Travel Tips</h2>
-                </div>
-                <p className="text-sky-700 text-sm leading-relaxed whitespace-pre-line">
-                  {spot.travelTips}
-                </p>
-              </div>
-            )}
-
-            {/* Fare Rates */}
-            {spot.fareRates.length > 0 && (
+            {/* Fare Rates (entrance fees only) */}
+            {otherFareRates.length > 0 && (
               <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Entrance Fees</h2>
                 <div className="space-y-2">
@@ -360,37 +332,40 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
 
-                {/* Cottage rates subsection */}
-                {cottageRates.length > 0 && (
-                  <>
-                    <h2 className="text-base font-semibold text-stone-900 mt-6 mb-3">Cottage Rates</h2>
-                    <div className="rounded-xl bg-stone-50 border border-stone-200 px-4 py-3 mb-3 flex items-center justify-between">
-                      <span className="text-sm text-stone-600">Price range</span>
-                      <span className="text-sm font-bold text-emerald-700">
-                        {formatCurrency(cottagePriceMin!)} – {formatCurrency(cottagePriceMax!)}
-                      </span>
-                    </div>
-                    <div className="space-y-2">
+            {/* Cottage Rates — separate card */}
+            {cottageRates.length > 0 && (
+              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100">
+                    <svg className="h-4 w-4 text-amber-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                    </svg>
+                  </div>
+                  <h2 className="text-base font-bold text-stone-900">Cottage Rates</h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-stone-200">
+                        <th className="text-left py-2 pr-4 text-xs font-bold text-stone-500 uppercase tracking-wide">Cottage Type</th>
+                        <th className="text-left py-2 pr-4 text-xs font-bold text-stone-500 uppercase tracking-wide">Capacity</th>
+                        <th className="text-right py-2 text-xs font-bold text-stone-500 uppercase tracking-wide">Rate (Per Day)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
                       {cottageRates.map((r: SpotFareRateItem) => (
-                        <div
-                          key={r.id}
-                          className="flex items-center justify-between py-2 border-b border-stone-100 last:border-0"
-                        >
-                          <div>
-                            <span className="text-sm font-medium text-stone-800">{r.label}</span>
-                            {r.description && (
-                              <p className="text-xs text-stone-500">{r.description}</p>
-                            )}
-                          </div>
-                          <span className="text-sm font-semibold text-stone-900">
-                            {formatCurrency(r.amount)}
-                          </span>
-                        </div>
+                        <tr key={r.id} className="border-b border-stone-100 last:border-0">
+                          <td className="py-3 pr-4 font-medium text-stone-900">{r.label}</td>
+                          <td className="py-3 pr-4 text-stone-500">{r.description ?? "—"}</td>
+                          <td className="py-3 text-right font-semibold text-emerald-700">{formatCurrency(r.amount)}</td>
+                        </tr>
                       ))}
-                    </div>
-                  </>
-                )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 

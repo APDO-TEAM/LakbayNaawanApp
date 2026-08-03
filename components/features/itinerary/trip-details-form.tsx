@@ -6,7 +6,7 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import {
   CalendarDays, MapPin, Users, Wallet,
   LocateFixed, ChevronRight, UtensilsCrossed, Car, CheckCircle2,
-  Minus, Plus, User, Phone, Bus, Lightbulb,
+  Minus, Plus, User, Phone, Lightbulb, Home,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -42,6 +42,7 @@ function TripSummarySidebar({
   groupSize,
   budget,
   includeMeals,
+  includeCottage,
   hasOwnVehicle,
   selectedDriver,
 }: {
@@ -50,6 +51,7 @@ function TripSummarySidebar({
   groupSize: number
   budget: number
   includeMeals: boolean
+  includeCottage: boolean
   hasOwnVehicle: boolean
   selectedDriver?: DriverOption | null
 }) {
@@ -85,6 +87,7 @@ function TripSummarySidebar({
             { icon: <Wallet className="h-3.5 w-3.5 text-violet-400" />, label: "Budget", value: budget > 0 ? formatCurrency(budget) : "—" },
             { icon: <UtensilsCrossed className="h-3.5 w-3.5 text-violet-400" />, label: "Include Meals", value: includeMeals ? "Yes" : "No" },
             { icon: <Car className="h-3.5 w-3.5 text-violet-400" />, label: "Transport", value: transportLabel },
+            { icon: <Home className="h-3.5 w-3.5 text-violet-400" />, label: "Cottage Recommendation", value: includeCottage ? "Enabled" : "Disabled" },
           ].map(({ icon, label, value }) => (
             <div key={label} className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs text-stone-500">
@@ -98,15 +101,21 @@ function TripSummarySidebar({
       </div>
 
       {/* Estimated Add-ons */}
-      {includeMeals && mealAddOn > 0 && (
+      {(includeMeals || includeCottage) && (
         <div className="rounded-2xl border border-stone-200 bg-white shadow-sm p-5">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-bold text-stone-600 uppercase tracking-wide">Estimated Add-ons</p>
-          </div>
-          <div className="flex items-center justify-between text-xs text-stone-500">
-            <span>Meals (₱250/person/day)</span>
-            <span className="font-semibold text-stone-700">{formatCurrency(mealAddOn)}</span>
-          </div>
+          <p className="text-xs font-bold text-stone-600 uppercase tracking-wide mb-3">Estimated Add-ons</p>
+          {includeMeals && mealAddOn > 0 && (
+            <div className="flex items-center justify-between text-xs text-stone-500 mb-2">
+              <span>Meals (₱250/person/day)</span>
+              <span className="font-semibold text-stone-700">{formatCurrency(mealAddOn)}</span>
+            </div>
+          )}
+          {includeCottage && (
+            <div className="flex items-center justify-between text-xs text-stone-500">
+              <span>Cottage Rental</span>
+              <span className="font-semibold text-amber-600">To be selected</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -168,6 +177,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const groupSize = watch("groupSize") ?? 1
   const numberOfDays = watch("numberOfDays") ?? 1
   const includeMeals = watch("includeMeals") ?? false
+  const includeCottage = watch("includeCottage") ?? false
   const startDate = watch("startDate")
 
   useEffect(() => {
@@ -514,9 +524,67 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
             </div>
           </div>
 
-          {/* 4. Transportation */}
+          {/* 4. Accommodation / Cottage Preference */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <SectionHeader num="4" label="Transportation (Suggested Driver)" sub="We will suggest available drivers for your trip. You can choose one later." color="#8b5cf6" />
+            <SectionHeader num="4" label="Accommodation / Cottage Preference" sub="Would you like cottage rental recommendations for destinations that offer cottages?" color="#f59e0b" />
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setValue("includeCottage", true)}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 transition-all cursor-pointer",
+                    includeCottage
+                      ? "border-amber-500 bg-amber-50 text-amber-700"
+                      : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
+                  )}
+                >
+                  <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl", includeCottage ? "bg-amber-100" : "bg-stone-100")}>
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                    </svg>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs font-semibold leading-tight">Yes, recommend cottages</p>
+                    <p className="text-[11px] opacity-70 mt-0.5">Show available cottage options for resorts</p>
+                  </div>
+                  {includeCottage && <CheckCircle2 className="h-4 w-4 text-amber-600" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setValue("includeCottage", false)}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 transition-all cursor-pointer",
+                    !includeCottage
+                      ? "border-stone-400 bg-stone-50 text-stone-700"
+                      : "border-stone-200 bg-stone-50 text-stone-500 hover:border-stone-300"
+                  )}
+                >
+                  <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl", !includeCottage ? "bg-stone-200" : "bg-stone-100")}>
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs font-semibold leading-tight">No, skip cottage</p>
+                    <p className="text-[11px] opacity-70 mt-0.5">Skip cottage rental options in the itinerary</p>
+                  </div>
+                  {!includeCottage && <CheckCircle2 className="h-4 w-4 text-stone-500" />}
+                </button>
+              </div>
+              {includeCottage && (
+                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 flex items-center gap-2">
+                  <span className="text-amber-400">ℹ</span>
+                  You can add or remove cottage rental later before generating your itinerary.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* 5. Transportation */}
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <SectionHeader num="5" label="Vehicle & Transport" sub="How would you like to travel around Naawan?" color="#8b5cf6" />
             <div className="p-5 space-y-4">
               {/* Yes/No cards */}
               <div className="grid grid-cols-2 gap-3">
@@ -681,6 +749,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
             groupSize={groupSize}
             budget={budget}
             includeMeals={includeMeals}
+            includeCottage={includeCottage}
             hasOwnVehicle={hasOwnVehicle}
             selectedDriver={selectedDriver}
           />
