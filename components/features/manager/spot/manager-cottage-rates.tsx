@@ -1,9 +1,8 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useRef } from "react"
 import { Home, Plus, Trash2, Save, Loader2, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { upsertManagerCottageRatesAction } from "@/app/manager/spot/actions"
 
 interface CottageRateRow {
@@ -18,6 +17,16 @@ interface ManagerCottageRatesProps {
 
 export function ManagerCottageRates({ initialRates }: ManagerCottageRatesProps) {
   const [isPending, startTransition] = useTransition()
+  const [count, setCount] = useState(initialRates.length)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState(false)
+
+  // labelRefs, descRefs, amountRefs indexed by row position
+  const labelRefs = useRef<(HTMLInputElement | null)[]>([])
+  const descRefs = useRef<(HTMLInputElement | null)[]>([])
+  const amountRefs = useRef<(HTMLInputElement | null)[]>([])
+
+  // Track which rows are removed (by original index) for dynamic rows
   const [rows, setRows] = useState<CottageRateRow[]>(() =>
     initialRates.map((r) => ({
       label: r.label,
@@ -25,8 +34,6 @@ export function ManagerCottageRates({ initialRates }: ManagerCottageRatesProps) 
       amount: String(r.amount),
     }))
   )
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
 
   function addRow() {
     setRows((prev) => [...prev, { label: "", description: "", amount: "" }])
@@ -38,31 +45,33 @@ export function ManagerCottageRates({ initialRates }: ManagerCottageRatesProps) 
     setSuccess(false)
   }
 
-  function setField(idx: number, field: keyof CottageRateRow, value: string) {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)))
-    setSuccess(false)
-  }
-
   function handleSave() {
     setError(null)
     setSuccess(false)
 
-    for (const row of rows) {
-      if (!row.label.trim()) {
+    // Read directly from DOM refs — bypasses any stale React state
+    const currentRows = rows.map((_, idx) => ({
+      label: (labelRefs.current[idx]?.value ?? "").trim(),
+      description: (descRefs.current[idx]?.value ?? "").trim(),
+      amount: (amountRefs.current[idx]?.value ?? "").replace(/,/g, "").trim(),
+    }))
+
+    for (const row of currentRows) {
+      if (!row.label) {
         setError("Each cottage rate must have a label.")
         return
       }
-      const amt = parseFloat(row.amount.replace(/,/g, "").trim())
-      if (!row.amount.trim() || isNaN(amt) || amt <= 0) {
+      const amt = parseFloat(row.amount)
+      if (!row.amount || isNaN(amt) || amt <= 0) {
         setError(`Invalid rate for "${row.label}". Enter a positive number.`)
         return
       }
     }
 
-    const payload = rows.map((r) => ({
-      label: r.label.trim(),
-      amount: parseFloat(r.amount.replace(/,/g, "").trim()),
-      description: r.description.trim() || undefined,
+    const payload = currentRows.map((r) => ({
+      label: r.label,
+      amount: parseFloat(r.amount),
+      description: r.description || undefined,
     }))
 
     startTransition(async () => {
@@ -107,24 +116,23 @@ export function ManagerCottageRates({ initialRates }: ManagerCottageRatesProps) 
             <div className="divide-y divide-stone-100">
               {rows.map((row, idx) => (
                 <div key={idx} className="grid grid-cols-[1fr_1fr_120px_40px] gap-3 px-4 py-3 items-center">
-                  <Input
-                    value={row.label}
-                    onChange={(e) => setField(idx, "label", e.target.value)}
+                  <input
+                    ref={(el) => { labelRefs.current[idx] = el }}
+                    defaultValue={row.label}
                     placeholder="e.g., Small Cottage"
-                    className="h-8 text-sm rounded-lg"
+                    className="h-8 w-full rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  <Input
-                    value={row.description}
-                    onChange={(e) => setField(idx, "description", e.target.value)}
+                  <input
+                    ref={(el) => { descRefs.current[idx] = el }}
+                    defaultValue={row.description}
                     placeholder="e.g., 2–4 persons"
-                    className="h-8 text-sm rounded-lg"
+                    className="h-8 w-full rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  <Input
-                    value={row.amount}
-                    onChange={(e) => setField(idx, "amount", e.target.value)}
+                  <input
+                    ref={(el) => { amountRefs.current[idx] = el }}
+                    defaultValue={row.amount}
                     placeholder="500"
-                    inputMode="decimal"
-                    className="h-8 text-sm rounded-lg"
+                    className="h-8 w-full rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <button
                     type="button"
