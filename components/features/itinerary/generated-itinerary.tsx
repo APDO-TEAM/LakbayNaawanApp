@@ -608,7 +608,7 @@ export function GeneratedItineraryView({
               </div>
 
               {/* B. Cottage Rental (Optional) */}
-              {itinerary.includeCottage && (
+              {(anyCottageAvailable || cottageTotal > 0) && (
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-1.5">
@@ -654,9 +654,7 @@ export function GeneratedItineraryView({
               <div className="border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">
-                      {itinerary.includeCottage ? "C" : "B"}
-                    </span>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">C</span>
                     <span className="text-xs font-bold text-stone-700">Transportation</span>
                   </div>
                   <span className="text-xs font-bold text-blue-600">
@@ -694,9 +692,7 @@ export function GeneratedItineraryView({
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">
-                        {itinerary.includeCottage ? "D" : "C"}
-                      </span>
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">D</span>
                       <span className="text-xs font-bold text-stone-700">Meals (Included)</span>
                     </div>
                     <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalMealCost)}</span>
@@ -718,7 +714,7 @@ export function GeneratedItineraryView({
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">
-                      {itinerary.includeCottage ? (itinerary.totalMealCost > 0 ? "E" : "D") : (itinerary.totalMealCost > 0 ? "D" : "C")}
+                      {itinerary.totalMealCost > 0 ? "E" : "D"}
                     </span>
                     <span className="text-xs font-bold text-stone-700">Other Expenses</span>
                     <span className="text-[10px] text-stone-400">(Optional)</span>

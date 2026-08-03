@@ -261,8 +261,8 @@ function ExpandedDay({ dayNumber, totalDays, date, stops, startingLocation, onCo
                 <div className="flex-1 min-w-0 pb-4 space-y-2">
                   <ItineraryStopCard stop={stop} stopNumber={idx + 1} departureTime={departureTime} />
 
-                  {/* Cottage rental UI (only when opted-in and spot has cottages) */}
-                  {cottageState?.includeCottage && stop.availableCottages.length > 0 && (() => {
+                  {/* Cottage rental UI (shown for any stop with available cottages) */}
+                  {cottageState && stop.availableCottages.length > 0 && (() => {
                     const selected = cottageState.selectedCottages[stop.spot.id]
                     return selected ? (
                       <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
