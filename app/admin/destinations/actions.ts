@@ -15,6 +15,7 @@ import {
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
 import { touristSpotSchema } from "@/lib/validations/tourist-spot.schema"
+import { getSpotFareRates, upsertSpotFareRates } from "@/lib/services/fare-rates.service"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -165,6 +166,37 @@ export async function setCoverImageAction(
 ): Promise<ActionResult<void>> {
   await requireAdminOrManager()
   await setCoverImage(spotId, imageId)
+  revalidatePath(`/admin/destinations/${spotId}/edit`)
+  revalidatePath("/destinations")
+  return { success: true, data: undefined }
+}
+
+const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
+
+export async function upsertAdminCottageRatesAction(
+  spotId: string,
+  cottageRates: { label: string; amount: number; description?: string }[]
+): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+
+  // Preserve existing non-cottage fare rates (entrance fees, etc.)
+  const existingRates = await getSpotFareRates(spotId)
+  const nonCottageRates = existingRates.filter(
+    (r) => !COTTAGE_KEYWORDS.some((k) => r.label.toLowerCase().includes(k))
+  )
+
+  await upsertSpotFareRates(spotId, [
+    ...nonCottageRates.map((r) => ({ label: r.label, amount: r.amount, description: r.description ?? undefined })),
+    ...cottageRates,
+  ])
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "TouristSpot",
+    entityId: spotId,
+    newValues: { cottageRatesCount: cottageRates.length } as Record<string, unknown>,
+  })
+
   revalidatePath(`/admin/destinations/${spotId}/edit`)
   revalidatePath("/destinations")
   return { success: true, data: undefined }

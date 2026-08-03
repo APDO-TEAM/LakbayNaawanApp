@@ -7,6 +7,7 @@ import { getAmenities } from "@/lib/services/amenities.service"
 import { getActivities } from "@/lib/services/activities.service"
 import { TouristSpotForm } from "@/components/features/admin/destinations/tourist-spot-form"
 import { SpotImageManager } from "@/components/features/admin/destinations/spot-image-manager"
+import { AdminCottageRates } from "@/components/features/admin/destinations/admin-cottage-rates"
 import type { SpotStatus } from "@/types/spot"
 
 type SpotAmenityItem = NonNullable<Awaited<ReturnType<typeof getSpotById>>>["amenities"][number]
@@ -33,6 +34,11 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
   ])
 
   if (!spot) notFound()
+
+  const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
+  const cottageRates = spot.fareRates.filter((r) =>
+    COTTAGE_KEYWORDS.some((k) => r.label.toLowerCase().includes(k))
+  )
 
   const defaultValues = {
     name: spot.name,
@@ -71,6 +77,7 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
         description="Update the details for this tourist spot."
       />
       <SpotImageManager spotId={id} images={spot.images} />
+      <AdminCottageRates spotId={id} initialRates={cottageRates} />
       <TouristSpotForm
         mode="edit"
         spotId={id}
