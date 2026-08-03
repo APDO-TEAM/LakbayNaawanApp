@@ -6,6 +6,7 @@ import { getManagerSpot } from "@/lib/auth/ownership"
 import { updateSpot } from "@/lib/services/tourist-spots.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { managerSpotUpdateSchema } from "@/lib/validations/feedback.schema"
+import { getSpotFareRates, upsertSpotFareRates } from "@/lib/services/fare-rates.service"
 import {
   uploadSpotImageAction,
   deleteSpotImageAction,
@@ -38,6 +39,38 @@ export async function updateManagerSpotAction(
     entity: "TouristSpot",
     entityId: spot.id,
     newValues: parsed.data as Record<string, unknown>,
+  })
+
+  revalidatePath("/manager/spot")
+  revalidatePath(`/destinations/${spot.slug}`)
+  return { success: true, data: undefined }
+}
+
+const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
+
+export async function upsertManagerCottageRatesAction(
+  cottageRates: { label: string; amount: number; description?: string }[]
+): Promise<ActionResult<void>> {
+  const session = await requireManager()
+  const spot = await getManagerSpot()
+  if (!spot) return { success: false, error: "No tourist spot assigned to your account." }
+
+  // Preserve existing non-cottage fare rates (e.g., entrance fees)
+  const existingRates = await getSpotFareRates(spot.id)
+  const nonCottageRates = existingRates.filter(
+    (r) => !COTTAGE_KEYWORDS.some((k) => r.label.toLowerCase().includes(k))
+  )
+
+  await upsertSpotFareRates(spot.id, [
+    ...nonCottageRates.map((r) => ({ label: r.label, amount: r.amount, description: r.description ?? undefined })),
+    ...cottageRates,
+  ])
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "TouristSpot",
+    entityId: spot.id,
+    newValues: { cottageRatesCount: cottageRates.length } as Record<string, unknown>,
   })
 
   revalidatePath("/manager/spot")

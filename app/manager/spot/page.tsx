@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { formatNumber } from "@/lib/utils/format"
 import { ManagerSpotForm } from "@/components/features/manager/spot/manager-spot-form"
 import { ManagerImageManager } from "@/components/features/manager/spot/manager-image-manager"
+import { ManagerCottageRates } from "@/components/features/manager/spot/manager-cottage-rates"
 
 export const metadata: Metadata = {
   title: "My Tourist Spot",
@@ -56,6 +57,11 @@ export default async function ManagerSpotPage() {
     safetyNotes: spot.safetyNotes ?? undefined,
     travelTips: spot.travelTips ?? undefined,
   }
+
+  const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
+  const cottageRates = spot.fareRates.filter((r) =>
+    COTTAGE_KEYWORDS.some((k) => r.label.toLowerCase().includes(k))
+  )
 
   return (
     <div className="space-y-8">
@@ -139,6 +145,9 @@ export default async function ManagerSpotPage() {
 
       {/* Image Manager */}
       <ManagerImageManager spotId={spot.id} images={spot.images} />
+
+      {/* Cottage Rates */}
+      <ManagerCottageRates initialRates={cottageRates} />
 
       {/* Edit form */}
       <div>

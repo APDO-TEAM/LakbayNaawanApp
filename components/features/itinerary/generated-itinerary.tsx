@@ -63,6 +63,7 @@ export function GeneratedItineraryView({
 
   const cottageModalStop = itinerary.stops.find((s) => s.spot.id === cottageModalSpotId)
   const cottageTotal = Object.values(selectedCottages).reduce((sum, c) => sum + c.ratePerDay * itinerary.numberOfDays, 0)
+  const anyCottageAvailable = itinerary.stops.some((s) => s.availableCottages.length > 0)
 
   function openCottageModal(spotId: string) {
     setPendingCottageChoice(selectedCottages[spotId]?.id ?? null)
@@ -620,7 +621,11 @@ export function GeneratedItineraryView({
                     </span>
                   </div>
                   {cottageTotal === 0 ? (
-                    <p className="pl-6 text-xs text-stone-400">No cottage selected yet. Add one from the timeline above.</p>
+                    <p className="pl-6 text-xs text-stone-400">
+                      {anyCottageAvailable
+                        ? "Add one from the timeline above."
+                        : "None of the selected destinations currently offer cottage rentals."}
+                    </p>
                   ) : (
                     <div className="space-y-1 pl-6 text-xs text-stone-500">
                       <div className="grid grid-cols-[1fr_auto_auto] gap-x-2 font-semibold text-stone-600 text-[10px] uppercase tracking-wide pb-1 border-b border-stone-100">
