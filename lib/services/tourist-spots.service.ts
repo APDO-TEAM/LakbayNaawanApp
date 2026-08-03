@@ -205,6 +205,7 @@ export async function updateSpot(
     googleMapsUrl?: string | null
     safetyNotes?: string | null
     travelTips?: string | null
+    rulesAndRegulations?: string | null
     amenityIds?: string[]
     activityIds?: string[]
     status?: SpotStatus

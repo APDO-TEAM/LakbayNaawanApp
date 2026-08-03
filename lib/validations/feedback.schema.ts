@@ -19,6 +19,7 @@ export const managerSpotUpdateSchema = z.object({
   googleMapsUrl: z.union([z.literal(""), z.string().url()]).optional(),
   safetyNotes: z.string().optional(),
   travelTips: z.string().optional(),
+  rulesAndRegulations: z.string().optional(),
 })
 
 export type ManagerSpotUpdateInput = z.infer<typeof managerSpotUpdateSchema>

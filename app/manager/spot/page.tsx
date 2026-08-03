@@ -56,6 +56,7 @@ export default async function ManagerSpotPage() {
     googleMapsUrl: spot.googleMapsUrl ?? undefined,
     safetyNotes: spot.safetyNotes ?? undefined,
     travelTips: spot.travelTips ?? undefined,
+    rulesAndRegulations: spot.rulesAndRegulations ?? undefined,
   }
 
   const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
