@@ -130,9 +130,8 @@ export function ManagerCottageRates({ initialRates }: ManagerCottageRatesProps) 
                     className="h-8 text-sm rounded-lg"
                   />
                   <Input
-                    type="number"
-                    min="0"
-                    step="50"
+                    type="text"
+                    inputMode="decimal"
                     value={row.amount}
                     onChange={(e) => updateRow(row._key, "amount", e.target.value)}
                     placeholder="500"
