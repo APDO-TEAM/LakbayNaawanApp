@@ -1,9 +1,11 @@
 import NextAuth from "next-auth"
 import { PrismaAdapter } from "@auth/prisma-adapter"
 import Credentials from "next-auth/providers/credentials"
+import { headers } from "next/headers"
 import { prisma } from "@/lib/db/prisma"
 import { compare } from "bcryptjs"
 import { z } from "zod"
+import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -13,6 +15,7 @@ const credentialsSchema = z.object({
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "jwt" },
+  trustHost: true,
   pages: {
     signIn: "/login",
   },
@@ -42,6 +45,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         const parsed = credentialsSchema.safeParse(credentials)
         if (!parsed.success) return null
+
+        const headersList = await headers()
+        const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
+        const rl = rateLimit(`login:${ip}`, RATE_LIMITS.LOGIN_ATTEMPT)
+        if (!rl.allowed) {
+          console.warn("[auth] Rate limit hit for login attempt", { ip })
+          return null
+        }
 
         let user
         try {

@@ -76,7 +76,7 @@ export function SpotImageManager({ spotId, images: initialImages }: SpotImageMan
 
   function handleDelete(imageId: string, imageUrl: string) {
     startTransition(async () => {
-      await deleteSpotImageAction(imageId, imageUrl)
+      await deleteSpotImageAction(spotId, imageId, imageUrl)
       router.refresh()
     })
   }

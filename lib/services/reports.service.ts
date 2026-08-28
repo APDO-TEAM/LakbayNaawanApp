@@ -125,10 +125,11 @@ export async function getDestinationPerformance(limit = 10) {
 
 // ─── Feedback summary ─────────────────────────────────────────────────────────
 
-export async function getFeedbackSummary(dateFrom?: Date, dateTo?: Date) {
-  const where = dateFrom && dateTo
-    ? { createdAt: { gte: dateFrom, lte: dateTo } }
-    : undefined
+export async function getFeedbackSummary(dateFrom?: Date, dateTo?: Date, spotId?: string) {
+  const where = {
+    ...(dateFrom && dateTo ? { createdAt: { gte: dateFrom, lte: dateTo } } : undefined),
+    ...(spotId ? { spotId } : undefined),
+  }
 
   const [total, bysentiment, avg, bySpot] = await Promise.all([
     prisma.feedback.count({ where }),
@@ -165,10 +166,11 @@ export async function getFeedbackSummary(dateFrom?: Date, dateTo?: Date) {
 
 // ─── Demographic summary ──────────────────────────────────────────────────────
 
-export async function getDemographicSummary(dateFrom?: Date, dateTo?: Date) {
-  const where = dateFrom && dateTo
-    ? { visitedAt: { gte: dateFrom, lte: dateTo } }
-    : undefined
+export async function getDemographicSummary(dateFrom?: Date, dateTo?: Date, spotId?: string) {
+  const where = {
+    ...(dateFrom && dateTo ? { visitedAt: { gte: dateFrom, lte: dateTo } } : undefined),
+    ...(spotId ? { spotId } : undefined),
+  }
 
   const [bySource, genderResult, residenceData] = await Promise.all([
     prisma.visitorLog.groupBy({
@@ -317,8 +319,8 @@ export async function generateTourismReport(filters: ReportFilters) {
         _sum: { groupSize: true, maleCount: true, femaleCount: true },
         _avg: { groupSize: true },
       }),
-      getDemographicSummary(dateFrom, dateTo),
-      getFeedbackSummary(dateFrom, dateTo),
+      getDemographicSummary(dateFrom, dateTo, filters.spotId),
+      getFeedbackSummary(dateFrom, dateTo, filters.spotId),
       getItinerarySummary(),
       getDestinationPerformance(5),
     ])

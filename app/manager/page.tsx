@@ -73,7 +73,7 @@ export default async function ManagerDashboardPage() {
     getManagerSpotAnalytics(spot.id),
     getVisitorLogs({ spotId: spot.id, page: 1, pageSize: 5 }),
     getFeedback({ spotId: spot.id, page: 1, pageSize: 5 }),
-    getDemographicSummary(),
+    getDemographicSummary(undefined, undefined, spot.id),
     getPeakHourData(spot.id),
     getPeakDayData(spot.id),
   ])

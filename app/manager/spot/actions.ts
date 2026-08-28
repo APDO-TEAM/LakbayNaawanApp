@@ -99,7 +99,7 @@ export async function managerDeleteImageAction(
   if (!spot || spot.id !== spotId) {
     return { success: false, error: "Unauthorized." }
   }
-  return deleteSpotImageAction(imageId, imageUrl)
+  return deleteSpotImageAction(spotId, imageId, imageUrl)
 }
 
 export async function managerSetCoverAction(

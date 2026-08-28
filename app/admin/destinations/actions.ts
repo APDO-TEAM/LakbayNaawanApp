@@ -150,11 +150,12 @@ export async function addSpotImageUrlAction(
 }
 
 export async function deleteSpotImageAction(
+  spotId: string,
   imageId: string,
   imageUrl: string
 ): Promise<ActionResult<void>> {
   await requireAdminOrManager()
-  await deleteSpotImage(imageId)
+  await deleteSpotImage(spotId, imageId)
   await deleteImage(imageUrl)
   revalidatePath("/admin/destinations")
   return { success: true, data: undefined }

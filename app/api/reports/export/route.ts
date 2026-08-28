@@ -219,6 +219,7 @@ export async function GET(_req: NextRequest) {
       type: "CUSTOM",
       dateFrom: dateFrom ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0],
       dateTo: dateTo ?? new Date().toISOString().split("T")[0],
+      spotId,
     })
 
     const ws = workbook.addWorksheet("Tourism Report")

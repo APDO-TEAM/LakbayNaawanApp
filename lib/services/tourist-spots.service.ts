@@ -265,11 +265,22 @@ export async function addSpotImage(data: {
   return prisma.touristSpotImage.create({ data })
 }
 
-export async function deleteSpotImage(imageId: string) {
-  return prisma.touristSpotImage.delete({ where: { id: imageId } })
+export async function deleteSpotImage(spotId: string, imageId: string) {
+  const result = await prisma.touristSpotImage.deleteMany({
+    where: { id: imageId, spotId },
+  })
+  if (result.count === 0) {
+    throw new Error("Image not found for this spot.")
+  }
 }
 
 export async function setCoverImage(spotId: string, imageId: string) {
+  const image = await prisma.touristSpotImage.findFirst({
+    where: { id: imageId, spotId },
+  })
+  if (!image) {
+    throw new Error("Image not found for this spot.")
+  }
   await prisma.touristSpotImage.updateMany({
     where: { spotId },
     data: { isCover: false },
@@ -278,14 +289,10 @@ export async function setCoverImage(spotId: string, imageId: string) {
     where: { id: imageId },
     data: { isCover: true },
   })
-  // Update spot coverImage URL
-  const image = await prisma.touristSpotImage.findUnique({ where: { id: imageId } })
-  if (image) {
-    await prisma.touristSpot.update({
-      where: { id: spotId },
-      data: { coverImage: image.url },
-    })
-  }
+  await prisma.touristSpot.update({
+    where: { id: spotId },
+    data: { coverImage: image.url },
+  })
 }
 
 export async function getSpotImages(spotId: string) {
