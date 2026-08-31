@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { getDiningById } from "@/lib/services/dining.service"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
 import { DiningImageManager } from "@/components/features/admin/dining/dining-image-manager"
-import type { DiningCategory, DiningPriceRange, DiningAvailability } from "@prisma/client"
+import type { DiningCategory, DiningAvailability } from "@prisma/client"
 
 interface EditDiningPageProps {
   params: Promise<{ id: string }>
@@ -34,8 +34,9 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
     barangay: dining.barangay ?? undefined,
     lat: dining.lat ?? undefined,
     lng: dining.lng ?? undefined,
-    category: dining.category as DiningCategory,
-    priceRange: dining.priceRange as DiningPriceRange,
+    recommendedMeals: dining.recommendedMeals as DiningCategory[],
+    priceMin: dining.priceMin ?? undefined,
+    priceMax: dining.priceMax ?? undefined,
     availability: dining.availability as DiningAvailability,
     contactPhone: dining.contactPhone ?? undefined,
     website: dining.website ?? undefined,
@@ -66,6 +67,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
         mode="edit"
         diningId={id}
         defaultValues={defaultValues}
+        coverImage={dining.coverImage}
       />
     </div>
   )

@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
-import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react"
+import { Loader2, AlertCircle, CheckCircle2, UtensilsCrossed, Globe, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -20,8 +21,8 @@ import { Separator } from "@/components/ui/separator"
 import {
   diningSchema,
   type DiningInput,
-  DINING_CATEGORY_LABELS,
-  DINING_PRICE_LABELS,
+  DINING_MEALS,
+  DINING_MEAL_LABELS,
   DINING_AVAILABILITY_LABELS,
 } from "@/lib/validations/dining.schema"
 import { slugify } from "@/lib/utils/format"
@@ -31,9 +32,10 @@ interface DiningFormProps {
   mode: "create" | "edit"
   diningId?: string
   defaultValues?: Partial<DiningInput>
+  coverImage?: string | null
 }
 
-export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
+export function DiningForm({ mode, diningId, defaultValues, coverImage }: DiningFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
@@ -50,8 +52,7 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(diningSchema) as any,
     defaultValues: {
-      category: "ALL_DAY",
-      priceRange: "BUDGET",
+      recommendedMeals: [],
       availability: "AVAILABLE",
       featured: false,
       ...defaultValues,
@@ -59,6 +60,12 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
   })
 
   const nameValue = watch("name")
+  const shortDescValue = watch("shortDesc")
+  const recommendedMealsValue = watch("recommendedMeals") ?? []
+  const priceMinValue = watch("priceMin")
+  const priceMaxValue = watch("priceMax")
+  const facebookUrlValue = watch("facebookUrl")
+  const googleMapsUrlValue = watch("googleMapsUrl")
 
   function handleNameBlur() {
     if (!defaultValues?.slug) {
@@ -108,6 +115,9 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
         </div>
       )}
 
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div className="lg:col-span-2 space-y-6">
+
       {/* Basic Information */}
       <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
         <h2 className="font-semibold text-stone-900">Basic Information</h2>
@@ -153,58 +163,72 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
         </div>
       </div>
 
-      {/* Category, Price, Status */}
+      {/* Recommended Meals, Price, Status */}
       <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Category & Status</h2>
+        <h2 className="font-semibold text-stone-900">Recommended Meals & Status</h2>
         <Separator />
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {/* Category */}
-          <div className="space-y-1.5">
-            <Label>Category <span className="text-red-500">*</span></Label>
-            <Controller
-              name="category"
-              control={control}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(DINING_CATEGORY_LABELS).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {err("category") && <p className="text-xs text-red-600">{err("category")}</p>}
-          </div>
+        {/* Recommended Meals */}
+        <div className="space-y-1.5">
+          <Label>Recommended For <span className="text-red-500">*</span></Label>
+          <p className="text-xs text-stone-500">Select all that apply. This determines when this place appears in recommendations.</p>
+          <Controller
+            name="recommendedMeals"
+            control={control}
+            render={({ field }) => (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {DINING_MEALS.map((meal) => {
+                  const checked = (field.value ?? []).includes(meal)
+                  return (
+                    <button
+                      key={meal}
+                      type="button"
+                      onClick={() =>
+                        field.onChange(
+                          checked
+                            ? field.value.filter((m: string) => m !== meal)
+                            : [...(field.value ?? []), meal]
+                        )
+                      }
+                      className={`rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${
+                        checked
+                          ? "bg-emerald-600 border-emerald-600 text-white"
+                          : "bg-white border-stone-200 text-stone-600 hover:border-emerald-300"
+                      }`}
+                    >
+                      {DINING_MEAL_LABELS[meal]}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          />
+          {err("recommendedMeals") && <p className="text-xs text-red-600">{err("recommendedMeals")}</p>}
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Price Range */}
           <div className="space-y-1.5">
-            <Label>Price Range <span className="text-red-500">*</span></Label>
-            <Controller
-              name="priceRange"
-              control={control}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select price range" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(DINING_PRICE_LABELS).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+            <Label htmlFor="priceMin">Min Price (₱, per person) <span className="text-red-500">*</span></Label>
+            <Input
+              id="priceMin"
+              type="number"
+              min={0}
+              placeholder="e.g. 165"
+              {...register("priceMin", { valueAsNumber: true })}
             />
-            {err("priceRange") && <p className="text-xs text-red-600">{err("priceRange")}</p>}
+            {err("priceMin") && <p className="text-xs text-red-600">{err("priceMin")}</p>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="priceMax">Max Price (₱, per person) <span className="text-red-500">*</span></Label>
+            <Input
+              id="priceMax"
+              type="number"
+              min={0}
+              placeholder="e.g. 330"
+              {...register("priceMax", { valueAsNumber: true })}
+            />
+            {err("priceMax") && <p className="text-xs text-red-600">{err("priceMax")}</p>}
           </div>
 
           {/* Availability */}
@@ -350,6 +374,61 @@ export function DiningForm({ mode, diningId, defaultValues }: DiningFormProps) {
             {...register("notes")}
           />
         </div>
+      </div>
+
+      </div>
+
+      {/* Live preview */}
+      <div className="lg:col-span-1 lg:sticky lg:top-6">
+        <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+          <div className="relative h-36 bg-stone-100">
+            {coverImage ? (
+              <Image src={coverImage} alt={nameValue || "Preview"} fill className="object-cover" sizes="360px" />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-stone-300">
+                <UtensilsCrossed className="h-8 w-8" />
+                <span className="text-[11px] text-stone-400">
+                  {mode === "create" ? "Photo added after creation" : "No photo yet"}
+                </span>
+              </div>
+            )}
+            {recommendedMealsValue.length > 0 && (
+              <div className="absolute top-2 left-2 flex flex-wrap gap-1">
+                {recommendedMealsValue.map((meal: string) => (
+                  <span key={meal} className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-stone-700">
+                    {DINING_MEAL_LABELS[meal as keyof typeof DINING_MEAL_LABELS]}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="p-4">
+            <p className="text-xs font-medium text-stone-400 mb-1">PREVIEW — how it appears in suggestions</p>
+            <h3 className="font-bold text-stone-900 leading-tight">{nameValue || "Restaurant Name"}</h3>
+            <p className="text-sm text-stone-500 mt-1 line-clamp-2">
+              {shortDescValue || "A short description will appear here."}
+            </p>
+            {(priceMinValue || priceMaxValue) ? (
+              <p className="text-sm font-medium text-stone-700 mt-3">
+                ₱{priceMinValue || 0} – ₱{priceMaxValue || 0} <span className="text-stone-400 font-normal">per person</span>
+              </p>
+            ) : null}
+            <div className="flex items-center gap-2 mt-3">
+              {facebookUrlValue && (
+                <span className="flex items-center gap-1 rounded-lg bg-sky-50 border border-sky-200 px-2 py-1 text-[11px] font-semibold text-sky-700">
+                  <Globe className="h-3 w-3" /> Facebook
+                </span>
+              )}
+              {googleMapsUrlValue && (
+                <span className="flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-700">
+                  <MapPin className="h-3 w-3" /> Maps
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
       </div>
 
       <div className="flex items-center justify-between gap-4 pt-2">

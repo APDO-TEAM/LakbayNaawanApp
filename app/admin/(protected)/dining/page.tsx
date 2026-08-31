@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Plus, UtensilsCrossed } from "lucide-react"
+import Image from "next/image"
+import { Plus, UtensilsCrossed, Globe, MapPin } from "lucide-react"
 import { getDiningEstablishments } from "@/lib/services/dining.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
@@ -15,12 +16,12 @@ import {
 import { EmptyState } from "@/components/shared/empty-state"
 import {
   DiningAvailabilityBadge,
-  DiningCategoryBadge,
-  DiningPriceBadge,
+  DiningMealBadges,
+  DiningPriceRangeText,
 } from "@/components/features/admin/dining/dining-status-badge"
 import { DiningTableActions } from "@/components/features/admin/dining/dining-table-actions"
 import { DiningFilter } from "./dining-filter"
-import type { DiningAvailability, DiningCategory, DiningPriceRange } from "@prisma/client"
+import type { DiningAvailability, DiningCategory } from "@prisma/client"
 
 export const metadata: Metadata = {
   title: "Dining Management",
@@ -30,8 +31,7 @@ export const metadata: Metadata = {
 interface DiningPageProps {
   searchParams: Promise<{
     search?: string
-    category?: string
-    priceRange?: string
+    meal?: string
     availability?: string
     page?: string
   }>
@@ -43,8 +43,7 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
 
   const { establishments, total, totalPages } = await getDiningEstablishments({
     search: params.search,
-    category: params.category as DiningCategory | undefined,
-    priceRange: params.priceRange as DiningPriceRange | undefined,
+    meal: params.meal as DiningCategory | undefined,
     availability: (params.availability as DiningAvailability | "ALL") ?? "ALL",
     page,
     pageSize: 20,
@@ -81,17 +80,29 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
           <Table>
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
+                <TableHead className="text-stone-600 w-16" />
                 <TableHead className="text-stone-600">Name</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Category</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Price</TableHead>
+                <TableHead className="text-stone-600 hidden md:table-cell">Recommended Meals</TableHead>
+                <TableHead className="text-stone-600 hidden md:table-cell">Price Range</TableHead>
+                <TableHead className="text-stone-600 hidden lg:table-cell">Links</TableHead>
                 <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Location</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {establishments.map((item) => (
                 <TableRow key={item.id} className="hover:bg-stone-50">
+                  <TableCell>
+                    <div className="relative h-10 w-10 rounded-lg overflow-hidden bg-stone-100 shrink-0">
+                      {item.coverImage ? (
+                        <Image src={item.coverImage} alt={item.name} fill className="object-cover" sizes="40px" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <UtensilsCrossed className="h-4 w-4 text-stone-300" />
+                        </div>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <div>
                       <p className="text-sm font-medium text-stone-900">{item.name}</p>
@@ -101,18 +112,28 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
                     </div>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <DiningCategoryBadge category={item.category as DiningCategory} />
+                    <DiningMealBadges meals={item.recommendedMeals as DiningCategory[]} />
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <DiningPriceBadge priceRange={item.priceRange as DiningPriceRange} />
+                    <DiningPriceRangeText priceMin={item.priceMin} priceMax={item.priceMax} />
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">
+                    <div className="flex items-center gap-2">
+                      {item.facebookUrl && (
+                        <a href={item.facebookUrl} target="_blank" rel="noopener noreferrer" className="text-sky-600 hover:text-sky-800" aria-label="Facebook">
+                          <Globe className="h-4 w-4" />
+                        </a>
+                      )}
+                      {item.googleMapsUrl && (
+                        <a href={item.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:text-emerald-800" aria-label="Google Maps">
+                          <MapPin className="h-4 w-4" />
+                        </a>
+                      )}
+                      {!item.facebookUrl && !item.googleMapsUrl && <span className="text-xs text-stone-400">—</span>}
+                    </div>
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
                     <DiningAvailabilityBadge availability={item.availability as DiningAvailability} />
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-500">
-                    <span className="text-xs truncate max-w-[160px] block">
-                      {item.barangay ? `${item.barangay}, ` : ""}Naawan
-                    </span>
                   </TableCell>
                   <TableCell>
                     <DiningTableActions

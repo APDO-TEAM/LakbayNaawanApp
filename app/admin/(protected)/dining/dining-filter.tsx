@@ -44,33 +44,17 @@ export function DiningFilter() {
       </div>
 
       <Select
-        defaultValue={searchParams.get("category") ?? "ALL"}
-        onValueChange={(v) => updateParam("category", v)}
+        defaultValue={searchParams.get("meal") ?? "ALL"}
+        onValueChange={(v) => updateParam("meal", v)}
       >
         <SelectTrigger className="w-full sm:w-[160px] rounded-xl">
-          <SelectValue placeholder="All Categories" />
+          <SelectValue placeholder="All Meals" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="ALL">All Categories</SelectItem>
+          <SelectItem value="ALL">All Meals</SelectItem>
           <SelectItem value="BREAKFAST">Breakfast</SelectItem>
           <SelectItem value="LUNCH">Lunch</SelectItem>
           <SelectItem value="DINNER">Dinner</SelectItem>
-          <SelectItem value="ALL_DAY">All Day</SelectItem>
-        </SelectContent>
-      </Select>
-
-      <Select
-        defaultValue={searchParams.get("priceRange") ?? "ALL"}
-        onValueChange={(v) => updateParam("priceRange", v)}
-      >
-        <SelectTrigger className="w-full sm:w-[160px] rounded-xl">
-          <SelectValue placeholder="All Prices" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="ALL">All Prices</SelectItem>
-          <SelectItem value="BUDGET">Budget</SelectItem>
-          <SelectItem value="MID">Mid-range</SelectItem>
-          <SelectItem value="HIGH">High-end</SelectItem>
         </SelectContent>
       </Select>
 

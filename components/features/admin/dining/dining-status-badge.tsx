@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge"
-import type { DiningAvailability, DiningCategory, DiningPriceRange } from "@prisma/client"
+import { DINING_MEAL_LABELS } from "@/lib/validations/dining.schema"
+import type { DiningAvailability, DiningCategory } from "@prisma/client"
 
 interface DiningAvailabilityBadgeProps {
   availability: DiningAvailability
@@ -21,41 +22,39 @@ export function DiningAvailabilityBadge({ availability }: DiningAvailabilityBadg
   )
 }
 
-interface DiningCategoryBadgeProps {
-  category: DiningCategory
+interface DiningMealBadgesProps {
+  meals: DiningCategory[]
 }
 
-const CATEGORY_CONFIG: Record<DiningCategory, { label: string; className: string }> = {
-  BREAKFAST: { label: "Breakfast", className: "bg-amber-100 text-amber-700 border-amber-200" },
-  LUNCH: { label: "Lunch", className: "bg-orange-100 text-orange-700 border-orange-200" },
-  DINNER: { label: "Dinner", className: "bg-violet-100 text-violet-700 border-violet-200" },
-  ALL_DAY: { label: "All Day", className: "bg-blue-100 text-blue-700 border-blue-200" },
+const MEAL_CONFIG: Record<DiningCategory, { className: string }> = {
+  BREAKFAST: { className: "bg-amber-100 text-amber-700 border-amber-200" },
+  LUNCH: { className: "bg-orange-100 text-orange-700 border-orange-200" },
+  DINNER: { className: "bg-violet-100 text-violet-700 border-violet-200" },
 }
 
-export function DiningCategoryBadge({ category }: DiningCategoryBadgeProps) {
-  const config = CATEGORY_CONFIG[category]
+export function DiningMealBadges({ meals }: DiningMealBadgesProps) {
+  if (meals.length === 0) return <span className="text-xs text-stone-400">—</span>
   return (
-    <Badge variant="outline" className={`rounded-full text-xs ${config.className}`}>
-      {config.label}
-    </Badge>
+    <div className="flex flex-wrap gap-1">
+      {meals.map((meal) => (
+        <Badge key={meal} variant="outline" className={`rounded-full text-xs ${MEAL_CONFIG[meal].className}`}>
+          {DINING_MEAL_LABELS[meal]}
+        </Badge>
+      ))}
+    </div>
   )
 }
 
-interface DiningPriceBadgeProps {
-  priceRange: DiningPriceRange
+interface DiningPriceRangeProps {
+  priceMin: number | null
+  priceMax: number | null
 }
 
-const PRICE_CONFIG: Record<DiningPriceRange, { label: string; className: string }> = {
-  BUDGET: { label: "Budget", className: "bg-emerald-100 text-emerald-700 border-emerald-200" },
-  MID: { label: "Mid-range", className: "bg-sky-100 text-sky-700 border-sky-200" },
-  HIGH: { label: "High-end", className: "bg-rose-100 text-rose-700 border-rose-200" },
-}
-
-export function DiningPriceBadge({ priceRange }: DiningPriceBadgeProps) {
-  const config = PRICE_CONFIG[priceRange]
+export function DiningPriceRangeText({ priceMin, priceMax }: DiningPriceRangeProps) {
+  if (priceMin == null || priceMax == null) return <span className="text-xs text-stone-400">—</span>
   return (
-    <Badge variant="outline" className={`rounded-full text-xs ${config.className}`}>
-      {config.label}
-    </Badge>
+    <span className="text-xs font-medium text-stone-700">
+      ₱{priceMin}–₱{priceMax} <span className="text-stone-400 font-normal">/ person</span>
+    </span>
   )
 }

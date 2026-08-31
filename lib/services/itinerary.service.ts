@@ -55,7 +55,6 @@ export interface DiningRecommendation {
   description: string
   bestTime: string
   priceRange: string
-  estimatedCost: number
   spotId?: string
   slug?: string
 }
@@ -193,28 +192,23 @@ async function generateDiningRecommendations(
     where: { availability: "AVAILABLE" },
     select: {
       id: true, name: true, slug: true, shortDesc: true,
-      category: true, priceRange: true, facebookUrl: true,
+      recommendedMeals: true, priceMin: true, priceMax: true, facebookUrl: true,
     },
     orderBy: [{ featured: "desc" }, { rating: "desc" }],
     take: 9,
   })
 
-  // Map category to meal slot
+  // Map recommended meals to meal slot
   const bySlot: Record<"Breakfast" | "Lunch" | "Dinner", typeof realDining> = {
-    Breakfast: realDining.filter((d) => d.category === "BREAKFAST" || d.category === "ALL_DAY"),
-    Lunch: realDining.filter((d) => d.category === "LUNCH" || d.category === "ALL_DAY"),
-    Dinner: realDining.filter((d) => d.category === "DINNER" || d.category === "ALL_DAY"),
+    Breakfast: realDining.filter((d) => d.recommendedMeals.includes("BREAKFAST")),
+    Lunch: realDining.filter((d) => d.recommendedMeals.includes("LUNCH")),
+    Dinner: realDining.filter((d) => d.recommendedMeals.includes("DINNER")),
   }
 
   const budgetPerMeal = Math.round((budget / numberOfDays / groupSize) * 0.33)
 
   // If we have enough real records, skip Gemini entirely
   if (bySlot.Breakfast.length > 0 && bySlot.Lunch.length > 0 && bySlot.Dinner.length > 0) {
-    const priceRangeLabel = (pr: string) =>
-      pr === "BUDGET" ? `₱${Math.round(budgetPerMeal * 0.5)}-${budgetPerMeal}`
-        : pr === "MID" ? `₱${budgetPerMeal}-${Math.round(budgetPerMeal * 1.5)}`
-        : `₱${Math.round(budgetPerMeal * 1.5)}-${Math.round(budgetPerMeal * 2.5)}`
-
     // Pick different establishments for each meal to avoid repeating the same place
     const usedIds = new Set<string>()
     const pickUnique = (slot: "Breakfast" | "Lunch" | "Dinner") => {
@@ -227,15 +221,13 @@ async function generateDiningRecommendations(
     return (["Breakfast", "Lunch", "Dinner"] as const).map((meal) => {
       const d = pickUnique(meal)
       const bestTime = meal === "Breakfast" ? "7:00 AM" : meal === "Lunch" ? "12:00 PM" : "6:30 PM"
-      const multiplier = meal === "Breakfast" ? 1 : meal === "Lunch" ? 1.2 : 1.5
       return {
         meal,
         name: d.name,
         cuisine: "Filipino Local",
         description: d.shortDesc,
         bestTime,
-        priceRange: priceRangeLabel(d.priceRange),
-        estimatedCost: Math.round(budgetPerMeal * multiplier) * groupSize,
+        priceRange: d.priceMin != null && d.priceMax != null ? `₱${d.priceMin}-${d.priceMax}` : "Varies",
         spotId: d.id,
         slug: d.slug,
       }
@@ -280,8 +272,7 @@ Each object must have:
 - cuisine: cuisine type (e.g. "Filipino Breakfast", "Filipino Grilled", "Local Delicacies")
 - description: 1 sentence describing the food experience (max 15 words)
 - bestTime: time string e.g. "7:30 AM"
-- priceRange: e.g. "₱80-150"
-- estimatedCostPerPerson: number (PHP)`
+- priceRange: e.g. "₱80-150"`
 
     try {
       const response = await ai.models.generateContent({ model: "gemini-2.5-flash", contents: prompt })
@@ -294,7 +285,6 @@ Each object must have:
         description: string
         bestTime: string
         priceRange: string
-        estimatedCostPerPerson: number
       }>
 
       return parsed.map((d) => {
@@ -306,7 +296,6 @@ Each object must have:
           description: d.description,
           bestTime: d.bestTime,
           priceRange: d.priceRange,
-          estimatedCost: (d.estimatedCostPerPerson ?? budgetPerMeal) * groupSize,
           spotId: dbMatch?.id,
           slug: dbMatch?.slug,
         }
@@ -325,7 +314,6 @@ Each object must have:
       description: "Start your day with silog meals and fresh brewed coffee.",
       bestTime: "7:00 AM",
       priceRange: `₱${Math.round(budgetPerMeal * 0.5)}-${budgetPerMeal}`,
-      estimatedCost: budgetPerMeal * groupSize,
     },
     {
       meal: "Lunch",
@@ -334,7 +322,6 @@ Each object must have:
       description: "Fresh seafood from Macajalar Bay — grilled fish and kinilaw.",
       bestTime: "12:00 PM",
       priceRange: `₱${budgetPerMeal}-${Math.round(budgetPerMeal * 1.5)}`,
-      estimatedCost: Math.round(budgetPerMeal * 1.2) * groupSize,
     },
     {
       meal: "Dinner",
@@ -343,7 +330,6 @@ Each object must have:
       description: "End the day with BBQ and fresh catch along the bay.",
       bestTime: "6:30 PM",
       priceRange: `₱${Math.round(budgetPerMeal * 1.2)}-${Math.round(budgetPerMeal * 2)}`,
-      estimatedCost: Math.round(budgetPerMeal * 1.5) * groupSize,
     },
   ]
 }

@@ -210,6 +210,7 @@ model TouristSpot {
   amenities       Amenity[]
   activities      Activity[]
   fareRates       FareRate[]
+  feeSchedules    EntranceFeeSchedule[]
   visitorLogs     VisitorLog[]
   feedbacks       Feedback[]
   itineraryStops  ItineraryStop[]
@@ -244,6 +245,33 @@ model FareRate {
   description String?
   isActive    Boolean     @default(true)
   createdAt   DateTime    @default(now())
+}
+
+enum FeeScheduleDayType {
+  DAILY
+  WEEKDAY
+  WEEKEND
+  HOLIDAY
+}
+
+model EntranceFeeSchedule {
+  id        String              @id @default(cuid())
+  spotId    String
+  spot      TouristSpot         @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  name      String
+  dayType   FeeScheduleDayType  @default(DAILY)
+  // null start/end = applies the whole day
+  startTime String?
+  endTime   String?
+  adultFee  Float               @default(0)
+  childFee  Float               @default(0)
+  seniorFee Float               @default(0)
+  isActive  Boolean             @default(true)
+  order     Int                 @default(0)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@index([spotId])
 }
 
 model TransportFare {
@@ -459,13 +487,6 @@ enum DiningCategory {
   BREAKFAST
   LUNCH
   DINNER
-  ALL_DAY
-}
-
-enum DiningPriceRange {
-  BUDGET
-  MID
-  HIGH
 }
 
 enum DiningAvailability {
@@ -474,20 +495,21 @@ enum DiningAvailability {
 }
 
 model DiningEstablishment {
-  id           String             @id @default(cuid())
-  name         String
-  slug         String             @unique
-  description  String
-  shortDesc    String
-  address      String
-  barangay     String?
-  lat          Float?
-  lng          Float?
-  coverImage   String?
-  category     DiningCategory     @default(ALL_DAY)
-  priceRange   DiningPriceRange   @default(BUDGET)
-  availability DiningAvailability @default(AVAILABLE)
-  featured     Boolean            @default(false)
+  id               String             @id @default(cuid())
+  name             String
+  slug             String             @unique
+  description      String
+  shortDesc        String
+  address          String
+  barangay         String?
+  lat              Float?
+  lng              Float?
+  coverImage       String?
+  recommendedMeals DiningCategory[]   @default([])
+  priceMin         Int?
+  priceMax         Int?
+  availability     DiningAvailability @default(AVAILABLE)
+  featured         Boolean            @default(false)
   // Contact
   contactPhone String?
   website      String?
@@ -504,7 +526,6 @@ model DiningEstablishment {
   updatedAt    DateTime           @updatedAt
 
   @@index([availability])
-  @@index([category])
   @@index([featured])
 }
 

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
-import type { DiningCategory, DiningPriceRange, DiningAvailability } from "@prisma/client"
+import type { DiningCategory, DiningAvailability } from "@prisma/client"
 
 const DINING_CARD_SELECT = {
   id: true,
@@ -9,14 +9,16 @@ const DINING_CARD_SELECT = {
   coverImage: true,
   address: true,
   barangay: true,
-  category: true,
-  priceRange: true,
+  recommendedMeals: true,
+  priceMin: true,
+  priceMax: true,
   availability: true,
   featured: true,
   rating: true,
   reviewCount: true,
   contactPhone: true,
   facebookUrl: true,
+  googleMapsUrl: true,
 } as const
 
 const DINING_DETAIL_SELECT = {
@@ -43,8 +45,9 @@ export type DiningCardItem = {
   coverImage: string | null
   address: string
   barangay: string | null
-  category: DiningCategory
-  priceRange: DiningPriceRange
+  recommendedMeals: DiningCategory[]
+  priceMin: number | null
+  priceMax: number | null
   availability: DiningAvailability
   featured: boolean
   rating: number
@@ -54,8 +57,7 @@ export type DiningCardItem = {
 export interface GetDiningParams {
   search?: string
   availability?: DiningAvailability | "ALL"
-  category?: DiningCategory
-  priceRange?: DiningPriceRange
+  meal?: DiningCategory
   featuredOnly?: boolean
   page?: number
   pageSize?: number
@@ -64,8 +66,7 @@ export interface GetDiningParams {
 export async function getDiningEstablishments({
   search,
   availability,
-  category,
-  priceRange,
+  meal,
   featuredOnly,
   page = 1,
   pageSize = 20,
@@ -82,8 +83,7 @@ export async function getDiningEstablishments({
           }
         : {},
       availability && availability !== "ALL" ? { availability } : {},
-      category ? { category } : {},
-      priceRange ? { priceRange } : {},
+      meal ? { recommendedMeals: { has: meal } } : {},
       featuredOnly ? { featured: true } : {},
     ],
   }
@@ -129,8 +129,9 @@ export async function createDining(data: {
   barangay?: string | null
   lat?: number | null
   lng?: number | null
-  category?: DiningCategory
-  priceRange?: DiningPriceRange
+  recommendedMeals?: DiningCategory[]
+  priceMin?: number | null
+  priceMax?: number | null
   availability?: DiningAvailability
   featured?: boolean
   contactPhone?: string | null
