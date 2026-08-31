@@ -65,7 +65,9 @@ describe("tripDetailsSchema", () => {
     startDate: "2025-06-01",
     startingLocation: "Cagayan de Oro City",
     numberOfDays: 2,
-    groupSize: 4,
+    adultCount: 2,
+    childCount: 1,
+    seniorCount: 1,
     budget: 5000,
   }
 
