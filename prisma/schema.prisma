@@ -372,6 +372,9 @@ model Itinerary {
   startingLocation     String?
   numberOfDays         Int             @default(1)
   groupSize            Int             @default(1)
+  adultCount           Int             @default(1)
+  childCount           Int             @default(0)
+  seniorCount          Int             @default(0)
   budget               Float           @default(0)
   preferredTransport   TransportType?
   includeMeals         Boolean         @default(false)

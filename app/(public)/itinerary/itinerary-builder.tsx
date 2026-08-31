@@ -241,7 +241,9 @@ export function ItineraryBuilder() {
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-stone-600">Travelers</span>
-                <span className="font-semibold text-stone-900">{tripDetails.groupSize} people</span>
+                <span className="font-semibold text-stone-900">
+                  {tripDetails.adultCount + tripDetails.childCount + tripDetails.seniorCount} people
+                </span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-stone-600">Budget</span>

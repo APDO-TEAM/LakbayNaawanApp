@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "Itinerary" ADD COLUMN     "adultCount" INTEGER NOT NULL DEFAULT 1,
+ADD COLUMN     "childCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "seniorCount" INTEGER NOT NULL DEFAULT 0;

@@ -18,6 +18,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { ItineraryDayCard, DayTabs } from "./itinerary-day-card"
 import type { CottageState } from "./itinerary-day-card"
 import { ItineraryMapPreview } from "./itinerary-map-preview"
@@ -118,10 +124,12 @@ export function GeneratedItineraryView({
           startDate: itinerary.startDate,
           startingLocation: itinerary.startingLocation,
           numberOfDays: itinerary.numberOfDays,
-          groupSize: itinerary.groupSize,
+          adultCount: itinerary.adultCount,
+          childCount: itinerary.childCount,
+          seniorCount: itinerary.seniorCount,
           budget: itinerary.budget,
-          includeMeals: itinerary.totalMealCost > 0,
-          pace: "BALANCED" as const,
+          includeMeals: itinerary.recommendedDining.length > 0,
+          pace: itinerary.pace,
         },
         theme: itinerary.theme,
         stops: itinerary.stops.map((s: GeneratedStop) => ({
@@ -178,18 +186,44 @@ export function GeneratedItineraryView({
     printWindow.document.close()
   }
 
-  async function handleSaveImage() {
+  async function handleDownload(format: "png" | "jpg" | "pdf") {
     const el = printRef.current
     if (!el) return
     setSavingImage(true)
     try {
-      const { default: html2canvas } = await import("html2canvas")
+      // html2canvas-pro (not the plain html2canvas package) — the original library
+      // can't parse the oklch()/lab() color functions Tailwind CSS v4 emits by
+      // default, and throws on every capture attempt against this app's styles.
+      const { default: html2canvas } = await import("html2canvas-pro")
       const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: "#f8f8f8", logging: false, windowWidth: 800 })
-      const link = document.createElement("a")
-      link.download = `${exportFileName}.png`
-      link.href = canvas.toDataURL("image/png")
-      link.click()
-    } catch {
+
+      if (format === "pdf") {
+        const { default: jsPDF } = await import("jspdf")
+        const imgData = canvas.toDataURL("image/jpeg", 0.92)
+        const pageWidthMm = 210 // A4 portrait
+        const imgHeightMm = (canvas.height * pageWidthMm) / canvas.width
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
+        let heightLeftMm = imgHeightMm
+        let positionMm = 0
+        doc.addImage(imgData, "JPEG", 0, positionMm, pageWidthMm, imgHeightMm)
+        heightLeftMm -= 297 // A4 page height in mm
+        while (heightLeftMm > 0) {
+          positionMm = heightLeftMm - imgHeightMm
+          doc.addPage()
+          doc.addImage(imgData, "JPEG", 0, positionMm, pageWidthMm, imgHeightMm)
+          heightLeftMm -= 297
+        }
+        doc.save(`${exportFileName}.pdf`)
+      } else {
+        const link = document.createElement("a")
+        link.download = `${exportFileName}.${format}`
+        link.href = format === "jpg"
+          ? canvas.toDataURL("image/jpeg", 0.92)
+          : canvas.toDataURL("image/png")
+        link.click()
+      }
+    } catch (err) {
+      console.error("[download] failed:", err)
       handlePrint()
     }
     setSavingImage(false)
@@ -218,10 +252,28 @@ export function GeneratedItineraryView({
           </div>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
-          <Button variant="outline" size="sm" className="rounded-xl gap-2" onClick={handleSaveImage} disabled={savingImage}>
-            {savingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            Download
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="rounded-xl gap-2" disabled={savingImage}>
+                {savingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                Download
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onClick={() => handleDownload("png")}>
+                <FileImage className="mr-2 h-4 w-4" />
+                Download as PNG
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleDownload("jpg")}>
+                <FileImage className="mr-2 h-4 w-4" />
+                Download as JPG
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleDownload("pdf")}>
+                <FileText className="mr-2 h-4 w-4" />
+                Download as PDF
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" size="sm" className="rounded-xl gap-2" onClick={handlePrint}>
             <Printer className="h-4 w-4" />
             Print
@@ -460,11 +512,9 @@ export function GeneratedItineraryView({
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">4</span>
                   <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Recommended Dining</h3>
                 </div>
-                {itinerary.totalMealCost > 0 && (
-                  <span className="text-xs bg-amber-100 text-amber-700 font-semibold rounded-full px-2.5 py-0.5">
-                    Meals Included (₱250/person/day)
-                  </span>
-                )}
+                <span className="text-xs bg-stone-100 text-stone-500 font-medium rounded-full px-2.5 py-0.5">
+                  Not included in budget
+                </span>
               </div>
 
               <div className="p-5 space-y-4">
@@ -512,29 +562,15 @@ export function GeneratedItineraryView({
                             <span>Price Range</span>
                             <span className="font-semibold text-stone-700">{d.priceRange}</span>
                           </div>
-                          <div className="flex items-center justify-between border-t border-stone-100 pt-1.5 text-stone-500">
-                            <span>Est. Cost (1 person)</span>
-                            <span className="font-bold text-orange-600">{formatCurrency(d.estimatedCost / itinerary.groupSize)}</span>
-                          </div>
                         </div>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Daily meal budget */}
-                <div className="flex items-center justify-between rounded-xl bg-amber-50 border border-amber-100 px-4 py-3">
-                  <div>
-                    <p className="text-sm font-semibold text-stone-800">
-                      Daily Meal Budget ({itinerary.groupSize} {itinerary.groupSize === 1 ? "person" : "people"})
-                    </p>
-                    <p className="text-xs text-stone-500">Breakfast, lunch &amp; dinner included</p>
-                  </div>
-                  <p className="font-bold text-amber-700 text-lg">
-                    {formatCurrency(itinerary.recommendedDining.reduce((s, d) => s + d.estimatedCost, 0) / itinerary.numberOfDays)}
-                    <span className="text-xs font-medium text-stone-500 ml-1">/ day</span>
-                  </p>
-                </div>
+                <p className="text-xs text-stone-400 text-center">
+                  Meal costs are not included in the estimated budget — prices vary by order and restaurant.
+                </p>
               </div>
             </div>
           )}
@@ -687,35 +723,11 @@ export function GeneratedItineraryView({
                 </div>
               </div>
 
-              {/* D. Meals */}
-              {itinerary.totalMealCost > 0 && (
-                <div className="border-t border-stone-100 pt-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">D</span>
-                      <span className="text-xs font-bold text-stone-700">Meals (Included)</span>
-                    </div>
-                    <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalMealCost)}</span>
-                  </div>
-                  <div className="space-y-1 pl-6 text-xs text-stone-500">
-                    <div className="flex justify-between"><span>₱250.00 / person / day</span></div>
-                    <div className="flex justify-between"><span>Travelers:</span><span>{itinerary.groupSize} Person{itinerary.groupSize !== 1 ? "s" : ""}</span></div>
-                    <div className="flex justify-between"><span>Duration:</span><span>{itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}</span></div>
-                    <div className="flex justify-between font-medium text-stone-600 pt-1 border-t border-stone-100">
-                      <span>Total Meal Budget</span>
-                      <span>{formatCurrency(itinerary.totalMealCost)}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* E. Other Expenses */}
+              {/* D. Other Expenses */}
               <div className="border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">
-                      {itinerary.totalMealCost > 0 ? "E" : "D"}
-                    </span>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">D</span>
                     <span className="text-xs font-bold text-stone-700">Other Expenses</span>
                     <span className="text-[10px] text-stone-400">(Optional)</span>
                   </div>

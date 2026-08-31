@@ -18,6 +18,7 @@ import { LocationPickerModal } from "./location-picker-modal"
 import { getAvailableDriversAction } from "@/app/(public)/itinerary/actions"
 import { formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
+import { isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
 
 type DriverOption = {
   id: string
@@ -39,7 +40,9 @@ interface TripDetailsFormProps {
 function TripSummarySidebar({
   startDate,
   numberOfDays,
-  groupSize,
+  adultCount,
+  childCount,
+  seniorCount,
   budget,
   includeMeals,
   includeCottage,
@@ -48,15 +51,17 @@ function TripSummarySidebar({
 }: {
   startDate?: string
   numberOfDays: number
-  groupSize: number
+  adultCount: number
+  childCount: number
+  seniorCount: number
   budget: number
   includeMeals: boolean
   includeCottage: boolean
   hasOwnVehicle: boolean
   selectedDriver?: DriverOption | null
 }) {
-  const mealAddOn = includeMeals ? groupSize * 250 * numberOfDays : 0
-  const estimatedTotal = budget + mealAddOn
+  const totalTravelers = adultCount + childCount + seniorCount
+  const estimatedTotal = budget
 
   const formatDateDisplay = (dateStr?: string) => {
     if (!dateStr) return "Not selected"
@@ -83,9 +88,9 @@ function TripSummarySidebar({
           {[
             { icon: <CalendarDays className="h-3.5 w-3.5 text-violet-400" />, label: "Start Date", value: formatDateDisplay(startDate) },
             { icon: <svg className="h-3.5 w-3.5 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>, label: "Days", value: `${numberOfDays} day${numberOfDays !== 1 ? "s" : ""}` },
-            { icon: <Users className="h-3.5 w-3.5 text-violet-400" />, label: "Travelers", value: `${groupSize} person${groupSize !== 1 ? "s" : ""}` },
+            { icon: <Users className="h-3.5 w-3.5 text-violet-400" />, label: "Travelers", value: `${totalTravelers} (${adultCount}A${childCount ? `, ${childCount}C` : ""}${seniorCount ? `, ${seniorCount}S` : ""})` },
             { icon: <Wallet className="h-3.5 w-3.5 text-violet-400" />, label: "Budget", value: budget > 0 ? formatCurrency(budget) : "—" },
-            { icon: <UtensilsCrossed className="h-3.5 w-3.5 text-violet-400" />, label: "Include Meals", value: includeMeals ? "Yes" : "No" },
+            { icon: <UtensilsCrossed className="h-3.5 w-3.5 text-violet-400" />, label: "Meal Suggestions", value: includeMeals ? "Yes" : "No" },
             { icon: <Car className="h-3.5 w-3.5 text-violet-400" />, label: "Transport", value: transportLabel },
             { icon: <Home className="h-3.5 w-3.5 text-violet-400" />, label: "Cottage Recommendation", value: includeCottage ? "Enabled" : "Disabled" },
           ].map(({ icon, label, value }) => (
@@ -101,21 +106,13 @@ function TripSummarySidebar({
       </div>
 
       {/* Estimated Add-ons */}
-      {(includeMeals || includeCottage) && (
+      {includeCottage && (
         <div className="rounded-2xl border border-stone-200 bg-white shadow-sm p-5">
           <p className="text-xs font-bold text-stone-600 uppercase tracking-wide mb-3">Estimated Add-ons</p>
-          {includeMeals && mealAddOn > 0 && (
-            <div className="flex items-center justify-between text-xs text-stone-500 mb-2">
-              <span>Meals (₱250/person/day)</span>
-              <span className="font-semibold text-stone-700">{formatCurrency(mealAddOn)}</span>
-            </div>
-          )}
-          {includeCottage && (
-            <div className="flex items-center justify-between text-xs text-stone-500">
-              <span>Cottage Rental</span>
-              <span className="font-semibold text-amber-600">To be selected</span>
-            </div>
-          )}
+          <div className="flex items-center justify-between text-xs text-stone-500">
+            <span>Cottage Rental</span>
+            <span className="font-semibold text-amber-600">To be selected</span>
+          </div>
         </div>
       )}
 
@@ -150,6 +147,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const [mapModalOpen, setMapModalOpen] = useState(false)
   const [drivers, setDrivers] = useState<DriverOption[]>([])
   const [showAllDrivers, setShowAllDrivers] = useState(false)
+  const [locationError, setLocationError] = useState<string | null>(null)
 
   const {
     register,
@@ -162,7 +160,9 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
     resolver: zodResolver(tripDetailsSchema),
     defaultValues: {
       numberOfDays: 1,
-      groupSize: 1,
+      adultCount: 1,
+      childCount: 0,
+      seniorCount: 0,
       budget: 1000,
       includeMeals: false,
       pace: "BALANCED",
@@ -174,7 +174,10 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const hasOwnVehicle = watch("hasOwnVehicle") ?? false
   const selectedDriverId = watch("driverId")
   const budget = watch("budget") ?? 0
-  const groupSize = watch("groupSize") ?? 1
+  const adultCount = watch("adultCount") ?? 1
+  const childCount = watch("childCount") ?? 0
+  const seniorCount = watch("seniorCount") ?? 0
+  const groupSize = adultCount + childCount + seniorCount
   const numberOfDays = watch("numberOfDays") ?? 1
   const includeMeals = watch("includeMeals") ?? false
   const includeCottage = watch("includeCottage") ?? false
@@ -207,9 +210,15 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   function handleGPS() {
     if (!navigator.geolocation) return
     setLocating(true)
+    setLocationError(null)
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude, longitude } = pos.coords
+        if (!isWithinNaawan(latitude, longitude)) {
+          setLocationError(NAAWAN_BOUNDARY_ERROR)
+          setLocating(false)
+          return
+        }
         try {
           const res = await fetch(
             `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`,
@@ -399,10 +408,19 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                 open={mapModalOpen}
                 onClose={() => setMapModalOpen(false)}
                 onConfirm={(label) => {
+                  setLocationError(null)
                   setGpsLocation(label)
                   setValue("startingLocation", label, { shouldValidate: true })
                 }}
               />
+              <p className="text-xs text-stone-400">
+                Naawan-based starting points only. Use the pin or GPS button to select on the map.
+              </p>
+              {locationError && (
+                <p className="text-xs text-red-600 flex items-center gap-1">
+                  ⚠ {locationError}
+                </p>
+              )}
               {errors.startingLocation && (
                 <p className="text-xs text-red-600 flex items-center gap-1">
                   ⚠ Please enter or pin your starting location.
@@ -415,69 +433,86 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <SectionHeader num="3" label="Group & Budget" sub="Tell us about your group and budget" color="#f59e0b" />
             <div className="p-5 space-y-5">
-              {/* Travelers + Budget row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Travelers */}
+              {/* Travel Group */}
+              <div className="space-y-2">
+                <Label className="text-xs font-bold text-stone-600 uppercase tracking-wide">
+                  Travel Group <span className="text-red-500">*</span>
+                </Label>
                 <div className="space-y-2">
-                  <Label className="text-xs font-bold text-stone-600 uppercase tracking-wide">
-                    Number of Travelers <span className="text-red-500">*</span>
-                  </Label>
-                  <Controller
-                    name="groupSize"
-                    control={control}
-                    render={({ field }) => (
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-11 items-center justify-center w-9 text-stone-400">
-                          <Users className="h-4 w-4" />
+                  {(
+                    [
+                      { name: "adultCount" as const, label: "Adults", sub: "13 years old and above", min: 1 },
+                      { name: "childCount" as const, label: "Children", sub: "3 – 12 years old", min: 0 },
+                      { name: "seniorCount" as const, label: "Senior / PWD", sub: "Senior citizen or Persons with Disability", min: 0 },
+                    ]
+                  ).map(({ name, label, sub, min }) => (
+                    <Controller
+                      key={name}
+                      name={name}
+                      control={control}
+                      render={({ field }) => (
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-stone-800">{label}</p>
+                            <p className="text-[11px] text-stone-400 truncate">{sub}</p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => field.onChange(Math.max(min, (field.value ?? min) - 1))}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40"
+                              disabled={(field.value ?? min) <= min}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="w-6 text-center text-sm font-bold text-stone-900">{field.value ?? min}</span>
+                            <button
+                              type="button"
+                              onClick={() => field.onChange(Math.min(200, (field.value ?? min) + 1))}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 transition-colors"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => field.onChange(Math.max(1, (field.value ?? 1) - 1))}
-                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40"
-                          disabled={(field.value ?? 1) <= 1}
-                        >
-                          <Minus className="h-4 w-4" />
-                        </button>
-                        <div className="flex-1 text-center rounded-xl border border-stone-200 bg-white h-10 flex items-center justify-center">
-                          <span className="text-sm font-bold text-stone-900">{field.value ?? 1}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => field.onChange(Math.min(200, (field.value ?? 1) + 1))}
-                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors"
-                        >
-                          <Plus className="h-4 w-4" />
-                        </button>
-                        <span className="text-sm text-stone-500 shrink-0">person{(field.value ?? 1) !== 1 ? "s" : ""}</span>
-                      </div>
-                    )}
-                  />
-                  {errors.groupSize && (
-                    <p className="text-xs text-red-600">{errors.groupSize.message as string}</p>
-                  )}
-                </div>
-
-                {/* Budget */}
-                <div className="space-y-2">
-                  <Label htmlFor="budget" className="text-xs font-bold text-stone-600 uppercase tracking-wide">
-                    Total Budget (PHP) <span className="text-red-500">*</span>
-                  </Label>
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-semibold text-base">₱</span>
-                    <Input
-                      id="budget"
-                      type="number"
-                      min="1"
-                      step="100"
-                      placeholder="5000"
-                      className="h-11 pl-8 text-base"
-                      {...register("budget", { valueAsNumber: true })}
+                      )}
                     />
-                  </div>
-                  {errors.budget && (
-                    <p className="text-xs text-red-600">{errors.budget.message as string}</p>
-                  )}
+                  ))}
                 </div>
+                <div className="flex items-center justify-between rounded-xl bg-amber-50 border border-amber-100 px-3 py-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-700">
+                    <Users className="h-3.5 w-3.5" />
+                    Total Travelers
+                  </div>
+                  <span className="text-sm font-bold text-amber-800">{groupSize} {groupSize === 1 ? "Person" : "Persons"}</span>
+                </div>
+                {(errors.adultCount || errors.childCount || errors.seniorCount) && (
+                  <p className="text-xs text-red-600">
+                    {(errors.adultCount ?? errors.childCount ?? errors.seniorCount)?.message as string}
+                  </p>
+                )}
+              </div>
+
+              {/* Budget */}
+              <div className="space-y-2">
+                <Label htmlFor="budget" className="text-xs font-bold text-stone-600 uppercase tracking-wide">
+                  Total Budget (PHP) <span className="text-red-500">*</span>
+                </Label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-semibold text-base">₱</span>
+                  <Input
+                    id="budget"
+                    type="number"
+                    min="1"
+                    step="100"
+                    placeholder="5000"
+                    className="h-11 pl-8 text-base"
+                    {...register("budget", { valueAsNumber: true })}
+                  />
+                </div>
+                {errors.budget && (
+                  <p className="text-xs text-red-600">{errors.budget.message as string}</p>
+                )}
               </div>
 
               {/* Include Meals */}
@@ -487,8 +522,8 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                     <UtensilsCrossed className="h-4 w-4 text-amber-600" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-stone-800">Include Meals</p>
-                    <p className="text-xs text-stone-500">Add ₱250/person/day for meal recommendations</p>
+                    <p className="text-sm font-semibold text-stone-800">Include Meal Recommendations</p>
+                    <p className="text-xs text-stone-500">Show breakfast, lunch, and dinner suggestions</p>
                   </div>
                 </div>
                 <Controller
@@ -501,7 +536,8 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               </div>
               {includeMeals && (
                 <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  Meal recommendations will be included in your itinerary results.
+                  Dining suggestions will be included in your itinerary results. Meal costs are not
+                  included in the estimated budget.
                 </p>
               )}
 
@@ -746,7 +782,9 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
           <TripSummarySidebar
             startDate={startDate}
             numberOfDays={numberOfDays}
-            groupSize={groupSize}
+            adultCount={adultCount}
+            childCount={childCount}
+            seniorCount={seniorCount}
             budget={budget}
             includeMeals={includeMeals}
             includeCottage={includeCottage}

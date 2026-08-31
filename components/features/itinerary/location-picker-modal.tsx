@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
 
 const LocationPickerMap = dynamic(() => import("./location-picker-map"), {
   ssr: false,
@@ -23,7 +24,7 @@ const LocationPickerMap = dynamic(() => import("./location-picker-map"), {
 interface LocationPickerModalProps {
   open: boolean
   onClose: () => void
-  onConfirm: (label: string) => void
+  onConfirm: (label: string, lat: number, lng: number) => void
   initialLat?: number
   initialLng?: number
 }
@@ -43,8 +44,14 @@ export function LocationPickerModal({
 
   function handleConfirm() {
     if (!picked) return
-    onConfirm(picked.label)
+    onConfirm(picked.label, picked.lat, picked.lng)
     onClose()
+  }
+
+  function handlePreset(presetId: string) {
+    const preset = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === presetId)
+    if (!preset) return
+    setPicked({ lat: preset.lat, lng: preset.lng, label: preset.label })
   }
 
   return (
@@ -56,6 +63,19 @@ export function LocationPickerModal({
             Pin Your Starting Location
           </DialogTitle>
         </DialogHeader>
+
+        <div className="px-5 pb-3 flex flex-wrap gap-2">
+          {NAAWAN_PRESET_LOCATIONS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => handlePreset(preset.id)}
+              className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-stone-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
 
         <div className="px-5">
           <LocationPickerMap

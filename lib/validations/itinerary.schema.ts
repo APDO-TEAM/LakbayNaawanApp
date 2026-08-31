@@ -16,7 +16,9 @@ export const tripDetailsSchema = z.object({
   startDate: z.string().min(1, "Start date is required"),
   startingLocation: z.string().min(2, "Starting location is required").max(120),
   numberOfDays: z.number().int().min(1, "At least 1 day required").max(7, "Maximum 7 days"),
-  groupSize: z.number().int().min(1, "At least 1 person").max(200, "Maximum 200 persons"),
+  adultCount: z.number().int().min(1, "At least 1 adult required").max(200, "Maximum 200 travelers"),
+  childCount: z.number().int().min(0).max(200, "Maximum 200 travelers").default(0),
+  seniorCount: z.number().int().min(0).max(200, "Maximum 200 travelers").default(0),
   budget: z.number().min(1, "Budget must be greater than 0"),
   preferredTransport: z
     .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "WALKING"])

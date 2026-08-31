@@ -1,4 +1,4 @@
-import { Banknote, Bus, UtensilsCrossed, Wallet } from "lucide-react"
+import { Banknote, Bus, Wallet } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/utils/format"
 type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
@@ -6,7 +6,6 @@ type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
 interface CostBreakdownCardProps {
   totalEntranceCost: number
   totalTransportCost: number
-  totalMealCost: number
   totalEstimatedCost: number
   budget: number
   budgetStatus: BudgetStatus
@@ -28,7 +27,6 @@ const STATUS_LABELS: Record<BudgetStatus, string> = {
 export function CostBreakdownCard({
   totalEntranceCost,
   totalTransportCost,
-  totalMealCost,
   totalEstimatedCost,
   budget,
   budgetStatus,
@@ -71,21 +69,6 @@ export function CostBreakdownCard({
             <p className="text-[11px] text-stone-400">estimate</p>
           </div>
         </div>
-
-        {totalMealCost > 0 && (
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm text-stone-600">
-              <UtensilsCrossed className="h-4 w-4 text-amber-600" />
-              Meals (estimated)
-            </div>
-            <div className="text-right">
-              <p className="text-sm font-semibold text-stone-900">
-                {formatCurrency(totalMealCost)}
-              </p>
-              <p className="text-[11px] text-stone-400">₱250/person/day</p>
-            </div>
-          </div>
-        )}
 
         <Separator />
 

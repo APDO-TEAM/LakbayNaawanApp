@@ -1,10 +1,11 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from "react-leaflet"
+import { MapContainer, TileLayer, Marker, Circle, useMapEvents, useMap } from "react-leaflet"
 import type { LatLng } from "leaflet"
 import "leaflet/dist/leaflet.css"
 import L from "leaflet"
+import { NAAWAN_CENTER, NAAWAN_RADIUS_KM, isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
 L.Icon.Default.mergeOptions({
@@ -13,7 +14,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
 })
 
-const NAAWAN_CENTER: [number, number] = [8.4833, 124.3667]
+const NAAWAN_CENTER_TUPLE: [number, number] = [NAAWAN_CENTER.lat, NAAWAN_CENTER.lng]
 
 interface LocationPickerMapProps {
   initialLat?: number
@@ -59,15 +60,23 @@ function ClickAndDragMarker({
 
 export default function LocationPickerMap({ initialLat, initialLng, onPick }: LocationPickerMapProps) {
   const [pin, setPin] = useState<[number, number]>(
-    initialLat && initialLng ? [initialLat, initialLng] : NAAWAN_CENTER
+    initialLat && initialLng ? [initialLat, initialLng] : NAAWAN_CENTER_TUPLE
   )
   const [resolving, setResolving] = useState(false)
   const [pickedLabel, setPickedLabel] = useState<string | null>(null)
+  const [outOfBounds, setOutOfBounds] = useState(false)
 
   async function resolveAndPick(latlng: LatLng) {
     const lat = latlng.lat
     const lng = latlng.lng
     setPin([lat, lng])
+
+    if (!isWithinNaawan(lat, lng)) {
+      setOutOfBounds(true)
+      setPickedLabel(null)
+      return
+    }
+    setOutOfBounds(false)
     setResolving(true)
     try {
       const res = await fetch(
@@ -105,6 +114,11 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <Circle
+          center={NAAWAN_CENTER_TUPLE}
+          radius={NAAWAN_RADIUS_KM * 1000}
+          pathOptions={{ color: "#059669", weight: 1.5, fillOpacity: 0.05 }}
+        />
         <PanToPin position={pin} />
         <ClickAndDragMarker
           position={pin}
@@ -114,14 +128,18 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
 
       {/* Address preview */}
       <div className="mt-2 min-h-[32px] flex items-center justify-center">
-        {resolving ? (
+        {outOfBounds ? (
+          <span className="text-xs text-red-700 font-medium bg-red-50 border border-red-200 rounded-full px-3 py-1 text-center">
+            {NAAWAN_BOUNDARY_ERROR}
+          </span>
+        ) : resolving ? (
           <span className="text-xs text-stone-500 animate-pulse">Getting address…</span>
         ) : pickedLabel ? (
           <span className="text-xs text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 truncate max-w-full">
             📍 {pickedLabel}
           </span>
         ) : (
-          <span className="text-xs text-stone-400">Tap on the map or drag the pin to set your starting point</span>
+          <span className="text-xs text-stone-400">Tap within the green boundary to set your starting point</span>
         )}
       </div>
     </div>

@@ -76,6 +76,10 @@ export interface GeneratedItinerary {
   startingLocation: string
   numberOfDays: number
   groupSize: number
+  adultCount: number
+  childCount: number
+  seniorCount: number
+  pace: string
   budget: number
   hasOwnVehicle: boolean
   includeCottage: boolean
@@ -391,6 +395,7 @@ export async function generateItinerary(
   input: GenerateItineraryInput
 ): Promise<GeneratedItinerary> {
   const notes: string[] = []
+  const groupSize = input.adultCount + input.childCount + input.seniorCount
 
   // 1. Fetch relevant published spots
   let spots: ItinerarySpot[] = []
@@ -509,7 +514,7 @@ export async function generateItinerary(
   }
 
   // 3. Generate AI tips for all selected spots (in parallel with distribution)
-  const aiNotes = await generateAINotes(selectedSpots, input.theme, input.groupSize, input.pace)
+  const aiNotes = await generateAINotes(selectedSpots, input.theme, groupSize, input.pace)
 
   // 4. Distribute stops across days
   const dailyStartTime = "08:00"
@@ -538,9 +543,15 @@ export async function generateItinerary(
 
     const arrivalTime = dayCurrentTime[dayNumber]
 
-    // Entrance cost
-    const feePerPerson = spot.adultFee ?? spot.entryFee ?? 0
-    const entrance = feePerPerson * input.groupSize
+    // Entrance cost — priced per traveler category, falling back to the adult/general
+    // rate when a spot hasn't set a specific child or senior fee.
+    const adultFeeVal = spot.adultFee ?? spot.entryFee ?? 0
+    const childFeeVal = spot.childFee ?? adultFeeVal
+    const seniorFeeVal = spot.seniorFee ?? adultFeeVal
+    const entrance =
+      adultFeeVal * input.adultCount +
+      childFeeVal * input.childCount +
+      seniorFeeVal * input.seniorCount
     totalEntranceCost += entrance
 
     // Transport from previous (skip per-stop cost when tourist has own vehicle)
@@ -580,17 +591,12 @@ export async function generateItinerary(
     prevLng = spot.lng
   }
 
-  // 5. Meals + dining recommendations
-  const mealCostPerPersonPerDay = 250
-  const totalMealCost = input.includeMeals
-    ? mealCostPerPersonPerDay * input.groupSize * input.numberOfDays
-    : 0
-  if (input.includeMeals) {
-    notes.push(`Meal estimate: ₱${mealCostPerPersonPerDay}/person/day (market estimate).`)
-  }
+  // 5. Dining recommendations — informational only, no cost estimate. Actual meal
+  // prices vary too much by order/restaurant to fold into the budget total.
+  const totalMealCost = 0
 
   const recommendedDining = input.includeMeals
-    ? await generateDiningRecommendations(input.groupSize, input.numberOfDays, input.budget)
+    ? await generateDiningRecommendations(groupSize, input.numberOfDays, input.budget)
     : []
 
   // Total trip distance
@@ -650,7 +656,11 @@ export async function generateItinerary(
     startDate: input.startDate,
     startingLocation: input.startingLocation,
     numberOfDays: input.numberOfDays,
-    groupSize: input.groupSize,
+    groupSize,
+    adultCount: input.adultCount,
+    childCount: input.childCount,
+    seniorCount: input.seniorCount,
+    pace: input.pace,
     budget: input.budget,
     hasOwnVehicle: input.hasOwnVehicle,
     includeCottage: input.includeCottage ?? false,
@@ -683,7 +693,11 @@ export async function saveItinerary(
       startDate: new Date(input.tripDetails.startDate),
       startingLocation: input.tripDetails.startingLocation,
       numberOfDays: input.tripDetails.numberOfDays,
-      groupSize: input.tripDetails.groupSize,
+      groupSize:
+        input.tripDetails.adultCount + input.tripDetails.childCount + input.tripDetails.seniorCount,
+      adultCount: input.tripDetails.adultCount,
+      childCount: input.tripDetails.childCount,
+      seniorCount: input.tripDetails.seniorCount,
       budget: input.tripDetails.budget,
       preferredTransport:
         (input.tripDetails.preferredTransport as TransportType | undefined) ?? undefined,
@@ -733,6 +747,9 @@ export async function getPublicItinerary(idOrToken: string) {
       startingLocation: true,
       numberOfDays: true,
       groupSize: true,
+      adultCount: true,
+      childCount: true,
+      seniorCount: true,
       budget: true,
       preferredTransport: true,
       includeMeals: true,
