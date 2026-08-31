@@ -40,6 +40,12 @@ export const touristSpotSchema = z.object({
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("DRAFT"),
   featured: z.boolean().default(false),
   managerId: z.string().nullable().optional(),
+  // New-manager account creation (Add Tourist Spot wizard's Manager Account step).
+  // Leave newManagerEmail empty to skip and use managerId (assign an existing manager) instead.
+  newManagerName: z.string().optional(),
+  newManagerEmail: z.union([z.literal(""), z.string().email("Enter a valid email")]).optional(),
+  newManagerPhone: z.string().optional(),
+  sendManagerCredentials: z.boolean().default(true),
 })
 
 export type TouristSpotInput = z.infer<typeof touristSpotSchema>

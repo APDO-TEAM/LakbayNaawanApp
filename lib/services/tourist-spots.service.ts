@@ -175,11 +175,13 @@ export async function createSpot(data: {
   activityIds?: string[]
   status?: SpotStatus
   featured?: boolean
+  managerId?: string | null
 }) {
-  const { amenityIds = [], activityIds = [], ...rest } = data
+  const { amenityIds = [], activityIds = [], managerId, ...rest } = data
   return prisma.touristSpot.create({
     data: {
       ...rest,
+      managerId: managerId ?? undefined,
       amenities: { connect: amenityIds.map((id) => ({ id })) },
       activities: { connect: activityIds.map((id) => ({ id })) },
     },

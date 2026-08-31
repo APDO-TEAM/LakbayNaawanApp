@@ -1,7 +1,9 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { hash } from "bcryptjs"
 import { requireAdmin, requireAdminOrManager } from "@/lib/auth/require-admin"
+import { prisma } from "@/lib/db/prisma"
 import {
   createSpot,
   updateSpot,
@@ -18,6 +20,8 @@ import { touristSpotSchema } from "@/lib/validations/tourist-spot.schema"
 import { getSpotFareRates, upsertSpotFareRates } from "@/lib/services/fare-rates.service"
 import { replaceFeeSchedules } from "@/lib/services/fee-schedule.service"
 import { feeScheduleSchema } from "@/lib/validations/fee-schedule.schema"
+import { generateTempPassword } from "@/lib/utils/password"
+import { sendManagerCredentialsEmail } from "@/lib/services/email.service"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -32,14 +36,57 @@ export async function createSpotAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  const spot = await createSpot(parsed.data)
+  const {
+    newManagerName,
+    newManagerEmail,
+    newManagerPhone,
+    sendManagerCredentials,
+    managerId: assignedManagerId,
+    ...spotData
+  } = parsed.data
+
+  let managerId = assignedManagerId ?? null
+  let newManagerCredentials: { email: string; tempPassword: string } | null = null
+
+  if (newManagerEmail) {
+    const existing = await prisma.user.findUnique({ where: { email: newManagerEmail } })
+    if (existing) {
+      return { success: false, error: `A user with email ${newManagerEmail} already exists.` }
+    }
+
+    const tempPassword = generateTempPassword()
+    const manager = await prisma.user.create({
+      data: {
+        name: newManagerName || newManagerEmail,
+        email: newManagerEmail,
+        phone: newManagerPhone || undefined,
+        password: await hash(tempPassword, 12),
+        role: "MANAGER",
+        status: "ACTIVE",
+      },
+    })
+    managerId = manager.id
+    newManagerCredentials = { email: newManagerEmail, tempPassword }
+  }
+
+  const spot = await createSpot({ ...spotData, managerId })
   await writeAuditLog({
     userId: session.user.id,
     action: "CREATE",
     entity: "TouristSpot",
     entityId: spot.id,
-    newValues: { name: spot.name, slug: spot.slug },
+    newValues: { name: spot.name, slug: spot.slug, managerId },
   })
+
+  if (newManagerCredentials && sendManagerCredentials) {
+    await sendManagerCredentialsEmail({
+      to: newManagerCredentials.email,
+      name: newManagerName || newManagerCredentials.email,
+      tempPassword: newManagerCredentials.tempPassword,
+      spotName: spot.name,
+    })
+  }
+
   revalidatePath("/admin/destinations")
   revalidatePath("/destinations")
   return { success: true, data: { id: spot.id, slug: spot.slug } }
@@ -55,13 +102,23 @@ export async function updateSpotAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  await updateSpot(id, parsed.data)
+  // Strip the create-only "new manager account" fields — editing an existing
+  // spot never creates a manager, and TouristSpot has no columns for these.
+  const {
+    newManagerName: _newManagerName,
+    newManagerEmail: _newManagerEmail,
+    newManagerPhone: _newManagerPhone,
+    sendManagerCredentials: _sendManagerCredentials,
+    ...spotData
+  } = parsed.data
+
+  await updateSpot(id, spotData)
   await writeAuditLog({
     userId: session.user.id,
     action: "UPDATE",
     entity: "TouristSpot",
     entityId: id,
-    newValues: parsed.data as Record<string, unknown>,
+    newValues: spotData as Record<string, unknown>,
   })
   revalidatePath("/admin/destinations")
   revalidatePath(`/admin/destinations/${id}`)

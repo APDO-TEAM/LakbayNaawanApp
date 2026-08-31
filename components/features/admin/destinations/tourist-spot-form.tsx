@@ -1,5 +1,6 @@
 "use client"
 
+import type React from "react"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm, Controller } from "react-hook-form"
@@ -58,10 +59,11 @@ export function TouristSpotForm({
   } = useForm({
     resolver: zodResolver(touristSpotSchema),
     defaultValues: {
-      status: "DRAFT",
+      status: mode === "create" ? "PUBLISHED" : "DRAFT",
       featured: false,
       amenityIds: [],
       activityIds: [],
+      sendManagerCredentials: true,
       ...defaultValues,
     },
   })
@@ -70,6 +72,7 @@ export function TouristSpotForm({
   const selectedAmenityIds = watch("amenityIds") ?? []
   const selectedActivityIds = watch("activityIds") ?? []
   const statusValue = watch("status")
+  const newManagerEmailValue = watch("newManagerEmail")
 
   function handleNameBlur() {
     if (!defaultValues?.slug) {
@@ -133,7 +136,7 @@ export function TouristSpotForm({
 
       <Tabs defaultValue="basic" className="w-full">
         <TabsList className="flex flex-wrap h-auto gap-1 mb-4 sm:mb-6 bg-stone-100 p-1 rounded-xl">
-          {["basic", "location", "pricing", "details", "contact", "content", "publish"].map(
+          {["basic", "location", "pricing", "details", "contact", "content", "manager", "review"].map(
             (tab: string) => (
               <TabsTrigger
                 key={tab}
@@ -148,6 +151,8 @@ export function TouristSpotForm({
                   ? "Links & Contact"
                   : tab === "content"
                   ? "Tips & Notes"
+                  : tab === "manager"
+                  ? "Manager Account"
                   : tab}
               </TabsTrigger>
             )
@@ -497,10 +502,10 @@ export function TouristSpotForm({
           </div>
         </TabsContent>
 
-        {/* TAB: Publishing */}
-        <TabsContent value="publish" className="space-y-4">
+        {/* TAB: Manager Account */}
+        <TabsContent value="manager" className="space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Publishing</h2>
+            <h2 className="font-semibold text-stone-900">Status</h2>
             <Separator />
 
             <div className="space-y-1.5">
@@ -518,6 +523,12 @@ export function TouristSpotForm({
                   <SelectItem value="ARCHIVED">Archived</SelectItem>
                 </SelectContent>
               </Select>
+              {mode === "create" && (
+                <p className="text-xs text-stone-500">
+                  Defaults to Published — tourist spots added here have already gone through
+                  offline accreditation and inspection.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
@@ -536,9 +547,17 @@ export function TouristSpotForm({
                 </p>
               </div>
             </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Manager Account</h2>
+            <p className="text-xs text-stone-500 -mt-2">
+              Every tourist spot needs a manager to handle day-to-day operations from the Manager Panel.
+            </p>
+            <Separator />
 
             <div className="space-y-1.5">
-              <Label>Assign Manager</Label>
+              <Label>Assign Existing Manager</Label>
               <Select
                 defaultValue={defaultValues?.managerId ?? "none"}
                 onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
@@ -556,6 +575,116 @@ export function TouristSpotForm({
                 </SelectContent>
               </Select>
             </div>
+
+            {mode === "create" && (
+              <>
+                <div className="flex items-center gap-3">
+                  <Separator className="flex-1" />
+                  <span className="text-xs font-medium text-stone-400">OR CREATE A NEW MANAGER</span>
+                  <Separator className="flex-1" />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newManagerName">Manager Name</Label>
+                    <Input id="newManagerName" placeholder="Enter full name" {...register("newManagerName")} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newManagerEmail">Manager Email</Label>
+                    <Input id="newManagerEmail" type="email" placeholder="Enter email address" {...register("newManagerEmail")} />
+                    {err("newManagerEmail") && <p className="text-xs text-red-600">{err("newManagerEmail")}</p>}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="newManagerPhone">Phone Number</Label>
+                  <Input id="newManagerPhone" placeholder="Enter phone number" {...register("newManagerPhone")} />
+                </div>
+
+                <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+                  <input
+                    id="sendManagerCredentials"
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-stone-300 text-emerald-600"
+                    {...register("sendManagerCredentials")}
+                  />
+                  <div>
+                    <label htmlFor="sendManagerCredentials" className="text-sm font-medium text-stone-900 cursor-pointer">
+                      Send account credentials automatically
+                    </label>
+                    <p className="text-xs text-stone-500">
+                      The system will generate a temporary password and email it to the manager.
+                    </p>
+                  </div>
+                </div>
+
+                {newManagerEmailValue && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 space-y-1">
+                    <p className="text-xs font-semibold text-emerald-800">When this tourist spot is created, the system will:</p>
+                    <ul className="text-xs text-emerald-700 space-y-0.5 list-disc list-inside">
+                      <li>Create a manager account</li>
+                      <li>Generate a temporary password</li>
+                      {watch("sendManagerCredentials") && <li>Send credentials via email</li>}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* TAB: Review */}
+        <TabsContent value="review" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Review Tourist Spot Information</h2>
+            <p className="text-xs text-stone-500 -mt-2">Please review all information before saving.</p>
+            <Separator />
+
+            <ReviewRow label="Tourist Spot Information">
+              <p className="font-medium text-stone-900">{nameValue || "—"}</p>
+              <p className="text-stone-500">{watch("shortDesc") || "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Location">
+              <p>{watch("address") || "—"}</p>
+              <p className="text-stone-500">Lat/Lng: {watch("lat") ?? "—"}, {watch("lng") ?? "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Category">
+              <p>{categories.find((c) => c.id === watch("categoryId"))?.name ?? "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Entrance Fees & Pricing">
+              <p>Adult: {watch("adultFee") ?? "—"} · Child: {watch("childFee") ?? "—"} · Senior/PWD: {watch("seniorFee") ?? "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Operating Hours">
+              <p>{watch("openingTime") || "—"} – {watch("closingTime") || "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Amenities">
+              <p>{selectedAmenityIds.length > 0 ? amenities.filter((a) => selectedAmenityIds.includes(a.id)).map((a) => a.name).join(", ") : "None selected"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Activities">
+              <p>{selectedActivityIds.length > 0 ? activities.filter((a) => selectedActivityIds.includes(a.id)).map((a) => a.name).join(", ") : "None selected"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Links & Contact">
+              <p>{watch("contactPhone") || "—"} · {watch("contactEmail") || "—"}</p>
+              <p className="text-stone-500">{watch("facebookUrl") || watch("googleMapsUrl") || "No links added"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Manager Information">
+              {newManagerEmailValue ? (
+                <p>New account: {watch("newManagerName") || "—"} ({newManagerEmailValue})</p>
+              ) : (
+                <p>{managers.find((m) => m.id === watch("managerId"))?.name ?? managers.find((m) => m.id === watch("managerId"))?.email ?? "No manager assigned"}</p>
+              )}
+            </ReviewRow>
+
+            <ReviewRow label="Status">
+              <p className="font-medium text-emerald-700">{statusValue}</p>
+            </ReviewRow>
           </div>
         </TabsContent>
       </Tabs>
@@ -581,12 +710,21 @@ export function TouristSpotForm({
               Saving…
             </>
           ) : mode === "create" ? (
-            "Create Spot"
+            "Create Tourist Spot"
           ) : (
             "Save Changes"
           )}
         </Button>
       </div>
     </form>
+  )
+}
+
+function ReviewRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2 border-b border-stone-100 last:border-0">
+      <p className="text-xs font-semibold uppercase tracking-wide text-stone-400 w-40 shrink-0 pt-0.5">{label}</p>
+      <div className="flex-1 text-sm text-stone-700 space-y-0.5">{children}</div>
+    </div>
   )
 }
