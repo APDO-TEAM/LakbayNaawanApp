@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, MapPin, Map, CalendarDays, Route, LogIn, UtensilsCrossed } from "lucide-react"
+import { Menu, X, MapPin, Map, CalendarDays, UtensilsCrossed } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
@@ -14,7 +14,6 @@ const NAV_LINKS = [
   { href: "/dining", label: "Dining", icon: UtensilsCrossed },
   { href: "/map", label: "Map", icon: Map },
   { href: "/itinerary", label: "Itinerary", icon: CalendarDays },
-  { href: "/circuits", label: "Circuits", icon: Route },
 ]
 
 export function Navbar() {
@@ -75,25 +74,6 @@ export function Navbar() {
           ))}
         </nav>
 
-        <div className="hidden md:flex items-center gap-2">
-          <Button
-            asChild
-            variant="outline"
-            size="default"
-            className={cn(
-              "rounded-xl text-base font-semibold px-5",
-              transparent
-                ? "border-white/40 text-white hover:bg-white/10 hover:text-white bg-transparent"
-                : ""
-            )}
-          >
-            <Link href="/login">
-              <LogIn className="h-4 w-4 mr-2" />
-              Sign In
-            </Link>
-          </Button>
-        </div>
-
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button
@@ -138,14 +118,6 @@ export function Navbar() {
                   {label}
                 </Link>
               ))}
-              <div className="mt-4 border-t border-stone-100 pt-4">
-                <Button asChild className="w-full rounded-xl text-base font-semibold h-12" variant="outline">
-                  <Link href="/login" onClick={() => setOpen(false)}>
-                    <LogIn className="h-5 w-5 mr-2" />
-                    Sign In
-                  </Link>
-                </Button>
-              </div>
             </nav>
           </SheetContent>
         </Sheet>

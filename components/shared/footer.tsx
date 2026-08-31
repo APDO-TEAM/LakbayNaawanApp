@@ -6,7 +6,6 @@ import { Separator } from "@/components/ui/separator"
 const EXPLORE_LINKS = [
   { href: "/destinations", label: "Destinations" },
   { href: "/map", label: "Interactive Map" },
-  { href: "/circuits", label: "Tourism Circuits" },
   { href: "/itinerary", label: "Itinerary Builder" },
 ]
 

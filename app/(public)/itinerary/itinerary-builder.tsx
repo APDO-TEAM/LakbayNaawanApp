@@ -26,15 +26,10 @@ const STEPS: { key: Step; label: string }[] = [
   { key: "result", label: "Review" },
 ]
 
-interface ItineraryBuilderProps {
-  circuitId?: string
-  circuitTheme?: ThemeValue
-}
-
-export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderProps = {}) {
+export function ItineraryBuilder() {
   const [step, setStep] = useState<Step>("details")
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
-  const [theme, setTheme] = useState<ThemeValue>(circuitTheme ?? "COMPLETE_CIRCUIT")
+  const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -57,7 +52,7 @@ export function ItineraryBuilder({ circuitId, circuitTheme }: ItineraryBuilderPr
     setConfirmOpen(false)
     setError(null)
     startTransition(async () => {
-      const result = await generateItineraryAction({ ...tripDetails, theme: pendingTheme, circuitId })
+      const result = await generateItineraryAction({ ...tripDetails, theme: pendingTheme })
       if (!result.success) {
         setError(result.error)
         return

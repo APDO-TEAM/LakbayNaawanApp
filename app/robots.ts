@@ -7,12 +7,11 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/destinations", "/destinations/", "/itinerary", "/circuits", "/map"],
+        allow: ["/", "/destinations", "/destinations/", "/itinerary", "/map"],
         disallow: [
           "/admin/",
           "/manager/",
           "/api/",
-          "/login",
           "/scan",
           "/feedback",
         ],

@@ -73,7 +73,6 @@ async function main() {
   // Users
   const adminPassword = await hash("Admin123!", 12)
   const managerPassword = await hash("Manager123!", 12)
-  const touristPassword = await hash("Tourist123!", 12)
 
   await prisma.user.upsert({
     where: { email: "admin@lakbaynaawan.ph" },
@@ -136,19 +135,7 @@ async function main() {
 
   console.log(`✅ ${managerSeedData.length} destination managers created`)
 
-  const tourist = await prisma.user.upsert({
-    where: { email: "tourist@lakbaynaawan.ph" },
-    update: {},
-    create: {
-      name: "Maria Santos",
-      email: "tourist@lakbaynaawan.ph",
-      password: touristPassword,
-      role: "TOURIST",
-      status: "ACTIVE",
-    },
-  })
-
-  console.log("✅ 3 users created")
+  console.log("✅ 2 users created")
 
   // Tourist Spots
   const [catBeach, catMountain, catHeritage, catNature, catAdventure, catCultural] = categories
@@ -781,7 +768,7 @@ async function main() {
           visitorType: isLocal ? "Local" : "Tourist",
           source: Math.random() < 0.65 ? "QR" : "MANUAL",
           visitedAt,
-          userId: logIdx % 8 === 0 ? tourist.id : null,
+          userId: null,
         })
         logIdx++
       }
@@ -859,7 +846,7 @@ async function main() {
         prisma.feedback.create({
           data: {
             spotId: spot.id,
-            userId: i % 3 === 0 ? tourist.id : null,
+            userId: null,
             rating: fd.rating,
             comment: fd.comment,
             sentiment: fd.sentiment,
@@ -892,68 +879,6 @@ async function main() {
   }
 
   console.log("✅ Ratings updated")
-
-  // ── TOURISM CIRCUITS ────────────────────────────────────────────────────
-  const circuitCount = await prisma.tourismCircuit.count()
-  if (circuitCount === 0 && spots.length >= 4) {
-    const circuitsData = [
-      {
-        name: "Coastal Bliss Circuit",
-        slug: "coastal-bliss-circuit",
-        description: "Follow Naawan's stunning coastline from cove to bay, discovering hidden beaches and scenic overlooks along Macajalar Bay.",
-        color: "#0284C7",
-        coverImage: "/images/destinations/circuit-coastal-bliss-banner.jpg",
-        isPublished: true,
-        stopSlugs: ["naawan-white-beach", "iponan-cove", "macajalar-bay-overlook"].filter(sl => spots.find(s => s.slug === sl)),
-      },
-      {
-        name: "Heritage & Culture Trail",
-        slug: "heritage-culture-trail",
-        description: "Journey through centuries of Naawan's history — from centuries-old churches to ancestral homes and cultural landmarks.",
-        color: "#D97706",
-        coverImage: "/images/destinations/circuit-heritage-culture-banner.jpg",
-        isPublished: true,
-        stopSlugs: ["naawan-heritage-church", "naawan-cultural-center"].filter(sl => spots.find(s => s.slug === sl)),
-      },
-      {
-        name: "Nature & Highlands Loop",
-        slug: "nature-highlands-loop",
-        description: "Explore Naawan's lush mountains, natural springs, and highland trails with breathtaking panoramic views.",
-        color: "#059669",
-        coverImage: "/images/destinations/circuit-nature-highlands-banner.jpg",
-        isPublished: true,
-        stopSlugs: ["mount-naawan-trail", "balingasag-natural-spring", "naawan-eco-adventure-park"].filter(sl => spots.find(s => s.slug === sl)),
-      },
-    ]
-
-    for (const cd of circuitsData) {
-      if (cd.stopSlugs.length < 2) continue
-      const circuit = await prisma.tourismCircuit.create({
-        data: {
-          name: cd.name,
-          slug: cd.slug,
-          description: cd.description,
-          color: cd.color,
-          coverImage: cd.coverImage,
-          isPublished: cd.isPublished,
-        },
-      })
-
-      for (let seq = 0; seq < cd.stopSlugs.length; seq++) {
-        const spot = spots.find(s => s.slug === cd.stopSlugs[seq])
-        if (!spot) continue
-        await prisma.tourismCircuitStop.create({
-          data: {
-            circuitId: circuit.id,
-            spotId: spot.id,
-            sequence: seq + 1,
-            isActive: true,
-          },
-        })
-      }
-    }
-    console.log("✅ Tourism circuits seeded")
-  }
 
   // Dining establishments
   const diningCount = await prisma.diningEstablishment.count()

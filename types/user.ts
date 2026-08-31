@@ -1,4 +1,4 @@
-export type UserRole = "TOURIST" | "MANAGER" | "ADMIN"
+export type UserRole = "MANAGER" | "ADMIN"
 export type UserStatus = "ACTIVE" | "INACTIVE" | "BANNED"
 
 export interface UserProfile {

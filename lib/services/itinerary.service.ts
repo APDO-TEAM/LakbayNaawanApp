@@ -140,8 +140,6 @@ async function estimateTransportCost(
   toLat: number,
   toLng: number,
   preferredTransport: TransportType | null,
-  groupSize: number,
-  fares: Awaited<ReturnType<typeof getTransportFares>>,
   notes: string[]
 ): Promise<{ cost: number; distanceKm: number | null }> {
   let distanceKm: number | null = null
@@ -150,21 +148,7 @@ async function estimateTransportCost(
     distanceKm = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 10) / 10
   }
 
-  // Try to find a matching fare
-  if (fares.length > 0) {
-    const best = fares.find(
-      (f) =>
-        (!preferredTransport || f.transportType === preferredTransport) &&
-        f.isActive
-    ) ?? fares[0]
-
-    if (best) {
-      const cost = best.baseFare + best.farePerPerson * Math.max(0, groupSize - 1)
-      return { cost: Math.round(cost * 100) / 100, distanceKm }
-    }
-  }
-
-  // Fallback: simple distance-based estimate
+  // Distance-based estimate
   if (distanceKm !== null) {
     const ratePerKm = preferredTransport === "HABAL_HABAL" ? 12 : preferredTransport === "VAN" ? 8 : 10
     const estimated = Math.max(20, distanceKm * ratePerKm)
@@ -174,10 +158,6 @@ async function estimateTransportCost(
 
   notes.push("Transport cost unavailable — no fare data found.")
   return { cost: 0, distanceKm: null }
-}
-
-async function getTransportFares() {
-  return prisma.transportFare.findMany({ where: { isActive: true } })
 }
 
 // ─── Helper: arrival time strings ────────────────────────────────────────────
@@ -411,51 +391,13 @@ export async function generateItinerary(
   input: GenerateItineraryInput
 ): Promise<GeneratedItinerary> {
   const notes: string[] = []
-  const fares = await getTransportFares()
 
   // 1. Fetch relevant published spots
   let spots: ItinerarySpot[] = []
 
-  if (input.theme === "COMPLETE_CIRCUIT" || input.circuitId) {
-    // Use specific circuit by ID if provided, otherwise first published circuit
-    const circuitWhere = input.circuitId
-      ? { id: input.circuitId }
-      : { isPublished: true }
-    const circuit = await prisma.tourismCircuit.findFirst({
-      where: circuitWhere,
-      include: {
-        stops: {
-          where: { isActive: true },
-          include: {
-            spot: {
-              select: {
-                id: true, name: true, slug: true, shortDesc: true,
-                coverImage: true, address: true, barangay: true,
-                lat: true, lng: true,
-                adultFee: true, childFee: true, seniorFee: true, entryFee: true,
-                openingTime: true, closingTime: true,
-                safetyNotes: true, travelTips: true, status: true,
-                category: { select: { id: true, name: true, color: true, icon: true } },
-                activities: { select: { id: true, name: true } },
-              },
-            },
-          },
-          orderBy: { sequence: "asc" },
-        },
-      },
-      orderBy: { createdAt: "asc" },
-    })
-
-    if (circuit && circuit.stops.length > 0) {
-      spots = circuit.stops
-        .filter((s) => s.spot.status === "PUBLISHED")
-        .map((s) => s.spot as ItinerarySpot)
-    } else {
-      notes.push("No published circuit found — using all available published spots.")
-    }
-  }
-
-  // Fallback or non-circuit themes: query by category/activity
+  // Query by category/activity. COMPLETE_CIRCUIT and BUDGET_FRIENDLY have no
+  // category/activity mapping (see THEME_CATEGORY_SLUGS/THEME_ACTIVITY_NAMES
+  // above), so both naturally fall through to "all published spots" below.
   if (spots.length === 0) {
     const categorySlugs = THEME_CATEGORY_SLUGS[input.theme] ?? []
     const activityNames = THEME_ACTIVITY_NAMES[input.theme] ?? []
@@ -522,7 +464,7 @@ export async function generateItinerary(
 
   // Supplement with other published spots if theme has too few destinations
   let selectedSpots = spots.slice(0, maxStops)
-  if (selectedSpots.length < maxStops && input.theme !== "COMPLETE_CIRCUIT") {
+  if (selectedSpots.length < maxStops) {
     const usedIds = new Set(selectedSpots.map((s) => s.id))
     const supplemental = await prisma.touristSpot.findMany({
       where: {
@@ -608,7 +550,7 @@ export async function generateItinerary(
       const result = await estimateTransportCost(
         prevLat, prevLng, spot.lat, spot.lng,
         (input.preferredTransport as TransportType | undefined) ?? null,
-        input.groupSize, fares, notes
+        notes
       )
       transportCost = result.cost
       distanceKm = result.distanceKm

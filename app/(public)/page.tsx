@@ -8,9 +8,6 @@ import {
   Route,
   CalendarDays,
   QrCode,
-  Waves,
-  Landmark,
-  TreePine,
   Leaf,
   CheckCircle,
   ArrowRight,
@@ -25,39 +22,6 @@ import type { TouristSpotCard } from "@/types"
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
 
 export const dynamic = "force-dynamic"
-
-const CIRCUITS = [
-  {
-    id: "coastal",
-    name: "Coastal Escape",
-    tagline: "Sun, sand, and sea along Naawan's coastline",
-    stops: 4,
-    bgColor: "bg-sky-50",
-    borderColor: "border-sky-500",
-    textColor: "text-sky-700",
-    icon: Waves,
-  },
-  {
-    id: "heritage",
-    name: "Heritage Trail",
-    tagline: "Journey through centuries of Naawan's history and faith",
-    stops: 3,
-    bgColor: "bg-amber-50",
-    borderColor: "border-amber-500",
-    textColor: "text-amber-700",
-    icon: Landmark,
-  },
-  {
-    id: "eco",
-    name: "Eco Adventure",
-    tagline: "Immerse yourself in Naawan's natural wilderness",
-    stops: 5,
-    bgColor: "bg-emerald-50",
-    borderColor: "border-emerald-500",
-    textColor: "text-emerald-700",
-    icon: TreePine,
-  },
-]
 
 const HOW_IT_WORKS = [
   {
@@ -264,47 +228,6 @@ export default async function HomePage() {
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* Tourism Circuits */}
-      <section className="bg-stone-50 py-12 sm:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-8 sm:mb-12">
-            <Badge variant="outline" className="mb-3 rounded-full border-sky-200 text-sky-700 bg-sky-50">
-              Curated Routes
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-stone-900 tracking-tight">
-              Explore Our Tourism Circuits
-            </h2>
-            <p className="mt-3 text-stone-600 max-w-xl mx-auto text-base sm:text-lg">
-              Curated themed routes to make the most of your time in Naawan.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-            {CIRCUITS.map(({ id, name, tagline, stops, bgColor, borderColor, textColor, icon: Icon }) => (
-              <div
-                key={id}
-                className={`${bgColor} rounded-2xl p-5 sm:p-6 border-l-4 ${borderColor} hover:shadow-md transition-shadow duration-200`}
-              >
-                <div className={`inline-flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl mb-3 sm:mb-4 ${bgColor}`}>
-                  <Icon className={`h-5 w-5 sm:h-6 sm:w-6 ${textColor}`} />
-                </div>
-                <h3 className={`text-base sm:text-lg font-bold ${textColor} mb-2`}>{name}</h3>
-                <p className="text-sm text-stone-600 mb-4 leading-relaxed">{tagline}</p>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-stone-500">{stops} stops</span>
-                  <Link
-                    href={`/circuits#${id}`}
-                    className={`text-sm font-medium ${textColor} flex items-center gap-1`}
-                  >
-                    Explore <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>

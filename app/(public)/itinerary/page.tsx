@@ -1,9 +1,6 @@
 import type { Metadata } from "next"
-import { Sparkles, Route } from "lucide-react"
+import { Sparkles } from "lucide-react"
 import { ItineraryBuilder } from "./itinerary-builder"
-import { getCircuitById } from "@/lib/services/tourism-circuit.service"
-
-type CircuitStop = Awaited<ReturnType<typeof getCircuitById>> extends { stops: (infer S)[] } | null ? S : never
 
 export const metadata: Metadata = {
   title: "Plan Your Itinerary",
@@ -11,13 +8,7 @@ export const metadata: Metadata = {
     "Build your personalized Naawan travel itinerary with day-by-day stops, cost estimates, and route preview.",
 }
 
-interface ItineraryPageProps {
-  searchParams: Promise<{ circuit?: string }>
-}
-
-export default async function ItineraryPage({ searchParams }: ItineraryPageProps) {
-  const { circuit: circuitId } = await searchParams
-  const circuit = circuitId ? await getCircuitById(circuitId) : null
+export default function ItineraryPage() {
   return (
     <div className="min-h-screen bg-stone-50">
       {/* Hero */}
@@ -92,28 +83,7 @@ export default async function ItineraryPage({ searchParams }: ItineraryPageProps
 
       {/* Builder */}
       <div id="builder" className="mx-auto max-w-3xl px-4 py-10 sm:py-12">
-        {/* Circuit pre-fill banner */}
-        {circuit && (
-          <div
-            className="rounded-2xl border-2 p-4 mb-6 flex items-start gap-4"
-            style={{ borderColor: circuit.color + "60", backgroundColor: circuit.color + "10" }}
-          >
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-              style={{ backgroundColor: circuit.color + "20" }}
-            >
-              <Route className="h-5 w-5" style={{ color: circuit.color }} />
-            </div>
-            <div>
-              <p className="font-bold text-stone-900 text-sm">Generating from circuit: {circuit.name}</p>
-              <p className="text-xs text-stone-500 mt-0.5">
-                {circuit.stops.filter((s: CircuitStop) => s.isActive).length} stops pre-loaded ·
-                Theme will be set to Complete Circuit
-              </p>
-            </div>
-          </div>
-        )}
-        <ItineraryBuilder circuitId={circuit?.id} circuitTheme={circuit ? "COMPLETE_CIRCUIT" : undefined} />
+        <ItineraryBuilder />
       </div>
     </div>
   )

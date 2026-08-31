@@ -49,7 +49,7 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
   function handleLogout() {
     startTransition(async () => {
       await signOut({ redirect: false })
-      router.push("/login")
+      router.push("/admin/login")
       router.refresh()
     })
   }

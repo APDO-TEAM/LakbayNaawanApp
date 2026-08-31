@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { signIn } from "next-auth/react"
 import { useForm } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
@@ -48,7 +47,7 @@ export function AdminLoginForm() {
     const role = session?.user?.role as UserRole | undefined
 
     if (!role || !ALLOWED_ADMIN_ROLES.includes(role)) {
-      // Sign them out immediately — tourist accounts are not allowed here
+      // Sign them out immediately — only Admin/Manager accounts are allowed here
       await fetch("/api/auth/signout", { method: "POST" })
       setAuthError(
         "Access denied. This portal is for Tourism Admin and Manager accounts only."
@@ -148,13 +147,6 @@ export function AdminLoginForm() {
             )}
           </Button>
         </form>
-
-        <p className="text-center text-sm text-stone-500 mt-6">
-          Not an admin?{" "}
-          <Link href="/login" className="text-emerald-600 font-medium hover:underline">
-            Go to main login
-          </Link>
-        </p>
       </div>
 
       <p className="text-center text-xs text-stone-400 mt-4">

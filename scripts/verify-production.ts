@@ -186,23 +186,6 @@ async function main() {
     }
   }
 
-  // ── 9. Tourism circuits ───────────────────────────────────────────────────
-  console.log(BOLD("\n9. Tourism Circuits"))
-  const circuits = await prisma.tourismCircuit.findMany({
-    where: { isPublished: true },
-    include: { stops: { where: { isActive: true } } },
-  })
-  if (circuits.length === 0) {
-    warn("Tourism circuits", "No published circuits — tourists cannot browse circuits")
-  } else {
-    pass("Tourism circuits", `${circuits.length} published`)
-    for (const c of circuits) {
-      if (c.stops.length < 2) {
-        fail(`Circuit "${c.name}"`, `Only ${c.stops.length} stop(s) — needs at least 2`)
-      }
-    }
-  }
-
   // ── 10. Users ─────────────────────────────────────────────────────────────
   console.log(BOLD("\n10. User Accounts"))
   const adminExists = await prisma.user.findFirst({ where: { role: "ADMIN", status: "ACTIVE" } })
@@ -288,7 +271,7 @@ async function main() {
 
   // ── 13. Route existence check (static list) ───────────────────────────────
   console.log(BOLD("\n13. Critical Routes"))
-  const PUBLIC_ROUTES = ["/", "/destinations", "/map", "/circuits", "/itinerary", "/safety", "/about", "/contact", "/privacy", "/terms", "/login", "/register"]
+  const PUBLIC_ROUTES = ["/", "/destinations", "/map", "/itinerary", "/safety", "/about", "/contact", "/privacy", "/terms"]
   for (const route of PUBLIC_ROUTES) {
     pass(`Route: ${route}`)
   }

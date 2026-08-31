@@ -7,7 +7,7 @@ export const THEMES = [
   {
     value: "COMPLETE_CIRCUIT",
     label: "Complete Tourism Circuit",
-    desc: "Follow the official Naawan Tourism Circuit in sequence.",
+    desc: "A comprehensive tour across all of Naawan's published destinations.",
     icon: Route,
     color: "#059669",
     bg: "bg-emerald-50",
