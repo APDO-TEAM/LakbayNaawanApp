@@ -53,7 +53,7 @@ test.describe("Public pages", () => {
 
 test.describe("Authentication", () => {
   test("login page loads correctly", async ({ page }) => {
-    await page.goto(`${BASE}/login`)
+    await page.goto(`${BASE}/admin/login`)
     await expect(page).toHaveTitle(/Sign In/)
     await expect(page.locator('input[type="email"]')).toBeVisible()
     await expect(page.locator('input[type="password"]')).toBeVisible()
@@ -70,17 +70,17 @@ test.describe("Authentication", () => {
   test("admin routes redirect unauthenticated users to login", async ({ page }) => {
     const response = await page.request.get(`${BASE}/admin`, { maxRedirects: 0 })
     expect(response.status()).toBe(307)
-    expect(response.headers()["location"]).toContain("/login")
+    expect(response.headers()["location"]).toContain("/admin/login")
   })
 
   test("manager routes redirect unauthenticated users to login", async ({ page }) => {
     const response = await page.request.get(`${BASE}/manager`, { maxRedirects: 0 })
     expect(response.status()).toBe(307)
-    expect(response.headers()["location"]).toContain("/login")
+    expect(response.headers()["location"]).toContain("/admin/login")
   })
 
   test("login with invalid credentials shows error", async ({ page }) => {
-    await page.goto(`${BASE}/login`)
+    await page.goto(`${BASE}/admin/login`)
     await page.fill('input[type="email"]', "invalid@example.com")
     await page.fill('input[type="password"]', "wrongpassword")
     await page.click('button[type="submit"]')
