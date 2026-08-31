@@ -5,8 +5,10 @@ import { MessageSquare, Star, Download, ThumbsUp, Minus, ThumbsDown } from "luci
 type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getFeedbackSummary } from "@/lib/services/reports.service"
+import { getSpotOptions } from "@/lib/services/tourist-spots.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
+import { SpotFilterSelect } from "@/components/shared/spot-filter-select"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,7 +26,7 @@ export const metadata: Metadata = {
 }
 
 interface PageProps {
-  searchParams: Promise<{ search?: string; rating?: string; sentiment?: string; page?: string }>
+  searchParams: Promise<{ search?: string; rating?: string; sentiment?: string; spot?: string; page?: string }>
 }
 
 const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
@@ -37,17 +39,22 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
   const params = await searchParams
   const page = Number(params.page ?? "1")
 
-  const [{ feedback, totalPages }, summary] = await Promise.all([
+  const spotId = params.spot && params.spot !== "ALL" ? params.spot : undefined
+
+  const [{ feedback, totalPages }, summary, spots] = await Promise.all([
     getFeedback({
+      spotId,
       search: params.search,
       rating: params.rating && params.rating !== "ALL" ? Number(params.rating) : "ALL",
       sentiment: params.sentiment && params.sentiment !== "ALL" ? (params.sentiment as FeedbackSentiment) : "ALL",
       page,
       pageSize: 20,
     }),
-    getFeedbackSummary(),
+    getFeedbackSummary(undefined, undefined, spotId),
+    getSpotOptions(),
   ])
 
+  const filteredSpotName = spotId ? spots.find((s) => s.id === spotId)?.name : undefined
   const overallTotal = summary.total
   const posCount = summary.positive
   const negCount = summary.negative
@@ -63,10 +70,17 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
     <div>
       <PageHeader
         title="Visitor Feedback"
-        description={`${overallTotal} total review${overallTotal !== 1 ? "s" : ""} across all spots`}
+        description={
+          filteredSpotName
+            ? `${overallTotal} review${overallTotal !== 1 ? "s" : ""} for ${filteredSpotName}`
+            : `${overallTotal} total review${overallTotal !== 1 ? "s" : ""} across all spots`
+        }
       >
         <Button asChild variant="outline" size="sm" className="rounded-xl">
-          <a href="/api/reports/export?type=feedback&format=excel" download>
+          <a
+            href={`/api/reports/export?type=feedback&format=excel${spotId ? `&spotId=${spotId}` : ""}`}
+            download
+          >
             <Download className="mr-2 h-4 w-4 text-sky-600" />
             Export Excel
           </a>
@@ -95,8 +109,15 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <form className="flex-1 max-w-sm" action="/admin/feedback" method="GET">
+          {params.spot && <input type="hidden" name="spot" value={params.spot} />}
+          {params.sentiment && <input type="hidden" name="sentiment" value={params.sentiment} />}
           <Input name="search" placeholder="Search feedback…" defaultValue={params.search ?? ""} />
         </form>
+        <SpotFilterSelect
+          spots={spots}
+          value={spotId ?? "ALL"}
+          buildUrl={(id) => buildUrl({ spot: id, page: "1" })}
+        />
         <div className="flex flex-wrap gap-2">
           {["ALL", "POSITIVE", "NEUTRAL", "NEGATIVE"].map((s: string) => (
             <Link

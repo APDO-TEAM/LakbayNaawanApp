@@ -3,8 +3,10 @@ import Link from "next/link"
 import { Users, Download } from "lucide-react"
 import { getVisitorLogs } from "@/lib/services/visitor-logs.service"
 import { getDemographicSummary } from "@/lib/services/reports.service"
+import { getSpotOptions } from "@/lib/services/tourist-spots.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
+import { SpotFilterSelect } from "@/components/shared/spot-filter-select"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -21,7 +23,7 @@ export const metadata: Metadata = {
 }
 
 interface PageProps {
-  searchParams: Promise<{ search?: string; source?: string; page?: string }>
+  searchParams: Promise<{ search?: string; source?: string; spot?: string; page?: string }>
 }
 
 const SOURCE_COLORS: Record<string, string> = {
@@ -33,15 +35,21 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
   const params = await searchParams
   const page = Number(params.page ?? "1")
 
-  const [{ logs, total, totalPages }, demographics] = await Promise.all([
+  const spotId = params.spot && params.spot !== "ALL" ? params.spot : undefined
+
+  const [{ logs, total, totalPages }, demographics, spots] = await Promise.all([
     getVisitorLogs({
+      spotId,
       search: params.search,
       source: params.source && params.source !== "ALL" ? params.source : undefined,
       page,
       pageSize: 25,
     }),
-    getDemographicSummary(),
+    getDemographicSummary(undefined, undefined, spotId),
+    getSpotOptions(),
   ])
+
+  const filteredSpotName = spotId ? spots.find((s) => s.id === spotId)?.name : undefined
 
   function buildUrl(overrides: Record<string, string | undefined>) {
     const p = new URLSearchParams()
@@ -53,10 +61,17 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
     <div>
       <PageHeader
         title="Visitor Records"
-        description={`${total} total visitor log${total !== 1 ? "s" : ""} across all spots`}
+        description={
+          filteredSpotName
+            ? `${total} visitor log${total !== 1 ? "s" : ""} for ${filteredSpotName}`
+            : `${total} total visitor log${total !== 1 ? "s" : ""} across all spots`
+        }
       >
         <Button asChild variant="outline" size="sm" className="rounded-xl">
-          <a href="/api/reports/export?type=visitors&format=excel" download>
+          <a
+            href={`/api/reports/export?type=visitors&format=excel${spotId ? `&spotId=${spotId}` : ""}`}
+            download
+          >
             <Download className="mr-2 h-4 w-4 text-emerald-600" />
             Export Excel
           </a>
@@ -83,8 +98,14 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <form className="flex-1 max-w-sm" action="/admin/visitors" method="GET">
           {params.source && <input type="hidden" name="source" value={params.source} />}
+          {params.spot && <input type="hidden" name="spot" value={params.spot} />}
           <Input name="search" placeholder="Search by name or residence…" defaultValue={params.search ?? ""} />
         </form>
+        <SpotFilterSelect
+          spots={spots}
+          value={spotId ?? "ALL"}
+          buildUrl={(id) => buildUrl({ spot: id, page: "1" })}
+        />
         <div className="flex gap-2">
           {[{ label: "All", value: "" }, { label: "QR", value: "QR" }, { label: "Manual", value: "MANUAL" }].map(({ label, value }: { label: string; value: string }) => (
             <Link

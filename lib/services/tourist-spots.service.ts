@@ -127,6 +127,13 @@ export async function getPublishedSpots(params: Omit<GetSpotsParams, "status"> =
   return getSpots({ ...params, status: "PUBLISHED" })
 }
 
+export async function getSpotOptions() {
+  return prisma.touristSpot.findMany({
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  })
+}
+
 export async function getSpotBySlug(slug: string) {
   return prisma.touristSpot.findUnique({
     where: { slug },

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -84,8 +84,34 @@ export function DashboardShell({
   user,
 }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [liveUnreadCount, setLiveUnreadCount] = useState(unreadCount)
   const pathname = usePathname()
   const navItems = role === "admin" ? ADMIN_NAV : MANAGER_NAV
+
+  useEffect(() => {
+    setLiveUnreadCount(unreadCount)
+  }, [unreadCount])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function pollUnreadCount() {
+      try {
+        const res = await fetch("/api/notifications/unread-count")
+        if (!res.ok) return
+        const data: { count: number } = await res.json()
+        if (!cancelled) setLiveUnreadCount(data.count)
+      } catch {
+        // Network hiccup — the next poll will retry.
+      }
+    }
+
+    const interval = setInterval(pollUnreadCount, 20_000)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
+  }, [])
 
   return (
     <div className="flex min-h-screen bg-stone-50">
@@ -155,7 +181,7 @@ export function DashboardShell({
 
       {/* Main content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <DashboardHeader onMenuOpen={() => setSidebarOpen(true)} user={user} unreadCount={unreadCount} />
+        <DashboardHeader onMenuOpen={() => setSidebarOpen(true)} user={user} unreadCount={liveUnreadCount} />
         <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
           <Breadcrumbs />
           {children}
