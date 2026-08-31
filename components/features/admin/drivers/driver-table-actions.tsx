@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { setDriverAvailabilityAction, deleteDriverAction } from "@/app/admin/drivers/actions"
+import { setDriverAvailabilityAction, deleteDriverAction } from "@/app/admin/(protected)/drivers/actions"
 import type { DriverAvailability } from "@prisma/client"
 
 interface DriverTableActionsProps {

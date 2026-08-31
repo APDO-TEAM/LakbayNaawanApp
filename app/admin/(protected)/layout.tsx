@@ -2,6 +2,10 @@ import { requireAdmin } from "@/lib/auth/require-admin"
 import { getUnreadCount } from "@/lib/services/notifications.service"
 import { DashboardShell } from "@/components/features/dashboard/dashboard-shell"
 
+// This (protected) route group exists so app/admin/login stays a sibling OUTSIDE this
+// layout. Every route nested here goes through requireAdmin(), which redirects
+// unauthenticated visitors to /admin/login — if the login page itself were nested here
+// too, that redirect would target itself, producing an infinite loop.
 export default async function AdminLayout({
   children,
 }: {

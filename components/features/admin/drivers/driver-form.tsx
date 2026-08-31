@@ -22,7 +22,7 @@ import {
   type DriverInput,
   DRIVER_AVAILABILITY_LABELS,
 } from "@/lib/validations/driver.schema"
-import { createDriverAction, updateDriverAction } from "@/app/admin/drivers/actions"
+import { createDriverAction, updateDriverAction } from "@/app/admin/(protected)/drivers/actions"
 
 interface DriverFormProps {
   mode: "create" | "edit"

@@ -3,7 +3,7 @@
 import { useState, useTransition, useRef } from "react"
 import { Home, Plus, Trash2, Save, Loader2, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { upsertAdminCottageRatesAction } from "@/app/admin/destinations/actions"
+import { upsertAdminCottageRatesAction } from "@/app/admin/(protected)/destinations/actions"
 
 interface CottageRateRow {
   label: string

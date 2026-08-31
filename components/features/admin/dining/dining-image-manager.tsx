@@ -11,7 +11,7 @@ import {
   deleteDiningImageAction,
   setDiningCoverImageAction,
   addDiningImageUrlAction,
-} from "@/app/admin/dining/actions"
+} from "@/app/admin/(protected)/dining/actions"
 
 interface DiningImageManagerProps {
   diningId: string

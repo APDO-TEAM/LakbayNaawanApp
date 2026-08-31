@@ -11,7 +11,7 @@ import {
   uploadSpotImageAction,
   deleteSpotImageAction,
   setCoverImageAction,
-} from "@/app/admin/destinations/actions"
+} from "@/app/admin/(protected)/destinations/actions"
 
 type ActionResult<T = void> =
   | { success: true; data: T }

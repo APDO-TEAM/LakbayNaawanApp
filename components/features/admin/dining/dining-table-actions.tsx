@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { toggleDiningAvailabilityAction, deleteDiningAction } from "@/app/admin/dining/actions"
+import { toggleDiningAvailabilityAction, deleteDiningAction } from "@/app/admin/(protected)/dining/actions"
 import type { DiningAvailability } from "@prisma/client"
 
 interface DiningTableActionsProps {

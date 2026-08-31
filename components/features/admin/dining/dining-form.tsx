@@ -25,7 +25,7 @@ import {
   DINING_AVAILABILITY_LABELS,
 } from "@/lib/validations/dining.schema"
 import { slugify } from "@/lib/utils/format"
-import { createDiningAction, updateDiningAction } from "@/app/admin/dining/actions"
+import { createDiningAction, updateDiningAction } from "@/app/admin/(protected)/dining/actions"
 
 interface DiningFormProps {
   mode: "create" | "edit"

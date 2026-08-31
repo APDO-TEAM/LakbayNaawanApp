@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { requireManager } from "@/lib/auth/require-manager"
 import { getNotifications } from "@/lib/services/notifications.service"
 import { PageHeader } from "@/components/shared/page-header"
-import { NotificationsList } from "@/app/admin/notifications/notifications-list"
+import { NotificationsList } from "@/app/admin/(protected)/notifications/notifications-list"
 
 export const metadata: Metadata = { title: "Notifications" }
 

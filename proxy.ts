@@ -8,41 +8,32 @@ export default auth((req: NextRequest & { auth: { user?: { role?: string; status
   const role = session?.user?.role
   const status = session?.user?.status
 
-  // ── Redirect already-authenticated users away from /login ─────────────
-  if (pathname === "/login" && session?.user) {
-    if (role === "ADMIN") return NextResponse.redirect(new URL("/admin", req.url))
-    if (role === "MANAGER") return NextResponse.redirect(new URL("/manager", req.url))
-    return NextResponse.redirect(new URL("/", req.url))
-  }
-
-  // ── Suspended/inactive accounts → back to login ───────────────────────
+  // ── Suspended/inactive accounts → back to staff login ──────────────────
   if ((pathname.startsWith("/admin") || pathname.startsWith("/manager")) && status && status !== "ACTIVE") {
-    return NextResponse.redirect(new URL("/login?error=AccountSuspended", req.url))
+    return NextResponse.redirect(new URL("/admin/login?error=AccountSuspended", req.url))
   }
 
   // ── Admin routes: ADMIN only ──────────────────────────────────────────
   if (pathname.startsWith("/admin")) {
     if (!session?.user) {
-      const url = new URL("/login", req.url)
+      const url = new URL("/admin/login", req.url)
       url.searchParams.set("callbackUrl", pathname)
       return NextResponse.redirect(url)
     }
     if (role === "ADMIN") return NextResponse.next()
     if (role === "MANAGER") return NextResponse.redirect(new URL("/manager", req.url))
-    // TOURIST or unknown
     return NextResponse.redirect(new URL("/unauthorized", req.url))
   }
 
   // ── Manager routes: MANAGER only ─────────────────────────────────────
   if (pathname.startsWith("/manager")) {
     if (!session?.user) {
-      const url = new URL("/login", req.url)
+      const url = new URL("/admin/login", req.url)
       url.searchParams.set("callbackUrl", pathname)
       return NextResponse.redirect(url)
     }
     if (role === "MANAGER") return NextResponse.next()
     if (role === "ADMIN") return NextResponse.redirect(new URL("/admin", req.url))
-    // TOURIST or unknown
     return NextResponse.redirect(new URL("/unauthorized", req.url))
   }
 
@@ -50,5 +41,9 @@ export default auth((req: NextRequest & { auth: { user?: { role?: string; status
 })
 
 export const config = {
-  matcher: ["/admin/:path*", "/manager/:path*", "/login"],
+  // /admin/login is excluded so this middleware never redirects it to itself (it lives
+  // outside app/admin/(protected), which is where the real requireAdmin() gate is — see
+  // that layout's comment for why the login page can't be nested under it). The "already
+  // signed in" bounce for that page is handled server-side in app/admin/login/page.tsx.
+  matcher: ["/admin", "/admin/((?!login).*)", "/manager/:path*"],
 }

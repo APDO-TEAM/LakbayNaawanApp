@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { archiveSpotAction, restoreSpotAction } from "@/app/admin/destinations/actions"
+import { archiveSpotAction, restoreSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { SpotStatus } from "@/types/spot"
 
 interface SpotTableActionsProps {

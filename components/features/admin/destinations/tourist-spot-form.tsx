@@ -21,7 +21,7 @@ import { TimePicker } from "@/components/ui/time-picker"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { touristSpotSchema, type TouristSpotInput } from "@/lib/validations/tourist-spot.schema"
 import { slugify } from "@/lib/utils/format"
-import { createSpotAction, updateSpotAction } from "@/app/admin/destinations/actions"
+import { createSpotAction, updateSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { CategoryListItem } from "@/lib/services/categories.service"
 
 interface TouristSpotFormProps {

@@ -11,7 +11,7 @@ import {
   deleteSpotImageAction,
   setCoverImageAction,
   addSpotImageUrlAction,
-} from "@/app/admin/destinations/actions"
+} from "@/app/admin/(protected)/destinations/actions"
 
 interface SpotImage {
   id: string

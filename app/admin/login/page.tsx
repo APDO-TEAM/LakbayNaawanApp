@@ -1,4 +1,8 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
+import { auth } from "@/lib/auth/auth"
+import { getDefaultRedirectForRole } from "@/lib/auth/permissions"
+import type { UserRole } from "@/types/user"
 import { AdminLoginForm } from "./admin-login-form"
 
 export const metadata: Metadata = {
@@ -6,7 +10,13 @@ export const metadata: Metadata = {
   description: "Sign in to the LakbayNaawan admin panel.",
 }
 
-export default function AdminLoginPage() {
+export default async function AdminLoginPage() {
+  const session = await auth()
+  const role = session?.user?.role as UserRole | undefined
+  if (role === "ADMIN" || role === "MANAGER") {
+    redirect(getDefaultRedirectForRole(role))
+  }
+
   return (
     <div className="relative min-h-screen flex items-center justify-center px-4 py-12 sm:py-16">
       <div

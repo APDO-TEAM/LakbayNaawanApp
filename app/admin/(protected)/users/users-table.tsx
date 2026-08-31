@@ -104,7 +104,6 @@ export function UsersTable({
             <SelectItem value="ALL">All Roles</SelectItem>
             <SelectItem value="ADMIN">Admin</SelectItem>
             <SelectItem value="MANAGER">Manager</SelectItem>
-            <SelectItem value="TOURIST">Tourist</SelectItem>
           </SelectContent>
         </Select>
 
