@@ -2,18 +2,21 @@
 
 import { useState } from "react"
 import { Copy, Check } from "lucide-react"
+import { getQRUrl, type QRType } from "@/lib/services/qr-code.service"
 
 interface CopyQRLinkProps {
   spotId: string
-  type: "visitor-log" | "feedback"
+  spotSlug: string
+  type: QRType
 }
 
-export function CopyQRLink({ spotId, type }: CopyQRLinkProps) {
+export function CopyQRLink({ spotId, spotSlug, type }: CopyQRLinkProps) {
   const [copied, setCopied] = useState(false)
 
   function handleCopy() {
-    const path = type === "visitor-log" ? `/scan?spot=${spotId}` : `/feedback?spot=${spotId}`
-    const url = `${window.location.origin}${path}`
+    // Same slug-based URL the downloaded QR image itself encodes (see /api/qr/download) —
+    // keeping these consistent avoids a working download but a dead copied link.
+    const url = getQRUrl(spotSlug ?? spotId, type)
     navigator.clipboard.writeText(url).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)

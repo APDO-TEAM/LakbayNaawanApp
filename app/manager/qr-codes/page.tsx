@@ -27,6 +27,19 @@ export default async function ManagerQRCodesPage() {
     )
   }
 
+  if (spot.status !== "PUBLISHED") {
+    return (
+      <div>
+        <PageHeader title="QR Codes" description={spot.name} />
+        <EmptyState
+          icon={Store}
+          title="Spot not yet published"
+          description="QR codes only work for published spots — visitors scanning one for a draft or archived spot would see a &quot;Destination Unavailable&quot; page. Ask an admin to publish this spot first."
+        />
+      </div>
+    )
+  }
+
   return (
     <div>
       <PageHeader

@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
 import {
@@ -11,7 +10,9 @@ import {
   Bus,
   ArrowLeft,
   Info,
+  AlertCircle,
 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { getPublicItinerary } from "@/lib/services/itinerary.service"
 
 type PublicItinerary = NonNullable<Awaited<ReturnType<typeof getPublicItinerary>>>
@@ -52,7 +53,25 @@ export default async function PublicItineraryPage({ params }: PageProps) {
   const { shareToken } = await params
   const itinerary = await getPublicItinerary(shareToken)
 
-  if (!itinerary) notFound()
+  if (!itinerary) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center px-4 py-12">
+        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-8 text-center max-w-md w-full">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 mx-auto mb-4">
+            <AlertCircle className="h-7 w-7 text-red-500" />
+          </div>
+          <h1 className="text-2xl font-bold text-stone-900 mb-2">Itinerary No Longer Available</h1>
+          <p className="text-stone-600 text-base">
+            This link may have expired, been removed, or the itinerary was never saved. Generate a
+            new one to keep planning your Naawan trip.
+          </p>
+          <Button asChild className="mt-6 rounded-xl" variant="outline">
+            <Link href="/itinerary">Plan a New Itinerary</Link>
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
 

@@ -4,6 +4,7 @@ import { QrCode, Download, ExternalLink } from "lucide-react"
 import { CopyQRLink } from "./copy-qr-link"
 import { getSpots } from "@/lib/services/tourist-spots.service"
 import { getCategories } from "@/lib/services/categories.service"
+import { getQRUrl } from "@/lib/services/qr-code.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Badge } from "@/components/ui/badge"
@@ -105,46 +106,52 @@ export default async function AdminQRCodesPage({ searchParams }: PageProps) {
                     <SpotStatusBadge status={spot.status as SpotStatus} />
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {/* Visitor Log QR */}
-                      <a
-                        href={`/api/qr/download?spotId=${spot.id}&type=visitor-log`}
-                        download
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors"
-                        title="Download Visitor Log QR"
-                      >
-                        <Download className="h-3 w-3" />
-                        Check-in
-                      </a>
-                      <CopyQRLink spotId={spot.id} type="visitor-log" />
-                      <Link
-                        href={`/scan?spot=${spot.id}`}
-                        target="_blank"
-                        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 transition-colors"
-                        title="Preview check-in page"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                      </Link>
-                      {/* Feedback QR */}
-                      <a
-                        href={`/api/qr/download?spotId=${spot.id}&type=feedback`}
-                        download
-                        className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 transition-colors"
-                        title="Download Feedback QR"
-                      >
-                        <Download className="h-3 w-3" />
-                        Feedback
-                      </a>
-                      <CopyQRLink spotId={spot.id} type="feedback" />
-                      <Link
-                        href={`/feedback?spot=${spot.id}`}
-                        target="_blank"
-                        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 transition-colors"
-                        title="Preview feedback page"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                      </Link>
-                    </div>
+                    {spot.status !== "PUBLISHED" ? (
+                      <span className="text-xs text-stone-400 italic" title="Only published spots can have working QR codes — visitors would hit a &quot;Destination Unavailable&quot; page otherwise.">
+                        Publish this spot to generate QR codes
+                      </span>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Visitor Log QR */}
+                        <a
+                          href={`/api/qr/download?spotId=${spot.id}&type=visitor-log`}
+                          download
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors"
+                          title="Download Visitor Log QR"
+                        >
+                          <Download className="h-3 w-3" />
+                          Check-in
+                        </a>
+                        <CopyQRLink spotId={spot.id} spotSlug={spot.slug} type="visitor-log" />
+                        <Link
+                          href={getQRUrl(spot.slug, "visitor-log")}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 transition-colors"
+                          title="Preview check-in page"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                        {/* Feedback QR */}
+                        <a
+                          href={`/api/qr/download?spotId=${spot.id}&type=feedback`}
+                          download
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 transition-colors"
+                          title="Download Feedback QR"
+                        >
+                          <Download className="h-3 w-3" />
+                          Feedback
+                        </a>
+                        <CopyQRLink spotId={spot.id} spotSlug={spot.slug} type="feedback" />
+                        <Link
+                          href={getQRUrl(spot.slug, "feedback")}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 transition-colors"
+                          title="Preview feedback page"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
