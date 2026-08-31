@@ -277,6 +277,12 @@ export function TouristSpotForm({
         <TabsContent value="pricing" className="space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Entrance Fees</h2>
+            {mode === "edit" && (
+              <p className="text-xs text-stone-500 -mt-2">
+                Used only as a fallback when no Entrance Fee Schedule (above, before this form) is set.
+                Add a schedule to configure different weekday, weekend, night, or holiday rates.
+              </p>
+            )}
             <Separator />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">

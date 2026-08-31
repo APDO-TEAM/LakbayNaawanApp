@@ -16,6 +16,8 @@ import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
 import { touristSpotSchema } from "@/lib/validations/tourist-spot.schema"
 import { getSpotFareRates, upsertSpotFareRates } from "@/lib/services/fare-rates.service"
+import { replaceFeeSchedules } from "@/lib/services/fee-schedule.service"
+import { feeScheduleSchema } from "@/lib/validations/fee-schedule.schema"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -196,6 +198,33 @@ export async function upsertAdminCottageRatesAction(
     entity: "TouristSpot",
     entityId: spotId,
     newValues: { cottageRatesCount: cottageRates.length } as Record<string, unknown>,
+  })
+
+  revalidatePath(`/admin/destinations/${spotId}/edit`)
+  revalidatePath("/destinations")
+  return { success: true, data: undefined }
+}
+
+export async function replaceFeeSchedulesAction(
+  spotId: string,
+  schedules: unknown[]
+): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+
+  const parsed = schedules.map((s) => feeScheduleSchema.safeParse(s))
+  const firstError = parsed.find((p) => !p.success)
+  if (firstError && !firstError.success) {
+    return { success: false, error: firstError.error.issues[0].message }
+  }
+
+  const validSchedules = parsed.map((p) => (p as { success: true; data: ReturnType<typeof feeScheduleSchema.parse> }).data)
+  await replaceFeeSchedules(spotId, validSchedules)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "TouristSpot",
+    entityId: spotId,
+    newValues: { feeSchedulesCount: validSchedules.length } as Record<string, unknown>,
   })
 
   revalidatePath(`/admin/destinations/${spotId}/edit`)

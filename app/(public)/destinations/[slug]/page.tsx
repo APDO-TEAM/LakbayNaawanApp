@@ -25,11 +25,13 @@ import {
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getAvailableDrivers } from "@/lib/services/driver.service"
+import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-schedule.service"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { ImageGallery } from "@/components/features/destinations/image-gallery"
 import { DestinationCard } from "@/components/shared/destination-card"
+import { FeeScheduleDialog } from "@/components/features/destinations/fee-schedule-dialog"
 import { formatCurrency } from "@/lib/utils/format"
 import type { TouristSpotCard } from "@/types"
 
@@ -98,6 +100,8 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
+  const feeSchedules = await getActiveFeeSchedules(spot.id)
+
   // Get approved reviews for this specific spot
   const rawReviews = await getFeedback({ spotId: spot.id, page: 1, pageSize: 12 })
   const approvedFeedback = rawReviews.feedback.filter((r) => r.isApproved).slice(0, 6)
@@ -134,11 +138,13 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
         : null,
     }))
 
-  const adultFee = spot.adultFee ?? spot.entryFee
+  const adultFee = getStartingAdultFee(feeSchedules, spot.adultFee ?? spot.entryFee)
   const feeLabel =
     adultFee === null || adultFee === 0
       ? "Free Entrance"
-      : formatCurrency(adultFee)
+      : feeSchedules.length > 0
+        ? `Starting at ${formatCurrency(adultFee)}`
+        : formatCurrency(adultFee)
 
   // Separate cottage rates from general fare rates
   const cottageRates = spot.fareRates.filter((r: SpotFareRateItem) =>
@@ -479,7 +485,25 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               )}
 
               {/* Fees */}
-              {(adultFee !== null || spot.childFee !== null || spot.seniorFee !== null) && (
+              {feeSchedules.length > 0 ? (
+                <>
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                      Entrance Fees
+                    </p>
+                    <div>
+                      <p className="text-[11px] text-stone-400">Starting at</p>
+                      <p className="text-xl font-bold text-stone-900">
+                        {adultFee === 0 ? "Free" : formatCurrency(adultFee!)}
+                        <span className="text-xs font-normal text-stone-400"> / Adult</span>
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-stone-400">Rates vary by day and schedule.</p>
+                    <FeeScheduleDialog schedules={feeSchedules} />
+                  </div>
+                  <Separator />
+                </>
+              ) : (adultFee !== null || spot.childFee !== null || spot.seniorFee !== null) && (
                 <>
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-2">

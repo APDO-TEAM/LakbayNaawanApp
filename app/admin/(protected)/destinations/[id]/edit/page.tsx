@@ -8,6 +8,8 @@ import { getActivities } from "@/lib/services/activities.service"
 import { TouristSpotForm } from "@/components/features/admin/destinations/tourist-spot-form"
 import { SpotImageManager } from "@/components/features/admin/destinations/spot-image-manager"
 import { AdminCottageRates } from "@/components/features/admin/destinations/admin-cottage-rates"
+import { EntranceFeeScheduleManager } from "@/components/features/admin/destinations/entrance-fee-schedule-manager"
+import { getFeeSchedules } from "@/lib/services/fee-schedule.service"
 import type { SpotStatus } from "@/types/spot"
 
 type SpotAmenityItem = NonNullable<Awaited<ReturnType<typeof getSpotById>>>["amenities"][number]
@@ -25,12 +27,13 @@ export async function generateMetadata({ params }: EditPageProps): Promise<Metad
 
 export default async function EditDestinationPage({ params }: EditPageProps) {
   const { id } = await params
-  const [spot, categories, amenities, activities, managers] = await Promise.all([
+  const [spot, categories, amenities, activities, managers, feeSchedules] = await Promise.all([
     getSpotById(id),
     getCategories(true),
     getAmenities(true),
     getActivities(true),
     getAvailableManagers(),
+    getFeeSchedules(id),
   ])
 
   if (!spot) notFound()
@@ -77,6 +80,7 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
         description="Update the details for this tourist spot."
       />
       <SpotImageManager spotId={id} images={spot.images} />
+      <EntranceFeeScheduleManager spotId={id} initialSchedules={feeSchedules} />
       <AdminCottageRates spotId={id} initialRates={cottageRates} />
       <TouristSpotForm
         mode="edit"
