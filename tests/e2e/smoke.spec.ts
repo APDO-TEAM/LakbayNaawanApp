@@ -109,7 +109,7 @@ test.describe("QR public pages", () => {
 
   test("scan page with invalid spot shows unavailable message", async ({ page }) => {
     await page.goto(`${BASE}/scan?spot=invalid-spot-id-that-does-not-exist`)
-    await expect(page.locator("text=Destination Unavailable")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Destination Unavailable" })).toBeVisible()
   })
 })
 
