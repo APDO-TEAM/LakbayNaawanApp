@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import Image from "next/image"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
-import { Loader2, AlertCircle, CheckCircle2, UtensilsCrossed, Globe, MapPin } from "lucide-react"
+import { Loader2, AlertCircle, CheckCircle2, UtensilsCrossed, Globe, MapPin, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -26,7 +26,12 @@ import {
   DINING_AVAILABILITY_LABELS,
 } from "@/lib/validations/dining.schema"
 import { slugify } from "@/lib/utils/format"
-import { createDiningAction, updateDiningAction } from "@/app/admin/(protected)/dining/actions"
+import {
+  createDiningAction,
+  updateDiningAction,
+  uploadDiningImageAction,
+  setDiningCoverImageAction,
+} from "@/app/admin/(protected)/dining/actions"
 
 interface DiningFormProps {
   mode: "create" | "edit"
@@ -40,6 +45,16 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
+
+  function handleImageSelect(file: File | null) {
+    setImageFile(file)
+    setImagePreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return file ? URL.createObjectURL(file) : null
+    })
+  }
 
   const {
     register,
@@ -86,6 +101,16 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
         setErrorMsg(result.error)
         return
       }
+
+      if (mode === "create" && imageFile && result.data) {
+        const fd = new FormData()
+        fd.append("image", imageFile)
+        const uploadResult = await uploadDiningImageAction(result.data.id, fd)
+        if (uploadResult.success) {
+          await setDiningCoverImageAction(result.data.id, uploadResult.data.id)
+        }
+      }
+
       setSuccessMsg(mode === "create" ? "Dining place created!" : "Changes saved.")
       if (mode === "create") {
         setTimeout(() => router.push("/admin/dining"), 1200)
@@ -122,6 +147,38 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
       <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
         <h2 className="font-semibold text-stone-900">Basic Information</h2>
         <Separator />
+
+        {mode === "create" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="coverImageInput">Featured Image</Label>
+            <label
+              htmlFor="coverImageInput"
+              className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 hover:border-emerald-400 transition-colors cursor-pointer overflow-hidden"
+            >
+              {imagePreviewUrl ? (
+                <div className="relative w-full h-40">
+                  <Image src={imagePreviewUrl} alt="Selected preview" fill className="object-cover" sizes="400px" />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-1 py-8 text-stone-400">
+                  <Upload className="h-6 w-6" />
+                  <span className="text-sm font-medium">Click to upload or drag and drop</span>
+                  <span className="text-xs">JPEG, PNG, WebP</span>
+                </div>
+              )}
+              <input
+                id="coverImageInput"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => handleImageSelect(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            <p className="text-xs text-stone-500">
+              You can add more photos after creating this listing.
+            </p>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
@@ -303,8 +360,9 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
               type="number"
               step="any"
               placeholder="8.470"
-              {...register("lat", { valueAsNumber: true })}
+              {...register("lat", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
             />
+            {err("lat") && <p className="text-xs text-red-600">{err("lat")}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="lng">Longitude (optional)</Label>
@@ -313,8 +371,9 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
               type="number"
               step="any"
               placeholder="124.350"
-              {...register("lng", { valueAsNumber: true })}
+              {...register("lng", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
             />
+            {err("lng") && <p className="text-xs text-red-600">{err("lng")}</p>}
           </div>
         </div>
       </div>
@@ -382,13 +441,14 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
       <div className="lg:col-span-1 lg:sticky lg:top-6">
         <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
           <div className="relative h-36 bg-stone-100">
-            {coverImage ? (
-              <Image src={coverImage} alt={nameValue || "Preview"} fill className="object-cover" sizes="360px" />
+            {imagePreviewUrl || coverImage ? (
+              // eslint-disable-next-line @next/next/no-img-element -- local blob: preview URLs aren't supported by next/image
+              <img src={imagePreviewUrl ?? coverImage ?? ""} alt={nameValue || "Preview"} className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-stone-300">
                 <UtensilsCrossed className="h-8 w-8" />
                 <span className="text-[11px] text-stone-400">
-                  {mode === "create" ? "Photo added after creation" : "No photo yet"}
+                  {mode === "create" ? "No photo selected yet" : "No photo yet"}
                 </span>
               </div>
             )}

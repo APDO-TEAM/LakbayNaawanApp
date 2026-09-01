@@ -298,8 +298,9 @@ export function TouristSpotForm({
                   step="any"
                   min="0"
                   placeholder="0 = Free"
-                  {...register("adultFee", { valueAsNumber: true })}
+                  {...register("adultFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                 />
+                {err("adultFee") && <p className="text-xs text-red-600">{err("adultFee")}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="childFee">Child Fee (₱)</Label>
@@ -309,8 +310,9 @@ export function TouristSpotForm({
                   step="any"
                   min="0"
                   placeholder="0 = Free"
-                  {...register("childFee", { valueAsNumber: true })}
+                  {...register("childFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                 />
+                {err("childFee") && <p className="text-xs text-red-600">{err("childFee")}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="seniorFee">Senior/PWD Fee (₱)</Label>
@@ -320,8 +322,9 @@ export function TouristSpotForm({
                   step="any"
                   min="0"
                   placeholder="0 = Free"
-                  {...register("seniorFee", { valueAsNumber: true })}
+                  {...register("seniorFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                 />
+                {err("seniorFee") && <p className="text-xs text-red-600">{err("seniorFee")}</p>}
               </div>
             </div>
 
