@@ -276,6 +276,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
               budget={itinerary.budget}
               budgetStatus={itinerary.budgetStatus as BudgetStatus}
               groupSize={itinerary.groupSize}
+              includeMeals={itinerary.includeMeals}
             />
 
             {mapStops.length > 0 && (

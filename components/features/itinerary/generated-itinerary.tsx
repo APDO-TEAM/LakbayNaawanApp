@@ -723,6 +723,25 @@ export function GeneratedItineraryView({
                 </div>
               </div>
 
+              {/* Meals — informational only, no cost added to the total */}
+              {itinerary.recommendedDining.length > 0 && (
+                <div className="border-t border-stone-100 pt-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100">
+                        <UtensilsCrossed className="h-3 w-3 text-emerald-700" />
+                      </span>
+                      <span className="text-xs font-bold text-stone-700">Meals</span>
+                      <span className="text-[10px] text-stone-400">(Not Included)</span>
+                    </div>
+                    <span className="text-xs font-bold text-amber-600">Not included</span>
+                  </div>
+                  <p className="text-xs text-stone-500 pl-6">
+                    Meal costs are not included in the estimated budget.
+                  </p>
+                </div>
+              )}
+
               {/* D. Other Expenses */}
               <div className="border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between mb-2">

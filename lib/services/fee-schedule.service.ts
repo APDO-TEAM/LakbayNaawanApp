@@ -39,11 +39,14 @@ export async function replaceFeeSchedules(spotId: string, schedules: FeeSchedule
   ])
 }
 
+// Matches the documented resolution order: Holiday Rate > Night Rate > Weekend
+// Rate > Regular Rate. "Night Rate" is just a DAILY-dayType schedule with a
+// time window (e.g. 6PM–12AM); "Regular Rate" is WEEKDAY.
 const DAY_TYPE_PRIORITY: Record<FeeScheduleDayType, number> = {
-  HOLIDAY: 3,
+  HOLIDAY: 4,
+  DAILY: 3,
   WEEKEND: 2,
-  WEEKDAY: 2,
-  DAILY: 1,
+  WEEKDAY: 1,
 }
 
 function timeToMinutes(t: string): number {
@@ -60,11 +63,12 @@ function isWithinTimeWindow(nowMinutes: number, startTime: string, endTime: stri
 }
 
 /**
- * Picks the schedule that applies right now, preferring more specific matches
- * (a time window beats an all-day entry) and higher-priority day types
- * (Holiday > Weekend/Weekday > Daily). Holiday schedules only apply if
- * explicitly marked — there's no PH holiday calendar wired in, so admins
- * activate/deactivate holiday rates manually around actual holidays.
+ * Picks the schedule that applies right now, following the documented
+ * priority order: Holiday > Night (Daily + time window) > Weekend > Regular
+ * (Weekday). There's no PH holiday calendar wired in, so a Holiday-dayType
+ * schedule only wins when the admin has manually flipped it active for that
+ * actual holiday — once active, it's treated as "today is a holiday" and
+ * wins over everything else, per the stated priority.
  */
 export function resolveEffectiveSchedule<
   T extends { dayType: FeeScheduleDayType; startTime: string | null; endTime: string | null; isActive: boolean },
@@ -74,7 +78,6 @@ export function resolveEffectiveSchedule<
 
   const candidates = schedules.filter((s) => {
     if (!s.isActive) return false
-    if (s.dayType === "HOLIDAY") return false // manual-only, not auto-resolved
     if (s.dayType === "WEEKEND" && !isWeekend) return false
     if (s.dayType === "WEEKDAY" && isWeekend) return false
     if (s.startTime && s.endTime && !isWithinTimeWindow(nowMinutes, s.startTime, s.endTime)) return false
@@ -83,12 +86,7 @@ export function resolveEffectiveSchedule<
 
   if (candidates.length === 0) return null
 
-  return candidates.sort((a, b) => {
-    const aSpecific = a.startTime && a.endTime ? 1 : 0
-    const bSpecific = b.startTime && b.endTime ? 1 : 0
-    if (aSpecific !== bSpecific) return bSpecific - aSpecific
-    return DAY_TYPE_PRIORITY[b.dayType] - DAY_TYPE_PRIORITY[a.dayType]
-  })[0]
+  return candidates.sort((a, b) => DAY_TYPE_PRIORITY[b.dayType] - DAY_TYPE_PRIORITY[a.dayType])[0]
 }
 
 export function getStartingAdultFee(

@@ -1,4 +1,4 @@
-import { Banknote, Bus, Wallet } from "lucide-react"
+import { Banknote, Bus, UtensilsCrossed, Wallet } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/utils/format"
 type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
@@ -10,6 +10,7 @@ interface CostBreakdownCardProps {
   budget: number
   budgetStatus: BudgetStatus
   groupSize: number
+  includeMeals?: boolean
 }
 
 const STATUS_STYLES: Record<BudgetStatus, string> = {
@@ -31,6 +32,7 @@ export function CostBreakdownCard({
   budget,
   budgetStatus,
   groupSize,
+  includeMeals = false,
 }: CostBreakdownCardProps) {
   const remaining = budget - totalEstimatedCost
 
@@ -69,6 +71,16 @@ export function CostBreakdownCard({
             <p className="text-[11px] text-stone-400">estimate</p>
           </div>
         </div>
+
+        {includeMeals && (
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm text-stone-600">
+              <UtensilsCrossed className="h-4 w-4 text-emerald-600" />
+              Meals
+            </div>
+            <p className="text-xs font-medium text-amber-600">Not included</p>
+          </div>
+        )}
 
         <Separator />
 
