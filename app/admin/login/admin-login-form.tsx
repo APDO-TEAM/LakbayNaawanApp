@@ -143,7 +143,7 @@ export function AdminLoginForm() {
                 Signing in…
               </>
             ) : (
-              "Sign In to Admin"
+              "Sign in"
             )}
           </Button>
         </form>

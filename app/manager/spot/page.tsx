@@ -12,6 +12,8 @@ import { formatNumber } from "@/lib/utils/format"
 import { ManagerSpotForm } from "@/components/features/manager/spot/manager-spot-form"
 import { ManagerImageManager } from "@/components/features/manager/spot/manager-image-manager"
 import { ManagerCottageRates } from "@/components/features/manager/spot/manager-cottage-rates"
+import { ManagerFeeSchedule } from "@/components/features/manager/spot/manager-fee-schedule"
+import { getFeeSchedules } from "@/lib/services/fee-schedule.service"
 
 export const metadata: Metadata = {
   title: "My Tourist Spot",
@@ -42,7 +44,10 @@ export default async function ManagerSpotPage() {
   }
 
   // Load full spot details for the form
-  const spot = await getSpotById(spotSummary.id)
+  const [spot, feeSchedules] = await Promise.all([
+    getSpotById(spotSummary.id),
+    getFeeSchedules(spotSummary.id),
+  ])
   if (!spot) return null
 
   const defaultValues = {
@@ -147,6 +152,9 @@ export default async function ManagerSpotPage() {
       {/* Image Manager */}
       <ManagerImageManager spotId={spot.id} images={spot.images} />
 
+      {/* Entrance Fee Schedule */}
+      <ManagerFeeSchedule initialSchedules={feeSchedules} />
+
       {/* Cottage Rates */}
       <ManagerCottageRates initialRates={cottageRates} />
 
@@ -154,8 +162,8 @@ export default async function ManagerSpotPage() {
       <div>
         <h2 className="text-xl font-semibold text-stone-900 mb-4">Edit Information</h2>
         <p className="text-sm text-stone-500 mb-6">
-          You can update descriptions, operating hours, contact details, and tips. Other settings
-          (status, category, fees) are managed by the admin.
+          You can update descriptions, operating hours, contact details, tips, cottage rates, and
+          entrance fee schedules. Status and category are managed by the admin.
         </p>
         <ManagerSpotForm defaultValues={defaultValues} />
       </div>

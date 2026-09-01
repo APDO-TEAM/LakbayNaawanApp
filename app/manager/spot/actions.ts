@@ -7,6 +7,8 @@ import { updateSpot } from "@/lib/services/tourist-spots.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { managerSpotUpdateSchema } from "@/lib/validations/feedback.schema"
 import { getSpotFareRates, upsertSpotFareRates } from "@/lib/services/fare-rates.service"
+import { replaceFeeSchedules } from "@/lib/services/fee-schedule.service"
+import { feeScheduleSchema } from "@/lib/validations/fee-schedule.schema"
 import {
   uploadSpotImageAction,
   deleteSpotImageAction,
@@ -71,6 +73,34 @@ export async function upsertManagerCottageRatesAction(
     entity: "TouristSpot",
     entityId: spot.id,
     newValues: { cottageRatesCount: cottageRates.length } as Record<string, unknown>,
+  })
+
+  revalidatePath("/manager/spot")
+  revalidatePath(`/destinations/${spot.slug}`)
+  return { success: true, data: undefined }
+}
+
+export async function upsertManagerFeeSchedulesAction(
+  schedules: unknown[]
+): Promise<ActionResult<void>> {
+  const session = await requireManager()
+  const spot = await getManagerSpot()
+  if (!spot) return { success: false, error: "No tourist spot assigned to your account." }
+
+  const parsed = schedules.map((s) => feeScheduleSchema.safeParse(s))
+  const firstError = parsed.find((p) => !p.success)
+  if (firstError && !firstError.success) {
+    return { success: false, error: firstError.error.issues[0].message }
+  }
+
+  const validSchedules = parsed.map((p) => (p as { success: true; data: ReturnType<typeof feeScheduleSchema.parse> }).data)
+  await replaceFeeSchedules(spot.id, validSchedules)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "TouristSpot",
+    entityId: spot.id,
+    newValues: { feeSchedulesCount: validSchedules.length } as Record<string, unknown>,
   })
 
   revalidatePath("/manager/spot")
