@@ -2,8 +2,15 @@
 // available in this project, so "within Naawan" is approximated as a radius
 // around the town center — generous enough to cover the municipality's actual
 // extent without needing a GeoJSON boundary we don't have a reliable source for.
+// NOTE: the center sits at the coastal poblacion, so the seaward half of the
+// circle is wasted over water — the radius has to be generous enough that the
+// landward half still reaches Naawan's inland/mountain barangays (real
+// destinations like Mount Naawan Trail, Linggang Falls sit well inland).
+// A tighter radius (previously 8km) was confirmed rejecting valid in-Naawan
+// points near the Initao boundary, so this errs toward being permissive
+// rather than wrongly blocking legitimate starting points.
 export const NAAWAN_CENTER = { lat: 8.4833, lng: 124.3667 }
-export const NAAWAN_RADIUS_KM = 8
+export const NAAWAN_RADIUS_KM = 15
 
 export interface NaawanPreset {
   id: string

@@ -104,7 +104,8 @@ export default async function AdminVisitorsPage({ searchParams }: PageProps) {
         <SpotFilterSelect
           spots={spots}
           value={spotId ?? "ALL"}
-          buildUrl={(id) => buildUrl({ spot: id, page: "1" })}
+          basePath="/admin/visitors"
+          params={params}
         />
         <div className="flex gap-2">
           {[{ label: "All", value: "" }, { label: "QR", value: "QR" }, { label: "Manual", value: "MANUAL" }].map(({ label, value }: { label: string; value: string }) => (

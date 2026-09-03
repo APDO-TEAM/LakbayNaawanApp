@@ -12,11 +12,22 @@ import {
 interface SpotFilterSelectProps {
   spots: { id: string; name: string }[]
   value: string
-  buildUrl: (spotId: string | undefined) => string
+  // Plain data, not a closure — a function prop from a Server Component
+  // parent can't cross the RSC boundary into this Client Component.
+  basePath: string
+  params: Record<string, string | undefined>
 }
 
-export function SpotFilterSelect({ spots, value, buildUrl }: SpotFilterSelectProps) {
+export function SpotFilterSelect({ spots, value, basePath, params }: SpotFilterSelectProps) {
   const router = useRouter()
+
+  function buildUrl(spotId: string | undefined) {
+    const p = new URLSearchParams()
+    Object.entries({ ...params, spot: spotId, page: "1" }).forEach(([k, v]) => {
+      if (v) p.set(k, v)
+    })
+    return `${basePath}?${p.toString()}`
+  }
 
   return (
     <Select

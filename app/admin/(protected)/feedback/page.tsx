@@ -116,7 +116,8 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
         <SpotFilterSelect
           spots={spots}
           value={spotId ?? "ALL"}
-          buildUrl={(id) => buildUrl({ spot: id, page: "1" })}
+          basePath="/admin/feedback"
+          params={params}
         />
         <div className="flex flex-wrap gap-2">
           {["ALL", "POSITIVE", "NEUTRAL", "NEGATIVE"].map((s: string) => (
