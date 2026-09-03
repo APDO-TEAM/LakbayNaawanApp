@@ -29,6 +29,7 @@ import type { CottageState } from "./itinerary-day-card"
 import { ItineraryMapPreview } from "./itinerary-map-preview"
 import { THEMES } from "./theme-selector"
 import type { GeneratedItinerary, GeneratedStop, CottageOption } from "@/lib/services/itinerary.service"
+import type { BudgetStatus } from "@prisma/client"
 import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
@@ -118,6 +119,16 @@ export function GeneratedItineraryView({
   function handleSave() {
     setSaveError(null)
     startTransition(async () => {
+      // Recompute the final total/status including the cottage the tourist picked
+      // after generation — the itinerary object's own totalEstimatedCost/budgetStatus
+      // are snapshotted at generation time, before cottage selection, so saving those
+      // as-is would silently understate the total and could show "Within Budget"
+      // even when the cottage pushes the trip over.
+      const finalTotal = uiGrandTotal
+      const finalBudgetRatio = itinerary.budget > 0 ? finalTotal / itinerary.budget : 0
+      const finalBudgetStatus: BudgetStatus =
+        finalBudgetRatio > 1 ? "OVER_BUDGET" : finalBudgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
+
       const payload = {
         name: itineraryName,
         tripDetails: {
@@ -146,8 +157,8 @@ export function GeneratedItineraryView({
         totalEntranceCost: itinerary.totalEntranceCost,
         totalTransportCost: itinerary.totalTransportCost,
         totalMealCost: itinerary.totalMealCost,
-        totalEstimatedCost: itinerary.totalEstimatedCost,
-        budgetStatus: itinerary.budgetStatus,
+        totalEstimatedCost: finalTotal,
+        budgetStatus: finalBudgetStatus,
         generationNotes:
           itinerary.generationNotes.length > 0
             ? itinerary.generationNotes.join(" | ")
