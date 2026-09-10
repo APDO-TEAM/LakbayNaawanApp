@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
-import type { SpotStatus } from "@prisma/client"
+import type { SpotStatus, ItineraryTheme } from "@prisma/client"
 
 const SPOT_CARD_SELECT = {
   id: true,
@@ -30,6 +30,7 @@ const SPOT_DETAIL_SELECT = {
   lng: true,
   childFee: true,
   seniorFee: true,
+  themes: true,
   contactPhone: true,
   contactEmail: true,
   website: true,
@@ -173,6 +174,7 @@ export async function createSpot(data: {
   travelTips?: string
   amenityIds?: string[]
   activityIds?: string[]
+  themes?: ItineraryTheme[]
   status?: SpotStatus
   featured?: boolean
   managerId?: string | null
@@ -217,6 +219,7 @@ export async function updateSpot(
     rulesAndRegulations?: string | null
     amenityIds?: string[]
     activityIds?: string[]
+    themes?: ItineraryTheme[]
     status?: SpotStatus
     featured?: boolean
     managerId?: string | null
@@ -253,6 +256,32 @@ export async function restoreSpot(id: string) {
     data: { status: "DRAFT" },
     select: { id: true, name: true, status: true },
   })
+}
+
+// Records referencing a spot with an onDelete: RESTRICT relation — a hard
+// delete must be blocked (not cascaded) while any of these exist, so visitor
+// and feedback history is never silently destroyed.
+export async function getSpotDeletionBlockers(id: string) {
+  const [visitorLogs, feedbacks, itineraryStops, circuitStops] = await Promise.all([
+    prisma.visitorLog.count({ where: { spotId: id } }),
+    prisma.feedback.count({ where: { spotId: id } }),
+    prisma.itineraryStop.count({ where: { spotId: id } }),
+    prisma.tourismCircuitStop.count({ where: { spotId: id } }),
+  ])
+  return {
+    visitorLogs, feedbacks, itineraryStops, circuitStops,
+    total: visitorLogs + feedbacks + itineraryStops + circuitStops,
+  }
+}
+
+export async function deleteSpot(id: string) {
+  const blockers = await getSpotDeletionBlockers(id)
+  if (blockers.total > 0) {
+    throw new Error(
+      `Cannot permanently delete — this spot has ${blockers.visitorLogs} visitor log(s), ${blockers.feedbacks} feedback entr(y/ies), and ${blockers.itineraryStops} saved itinerary stop(s) referencing it. Archive it instead, or remove those records first.`
+    )
+  }
+  return prisma.touristSpot.delete({ where: { id } })
 }
 
 export async function assignManager(spotId: string, managerId: string | null) {

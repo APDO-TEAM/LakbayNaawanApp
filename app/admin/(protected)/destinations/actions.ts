@@ -9,6 +9,7 @@ import {
   updateSpot,
   archiveSpot,
   restoreSpot,
+  deleteSpot,
   assignManager,
   addSpotImage,
   deleteSpotImage,
@@ -150,6 +151,25 @@ export async function restoreSpotAction(id: string): Promise<ActionResult<void>>
     entityId: id,
   })
   revalidatePath("/admin/destinations")
+  return { success: true, data: undefined }
+}
+
+export async function deleteSpotAction(id: string): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  try {
+    const spot = await deleteSpot(id)
+    await writeAuditLog({
+      userId: session.user.id,
+      action: "DELETE",
+      entity: "TouristSpot",
+      entityId: id,
+      newValues: { name: spot.name, slug: spot.slug },
+    })
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Failed to delete spot." }
+  }
+  revalidatePath("/admin/destinations")
+  revalidatePath("/destinations")
   return { success: true, data: undefined }
 }
 
