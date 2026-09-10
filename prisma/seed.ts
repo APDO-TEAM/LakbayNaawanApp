@@ -1035,61 +1035,39 @@ async function main() {
     console.log(`⏭️  Dining establishments already seeded (${diningCount} found)`)
   }
 
-  // Drivers
-  const driverCount = await prisma.driver.count()
-  if (driverCount === 0) {
-    await prisma.driver.createMany({
-      data: [
-        {
-          name: "Rodrigo Dela Cruz",
-          phone: "0917-123-4567",
-          vehicleType: "Multicab",
-          vehiclePlate: "MOR 1234",
-          feePerDay: 1200,
-          availability: "AVAILABLE",
-          notes: "Knows all major tourist spots in Naawan. Can accommodate up to 8 passengers.",
-        },
-        {
-          name: "Ernesto Bautista",
-          phone: "0918-234-5678",
-          vehicleType: "Van",
-          vehiclePlate: "MOR 5678",
-          feePerDay: 2000,
-          availability: "AVAILABLE",
-          notes: "Air-conditioned van. Good for family or group tours. Up to 10 passengers.",
-        },
-        {
-          name: "Juanito Flores",
-          phone: "0919-345-6789",
-          vehicleType: "Habal-habal",
-          vehiclePlate: null,
-          feePerDay: 600,
-          availability: "AVAILABLE",
-          notes: "Best for solo or tandem riders going to hilltop and remote barangays.",
-        },
-        {
-          name: "Marlon Santos",
-          phone: "0916-456-7890",
-          vehicleType: "Tricycle",
-          vehiclePlate: "MOR 9012",
-          feePerDay: 800,
-          availability: "AVAILABLE",
-          notes: "Licensed tricycle operator. Ideal for short-distance town and barangay routes.",
-        },
-        {
-          name: "Danilo Reyes",
-          phone: "0920-567-8901",
-          vehicleType: "Multicab",
-          vehiclePlate: "MOR 3456",
-          feePerDay: 1500,
-          availability: "AVAILABLE",
-          notes: "Experienced tour driver. Familiar with coastal and inland routes of Naawan.",
-        },
-      ],
-    })
-    console.log("✅ 5 drivers seeded")
+  // Transportation Fare Routes — replaces the old driver-daily-rate model.
+  // Point-to-point fares between registered destinations only; the itinerary
+  // generator never estimates a fare for a leg that isn't listed here.
+  const routeCount = await prisma.transportRoute.count()
+  if (routeCount === 0) {
+    const bySlug = (slug: string) => spots.find((s) => s.slug === slug)
+    const routeDefs: { from: string; to: string; transportType: "TRICYCLE" | "HABAL_HABAL" | "VAN" | "JEEPNEY"; fare: number }[] = [
+      { from: "naawan-white-beach", to: "naawan-heritage-church", transportType: "TRICYCLE", fare: 50 },
+      { from: "naawan-heritage-church", to: "naawan-cultural-center", transportType: "TRICYCLE", fare: 40 },
+      { from: "naawan-white-beach", to: "iponan-cove", transportType: "HABAL_HABAL", fare: 60 },
+      { from: "naawan-white-beach", to: "mount-naawan-trail", transportType: "VAN", fare: 100 },
+      { from: "balingasag-natural-spring", to: "naawan-eco-adventure-park", transportType: "JEEPNEY", fare: 80 },
+    ]
+    const routesToCreate = routeDefs
+      .map((r) => {
+        const fromSpot = bySlug(r.from)
+        const toSpot = bySlug(r.to)
+        if (!fromSpot || !toSpot) return null
+        return {
+          fromSpotId: fromSpot.id,
+          toSpotId: toSpot.id,
+          transportType: r.transportType,
+          fare: r.fare,
+        }
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+
+    if (routesToCreate.length > 0) {
+      await prisma.transportRoute.createMany({ data: routesToCreate })
+    }
+    console.log(`✅ ${routesToCreate.length} transportation fare routes seeded`)
   } else {
-    console.log(`⏭️  Drivers already seeded (${driverCount} found)`)
+    console.log(`⏭️  Transportation fare routes already seeded (${routeCount} found)`)
   }
 
   // Emergency contacts

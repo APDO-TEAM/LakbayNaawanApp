@@ -2,7 +2,6 @@ import { prisma } from "@/lib/db/prisma"
 import type { GenerateItineraryInput, SaveItineraryInput } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
-import { getDriverById } from "@/lib/services/driver.service"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -59,16 +58,6 @@ export interface DiningRecommendation {
   slug?: string
 }
 
-export interface DriverDetail {
-  id: string
-  name: string
-  phone: string | null
-  vehicleType: string
-  vehiclePlate: string | null
-  feePerDay: number
-  passengerCapacity: number | null
-}
-
 export interface GeneratedItinerary {
   theme: ItineraryTheme
   startDate: string
@@ -82,11 +71,9 @@ export interface GeneratedItinerary {
   budget: number
   hasOwnVehicle: boolean
   includeCottage: boolean
-  driverDetails: DriverDetail | null
   stops: GeneratedStop[]
   totalEntranceCost: number
   totalTransportCost: number
-  totalDriverFee: number
   totalMealCost: number
   totalEstimatedCost: number
   totalTripDistanceKm: number
@@ -137,30 +124,67 @@ function haversineKm(
 
 // ─── Helper: estimate transport cost ─────────────────────────────────────────
 
-async function estimateTransportCost(
+// Only used for the very first leg (starting location -> first stop), since
+// the tourist's starting point is a free map pick, not a registered spot —
+// there's no route to look up. Every other leg (spot -> spot) must come from
+// a registered TransportRoute; see resolveLegTransport() below.
+function estimateStartingLegCost(
   fromLat: number | null,
   fromLng: number | null,
   toLat: number,
   toLng: number,
   preferredTransport: TransportType | null,
   notes: string[]
-): Promise<{ cost: number; distanceKm: number | null }> {
+): { cost: number; distanceKm: number | null } {
   let distanceKm: number | null = null
 
   if (fromLat !== null && fromLng !== null) {
     distanceKm = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 10) / 10
   }
 
-  // Distance-based estimate
   if (distanceKm !== null) {
     const ratePerKm = preferredTransport === "HABAL_HABAL" ? 12 : preferredTransport === "VAN" ? 8 : 10
     const estimated = Math.max(20, distanceKm * ratePerKm)
-    notes.push(`Transport cost estimated at ₱${ratePerKm}/km (no exact fare on record).`)
+    notes.push(`Starting leg transport estimated at ₱${ratePerKm}/km (your starting point isn't a registered destination).`)
     return { cost: Math.round(estimated * 100) / 100, distanceKm }
   }
 
-  notes.push("Transport cost unavailable — no fare data found.")
+  notes.push("Starting leg transport cost unavailable.")
   return { cost: 0, distanceKm: null }
+}
+
+// Between two registered destinations, transportation must come from an
+// admin-registered TransportRoute — never guessed by distance. Routes are
+// treated as undirected (A->B fare applies to B->A too), matching how a
+// real tricycle/habal-habal fare board works, so admins don't have to
+// register every pair twice.
+function resolveLegTransport(
+  fromSpotId: string,
+  toSpotId: string,
+  fromLat: number,
+  fromLng: number,
+  toLat: number,
+  toLng: number,
+  preferredTransport: TransportType | null,
+  routesByPair: Map<string, { fare: number; transportType: TransportType }[]>,
+  fromName: string,
+  toName: string,
+  notes: string[]
+): { cost: number; distanceKm: number | null } {
+  const distanceKm = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 10) / 10
+  const key = [fromSpotId, toSpotId].sort().join("|")
+  const candidates = routesByPair.get(key)
+
+  if (candidates && candidates.length > 0) {
+    const preferred = preferredTransport
+      ? candidates.find((r) => r.transportType === preferredTransport)
+      : undefined
+    const chosen = preferred ?? candidates[0]
+    return { cost: chosen.fare, distanceKm }
+  }
+
+  notes.push(`No registered transportation fare from "${fromName}" to "${toName}" — this leg is not included in the cost estimate.`)
+  return { cost: 0, distanceKm }
 }
 
 // ─── Helper: arrival time strings ────────────────────────────────────────────
@@ -383,6 +407,20 @@ export async function generateItinerary(
   const notes: string[] = []
   const groupSize = input.adultCount + input.childCount + input.seniorCount
 
+  // When cottage is enabled, reserve a placeholder amount from the usable
+  // budget *before* picking destinations, instead of only checking the total
+  // against the budget after the fact — the actual cottage isn't chosen until
+  // after generation, so this is a heuristic reservation, not a real price.
+  const COTTAGE_BUDGET_RESERVE = 500
+  const effectiveBudget = input.includeCottage
+    ? Math.max(0, input.budget - COTTAGE_BUDGET_RESERVE)
+    : input.budget
+  if (input.includeCottage) {
+    notes.push(
+      `₱${COTTAGE_BUDGET_RESERVE.toLocaleString()} reserved for your cottage add-on, leaving ₱${effectiveBudget.toLocaleString()} for destinations and transport.`
+    )
+  }
+
   // 1. Fetch relevant published spots
   let spots: ItinerarySpot[] = []
 
@@ -396,14 +434,21 @@ export async function generateItinerary(
     const rawSpots = await prisma.touristSpot.findMany({
       where: {
         status: "PUBLISHED",
-        ...(categorySlugs.length > 0 && {
-          category: { slug: { in: categorySlugs } },
-        }),
-        ...(activityNames.length > 0 && {
-          activities: {
-            some: { name: { in: activityNames.map((n) => n), mode: "insensitive" } },
+        OR: [
+          {
+            ...(categorySlugs.length > 0 && {
+              category: { slug: { in: categorySlugs } },
+            }),
+            ...(activityNames.length > 0 && {
+              activities: {
+                some: { name: { in: activityNames.map((n) => n), mode: "insensitive" } },
+              },
+            }),
           },
-        }),
+          // A spot explicitly tagged with this theme by an admin always
+          // matches too, regardless of category/activity.
+          { themes: { has: input.theme } },
+        ],
       },
       select: {
         id: true, name: true, slug: true, shortDesc: true,
@@ -416,7 +461,12 @@ export async function generateItinerary(
         activities: { select: { id: true, name: true } },
         featured: true,
       },
-      orderBy: [{ featured: "desc" }, { visitCount: "desc" }],
+      // `id: "asc"` is a deterministic tiebreaker — without it, Postgres doesn't
+      // guarantee row order among spots tied on featured/visitCount (very common,
+      // since most spots share visitCount: 0), so the same theme/day could pick a
+      // different spot into the same "slot" across identical generate calls,
+      // making that slot's entrance fee appear to randomly change.
+      orderBy: [{ featured: "desc" }, { visitCount: "desc" }, { id: "asc" }],
     })
 
     spots = rawSpots as ItinerarySpot[]
@@ -443,7 +493,7 @@ export async function generateItinerary(
         category: { select: { id: true, name: true, color: true, icon: true } },
         activities: { select: { id: true, name: true } },
       },
-      orderBy: { visitCount: "desc" },
+      orderBy: [{ visitCount: "desc" }, { id: "asc" }],
     })
     spots = fallback as ItinerarySpot[]
   }
@@ -472,7 +522,7 @@ export async function generateItinerary(
         category: { select: { id: true, name: true, color: true, icon: true } },
         activities: { select: { id: true, name: true } },
       },
-      orderBy: [{ featured: "desc" }, { visitCount: "desc" }],
+      orderBy: [{ featured: "desc" }, { visitCount: "desc" }, { id: "asc" }],
       take: maxStops - selectedSpots.length,
     })
     selectedSpots = [...selectedSpots, ...(supplemental as ItinerarySpot[])]
@@ -480,6 +530,34 @@ export async function generateItinerary(
       notes.push(
         `${supplemental.length} destination${supplemental.length !== 1 ? "s" : ""} from other categories added to fill your ${input.numberOfDays}-day itinerary.`
       )
+    }
+  }
+
+  // 2b. Trim destinations to fit the effective budget (entrance fees only —
+  // transport isn't resolved until stops are ordered below, and meals/cottage
+  // are handled separately). Always keeps at least one stop so the itinerary
+  // is never empty, even if a single destination already exceeds the budget.
+  {
+    let runningEntranceCost = 0
+    let cutoffIndex = selectedSpots.length
+    for (let i = 0; i < selectedSpots.length; i++) {
+      const s = selectedSpots[i]
+      const adultFeeVal = s.adultFee ?? s.entryFee ?? 0
+      const childFeeVal = s.childFee ?? adultFeeVal
+      const seniorFeeVal = s.seniorFee ?? adultFeeVal
+      const stopEntrance =
+        adultFeeVal * input.adultCount + childFeeVal * input.childCount + seniorFeeVal * input.seniorCount
+      if (i > 0 && runningEntranceCost + stopEntrance > effectiveBudget) {
+        cutoffIndex = i
+        break
+      }
+      runningEntranceCost += stopEntrance
+    }
+    if (cutoffIndex < selectedSpots.length) {
+      notes.push(
+        `Trimmed to ${cutoffIndex} destination${cutoffIndex !== 1 ? "s" : ""} (from ${selectedSpots.length}) to fit your budget.`
+      )
+      selectedSpots = selectedSpots.slice(0, cutoffIndex)
     }
   }
 
@@ -499,6 +577,26 @@ export async function generateItinerary(
     cottagesBySpotId[r.spotId].push({ id: r.id, label: r.label, description: r.description ?? null, ratePerDay: r.amount })
   }
 
+  // 3b. Fetch registered transport routes between the selected spots (single
+  // query). Routes are undirected — a route registered as A->B also covers
+  // B->A — so the lookup key sorts the two spot IDs.
+  const selectedSpotIds = selectedSpots.map((s) => s.id)
+  const routeRows = await prisma.transportRoute.findMany({
+    where: {
+      isActive: true,
+      fromSpotId: { in: selectedSpotIds },
+      toSpotId: { in: selectedSpotIds },
+    },
+    select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true },
+  })
+  const routesByPair = new Map<string, { fare: number; transportType: TransportType }[]>()
+  for (const r of routeRows) {
+    const key = [r.fromSpotId, r.toSpotId].sort().join("|")
+    const list = routesByPair.get(key) ?? []
+    list.push({ fare: r.fare, transportType: r.transportType })
+    routesByPair.set(key, list)
+  }
+
   // 3. Generate AI tips for all selected spots (in parallel with distribution)
   const aiNotes = await generateAINotes(selectedSpots, input.theme, groupSize, input.pace)
 
@@ -513,6 +611,8 @@ export async function generateItinerary(
 
   let prevLat: number | null = null
   let prevLng: number | null = null
+  let prevSpotId: string | null = null
+  let prevSpotName: string | null = null
 
   // Track per-day arrival time
   const dayCurrentTime: Record<number, string> = {}
@@ -544,11 +644,13 @@ export async function generateItinerary(
     let transportCost = 0
     let distanceKm: number | null = null
     if (!input.hasOwnVehicle) {
-      const result = await estimateTransportCost(
-        prevLat, prevLng, spot.lat, spot.lng,
-        (input.preferredTransport as TransportType | undefined) ?? null,
-        notes
-      )
+      const preferredTransport = (input.preferredTransport as TransportType | undefined) ?? null
+      const result = prevSpotId
+        ? resolveLegTransport(
+            prevSpotId, spot.id, prevLat!, prevLng!, spot.lat, spot.lng,
+            preferredTransport, routesByPair, prevSpotName!, spot.name, notes
+          )
+        : estimateStartingLegCost(prevLat, prevLng, spot.lat, spot.lng, preferredTransport, notes)
       transportCost = result.cost
       distanceKm = result.distanceKm
     } else {
@@ -575,6 +677,8 @@ export async function generateItinerary(
     dayCurrentTime[dayNumber] = addMinutes(arrivalTime, stopDuration + travelBuffer)
     prevLat = spot.lat
     prevLng = spot.lng
+    prevSpotId = spot.id
+    prevSpotName = spot.name
   }
 
   // 5. Dining recommendations — informational only, no cost estimate. Actual meal
@@ -590,32 +694,12 @@ export async function generateItinerary(
     generatedStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0) * 10
   ) / 10
 
-  // Driver fee (only when no own vehicle and a driver is selected)
-  let driverFee = 0
-  let driverDetails: DriverDetail | null = null
-  if (!input.hasOwnVehicle && input.driverId) {
-    const driver = await getDriverById(input.driverId)
-    if (driver) {
-      driverFee = driver.feePerDay * input.numberOfDays
-      driverDetails = {
-        id: driver.id,
-        name: driver.name,
-        phone: driver.phone ?? null,
-        vehicleType: driver.vehicleType,
-        vehiclePlate: driver.vehiclePlate ?? null,
-        feePerDay: driver.feePerDay,
-        passengerCapacity: driver.passengerCapacity ?? null,
-      }
-      notes.push(
-        `Driver: ${driver.name} (${driver.vehicleType}) — ₱${driver.feePerDay.toLocaleString()}/day × ${input.numberOfDays} day${input.numberOfDays !== 1 ? "s" : ""} = ₱${driverFee.toLocaleString()}.`
-      )
-    }
-  } else if (input.hasOwnVehicle) {
+  if (input.hasOwnVehicle) {
     notes.push("Transport costs excluded — tourist has own vehicle.")
   }
 
   // 6. Total and budget status — cottage is user-selected client-side, not pre-included
-  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost + driverFee
+  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost
   const budgetRatio = totalEstimatedCost / input.budget
   const budgetStatus: BudgetStatus =
     budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
@@ -650,11 +734,9 @@ export async function generateItinerary(
     budget: input.budget,
     hasOwnVehicle: input.hasOwnVehicle,
     includeCottage: input.includeCottage ?? false,
-    driverDetails,
     stops: generatedStops,
     totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
     totalTransportCost: Math.round(totalTransportCost * 100) / 100,
-    totalDriverFee: Math.round(driverFee * 100) / 100,
     totalMealCost: Math.round(totalMealCost * 100) / 100,
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
     totalTripDistanceKm,

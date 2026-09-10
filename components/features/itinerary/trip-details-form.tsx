@@ -1,12 +1,12 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   CalendarDays, MapPin, Users, Wallet,
   LocateFixed, ChevronRight, UtensilsCrossed, Car, CheckCircle2,
-  Minus, Plus, User, Phone, Lightbulb, Home,
+  Minus, Plus, Lightbulb, Home,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -15,20 +15,9 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { tripDetailsSchema, type TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import { LocationPickerModal } from "./location-picker-modal"
-import { getAvailableDriversAction } from "@/app/(public)/itinerary/actions"
 import { formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 import { isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
-
-type DriverOption = {
-  id: string
-  name: string
-  vehicleType: string
-  vehiclePlate: string | null
-  feePerDay: number
-  passengerCapacity?: number | null
-  phone?: string | null
-}
 
 interface TripDetailsFormProps {
   defaultValues?: Partial<TripDetailsInput>
@@ -47,7 +36,6 @@ function TripSummarySidebar({
   includeMeals,
   includeCottage,
   hasOwnVehicle,
-  selectedDriver,
 }: {
   startDate?: string
   numberOfDays: number
@@ -58,7 +46,6 @@ function TripSummarySidebar({
   includeMeals: boolean
   includeCottage: boolean
   hasOwnVehicle: boolean
-  selectedDriver?: DriverOption | null
 }) {
   const totalTravelers = adultCount + childCount + seniorCount
   const estimatedTotal = budget
@@ -70,11 +57,7 @@ function TripSummarySidebar({
     } catch { return dateStr }
   }
 
-  const transportLabel = hasOwnVehicle
-    ? "Private vehicle"
-    : selectedDriver
-    ? selectedDriver.name
-    : "Suggested driver"
+  const transportLabel = hasOwnVehicle ? "Private vehicle" : "Local transport (registered fares)"
 
   return (
     <div className="space-y-4">
@@ -145,8 +128,6 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const [locating, setLocating] = useState(false)
   const [gpsLocation, setGpsLocation] = useState<string | null>(null)
   const [mapModalOpen, setMapModalOpen] = useState(false)
-  const [drivers, setDrivers] = useState<DriverOption[]>([])
-  const [showAllDrivers, setShowAllDrivers] = useState(false)
   const [locationError, setLocationError] = useState<string | null>(null)
 
   const {
@@ -172,7 +153,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   })
 
   const hasOwnVehicle = watch("hasOwnVehicle") ?? false
-  const selectedDriverId = watch("driverId")
+  const preferredTransport = watch("preferredTransport")
   const budget = watch("budget") ?? 0
   const adultCount = watch("adultCount") ?? 1
   const childCount = watch("childCount") ?? 0
@@ -182,14 +163,6 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const includeMeals = watch("includeMeals") ?? false
   const includeCottage = watch("includeCottage") ?? false
   const startDate = watch("startDate")
-
-  useEffect(() => {
-    getAvailableDriversAction().then((res) => {
-      if (res.success) setDrivers(res.data as DriverOption[])
-    })
-  }, [])
-
-  const selectedDriver = drivers.find((d) => d.id === selectedDriverId) ?? null
 
   const minBudget = groupSize * numberOfDays * 500
   const maxBudget = groupSize * numberOfDays * 3000
@@ -243,8 +216,6 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
       { timeout: 8000 }
     )
   }
-
-  const visibleDrivers = showAllDrivers ? drivers : drivers.slice(0, 3)
 
   // ─── Section header ──────────────────────────────────────
   const SectionHeader = ({ num, label, sub, color }: { num: string; label: string; sub: string; color: string }) => (
@@ -638,15 +609,15 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                     <Users className="h-5 w-5" />
                   </div>
                   <div className="text-center">
-                    <p className="text-sm font-semibold leading-tight">Yes, suggest a driver</p>
-                    <p className="text-[11px] opacity-70 mt-0.5">Show available drivers</p>
+                    <p className="text-sm font-semibold leading-tight">Use local transport</p>
+                    <p className="text-[11px] opacity-70 mt-0.5">Priced from registered fare routes</p>
                   </div>
                   {!hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-violet-600" />}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => { setValue("hasOwnVehicle", true); setValue("driverId", undefined) }}
+                  onClick={() => setValue("hasOwnVehicle", true)}
                   className={cn(
                     "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 transition-all cursor-pointer",
                     hasOwnVehicle
@@ -659,98 +630,37 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                   </div>
                   <div className="text-center">
                     <p className="text-sm font-semibold leading-tight">No, I&apos;ll arrange my own</p>
-                    <p className="text-[11px] opacity-70 mt-0.5">Skip driver suggestion</p>
+                    <p className="text-[11px] opacity-70 mt-0.5">Skip transport pricing</p>
                   </div>
                   {hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
                 </button>
               </div>
 
-              {/* Driver list */}
+              {/* Preferred transport type */}
               {!hasOwnVehicle && (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   <p className="text-xs text-violet-700 bg-violet-50 border border-violet-100 rounded-xl px-3 py-2.5 flex items-center gap-2">
                     <span className="text-violet-400">ℹ</span>
-                    These are suggested drivers only. You can review and choose one that fits your needs.
+                    Fares between destinations come from registered transportation routes, not estimates.
                   </p>
-
-                  {drivers.length === 0 ? (
-                    <p className="text-xs text-stone-400 bg-stone-50 border border-stone-200 rounded-xl px-4 py-3">
-                      No available drivers at the moment. You may proceed without selecting one.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      <p className="text-xs font-bold text-stone-600 uppercase tracking-wide">Suggested Drivers</p>
-                      {visibleDrivers.map((driver, idx) => (
-                        <button
-                          key={driver.id}
-                          type="button"
-                          onClick={() => setValue("driverId", selectedDriverId === driver.id ? undefined : driver.id)}
-                          className={cn(
-                            "w-full flex items-center gap-3 rounded-xl border-2 px-4 py-3 transition-all text-left",
-                            selectedDriverId === driver.id
-                              ? "border-violet-500 bg-violet-50"
-                              : "border-stone-200 bg-white hover:border-stone-300"
-                          )}
-                        >
-                          {/* Avatar */}
-                          <div className={cn(
-                            "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2",
-                            selectedDriverId === driver.id ? "bg-violet-100 border-violet-300" : "bg-stone-100 border-stone-200"
-                          )}>
-                            <User className={cn("h-5 w-5", selectedDriverId === driver.id ? "text-violet-500" : "text-stone-400")} />
-                          </div>
-
-                          {/* Details */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="text-sm font-bold text-stone-900">{driver.name}</p>
-                              {idx === 0 && (
-                                <span className="text-[10px] font-bold bg-amber-100 text-amber-700 rounded-full px-2 py-0.5">Top Rated</span>
-                              )}
-                            </div>
-                            <p className="text-xs text-stone-500 mt-0.5">
-                              {driver.vehicleType}
-                              {driver.vehiclePlate ? ` • ${driver.vehiclePlate}` : ""}
-                              {driver.passengerCapacity ? ` • ${driver.passengerCapacity} seats` : ""}
-                            </p>
-                            {driver.phone && (
-                              <p className="text-xs text-stone-400 flex items-center gap-1 mt-0.5">
-                                <Phone className="h-3 w-3" />
-                                {driver.phone}
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Price + radio */}
-                          <div className="flex items-center gap-3 shrink-0">
-                            <div className="text-right">
-                              <p className="text-sm font-bold text-violet-700">₱{driver.feePerDay.toLocaleString()}</p>
-                              <p className="text-[10px] text-stone-400">per day</p>
-                            </div>
-                            <div className={cn(
-                              "h-5 w-5 rounded-full border-2 flex items-center justify-center",
-                              selectedDriverId === driver.id
-                                ? "border-violet-600 bg-violet-600"
-                                : "border-stone-300"
-                            )}>
-                              {selectedDriverId === driver.id && <div className="h-2 w-2 rounded-full bg-white" />}
-                            </div>
-                          </div>
-                        </button>
-                      ))}
-
-                      {drivers.length > 3 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllDrivers((v) => !v)}
-                          className="w-full text-xs text-violet-600 font-semibold py-2 hover:text-violet-800 transition-colors flex items-center justify-center gap-1"
-                        >
-                          {showAllDrivers ? "Show fewer drivers" : `View more drivers (${drivers.length - 3} more)`}
-                          <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", showAllDrivers ? "rotate-90" : "")} />
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  <p className="text-xs font-bold text-stone-600 uppercase tracking-wide">Preferred Transport Type (optional)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(["TRICYCLE", "HABAL_HABAL", "JEEPNEY", "VAN", "WALKING"] as const).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setValue("preferredTransport", preferredTransport === type ? undefined : type)}
+                        className={cn(
+                          "rounded-xl border-2 px-3 py-2 text-xs font-semibold transition-all capitalize",
+                          preferredTransport === type
+                            ? "border-violet-500 bg-violet-50 text-violet-700"
+                            : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
+                        )}
+                      >
+                        {type.replace("_", "-").toLowerCase()}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -789,7 +699,6 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
             includeMeals={includeMeals}
             includeCottage={includeCottage}
             hasOwnVehicle={hasOwnVehicle}
-            selectedDriver={selectedDriver}
           />
         </div>
       </div>

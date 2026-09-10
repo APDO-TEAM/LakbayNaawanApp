@@ -19,7 +19,7 @@ import {
   Bell,
   FileText,
   FileBarChart,
-  Car,
+  Route,
   X,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -40,7 +40,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/destinations", label: "Tourist Spots", icon: MapPin },
   { href: "/admin/dining", label: "Dining", icon: UtensilsCrossed },
-  { href: "/admin/drivers", label: "Drivers", icon: Car },
+  { href: "/admin/transport-routes", label: "Transport Fare Routes", icon: Route },
   { href: "/admin/visitors", label: "Visitor Records", icon: Users },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
   { href: "/admin/reports", label: "Reports", icon: BarChart2 },

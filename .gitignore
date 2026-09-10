@@ -20,6 +20,10 @@ debug.log*
 out/
 build/
 
+# Playwright artifacts
+/test-results/
+/playwright-report/
+
 # Prisma generated client
 /app/generated/prisma
 

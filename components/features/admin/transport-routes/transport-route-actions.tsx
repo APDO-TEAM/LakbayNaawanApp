@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, Pencil, Trash2, ToggleLeft, ToggleRight, BanIcon } from "lucide-react"
+import { MoreHorizontal, Pencil, Trash2, ToggleLeft, ToggleRight } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,30 +19,29 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { setDriverAvailabilityAction, deleteDriverAction } from "@/app/admin/(protected)/drivers/actions"
-import type { DriverAvailability } from "@prisma/client"
+import { setTransportRouteActiveAction, deleteTransportRouteAction } from "@/app/admin/(protected)/transport-routes/actions"
 
-interface DriverTableActionsProps {
+interface TransportRouteActionsProps {
   id: string
-  name: string
-  availability: DriverAvailability
+  isActive: boolean
+  label: string
 }
 
-export function DriverTableActions({ id, name, availability }: DriverTableActionsProps) {
+export function TransportRouteActions({ id, isActive, label }: TransportRouteActionsProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  function handleSetAvailability(next: DriverAvailability) {
+  function handleToggleActive() {
     startTransition(async () => {
-      await setDriverAvailabilityAction(id, next)
+      await setTransportRouteActiveAction(id, !isActive)
       router.refresh()
     })
   }
 
   function handleDelete() {
     startTransition(async () => {
-      await deleteDriverAction(id)
+      await deleteTransportRouteAction(id)
       setConfirmDelete(false)
       router.refresh()
     })
@@ -56,38 +55,24 @@ export function DriverTableActions({ id, name, availability }: DriverTableAction
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem onClick={() => router.push(`/admin/drivers/${id}/edit`)}>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem onClick={() => router.push(`/admin/transport-routes/${id}/edit`)}>
             <Pencil className="mr-2 h-4 w-4" />
             Edit
           </DropdownMenuItem>
-          {availability !== "AVAILABLE" && (
-            <DropdownMenuItem
-              onClick={() => handleSetAvailability("AVAILABLE")}
-              disabled={isPending}
-            >
-              <ToggleRight className="mr-2 h-4 w-4 text-emerald-600" />
-              Mark Available
-            </DropdownMenuItem>
-          )}
-          {availability !== "BOOKED" && (
-            <DropdownMenuItem
-              onClick={() => handleSetAvailability("BOOKED")}
-              disabled={isPending}
-            >
-              <ToggleLeft className="mr-2 h-4 w-4 text-amber-600" />
-              Mark Booked
-            </DropdownMenuItem>
-          )}
-          {availability !== "INACTIVE" && (
-            <DropdownMenuItem
-              onClick={() => handleSetAvailability("INACTIVE")}
-              disabled={isPending}
-            >
-              <BanIcon className="mr-2 h-4 w-4 text-stone-500" />
-              Mark Inactive
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem onClick={handleToggleActive} disabled={isPending}>
+            {isActive ? (
+              <>
+                <ToggleLeft className="mr-2 h-4 w-4 text-amber-600" />
+                Deactivate
+              </>
+            ) : (
+              <>
+                <ToggleRight className="mr-2 h-4 w-4 text-emerald-600" />
+                Activate
+              </>
+            )}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="text-red-600 focus:text-red-600 focus:bg-red-50"
@@ -102,9 +87,9 @@ export function DriverTableActions({ id, name, availability }: DriverTableAction
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Delete driver?</DialogTitle>
+            <DialogTitle>Delete this route?</DialogTitle>
             <DialogDescription>
-              &ldquo;{name}&rdquo; will be permanently deleted. This cannot be undone.
+              &ldquo;{label}&rdquo; will be permanently deleted. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

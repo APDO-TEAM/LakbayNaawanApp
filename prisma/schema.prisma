@@ -56,6 +56,7 @@ enum TransportType {
   TRICYCLE
   BAJAJ
   VAN
+  JEEPNEY
   WALKING
 }
 
@@ -216,6 +217,11 @@ model TouristSpot {
   itineraryStops  ItineraryStop[]
   qrCodes         QRCode[]
   circuitStops    TourismCircuitStop[]
+  routesFrom      TransportRoute[]   @relation("RouteFrom")
+  routesTo        TransportRoute[]   @relation("RouteTo")
+  // Explicit AI-theme tags (a spot can belong to more than one) — used
+  // alongside the category/activity matching in the itinerary generator.
+  themes          ItineraryTheme[]   @default([])
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
@@ -274,23 +280,24 @@ model EntranceFeeSchedule {
   @@index([spotId])
 }
 
-model TransportFare {
-  id               String        @id @default(cuid())
-  originName       String
-  destinationName  String
-  originLat        Float?
-  originLng        Float?
-  destLat          Float?
-  destLng          Float?
-  transportType    TransportType
-  baseFare         Float
-  farePerPerson    Float         @default(0)
-  durationMinutes  Int?
-  distanceKm       Float?
-  notes            String?
-  isActive         Boolean       @default(true)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+// Replaces the old driver-daily-rate transportation model: an admin-registered
+// point-to-point fare between two tourist spots, looked up by the itinerary
+// generator instead of ever being estimated/invented.
+model TransportRoute {
+  id            String        @id @default(cuid())
+  fromSpotId    String
+  fromSpot      TouristSpot   @relation("RouteFrom", fields: [fromSpotId], references: [id], onDelete: Cascade)
+  toSpotId      String
+  toSpot        TouristSpot   @relation("RouteTo", fields: [toSpotId], references: [id], onDelete: Cascade)
+  transportType TransportType
+  fare          Float
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([fromSpotId, toSpotId, transportType])
+  @@index([fromSpotId])
+  @@index([toSpotId])
 }
 
 model TourismCircuit {
@@ -540,24 +547,3 @@ model DiningImage {
   createdAt    DateTime            @default(now())
 }
 
-enum DriverAvailability {
-  AVAILABLE
-  BOOKED
-  INACTIVE
-}
-
-model Driver {
-  id                String             @id @default(cuid())
-  name              String
-  phone             String?
-  vehicleType       String
-  vehiclePlate      String?
-  feePerDay         Float              @default(0)
-  passengerCapacity Int?
-  availability      DriverAvailability @default(AVAILABLE)
-  notes             String?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-
-  @@index([availability])
-}

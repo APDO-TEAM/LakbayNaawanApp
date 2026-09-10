@@ -21,13 +21,12 @@ export const tripDetailsSchema = z.object({
   seniorCount: z.number().int().min(0).max(200, "Maximum 200 travelers").default(0),
   budget: z.number().min(1, "Budget must be greater than 0"),
   preferredTransport: z
-    .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "WALKING"])
+    .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "JEEPNEY", "WALKING"])
     .optional(),
   includeMeals: z.boolean().default(false),
   includeCottage: z.boolean().default(false),
   pace: z.enum(PACE_OPTIONS).default("BALANCED"),
   hasOwnVehicle: z.boolean().default(false),
-  driverId: z.string().optional(),
 })
 
 export type TripDetailsInput = z.infer<typeof tripDetailsSchema>

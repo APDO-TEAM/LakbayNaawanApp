@@ -5,8 +5,8 @@ import Link from "next/link"
 import {
   Save, Share2, RotateCcw, Check, Loader2, MapPin, Users,
   CalendarDays, Sparkles, CheckCircle2, Map, Navigation,
-  Phone, AlertTriangle, Bus, UtensilsCrossed, ExternalLink,
-  FileImage, FileText, Car, User, CreditCard, Download,
+  AlertTriangle, Bus, UtensilsCrossed, ExternalLink,
+  FileImage, FileText, Car, CreditCard, Download,
   Printer, Info, Home, Plus, X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -350,17 +350,12 @@ export function GeneratedItineraryView({
                 {itinerary.hasOwnVehicle ? (
                   <Car className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
                 ) : (
-                  <User className="h-5 w-5 text-violet-400 mx-auto mb-1" />
+                  <Bus className="h-5 w-5 text-violet-400 mx-auto mb-1" />
                 )}
                 <p className="text-[10px] text-stone-400 font-medium uppercase">Transportation</p>
                 <p className="text-sm font-bold text-stone-900 mt-0.5 truncate px-1">
-                  {itinerary.hasOwnVehicle
-                    ? "Private Vehicle"
-                    : itinerary.driverDetails?.name ?? "No Driver"}
+                  {itinerary.hasOwnVehicle ? "Private Vehicle" : "Local Transport"}
                 </p>
-                {itinerary.driverDetails && (
-                  <p className="text-[10px] text-stone-400">{itinerary.driverDetails.vehicleType}</p>
-                )}
               </div>
               <div className="p-4 text-center border-t border-l border-stone-100">
                 <CreditCard className="h-5 w-5 text-violet-400 mx-auto mb-1" />
@@ -406,76 +401,27 @@ export function GeneratedItineraryView({
                 </div>
                 <span className="text-sm font-bold text-emerald-600">₱0</span>
               </div>
-            ) : itinerary.driverDetails ? (
-              <div className="p-5 space-y-4">
-                <div className="flex items-start gap-4 flex-wrap">
-                  {/* Avatar */}
-                  <div className="flex flex-col items-center gap-1.5 shrink-0">
-                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-violet-100 border-2 border-violet-200">
-                      <User className="h-8 w-8 text-violet-500" />
+            ) : (
+              <div className="p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-100">
+                      <Bus className="h-6 w-6 text-violet-600" />
                     </div>
-                    <span className="inline-flex items-center rounded-full bg-green-100 text-green-700 text-[10px] font-bold px-2 py-0.5">
-                      Suggested Driver
-                    </span>
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className="text-lg font-bold text-stone-900">{itinerary.driverDetails.name}</p>
-                    {itinerary.driverDetails.phone && (
-                      <div className="flex items-center gap-1.5 text-sm text-stone-600 mt-1">
-                        <Phone className="h-3.5 w-3.5 text-violet-400" />
-                        <span>{itinerary.driverDetails.phone}</span>
-                      </div>
-                    )}
-
-                    {/* Detail chips */}
-                    <div className="flex flex-wrap gap-3 mt-3">
-                      <div className="text-center">
-                        <p className="text-[10px] text-stone-400 font-medium uppercase">Vehicle Type</p>
-                        <p className="text-sm font-bold text-stone-800 mt-0.5 flex items-center gap-1">
-                          <Bus className="h-4 w-4 text-violet-400" />
-                          {itinerary.driverDetails.vehicleType}
-                        </p>
-                      </div>
-                      {itinerary.driverDetails.vehiclePlate && (
-                        <div className="text-center">
-                          <p className="text-[10px] text-stone-400 font-medium uppercase">Plate Number</p>
-                          <p className="text-sm font-bold text-stone-800 mt-0.5">{itinerary.driverDetails.vehiclePlate}</p>
-                        </div>
-                      )}
-                      <div className="text-center">
-                        <p className="text-[10px] text-stone-400 font-medium uppercase">Daily Rate</p>
-                        <p className="text-sm font-bold text-violet-700 mt-0.5">
-                          ₱{itinerary.driverDetails.feePerDay.toLocaleString()} / day
-                        </p>
-                      </div>
-                      {itinerary.driverDetails.passengerCapacity && (
-                        <div className="text-center">
-                          <p className="text-[10px] text-stone-400 font-medium uppercase">Capacity</p>
-                          <p className="text-sm font-bold text-stone-800 mt-0.5 flex items-center gap-1">
-                            <Users className="h-4 w-4 text-violet-400" />
-                            {itinerary.driverDetails.passengerCapacity} Passengers
-                          </p>
-                        </div>
-                      )}
+                    <div>
+                      <p className="font-bold text-stone-900">Local Transport</p>
+                      <p className="text-xs text-stone-500">Priced from registered transportation fare routes</p>
                     </div>
                   </div>
+                  <span className="text-sm font-bold text-violet-700">{formatCurrency(itinerary.totalTransportCost)}</span>
                 </div>
-
-                {/* Note */}
-                <div className="flex items-center gap-2 rounded-xl bg-green-50 border border-green-100 px-4 py-3">
-                  <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
-                  <p className="text-xs text-green-700 font-medium">
-                    Driver will be with you for the entire duration of your trip.
+                <div className="flex items-center gap-2 rounded-xl bg-violet-50 border border-violet-100 px-4 py-3">
+                  <CheckCircle2 className="h-4 w-4 text-violet-500 shrink-0" />
+                  <p className="text-xs text-violet-700">
+                    Fares between destinations come from the tourism office's registered fare routes — not estimated.
+                    Any leg without a registered fare is flagged in the notes below and excluded from this total.
                   </p>
                 </div>
-                <p className="text-xs text-stone-400">
-                  Please note that this is a suggested driver. You are free to choose any driver of your preference.
-                </p>
-              </div>
-            ) : (
-              <div className="p-5 text-center text-sm text-stone-500">
-                No driver selected — transport fares estimated per stop
               </div>
             )}
           </div>
@@ -705,32 +651,15 @@ export function GeneratedItineraryView({
                     <span className="text-xs font-bold text-stone-700">Transportation</span>
                   </div>
                   <span className="text-xs font-bold text-blue-600">
-                    {itinerary.hasOwnVehicle ? "₱0" : formatCurrency(itinerary.totalDriverFee > 0 ? itinerary.totalDriverFee : itinerary.totalTransportCost)}
+                    {itinerary.hasOwnVehicle ? "₱0" : formatCurrency(itinerary.totalTransportCost)}
                   </span>
                 </div>
                 <div className="space-y-1 pl-6 text-xs text-stone-500">
                   {itinerary.hasOwnVehicle ? (
                     <p>Private vehicle — no fees</p>
-                  ) : itinerary.driverDetails ? (
-                    <>
-                      <div className="flex justify-between">
-                        <span>Driver Fee ({itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""})</span>
-                        <span className="font-medium">{formatCurrency(itinerary.totalDriverFee)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Fuel / Toll (est.)</span>
-                        <span className="font-medium">{formatCurrency(300)}</span>
-                      </div>
-                    </>
                   ) : (
-                    <p>Estimated transport per stop</p>
+                    <p>Sum of registered fare routes between stops</p>
                   )}
-                </div>
-                <div className="flex items-center justify-between border-t border-stone-100 mt-2 pt-2">
-                  <span className="text-xs text-stone-400">Subtotal</span>
-                  <span className="text-xs font-bold text-stone-700">
-                    {itinerary.hasOwnVehicle ? "₱0" : formatCurrency((itinerary.totalDriverFee > 0 ? itinerary.totalDriverFee : itinerary.totalTransportCost) + (itinerary.driverDetails ? 300 : 0))}
-                  </span>
                 </div>
               </div>
 

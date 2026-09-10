@@ -2,7 +2,6 @@
 
 import { auth } from "@/lib/auth/auth"
 import { generateItinerary, saveItinerary } from "@/lib/services/itinerary.service"
-import { getAvailableDrivers } from "@/lib/services/driver.service"
 import { generateItinerarySchema, saveItinerarySchema } from "@/lib/validations/itinerary.schema"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
@@ -32,15 +31,4 @@ export async function saveItineraryAction(
 
   const saved = await saveItinerary(parsed.data, userId)
   return { success: true, data: saved }
-}
-
-export async function getAvailableDriversAction(): Promise<
-  ActionResult<Awaited<ReturnType<typeof getAvailableDrivers>>>
-> {
-  try {
-    const drivers = await getAvailableDrivers()
-    return { success: true, data: drivers }
-  } catch {
-    return { success: false, error: "Failed to load drivers" }
-  }
 }

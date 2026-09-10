@@ -17,14 +17,12 @@ import {
   MessageSquare,
   Shield,
   CheckCircle2,
-  Car,
   ThumbsUp,
   ThumbsDown,
   Minus,
 } from "lucide-react"
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getFeedback } from "@/lib/services/feedback.service"
-import { getAvailableDrivers } from "@/lib/services/driver.service"
 import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-schedule.service"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -42,7 +40,6 @@ type SpotFareRateItem = SpotDetail["fareRates"][number]
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
 type SpotImageItem = SpotDetail["images"][number]
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
-type DriverItem = Awaited<ReturnType<typeof getAvailableDrivers>>[number]
 
 interface DestinationPageProps {
   params: Promise<{ slug: string }>
@@ -92,10 +89,9 @@ function StarRating({ rating }: { rating: number }) {
 
 export default async function DestinationPage({ params }: DestinationPageProps) {
   const { slug } = await params
-  const [spot, relatedResult, availableDrivers] = await Promise.all([
+  const [spot, relatedResult] = await Promise.all([
     getSpotBySlug(slug),
     getPublishedSpots({ pageSize: 6 }),
-    getAvailableDrivers(),
   ])
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
@@ -105,7 +101,6 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
   // Get approved reviews for this specific spot
   const rawReviews = await getFeedback({ spotId: spot.id, page: 1, pageSize: 12 })
   const approvedFeedback = rawReviews.feedback.filter((r) => r.isApproved).slice(0, 6)
-  const drivers: DriverItem[] = availableDrivers.slice(0, 5)
 
   const coverImage =
     spot.images.find((i: SpotImageItem) => i.isCover)?.url ?? spot.coverImage ?? spot.images[0]?.url ?? null
@@ -350,43 +345,6 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                     <div key={i} className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                       <span className="text-sm text-stone-700 leading-snug">{rule.trim()}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Driver Suggestions */}
-            {drivers.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <div className="flex items-center gap-2 mb-1">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100">
-                    <Car className="h-4 w-4 text-emerald-700" />
-                  </div>
-                  <h2 className="text-base font-bold text-stone-900">Suggested Drivers</h2>
-                </div>
-                <p className="text-xs text-stone-500 mb-4 ml-10">
-                  Contact a local driver to get to this destination. These are suggestions only.
-                </p>
-                <div className="space-y-2">
-                  {drivers.map((driver) => (
-                    <div
-                      key={driver.id}
-                      className="flex items-center justify-between rounded-xl border border-stone-100 bg-stone-50 px-4 py-3"
-                    >
-                      <div>
-                        <p className="text-sm font-semibold text-stone-900">{driver.name}</p>
-                        <p className="text-xs text-stone-500">{driver.vehicleType}</p>
-                      </div>
-                      {driver.phone && (
-                        <a
-                          href={`tel:${driver.phone}`}
-                          className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
-                        >
-                          <Phone className="h-3 w-3" />
-                          {driver.phone}
-                        </a>
-                      )}
                     </div>
                   ))}
                 </div>
