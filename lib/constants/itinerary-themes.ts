@@ -87,3 +87,14 @@ export const THEMES = [
 ] as const
 
 export type ThemeValue = (typeof THEMES)[number]["value"]
+
+// The 4 themes tourists can actually pick in the itinerary builder's 2×2
+// grid, and the ones admins tag tourist spots with — the other 3 enum values
+// exist for the generator's internal use (e.g. BUDGET_FRIENDLY sorting) but
+// aren't user-facing.
+export const DISPLAYED_THEME_VALUES: ThemeValue[] = [
+  "COMPLETE_CIRCUIT",
+  "MOUNTAIN_ADVENTURE",
+  "RELAXATION_WELLNESS",
+  "NATURE_WATERFALLS",
+]

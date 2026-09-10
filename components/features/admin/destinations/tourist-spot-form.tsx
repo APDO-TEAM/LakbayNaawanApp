@@ -21,6 +21,7 @@ import { Separator } from "@/components/ui/separator"
 import { TimePicker } from "@/components/ui/time-picker"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { touristSpotSchema, type TouristSpotInput } from "@/lib/validations/tourist-spot.schema"
+import { THEMES, DISPLAYED_THEME_VALUES } from "@/lib/constants/itinerary-themes"
 import { slugify } from "@/lib/utils/format"
 import { createSpotAction, updateSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { CategoryListItem } from "@/lib/services/categories.service"
@@ -63,6 +64,7 @@ export function TouristSpotForm({
       featured: false,
       amenityIds: [],
       activityIds: [],
+      themes: [],
       sendManagerCredentials: true,
       ...defaultValues,
     },
@@ -226,6 +228,47 @@ export function TouristSpotForm({
               {err("categoryId") && (
                 <p className="text-xs text-red-600">{err("categoryId")}</p>
               )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>AI Itinerary Themes</Label>
+              <p className="text-xs text-stone-500">
+                Select every theme this spot fits — a destination can belong to more than one.
+                The itinerary generator uses this to pick destinations for the tourist&apos;s chosen theme.
+              </p>
+              <Controller
+                name="themes"
+                control={control}
+                render={({ field }) => (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {DISPLAYED_THEME_VALUES.map((themeValue) => {
+                      const theme = THEMES.find((t) => t.value === themeValue)!
+                      const checked = (field.value ?? []).includes(themeValue)
+                      return (
+                        <button
+                          key={themeValue}
+                          type="button"
+                          onClick={() =>
+                            field.onChange(
+                              checked
+                                ? (field.value ?? []).filter((v: string) => v !== themeValue)
+                                : [...(field.value ?? []), themeValue]
+                            )
+                          }
+                          className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                            checked
+                              ? "text-white"
+                              : "bg-white border-stone-200 text-stone-600 hover:border-stone-300"
+                          }`}
+                          style={checked ? { backgroundColor: theme.color, borderColor: theme.color } : undefined}
+                        >
+                          {theme.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              />
             </div>
           </div>
         </TabsContent>

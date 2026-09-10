@@ -55,6 +55,7 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
     categoryId: spot.categoryId ?? undefined,
     amenityIds: spot.amenities.map((a: SpotAmenityItem) => a.id),
     activityIds: spot.activities.map((a: SpotActivityItem) => a.id),
+    themes: spot.themes,
     adultFee: spot.adultFee ?? undefined,
     childFee: spot.childFee ?? undefined,
     seniorFee: spot.seniorFee ?? undefined,

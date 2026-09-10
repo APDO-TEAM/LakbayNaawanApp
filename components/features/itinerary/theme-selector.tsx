@@ -2,21 +2,13 @@
 
 import { cn } from "@/lib/utils"
 import { Check } from "lucide-react"
-import { THEMES, type ThemeValue } from "@/lib/constants/itinerary-themes"
+import { THEMES, DISPLAYED_THEME_VALUES, type ThemeValue } from "@/lib/constants/itinerary-themes"
 
 // Re-exported for existing client-side consumers (itinerary-builder.tsx,
 // generated-itinerary.tsx) — the data itself now lives in a non-"use client"
 // module so server components (e.g. the public shareToken page) can read it
 // too. See lib/constants/itinerary-themes.ts for why.
 export { THEMES, type ThemeValue }
-
-// The 4 themes shown in the 2×2 grid on the builder UI
-const DISPLAYED_THEME_VALUES: ThemeValue[] = [
-  "COMPLETE_CIRCUIT",
-  "MOUNTAIN_ADVENTURE",
-  "RELAXATION_WELLNESS",
-  "NATURE_WATERFALLS",
-]
 
 interface ThemeSelectorProps {
   value: ThemeValue | null
