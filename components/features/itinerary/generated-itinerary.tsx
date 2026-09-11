@@ -67,6 +67,15 @@ export function GeneratedItineraryView({
   const [selectedCottages, setSelectedCottages] = useState<Record<string, CottageOption>>({})
   const [cottageModalSpotId, setCottageModalSpotId] = useState<string | null>(null)
   const [pendingCottageChoice, setPendingCottageChoice] = useState<string | null>(null)
+  const [lastCottageSpotId, setLastCottageSpotId] = useState<string | null>(null)
+
+  // Budget adjustment — the tourist's daily budget never changes on its own;
+  // it only moves when they explicitly confirm a new amount in the dialog
+  // below, so the "over budget" state after picking a cottage is always
+  // visible and actionable, never silently absorbed.
+  const [budgetOverride, setBudgetOverride] = useState(itinerary.budget)
+  const [budgetDialogOpen, setBudgetDialogOpen] = useState(false)
+  const [budgetDraft, setBudgetDraft] = useState(String(itinerary.budget))
 
   const cottageModalStop = itinerary.stops.find((s) => s.spot.id === cottageModalSpotId)
   const cottageTotal = Object.values(selectedCottages).reduce((sum, c) => sum + c.ratePerDay * itinerary.numberOfDays, 0)
@@ -81,11 +90,30 @@ export function GeneratedItineraryView({
     const chosen = cottageModalStop.availableCottages.find((c) => c.id === pendingCottageChoice)
     if (chosen) {
       setSelectedCottages((prev) => ({ ...prev, [cottageModalSpotId]: chosen }))
+      setLastCottageSpotId(cottageModalSpotId)
     }
     setCottageModalSpotId(null)
   }
   function removeCottage(spotId: string) {
     setSelectedCottages((prev) => { const n = { ...prev }; delete n[spotId]; return n })
+  }
+
+  function openBudgetDialog() {
+    setBudgetDraft(String(budgetOverride))
+    setBudgetDialogOpen(true)
+  }
+  function bumpBudgetDraft(amount: number) {
+    setBudgetDraft((prev) => String((Number(prev) || 0) + amount))
+  }
+  function applyBudgetIncrease() {
+    const parsed = Number(budgetDraft)
+    if (!Number.isFinite(parsed) || parsed <= 0) return
+    setBudgetOverride(parsed)
+    setBudgetDialogOpen(false)
+  }
+  function chooseAnotherCottage() {
+    const targetSpotId = lastCottageSpotId ?? Object.keys(selectedCottages)[0]
+    if (targetSpotId) openCottageModal(targetSpotId)
   }
 
   const cottageState: CottageState = {
@@ -111,10 +139,11 @@ export function GeneratedItineraryView({
   }, 0)
 
   const uiGrandTotal = itinerary.totalEstimatedCost + itinerary.otherExpenses.total + cottageTotal
-  const remaining = itinerary.budget - uiGrandTotal
-  const budgetPercent = itinerary.budget > 0
-    ? Math.min(100, Math.round((uiGrandTotal / itinerary.budget) * 100))
+  const remaining = budgetOverride - uiGrandTotal
+  const budgetPercent = budgetOverride > 0
+    ? Math.min(100, Math.round((uiGrandTotal / budgetOverride) * 100))
     : 0
+  const budgetWasIncreased = budgetOverride !== itinerary.budget
 
   function handleSave() {
     setSaveError(null)
@@ -125,7 +154,7 @@ export function GeneratedItineraryView({
       // as-is would silently understate the total and could show "Within Budget"
       // even when the cottage pushes the trip over.
       const finalTotal = uiGrandTotal
-      const finalBudgetRatio = itinerary.budget > 0 ? finalTotal / itinerary.budget : 0
+      const finalBudgetRatio = budgetOverride > 0 ? finalTotal / budgetOverride : 0
       const finalBudgetStatus: BudgetStatus =
         finalBudgetRatio > 1 ? "OVER_BUDGET" : finalBudgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
 
@@ -138,7 +167,7 @@ export function GeneratedItineraryView({
           adultCount: itinerary.adultCount,
           childCount: itinerary.childCount,
           seniorCount: itinerary.seniorCount,
-          budget: itinerary.budget,
+          budget: budgetOverride,
           includeMeals: itinerary.recommendedDining.length > 0,
           pace: itinerary.pace,
         },
@@ -576,6 +605,16 @@ export function GeneratedItineraryView({
               <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Final Cost Breakdown</h3>
             </div>
 
+            <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wide">Daily Budget</p>
+                <p className="text-lg font-extrabold text-stone-900">{formatCurrency(budgetOverride)}</p>
+              </div>
+              <Button size="sm" variant="outline" className="rounded-xl" onClick={openBudgetDialog}>
+                {budgetWasIncreased ? "Edit Budget" : "Increase Budget"}
+              </Button>
+            </div>
+
             <div className="p-5 space-y-3">
               {/* A. Entrance Fees */}
               <div>
@@ -586,13 +625,24 @@ export function GeneratedItineraryView({
                   </div>
                   <span className="text-xs font-bold text-orange-600">{formatCurrency(itinerary.totalEntranceCost)}</span>
                 </div>
-                <div className="space-y-1 pl-6">
-                  {itinerary.stops.map((s) => (
-                    <div key={s.spot.id} className="flex items-center justify-between text-xs text-stone-500">
-                      <span className="truncate mr-2">{s.spot.name}</span>
-                      <span className="shrink-0 font-medium">{s.entranceCost === 0 ? "Free" : formatCurrency(s.entranceCost)}</span>
-                    </div>
-                  ))}
+                <div className="space-y-1.5 pl-6">
+                  {itinerary.stops.map((s) => {
+                    const parts: string[] = []
+                    if (itinerary.adultCount > 0) parts.push(`${itinerary.adultCount} Adult${itinerary.adultCount !== 1 ? "s" : ""} x ${formatCurrency(s.adultFeeApplied)}`)
+                    if (itinerary.childCount > 0) parts.push(`${itinerary.childCount} Child${itinerary.childCount !== 1 ? "ren" : ""} x ${formatCurrency(s.childFeeApplied)}`)
+                    if (itinerary.seniorCount > 0) parts.push(`${itinerary.seniorCount} Senior/PWD x ${formatCurrency(s.seniorFeeApplied)}`)
+                    return (
+                      <div key={s.spot.id} className="text-xs text-stone-500">
+                        <div className="flex items-center justify-between">
+                          <span className="truncate mr-2">{s.spot.name}</span>
+                          <span className="shrink-0 font-medium">{s.entranceCost === 0 ? "Free" : formatCurrency(s.entranceCost)}</span>
+                        </div>
+                        {s.entranceCost > 0 && parts.length > 0 && (
+                          <p className="text-[10px] text-stone-400">{parts.join(" + ")}</p>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
                 <div className="flex items-center justify-between border-t border-stone-100 mt-2 pt-2">
                   <span className="text-xs text-stone-400">Subtotal</span>
@@ -658,7 +708,14 @@ export function GeneratedItineraryView({
                   {itinerary.hasOwnVehicle ? (
                     <p>Private vehicle — no fees</p>
                   ) : (
-                    <p>Sum of registered fare routes between stops</p>
+                    itinerary.stops.map((s) => (
+                      <div key={s.spot.id} className="flex items-center justify-between gap-2">
+                        <span className="truncate mr-2">{s.transportFromLabel} → {s.spot.name}</span>
+                        <span className="shrink-0 font-medium">
+                          {s.transportCostFromPrevious === 0 ? "—" : formatCurrency(s.transportCostFromPrevious)}
+                        </span>
+                      </div>
+                    ))
                   )}
                 </div>
               </div>
@@ -723,9 +780,28 @@ export function GeneratedItineraryView({
                 </p>
                 <p className="text-xs text-stone-500 mt-1">
                   {remaining >= 0
-                    ? `Good luck and have a safe trip!`
+                    ? budgetWasIncreased ? "Within Budget ✅" : "Good luck and have a safe trip!"
                     : `${formatCurrency(Math.abs(remaining))} over budget`}
                 </p>
+
+                {remaining < 0 && (
+                  <div className="mt-3 pt-3 border-t border-red-200 space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-red-700">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Over Budget
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <Button size="sm" className="flex-1 rounded-lg bg-red-600 hover:bg-red-700 text-white" onClick={openBudgetDialog}>
+                        Increase Budget
+                      </Button>
+                      {Object.keys(selectedCottages).length > 0 && (
+                        <Button size="sm" variant="outline" className="flex-1 rounded-lg border-red-300 text-red-700 hover:bg-red-100" onClick={chooseAnotherCottage}>
+                          Choose Another Cottage
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -809,6 +885,55 @@ export function GeneratedItineraryView({
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Adjust Daily Budget dialog ───────────────────────────── */}
+      <Dialog open={budgetDialogOpen} onOpenChange={setBudgetDialogOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Adjust Daily Budget</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-xs text-stone-500">
+              Current Daily Budget: <span className="font-semibold text-stone-700">{formatCurrency(budgetOverride)}</span>
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-budget">New Budget (₱)</Label>
+              <Input
+                id="new-budget"
+                type="number"
+                min={0}
+                value={budgetDraft}
+                onChange={(e) => setBudgetDraft(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[500, 1000, 2000, 3000].map((amt) => (
+                <Button
+                  key={amt}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-lg"
+                  onClick={() => bumpBudgetDraft(amt)}
+                >
+                  + ₱{amt.toLocaleString()}
+                </Button>
+              ))}
+            </div>
+            <p className="text-[11px] text-stone-400">Your itinerary will be recalculated using the new budget.</p>
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setBudgetDialogOpen(false)}>Cancel</Button>
+              <Button
+                className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white"
+                onClick={applyBudgetIncrease}
+                disabled={!Number(budgetDraft) || Number(budgetDraft) <= 0}
+              >
+                Update Budget
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
