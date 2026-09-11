@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { getUsers } from "@/lib/services/users.service"
+import { requireAdmin } from "@/lib/auth/require-admin"
 import { PageHeader } from "@/components/shared/page-header"
 import { UsersTable } from "./users-table"
 
@@ -18,6 +19,7 @@ interface UsersPageProps {
 }
 
 export default async function UsersPage({ searchParams }: UsersPageProps) {
+  const session = await requireAdmin()
   const params = await searchParams
   const page = Number(params.page ?? "1")
 
@@ -40,6 +42,7 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
         total={total}
         totalPages={totalPages}
         currentPage={page}
+        currentUserId={session.user.id}
       />
     </div>
   )

@@ -28,12 +28,14 @@ import { formatDate } from "@/lib/utils/format"
 import type { UserListItem } from "@/lib/services/users.service"
 import type { UserRole, UserStatus } from "@/types/user"
 import { Users } from "lucide-react"
+import { UserRowActions } from "@/components/features/admin/users/user-row-actions"
 
 interface UsersTableProps {
   users: UserListItem[]
   total: number
   totalPages: number
   currentPage: number
+  currentUserId: string
 }
 
 export function UsersTable({
@@ -41,6 +43,7 @@ export function UsersTable({
   total,
   totalPages,
   currentPage,
+  currentUserId,
 }: UsersTableProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -145,6 +148,7 @@ export function UsersTable({
                 <TableHead className="text-stone-600 hidden lg:table-cell">
                   Joined
                 </TableHead>
+                <TableHead className="text-right text-stone-600">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -204,6 +208,13 @@ export function UsersTable({
 
                   <TableCell className="hidden lg:table-cell text-sm text-stone-500">
                     {formatDate(user.createdAt)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <UserRowActions
+                      id={user.id}
+                      label={user.name ?? user.email}
+                      isSelf={user.id === currentUserId}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

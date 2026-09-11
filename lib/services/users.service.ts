@@ -70,3 +70,30 @@ export async function getUsers({
     totalPages: Math.ceil(total / pageSize),
   }
 }
+
+// Records referencing a user with an onDelete: RESTRICT relation — a hard
+// delete must be blocked while any of these exist, so real activity history
+// is never silently destroyed.
+export async function getUserDeletionBlockers(id: string) {
+  const [visitorLogs, feedbacks, itineraries, auditLogs, managedSpots] = await Promise.all([
+    prisma.visitorLog.count({ where: { userId: id } }),
+    prisma.feedback.count({ where: { userId: id } }),
+    prisma.itinerary.count({ where: { userId: id } }),
+    prisma.auditLog.count({ where: { userId: id } }),
+    prisma.touristSpot.count({ where: { managerId: id } }),
+  ])
+  return {
+    visitorLogs, feedbacks, itineraries, auditLogs, managedSpots,
+    total: visitorLogs + feedbacks + itineraries + auditLogs + managedSpots,
+  }
+}
+
+export async function deleteUser(id: string) {
+  const blockers = await getUserDeletionBlockers(id)
+  if (blockers.total > 0) {
+    throw new Error(
+      `Cannot delete — this user has ${blockers.visitorLogs} visitor log(s), ${blockers.feedbacks} feedback entr(y/ies), ${blockers.itineraries} saved itinerar(y/ies), ${blockers.auditLogs} audit log entr(y/ies), and manages ${blockers.managedSpots} tourist spot(s). Reassign or remove those first.`
+    )
+  }
+  return prisma.user.delete({ where: { id } })
+}
