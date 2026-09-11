@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma"
 import type { SpotStatus, ItineraryTheme } from "@prisma/client"
+import { NAAWAN_BUS_TERMINAL_SLUG } from "@/lib/services/itinerary.service"
 
 const SPOT_CARD_SELECT = {
   id: true,
@@ -89,6 +90,10 @@ export async function getSpots({
 }: GetSpotsParams = {}) {
   const where = {
     AND: [
+      // Excludes the seeded Naawan Bus Terminal reference location — it's a
+      // real TouristSpot row (so it can be a Transport Route endpoint), not
+      // an actual destination, so it shouldn't clutter this list.
+      { slug: { not: NAAWAN_BUS_TERMINAL_SLUG } },
       search
         ? {
             OR: [
@@ -260,7 +265,10 @@ export async function restoreSpot(id: string) {
 
 // Records referencing a spot with an onDelete: RESTRICT relation — a hard
 // delete must be blocked (not cascaded) while any of these exist, so visitor
-// and feedback history is never silently destroyed.
+// and feedback history is never silently destroyed. circuitStops is reported
+// for visibility but deliberately excluded from the "total" gate below: a
+// circuit stop is just an admin-curated route membership, not user-generated
+// history, so deleteSpot() prunes it automatically instead of blocking on it.
 export async function getSpotDeletionBlockers(id: string) {
   const [visitorLogs, feedbacks, itineraryStops, circuitStops] = await Promise.all([
     prisma.visitorLog.count({ where: { spotId: id } }),
@@ -270,7 +278,7 @@ export async function getSpotDeletionBlockers(id: string) {
   ])
   return {
     visitorLogs, feedbacks, itineraryStops, circuitStops,
-    total: visitorLogs + feedbacks + itineraryStops + circuitStops,
+    total: visitorLogs + feedbacks + itineraryStops,
   }
 }
 
@@ -281,7 +289,11 @@ export async function deleteSpot(id: string) {
       `Cannot permanently delete — this spot has ${blockers.visitorLogs} visitor log(s), ${blockers.feedbacks} feedback entr(y/ies), and ${blockers.itineraryStops} saved itinerary stop(s) referencing it. Archive it instead, or remove those records first.`
     )
   }
-  return prisma.touristSpot.delete({ where: { id } })
+  const [, deleted] = await prisma.$transaction([
+    prisma.tourismCircuitStop.deleteMany({ where: { spotId: id } }),
+    prisma.touristSpot.delete({ where: { id } }),
+  ])
+  return deleted
 }
 
 export async function assignManager(spotId: string, managerId: string | null) {
