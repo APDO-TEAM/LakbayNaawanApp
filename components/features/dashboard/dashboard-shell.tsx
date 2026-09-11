@@ -20,6 +20,7 @@ import {
   FileText,
   FileBarChart,
   Route,
+  Sparkles,
   X,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -44,6 +45,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/visitors", label: "Visitor Records", icon: Users },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
   { href: "/admin/reports", label: "Reports", icon: BarChart2 },
+  { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },
   { href: "/admin/qr-codes", label: "QR Codes", icon: QrCode },
   { href: "/admin/users", label: "Users", icon: UserCog },
   { href: "/admin/notifications", label: "Notifications", icon: Bell },
