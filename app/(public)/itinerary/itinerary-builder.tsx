@@ -76,7 +76,7 @@ export function ItineraryBuilder() {
   const selectedThemeConfig = THEMES.find((t) => t.value === (pendingTheme ?? theme))
 
   return (
-    <div className="space-y-6">
+    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" ? "max-w-7xl" : "max-w-3xl")}>
       {/* Purple pill badge */}
       {step !== "result" && (
         <div className="flex flex-col items-center gap-3">

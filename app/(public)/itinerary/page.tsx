@@ -81,8 +81,9 @@ export default function ItineraryPage() {
         </div>
       </div>
 
-      {/* Builder */}
-      <div id="builder" className="mx-auto max-w-3xl px-4 py-10 sm:py-12">
+      {/* Builder — ItineraryBuilder controls its own max-width per step, since
+          the result step needs much more horizontal room than the form steps. */}
+      <div id="builder" className="px-4 py-10 sm:py-12">
         <ItineraryBuilder />
       </div>
     </div>
