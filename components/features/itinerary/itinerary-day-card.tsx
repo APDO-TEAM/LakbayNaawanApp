@@ -339,6 +339,14 @@ function ExpandedDay({ dayNumber, totalDays, date, stops, startingLocation, onCo
                         Est. Travel Time: ~{nextTravelMins} min
                       </span>
                     </div>
+                    {nextStop && (
+                      <div className="flex items-center justify-between text-xs mt-0.5">
+                        <span className="text-stone-400">Fare</span>
+                        <span className="font-semibold text-violet-600">
+                          {nextStop.transportCostFromPrevious > 0 ? formatCurrency(nextStop.transportCostFromPrevious) : "Not available"}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

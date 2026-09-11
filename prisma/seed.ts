@@ -610,6 +610,27 @@ async function main() {
 
   console.log(`✅ ${spots.length} tourist spots created`)
 
+  // Naawan Bus Terminal — a fixed reference point, not a real tourist
+  // destination: kept in DRAFT status so it never appears in the public
+  // destinations list, search, map, or AI itinerary generation, while still
+  // being a normal TouristSpot row so it can be a Transport Route endpoint
+  // (it's the fixed origin tourists depart from for fare purposes).
+  await prisma.touristSpot.upsert({
+    where: { slug: "naawan-bus-terminal" },
+    update: {},
+    create: {
+      name: "Naawan Bus Terminal",
+      slug: "naawan-bus-terminal",
+      description: "The main bus and jeepney terminal in Naawan, Misamis Oriental — the typical starting point for tourists arriving in town.",
+      shortDesc: "Main transport terminal in Naawan",
+      address: "Poblacion, Naawan, Misamis Oriental",
+      lat: 8.4335,
+      lng: 124.2925,
+      status: "DRAFT",
+    },
+  })
+  console.log(`✅ Naawan Bus Terminal reference location seeded`)
+
   // Assign managers to existing production destinations not covered by spotsData above
   const seededSlugs = new Set(spotsData.map((s) => s.slug))
   let extraAssigned = 0

@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db/prisma"
 import type { GenerateItineraryInput, SaveItineraryInput } from "@/lib/validations/itinerary.schema"
-import type { BudgetStatus, ItineraryTheme, TransportType } from "@prisma/client"
+import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
+import { resolveEffectiveSchedule } from "@/lib/services/fee-schedule.service"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -41,7 +42,15 @@ export interface GeneratedStop {
   estimatedArrivalTime: string
   estimatedDurationMinutes: number
   entranceCost: number
+  // The per-traveler-type rates actually applied (from the spot's active
+  // Entrance Fee Schedule, or the legacy flat fee as a fallback) — exposed so
+  // the UI can show the "2 Adults x P100 + 1 Senior x P80" breakdown instead
+  // of just the total.
+  adultFeeApplied: number
+  childFeeApplied: number
+  seniorFeeApplied: number
   transportCostFromPrevious: number
+  transportFromLabel: string
   distanceFromPreviousKm: number | null
   notes: string | null
   availableCottages: CottageOption[]
@@ -82,6 +91,11 @@ export interface GeneratedItinerary {
   generationNotes: string[]
   recommendedDining: DiningRecommendation[]
 }
+
+// The fixed slug of the seeded "Naawan Bus Terminal" TouristSpot row — kept in
+// DRAFT status so it's excluded from every published-spot query automatically,
+// while still being a real spot record usable as a Transport Route endpoint.
+export const NAAWAN_BUS_TERMINAL_SLUG = "naawan-bus-terminal"
 
 // ─── Theme-to-category/activity mapping ──────────────────────────────────────
 
@@ -185,6 +199,42 @@ function resolveLegTransport(
 
   notes.push(`No registered transportation fare from "${fromName}" to "${toName}" — this leg is not included in the cost estimate.`)
   return { cost: 0, distanceKm }
+}
+
+// ─── Helper: resolve entrance fee per traveler type ──────────────────────────
+
+interface EntranceSchedule {
+  dayType: FeeScheduleDayType
+  startTime: string | null
+  endTime: string | null
+  isActive: boolean
+  adultFee: number
+  childFee: number
+  seniorFee: number
+}
+
+// Entrance fees must come from the admin's "Entrance Fee Schedule" tool (the
+// same one the public spot page reads) whenever one is configured — not the
+// legacy flat adultFee/childFee/seniorFee columns on TouristSpot, which are
+// only a fallback for spots that haven't set up a schedule. Using the wrong
+// source here was why registered fee changes didn't show up in generated
+// itineraries, and why the "same spot, different fee" reports kept recurring:
+// the schedule is genuinely time-of-day/day-of-week aware by design (e.g. a
+// Weekend Rate), so it must be resolved once per generation and reused —
+// never re-resolved per read — for a stable result across one itinerary.
+function resolveEntranceFees(
+  spot: Pick<ItinerarySpot, "adultFee" | "childFee" | "seniorFee" | "entryFee">,
+  schedules: EntranceSchedule[] | undefined,
+  now: Date
+): { adultFeeVal: number; childFeeVal: number; seniorFeeVal: number } {
+  const active = schedules?.length ? resolveEffectiveSchedule(schedules, now) : null
+  if (active) {
+    return { adultFeeVal: active.adultFee, childFeeVal: active.childFee, seniorFeeVal: active.seniorFee }
+  }
+  const adultFeeVal = spot.adultFee ?? spot.entryFee ?? 0
+  const childFeeVal = spot.childFee ?? adultFeeVal
+  const seniorFeeVal = spot.seniorFee ?? adultFeeVal
+  return { adultFeeVal, childFeeVal, seniorFeeVal }
 }
 
 // ─── Helper: arrival time strings ────────────────────────────────────────────
@@ -533,6 +583,24 @@ export async function generateItinerary(
     }
   }
 
+  // 2a. Fetch each selected spot's active Entrance Fee Schedule (single query,
+  // grouped by spotId) — this is the authoritative source for entrance fees
+  // whenever an admin has configured one; the flat adultFee/childFee/seniorFee
+  // columns are only a fallback. Resolved once against a fixed "now" so a
+  // single generation stays internally consistent even if the schedule is
+  // time-of-day-aware (e.g. a Weekend Rate).
+  const generatedAt = new Date()
+  const scheduleRows = await prisma.entranceFeeSchedule.findMany({
+    where: { spotId: { in: selectedSpots.map((s) => s.id) }, isActive: true },
+    select: { spotId: true, dayType: true, startTime: true, endTime: true, isActive: true, adultFee: true, childFee: true, seniorFee: true },
+  })
+  const schedulesBySpotId = new Map<string, EntranceSchedule[]>()
+  for (const s of scheduleRows) {
+    const list = schedulesBySpotId.get(s.spotId) ?? []
+    list.push(s)
+    schedulesBySpotId.set(s.spotId, list)
+  }
+
   // 2b. Trim destinations to fit the effective budget (entrance fees only —
   // transport isn't resolved until stops are ordered below, and meals/cottage
   // are handled separately). Always keeps at least one stop so the itinerary
@@ -542,9 +610,7 @@ export async function generateItinerary(
     let cutoffIndex = selectedSpots.length
     for (let i = 0; i < selectedSpots.length; i++) {
       const s = selectedSpots[i]
-      const adultFeeVal = s.adultFee ?? s.entryFee ?? 0
-      const childFeeVal = s.childFee ?? adultFeeVal
-      const seniorFeeVal = s.seniorFee ?? adultFeeVal
+      const { adultFeeVal, childFeeVal, seniorFeeVal } = resolveEntranceFees(s, schedulesBySpotId.get(s.id), generatedAt)
       const stopEntrance =
         adultFeeVal * input.adultCount + childFeeVal * input.childCount + seniorFeeVal * input.seniorCount
       if (i > 0 && runningEntranceCost + stopEntrance > effectiveBudget) {
@@ -577,15 +643,30 @@ export async function generateItinerary(
     cottagesBySpotId[r.spotId].push({ id: r.id, label: r.label, description: r.description ?? null, ratePerDay: r.amount })
   }
 
-  // 3b. Fetch registered transport routes between the selected spots (single
-  // query). Routes are undirected — a route registered as A->B also covers
-  // B->A — so the lookup key sorts the two spot IDs.
+  // 3b. Look up the Naawan Bus Terminal — the fixed, admin-registered origin
+  // point tourists depart from. It's a TouristSpot row like any other (so it
+  // can be a route endpoint via the normal From/To dropdown), but kept in
+  // DRAFT status so it never surfaces as a selectable destination anywhere
+  // published (destinations page, search, map, or the queries above). Used
+  // below so the first leg (start -> first stop) is priced from a real
+  // registered route too, just like every other leg, instead of a distance
+  // estimate.
+  const hubSpot = await prisma.touristSpot.findFirst({
+    where: { slug: NAAWAN_BUS_TERMINAL_SLUG },
+    select: { id: true, name: true, lat: true, lng: true },
+  })
+
+  // 3c. Fetch registered transport routes between the selected spots, plus
+  // from the terminal to each of them (single query). Routes are undirected —
+  // a route registered as A->B also covers B->A — so the lookup key sorts the
+  // two spot IDs.
   const selectedSpotIds = selectedSpots.map((s) => s.id)
+  const routeLookupIds = hubSpot ? [...selectedSpotIds, hubSpot.id] : selectedSpotIds
   const routeRows = await prisma.transportRoute.findMany({
     where: {
       isActive: true,
-      fromSpotId: { in: selectedSpotIds },
-      toSpotId: { in: selectedSpotIds },
+      fromSpotId: { in: routeLookupIds },
+      toSpotId: { in: routeLookupIds },
     },
     select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true },
   })
@@ -629,20 +710,22 @@ export async function generateItinerary(
 
     const arrivalTime = dayCurrentTime[dayNumber]
 
-    // Entrance cost — priced per traveler category, falling back to the adult/general
-    // rate when a spot hasn't set a specific child or senior fee.
-    const adultFeeVal = spot.adultFee ?? spot.entryFee ?? 0
-    const childFeeVal = spot.childFee ?? adultFeeVal
-    const seniorFeeVal = spot.seniorFee ?? adultFeeVal
+    // Entrance cost — priced per traveler category from the spot's active
+    // Entrance Fee Schedule when one is configured, else the flat fee columns.
+    const { adultFeeVal, childFeeVal, seniorFeeVal } = resolveEntranceFees(spot, schedulesBySpotId.get(spot.id), generatedAt)
     const entrance =
       adultFeeVal * input.adultCount +
       childFeeVal * input.childCount +
       seniorFeeVal * input.seniorCount
     totalEntranceCost += entrance
 
-    // Transport from previous (skip per-stop cost when tourist has own vehicle)
+    // Transport from previous (skip per-stop cost when tourist has own vehicle).
+    // The very first stop's "previous" is the Naawan Bus Terminal, not a free
+    // map pin — tourists are assumed to depart from there, so this leg is
+    // priced from a registered route exactly like every other leg.
     let transportCost = 0
     let distanceKm: number | null = null
+    const transportFromLabel = prevSpotName ?? hubSpot?.name ?? input.startingLocation
     if (!input.hasOwnVehicle) {
       const preferredTransport = (input.preferredTransport as TransportType | undefined) ?? null
       const result = prevSpotId
@@ -650,7 +733,12 @@ export async function generateItinerary(
             prevSpotId, spot.id, prevLat!, prevLng!, spot.lat, spot.lng,
             preferredTransport, routesByPair, prevSpotName!, spot.name, notes
           )
-        : estimateStartingLegCost(prevLat, prevLng, spot.lat, spot.lng, preferredTransport, notes)
+        : hubSpot
+          ? resolveLegTransport(
+              hubSpot.id, spot.id, hubSpot.lat, hubSpot.lng, spot.lat, spot.lng,
+              preferredTransport, routesByPair, hubSpot.name, spot.name, notes
+            )
+          : estimateStartingLegCost(prevLat, prevLng, spot.lat, spot.lng, preferredTransport, notes)
       transportCost = result.cost
       distanceKm = result.distanceKm
     } else {
@@ -667,7 +755,11 @@ export async function generateItinerary(
       estimatedArrivalTime: formatTime12(arrivalTime),
       estimatedDurationMinutes: stopDuration,
       entranceCost: entrance,
+      adultFeeApplied: adultFeeVal,
+      childFeeApplied: childFeeVal,
+      seniorFeeApplied: seniorFeeVal,
       transportCostFromPrevious: transportCost,
+      transportFromLabel,
       distanceFromPreviousKm: distanceKm,
       notes: aiNotes[spot.name] ?? spot.travelTips ?? null,
       availableCottages: cottagesBySpotId[spot.id] ?? [],
