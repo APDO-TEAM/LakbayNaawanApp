@@ -5,7 +5,8 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
-import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react"
+import { Loader2, AlertCircle, CheckCircle2, MapPin } from "lucide-react"
+import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -25,6 +26,19 @@ import { THEMES, DISPLAYED_THEME_VALUES } from "@/lib/constants/itinerary-themes
 import { slugify } from "@/lib/utils/format"
 import { createSpotAction, updateSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { CategoryListItem } from "@/lib/services/categories.service"
+
+const FIELD_LABELS: Record<string, string> = {
+  name: "Name",
+  slug: "Slug",
+  shortDesc: "Short Description",
+  description: "Description",
+  address: "Address",
+  lat: "Map Location",
+  lng: "Map Location",
+  categoryId: "Category",
+  contactEmail: "Contact Email",
+  newManagerEmail: "New Manager Email",
+}
 
 interface TouristSpotFormProps {
   mode: "create" | "edit"
@@ -49,6 +63,8 @@ export function TouristSpotForm({
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [mapPickerOpen, setMapPickerOpen] = useState(false)
+  const [pickedLabel, setPickedLabel] = useState<string | null>(null)
 
   const {
     register,
@@ -56,9 +72,10 @@ export function TouristSpotForm({
     watch,
     setValue,
     control,
-    formState: { errors },
+    formState: { errors, isValid },
   } = useForm({
     resolver: zodResolver(touristSpotSchema),
+    mode: "onChange",
     defaultValues: {
       status: mode === "create" ? "PUBLISHED" : "DRAFT",
       featured: false,
@@ -294,29 +311,23 @@ export function TouristSpotForm({
               <Input id="barangay" placeholder="Poblacion" {...register("barangay")} />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="lat">Latitude *</Label>
-                <Input
-                  id="lat"
-                  type="number"
-                  step="any"
-                  placeholder="8.470"
-                  {...register("lat", { valueAsNumber: true })}
-                />
-                {err("lat") && <p className="text-xs text-red-600">{err("lat")}</p>}
+            <div className="space-y-1.5">
+              <Label>Map Location *</Label>
+              <div className="flex items-center gap-3 flex-wrap">
+                <Button type="button" variant="outline" onClick={() => setMapPickerOpen(true)} className="gap-2">
+                  <MapPin className="h-4 w-4" />
+                  {watch("lat") ? "Change Location on Map" : "Find Location on Map"}
+                </Button>
+                {watch("lat") != null && watch("lng") != null && (
+                  <span className="text-xs text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 truncate max-w-full">
+                    📍 {pickedLabel ?? `${watch("lat")}, ${watch("lng")}`}
+                  </span>
+                )}
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="lng">Longitude *</Label>
-                <Input
-                  id="lng"
-                  type="number"
-                  step="any"
-                  placeholder="124.350"
-                  {...register("lng", { valueAsNumber: true })}
-                />
-                {err("lng") && <p className="text-xs text-red-600">{err("lng")}</p>}
-              </div>
+              <p className="text-xs text-stone-400">Search or pin the exact location — latitude/longitude are saved automatically.</p>
+              {(err("lat") || err("lng")) && (
+                <p className="text-xs text-red-600">Please set the tourist spot&apos;s location on the map.</p>
+              )}
             </div>
           </div>
         </TabsContent>
@@ -735,6 +746,24 @@ export function TouristSpotForm({
         </TabsContent>
       </Tabs>
 
+      <LocationPickerModal
+        open={mapPickerOpen}
+        onClose={() => setMapPickerOpen(false)}
+        initialLat={watch("lat")}
+        initialLng={watch("lng")}
+        onConfirm={(label, lat, lng) => {
+          setValue("lat", lat, { shouldValidate: true })
+          setValue("lng", lng, { shouldValidate: true })
+          setPickedLabel(label)
+        }}
+      />
+
+      {mode === "create" && !isValid && Object.keys(errors).length > 0 && (
+        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">
+          Complete these required fields before creating: {[...new Set(Object.keys(errors).map((k) => FIELD_LABELS[k] ?? k))].join(", ")}
+        </p>
+      )}
+
       <div className="flex items-center justify-between gap-4 pt-2">
         <Button
           type="button"
@@ -747,7 +776,7 @@ export function TouristSpotForm({
         </Button>
         <Button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || (mode === "create" && !isValid)}
           className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white min-w-[120px]"
         >
           {isPending ? (
