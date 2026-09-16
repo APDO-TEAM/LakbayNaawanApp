@@ -1,11 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Info, ArrowUpRight } from "lucide-react"
-import { getThemeOverview } from "@/lib/services/itinerary-themes.service"
+import { getThemeOverview, getSpotsForThemeAssignment } from "@/lib/services/itinerary-themes.service"
 import { PageHeader } from "@/components/shared/page-header"
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table"
+import { EditThemeModal } from "@/components/features/admin/ai-themes/edit-theme-modal"
+import type { ItineraryTheme } from "@prisma/client"
 
 export const metadata: Metadata = {
   title: "AI Itinerary Themes",
@@ -13,7 +15,10 @@ export const metadata: Metadata = {
 }
 
 export default async function AiThemesPage() {
-  const themes = await getThemeOverview()
+  const [themes, assignableSpots] = await Promise.all([
+    getThemeOverview(),
+    getSpotsForThemeAssignment(),
+  ])
 
   return (
     <div>
@@ -56,6 +61,7 @@ export default async function AiThemesPage() {
               <TableHead>Color</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Destinations</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -88,6 +94,13 @@ export default async function AiThemesPage() {
                       ))}
                     </div>
                   )}
+                </TableCell>
+                <TableCell className="text-right">
+                  <EditThemeModal
+                    themeValue={theme.value as ItineraryTheme}
+                    themeLabel={theme.label}
+                    spots={assignableSpots}
+                  />
                 </TableCell>
               </TableRow>
             ))}
