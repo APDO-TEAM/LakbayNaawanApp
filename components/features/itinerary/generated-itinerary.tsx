@@ -269,8 +269,8 @@ export function GeneratedItineraryView({
     setSavingImage(false)
   }
 
-  function buildGoogleMapsUrl() {
-    const stops = itinerary.stops.filter((s: GeneratedStop) => s.spot.lat !== 0 && s.spot.lng !== 0)
+  function buildGoogleMapsUrl(dayStops: GeneratedStop[]) {
+    const stops = dayStops.filter((s: GeneratedStop) => s.spot.lat !== 0 && s.spot.lng !== 0)
     if (stops.length === 0) return "https://maps.google.com"
     const waypoints = stops.slice(1, -1).map((s: GeneratedStop) => `${s.spot.lat},${s.spot.lng}`).join("|")
     const origin = `${stops[0].spot.lat},${stops[0].spot.lng}`
@@ -1026,7 +1026,7 @@ export function GeneratedItineraryView({
           </div>
           <div className="shrink-0 border-t border-stone-100 p-3">
             <Button asChild className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white h-10 text-sm font-semibold">
-              <a href={buildGoogleMapsUrl()} target="_blank" rel="noopener noreferrer">
+              <a href={buildGoogleMapsUrl(currentDayStops)} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="mr-2 h-4 w-4" />
                 Open in Google Maps
               </a>
