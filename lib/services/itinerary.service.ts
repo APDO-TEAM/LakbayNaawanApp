@@ -231,10 +231,52 @@ function resolveEntranceFees(
   if (active) {
     return { adultFeeVal: active.adultFee, childFeeVal: active.childFee, seniorFeeVal: active.seniorFee }
   }
+  // A spot with schedule rows has opted into the schedule system — if none of
+  // them cover this exact moment (e.g. a Regular Rate of 8AM-5PM and a Night
+  // Rate of 6PM-9PM leave a gap outside both), fall back to the lowest active
+  // schedule rate rather than the ancient flat entryFee column, which the
+  // admin may not have touched in months. Mirrors getStartingAdultFee()'s
+  // "lowest active rate" convention already used on the public spot page.
+  const activeSchedules = schedules?.filter((s) => s.isActive) ?? []
+  if (activeSchedules.length > 0) {
+    const cheapest = activeSchedules.reduce((min, s) => (s.adultFee < min.adultFee ? s : min))
+    return { adultFeeVal: cheapest.adultFee, childFeeVal: cheapest.childFee, seniorFeeVal: cheapest.seniorFee }
+  }
   const adultFeeVal = spot.adultFee ?? spot.entryFee ?? 0
   const childFeeVal = spot.childFee ?? adultFeeVal
   const seniorFeeVal = spot.seniorFee ?? adultFeeVal
   return { adultFeeVal, childFeeVal, seniorFeeVal }
+}
+
+// A spot with no configured hours is treated as always open. Overnight
+// windows (e.g. 18:00-02:00) are supported the same way the fee schedule
+// resolver handles them.
+// TouristSpot.openingTime/closingTime is a free-text column: the admin form's
+// TimePicker writes 24-hour "HH:MM", but older/seeded data can be "H:MM AM/PM"
+// — this parses both. Returns null (treated as "always open") if unparseable.
+function parseTimeToMinutes(t: string): number | null {
+  const ampm = t.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
+  if (ampm) {
+    let h = Number(ampm[1])
+    const m = Number(ampm[2])
+    const suffix = ampm[3].toUpperCase()
+    if (suffix === "PM" && h !== 12) h += 12
+    if (suffix === "AM" && h === 12) h = 0
+    return h * 60 + m
+  }
+  const plain = t.trim().match(/^(\d{1,2}):(\d{2})$/)
+  if (plain) return Number(plain[1]) * 60 + Number(plain[2])
+  return null
+}
+
+function isOpenAt(spot: Pick<ItinerarySpot, "openingTime" | "closingTime">, timeStr: string): boolean {
+  if (!spot.openingTime || !spot.closingTime) return true
+  const now = parseTimeToMinutes(timeStr)
+  const open = parseTimeToMinutes(spot.openingTime)
+  const close = parseTimeToMinutes(spot.closingTime)
+  if (now === null || open === null || close === null) return true
+  if (close <= open) return now >= open || now < close
+  return now >= open && now < close
 }
 
 // ─── Helper: arrival time strings ────────────────────────────────────────────
@@ -553,10 +595,14 @@ export async function generateItinerary(
     input.pace === "PACKED" ? 4 : input.pace === "RELAXED" ? 2 : 3
   const maxStops = input.numberOfDays * stopsPerDay
 
-  // Supplement with other published spots if theme has too few destinations
-  let selectedSpots = spots.slice(0, maxStops)
-  if (selectedSpots.length < maxStops) {
-    const usedIds = new Set(selectedSpots.map((s) => s.id))
+  // Build the full candidate pool (theme-matched spots, supplemented with
+  // other published spots if the theme alone doesn't have enough) — every
+  // candidate stays available to the route-ordering loop below, rather than
+  // pre-truncating to maxStops by DB order first. That pre-truncation used to
+  // decide the itinerary's destinations before location was ever considered.
+  let candidatePool = spots
+  if (candidatePool.length < maxStops) {
+    const usedIds = new Set(candidatePool.map((s) => s.id))
     const supplemental = await prisma.touristSpot.findMany({
       where: {
         status: "PUBLISHED",
@@ -573,17 +619,16 @@ export async function generateItinerary(
         activities: { select: { id: true, name: true } },
       },
       orderBy: [{ featured: "desc" }, { visitCount: "desc" }, { id: "asc" }],
-      take: maxStops - selectedSpots.length,
     })
-    selectedSpots = [...selectedSpots, ...(supplemental as ItinerarySpot[])]
+    candidatePool = [...candidatePool, ...(supplemental as ItinerarySpot[])]
     if (supplemental.length > 0) {
       notes.push(
-        `${supplemental.length} destination${supplemental.length !== 1 ? "s" : ""} from other categories added to fill your ${input.numberOfDays}-day itinerary.`
+        `${supplemental.length} destination${supplemental.length !== 1 ? "s" : ""} from other categories added so there's enough to choose from for your ${input.numberOfDays}-day itinerary.`
       )
     }
   }
 
-  // 2a. Fetch each selected spot's active Entrance Fee Schedule (single query,
+  // 2a. Fetch each candidate's active Entrance Fee Schedule (single query,
   // grouped by spotId) — this is the authoritative source for entrance fees
   // whenever an admin has configured one; the flat adultFee/childFee/seniorFee
   // columns are only a fallback. Resolved once against a fixed "now" so a
@@ -591,7 +636,7 @@ export async function generateItinerary(
   // time-of-day-aware (e.g. a Weekend Rate).
   const generatedAt = new Date()
   const scheduleRows = await prisma.entranceFeeSchedule.findMany({
-    where: { spotId: { in: selectedSpots.map((s) => s.id) }, isActive: true },
+    where: { spotId: { in: candidatePool.map((s) => s.id) }, isActive: true },
     select: { spotId: true, dayType: true, startTime: true, endTime: true, isActive: true, adultFee: true, childFee: true, seniorFee: true },
   })
   const schedulesBySpotId = new Map<string, EntranceSchedule[]>()
@@ -601,37 +646,11 @@ export async function generateItinerary(
     schedulesBySpotId.set(s.spotId, list)
   }
 
-  // 2b. Trim destinations to fit the effective budget (entrance fees only —
-  // transport isn't resolved until stops are ordered below, and meals/cottage
-  // are handled separately). Always keeps at least one stop so the itinerary
-  // is never empty, even if a single destination already exceeds the budget.
-  {
-    let runningEntranceCost = 0
-    let cutoffIndex = selectedSpots.length
-    for (let i = 0; i < selectedSpots.length; i++) {
-      const s = selectedSpots[i]
-      const { adultFeeVal, childFeeVal, seniorFeeVal } = resolveEntranceFees(s, schedulesBySpotId.get(s.id), generatedAt)
-      const stopEntrance =
-        adultFeeVal * input.adultCount + childFeeVal * input.childCount + seniorFeeVal * input.seniorCount
-      if (i > 0 && runningEntranceCost + stopEntrance > effectiveBudget) {
-        cutoffIndex = i
-        break
-      }
-      runningEntranceCost += stopEntrance
-    }
-    if (cutoffIndex < selectedSpots.length) {
-      notes.push(
-        `Trimmed to ${cutoffIndex} destination${cutoffIndex !== 1 ? "s" : ""} (from ${selectedSpots.length}) to fit your budget.`
-      )
-      selectedSpots = selectedSpots.slice(0, cutoffIndex)
-    }
-  }
-
-  // 3a. Fetch cottage FareRates for all selected spots (single query, grouped by spotId)
+  // 2b. Fetch cottage FareRates for all candidates (single query, grouped by spotId)
   const cottageKeywordsAll = ["cottage", "room", "hut", "kubo"]
   const allCottageRateRows = await prisma.fareRate.findMany({
     where: {
-      spotId: { in: selectedSpots.map((s) => s.id) },
+      spotId: { in: candidatePool.map((s) => s.id) },
       isActive: true,
       OR: cottageKeywordsAll.map((k) => ({ label: { contains: k, mode: "insensitive" as const } })),
     },
@@ -643,25 +662,24 @@ export async function generateItinerary(
     cottagesBySpotId[r.spotId].push({ id: r.id, label: r.label, description: r.description ?? null, ratePerDay: r.amount })
   }
 
-  // 3b. Look up the Naawan Bus Terminal — the fixed, admin-registered origin
+  // 2c. Look up the Naawan Bus Terminal — the fixed, admin-registered origin
   // point tourists depart from. It's a TouristSpot row like any other (so it
   // can be a route endpoint via the normal From/To dropdown), but kept in
   // DRAFT status so it never surfaces as a selectable destination anywhere
-  // published (destinations page, search, map, or the queries above). Used
-  // below so the first leg (start -> first stop) is priced from a real
-  // registered route too, just like every other leg, instead of a distance
-  // estimate.
+  // published (destinations page, search, map, or the queries above). Also
+  // doubles as the default starting point for route ordering when the
+  // tourist didn't pin an exact starting location.
   const hubSpot = await prisma.touristSpot.findFirst({
     where: { slug: NAAWAN_BUS_TERMINAL_SLUG },
     select: { id: true, name: true, lat: true, lng: true },
   })
 
-  // 3c. Fetch registered transport routes between the selected spots, plus
-  // from the terminal to each of them (single query). Routes are undirected —
-  // a route registered as A->B also covers B->A — so the lookup key sorts the
+  // 2d. Fetch registered transport routes between all candidates, plus from
+  // the terminal to each of them (single query). Routes are undirected — a
+  // route registered as A->B also covers B->A — so the lookup key sorts the
   // two spot IDs.
-  const selectedSpotIds = selectedSpots.map((s) => s.id)
-  const routeLookupIds = hubSpot ? [...selectedSpotIds, hubSpot.id] : selectedSpotIds
+  const candidateIds = candidatePool.map((s) => s.id)
+  const routeLookupIds = hubSpot ? [...candidateIds, hubSpot.id] : candidateIds
   const routeRows = await prisma.transportRoute.findMany({
     where: {
       isActive: true,
@@ -678,100 +696,168 @@ export async function generateItinerary(
     routesByPair.set(key, list)
   }
 
-  // 3. Generate AI tips for all selected spots (in parallel with distribution)
-  const aiNotes = await generateAINotes(selectedSpots, input.theme, groupSize, input.pace)
-
-  // 4. Distribute stops across days
+  // 3. Build the route stop by stop — nearest-neighbor from the current
+  // position, filtered by what's actually feasible (open at the estimated
+  // arrival time, and affordable), rather than picking all destinations
+  // first from a fixed DB order and arranging them arbitrarily. After each
+  // pick, the chosen spot becomes the new "current location" for the next
+  // evaluation, so the route doesn't backtrack to the original starting
+  // point or jump between far-apart destinations when a closer, suitable
+  // option is available.
   const dailyStartTime = "08:00"
   const stopDuration = input.pace === "PACKED" ? 90 : input.pace === "RELAXED" ? 150 : 120
   const travelBuffer = 30 // minutes between stops
+
+  const preferredTransport = (input.preferredTransport as TransportType | undefined) ?? null
+  const remaining = new Map(candidatePool.map((s) => [s.id, s]))
+  const chosenStops: {
+    spot: ItinerarySpot
+    dayNumber: number
+    order: number
+    arrivalTime: string
+    entrance: number
+    adultFeeVal: number
+    childFeeVal: number
+    seniorFeeVal: number
+    transportCost: number
+    transportFromLabel: string
+    distanceKm: number | null
+  }[] = []
+
+  // Departing from the Naawan Bus Terminal (no custom pin) means the first
+  // leg can be priced from a real registered route, same as every other leg.
+  // A custom pin isn't a registered TouristSpot, so its first leg has no
+  // route to look up and falls back to a distance estimate instead.
+  const startedFromHub = input.startingLat == null && input.startingLng == null && !!hubSpot
+
+  let curLat = input.startingLat ?? hubSpot?.lat ?? null
+  let curLng = input.startingLng ?? hubSpot?.lng ?? null
+  let curSpotId: string | null = null
+  let curSpotName = hubSpot?.name ?? input.startingLocation
+  let runningCost = 0
+  let skippedForHours = 0
+  let skippedForBudget = 0
+
+  outer: for (let day = 1; day <= input.numberOfDays; day++) {
+    let dayTime = dailyStartTime
+    for (let slot = 1; slot <= stopsPerDay; slot++) {
+      if (chosenStops.length >= maxStops || remaining.size === 0) break outer
+
+      // Find the nearest feasible candidate from the current position.
+      let best: ItinerarySpot | null = null
+      let bestDist = Infinity
+      let bestEntrance = { adultFeeVal: 0, childFeeVal: 0, seniorFeeVal: 0 }
+      for (const candidate of remaining.values()) {
+        if (!isOpenAt(candidate, dayTime)) {
+          skippedForHours++
+          continue
+        }
+        const fees = resolveEntranceFees(candidate, schedulesBySpotId.get(candidate.id), generatedAt)
+        const candidateEntrance =
+          fees.adultFeeVal * input.adultCount + fees.childFeeVal * input.childCount + fees.seniorFeeVal * input.seniorCount
+        if (runningCost + candidateEntrance > effectiveBudget) {
+          skippedForBudget++
+          continue
+        }
+        const dist =
+          curLat != null && curLng != null
+            ? haversineKm(curLat, curLng, candidate.lat, candidate.lng)
+            : 0
+        if (dist < bestDist || (dist === bestDist && (!best || candidate.id < best.id))) {
+          bestDist = dist
+          best = candidate
+          bestEntrance = fees
+        }
+      }
+
+      if (!best) break // nothing left fits this day's remaining time/budget — try the next day
+
+      remaining.delete(best.id)
+      runningCost += bestEntrance.adultFeeVal * input.adultCount + bestEntrance.childFeeVal * input.childCount + bestEntrance.seniorFeeVal * input.seniorCount
+
+      let transportCost = 0
+      let distanceKm: number | null = null
+      const transportFromLabel = curSpotName
+      if (!input.hasOwnVehicle) {
+        const result = curSpotId
+          ? resolveLegTransport(
+              curSpotId, best.id, curLat!, curLng!, best.lat, best.lng,
+              preferredTransport, routesByPair, curSpotName, best.name, notes
+            )
+          : startedFromHub && hubSpot
+            ? resolveLegTransport(
+                hubSpot.id, best.id, hubSpot.lat, hubSpot.lng, best.lat, best.lng,
+                preferredTransport, routesByPair, hubSpot.name, best.name, notes
+              )
+            : estimateStartingLegCost(curLat, curLng, best.lat, best.lng, preferredTransport, notes)
+        transportCost = result.cost
+        distanceKm = result.distanceKm
+      } else {
+        distanceKm = curLat !== null && curLng !== null
+          ? Math.round(haversineKm(curLat, curLng, best.lat, best.lng) * 10) / 10
+          : null
+      }
+      runningCost += transportCost
+
+      chosenStops.push({
+        spot: best,
+        dayNumber: day,
+        order: slot,
+        arrivalTime: dayTime,
+        entrance: bestEntrance.adultFeeVal * input.adultCount + bestEntrance.childFeeVal * input.childCount + bestEntrance.seniorFeeVal * input.seniorCount,
+        adultFeeVal: bestEntrance.adultFeeVal,
+        childFeeVal: bestEntrance.childFeeVal,
+        seniorFeeVal: bestEntrance.seniorFeeVal,
+        transportCost,
+        transportFromLabel,
+        distanceKm,
+      })
+
+      dayTime = addMinutes(dayTime, stopDuration + travelBuffer)
+      curLat = best.lat
+      curLng = best.lng
+      curSpotId = best.id
+      curSpotName = best.name
+    }
+  }
+
+  if (chosenStops.length < maxStops && remaining.size > 0) {
+    if (skippedForHours > skippedForBudget) {
+      notes.push(`Some nearby destinations were skipped because they'd be closed at the estimated arrival time.`)
+    } else if (skippedForBudget > 0) {
+      notes.push(`Some nearby destinations were skipped because they no longer fit your budget.`)
+    }
+  }
+
+  // 4. Generate AI tips for the final chosen stops
+  const aiNotes = await generateAINotes(chosenStops.map((s) => s.spot), input.theme, groupSize, input.pace)
 
   const generatedStops: GeneratedStop[] = []
   let totalEntranceCost = 0
   let totalTransportCost = 0
 
-  let prevLat: number | null = null
-  let prevLng: number | null = null
-  let prevSpotId: string | null = null
-  let prevSpotName: string | null = null
-
-  // Track per-day arrival time
-  const dayCurrentTime: Record<number, string> = {}
-
-  for (let i = 0; i < selectedSpots.length; i++) {
-    const spot = selectedSpots[i]
-    const dayNumber = Math.floor(i / stopsPerDay) + 1
-    const order = (i % stopsPerDay) + 1
-
-    // Initialize day time
-    if (!dayCurrentTime[dayNumber]) {
-      dayCurrentTime[dayNumber] = dailyStartTime
-    }
-
-    const arrivalTime = dayCurrentTime[dayNumber]
-
-    // Entrance cost — priced per traveler category from the spot's active
-    // Entrance Fee Schedule when one is configured, else the flat fee columns.
-    const { adultFeeVal, childFeeVal, seniorFeeVal } = resolveEntranceFees(spot, schedulesBySpotId.get(spot.id), generatedAt)
-    const entrance =
-      adultFeeVal * input.adultCount +
-      childFeeVal * input.childCount +
-      seniorFeeVal * input.seniorCount
-    totalEntranceCost += entrance
-
-    // Transport from previous (skip per-stop cost when tourist has own vehicle).
-    // The very first stop's "previous" is the Naawan Bus Terminal, not a free
-    // map pin — tourists are assumed to depart from there, so this leg is
-    // priced from a registered route exactly like every other leg.
-    let transportCost = 0
-    let distanceKm: number | null = null
-    const transportFromLabel = prevSpotName ?? hubSpot?.name ?? input.startingLocation
-    if (!input.hasOwnVehicle) {
-      const preferredTransport = (input.preferredTransport as TransportType | undefined) ?? null
-      const result = prevSpotId
-        ? resolveLegTransport(
-            prevSpotId, spot.id, prevLat!, prevLng!, spot.lat, spot.lng,
-            preferredTransport, routesByPair, prevSpotName!, spot.name, notes
-          )
-        : hubSpot
-          ? resolveLegTransport(
-              hubSpot.id, spot.id, hubSpot.lat, hubSpot.lng, spot.lat, spot.lng,
-              preferredTransport, routesByPair, hubSpot.name, spot.name, notes
-            )
-          : estimateStartingLegCost(prevLat, prevLng, spot.lat, spot.lng, preferredTransport, notes)
-      transportCost = result.cost
-      distanceKm = result.distanceKm
-    } else {
-      distanceKm = prevLat !== null && prevLng !== null && spot.lat !== null && spot.lng !== null
-        ? Math.round(haversineKm(prevLat, prevLng, spot.lat!, spot.lng!) * 10) / 10
-        : null
-    }
-    totalTransportCost += transportCost
-
+  for (const cs of chosenStops) {
+    totalEntranceCost += cs.entrance
+    totalTransportCost += cs.transportCost
     generatedStops.push({
-      spot,
-      dayNumber,
-      order,
-      estimatedArrivalTime: formatTime12(arrivalTime),
+      spot: cs.spot,
+      dayNumber: cs.dayNumber,
+      order: cs.order,
+      estimatedArrivalTime: formatTime12(cs.arrivalTime),
       estimatedDurationMinutes: stopDuration,
-      entranceCost: entrance,
-      adultFeeApplied: adultFeeVal,
-      childFeeApplied: childFeeVal,
-      seniorFeeApplied: seniorFeeVal,
-      transportCostFromPrevious: transportCost,
-      transportFromLabel,
-      distanceFromPreviousKm: distanceKm,
-      notes: aiNotes[spot.name] ?? spot.travelTips ?? null,
-      availableCottages: cottagesBySpotId[spot.id] ?? [],
+      entranceCost: cs.entrance,
+      adultFeeApplied: cs.adultFeeVal,
+      childFeeApplied: cs.childFeeVal,
+      seniorFeeApplied: cs.seniorFeeVal,
+      transportCostFromPrevious: cs.transportCost,
+      transportFromLabel: cs.transportFromLabel,
+      distanceFromPreviousKm: cs.distanceKm,
+      notes: aiNotes[cs.spot.name] ?? cs.spot.travelTips ?? null,
+      availableCottages: cottagesBySpotId[cs.spot.id] ?? [],
     })
-
-    // Advance time
-    dayCurrentTime[dayNumber] = addMinutes(arrivalTime, stopDuration + travelBuffer)
-    prevLat = spot.lat
-    prevLng = spot.lng
-    prevSpotId = spot.id
-    prevSpotName = spot.name
   }
+
+  const selectedSpots = chosenStops.map((s) => s.spot)
 
   // 5. Dining recommendations — informational only, no cost estimate. Actual meal
   // prices vary too much by order/restaurant to fold into the budget total.
@@ -802,8 +888,10 @@ export async function generateItinerary(
     )
   }
 
-  if (selectedSpots.length < spots.length) {
-    notes.push(`Showing ${selectedSpots.length} of ${spots.length} matching destinations based on your pace and days.`)
+  if (selectedSpots.length < Math.min(maxStops, candidatePool.length)) {
+    notes.push(`Fit ${selectedSpots.length} of your planned ${Math.min(maxStops, candidatePool.length)} destinations based on distance, opening hours, and budget.`)
+  } else if (selectedSpots.length < candidatePool.length) {
+    notes.push(`Showing ${selectedSpots.length} of ${candidatePool.length} available destinations based on your pace and days.`)
   }
 
   const otherExpenses = {

@@ -15,6 +15,11 @@ export const PACE_OPTIONS = ["RELAXED", "BALANCED", "PACKED"] as const
 export const tripDetailsSchema = z.object({
   startDate: z.string().min(1, "Start date is required"),
   startingLocation: z.string().min(2, "Starting location is required").max(120),
+  // Captured from the map pin when the tourist picks a specific starting
+  // point — used to sequence the itinerary route from their actual location.
+  // Falls back to the Naawan Bus Terminal's coordinates when not provided.
+  startingLat: z.number().min(-90).max(90).optional(),
+  startingLng: z.number().min(-180).max(180).optional(),
   numberOfDays: z.number().int().min(1, "At least 1 day required").max(7, "Maximum 7 days"),
   adultCount: z.number().int().min(1, "At least 1 adult required").max(200, "Maximum 200 travelers"),
   childCount: z.number().int().min(0).max(200, "Maximum 200 travelers").default(0),

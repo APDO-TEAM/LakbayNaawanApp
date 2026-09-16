@@ -205,10 +205,14 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
           const loc = readable || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
           setGpsLocation(loc)
           setValue("startingLocation", loc, { shouldValidate: true })
+          setValue("startingLat", latitude)
+          setValue("startingLng", longitude)
         } catch {
           const loc = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
           setGpsLocation(loc)
           setValue("startingLocation", loc, { shouldValidate: true })
+          setValue("startingLat", latitude)
+          setValue("startingLng", longitude)
         }
         setLocating(false)
       },
@@ -341,6 +345,8 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                         onChange={(e) => {
                           if (gpsLocation) setGpsLocation(null)
                           field.onChange(e.target.value)
+                          setValue("startingLat", undefined)
+                          setValue("startingLng", undefined)
                         }}
                         placeholder="Type your current location (e.g., Naawan Bus Terminal, My Hotel)"
                         className="h-11 text-base pr-10"
@@ -378,10 +384,12 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               <LocationPickerModal
                 open={mapModalOpen}
                 onClose={() => setMapModalOpen(false)}
-                onConfirm={(label) => {
+                onConfirm={(label, lat, lng) => {
                   setLocationError(null)
                   setGpsLocation(label)
                   setValue("startingLocation", label, { shouldValidate: true })
+                  setValue("startingLat", lat)
+                  setValue("startingLng", lng)
                 }}
               />
               <p className="text-xs text-stone-400">
