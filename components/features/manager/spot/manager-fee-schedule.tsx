@@ -72,8 +72,10 @@ const EMPTY_ROW: ScheduleRow = {
 export function ManagerFeeSchedule({ initialSchedules }: ManagerFeeScheduleProps) {
   const [isPending, startTransition] = useTransition()
   const [rows, setRows] = useState<ScheduleRow[]>(() => initialSchedules.map(toRow))
+  const [savedRows, setSavedRows] = useState<ScheduleRow[]>(() => initialSchedules.map(toRow))
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  const isDirty = JSON.stringify(rows) !== JSON.stringify(savedRows)
 
   function updateRow(idx: number, patch: Partial<ScheduleRow>) {
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
@@ -129,6 +131,7 @@ export function ManagerFeeSchedule({ initialSchedules }: ManagerFeeScheduleProps
         setError(result.error)
       } else {
         setSuccess(true)
+        setSavedRows(rows)
       }
     })
   }
@@ -280,16 +283,18 @@ export function ManagerFeeSchedule({ initialSchedules }: ManagerFeeScheduleProps
             <Plus className="h-4 w-4" />
             Add Fee Schedule
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleSave}
-            disabled={isPending}
-            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2 ml-auto"
-          >
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save Fee Schedule
-          </Button>
+          {isDirty && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSave}
+              disabled={isPending}
+              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2 ml-auto"
+            >
+              {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Save Fee Schedule
+            </Button>
+          )}
         </div>
 
         {error && (

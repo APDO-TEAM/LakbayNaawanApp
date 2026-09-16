@@ -27,6 +27,10 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
   )
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  // Inputs below are uncontrolled (read from refs at save time, not on every
+  // keystroke), so dirtiness can't be derived from `rows` — this flag is set
+  // directly by each input's onChange instead.
+  const [isDirty, setIsDirty] = useState(false)
 
   const labelRefs = useRef<(HTMLInputElement | null)[]>([])
   const descRefs = useRef<(HTMLInputElement | null)[]>([])
@@ -35,11 +39,13 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
   function addRow() {
     setRows((prev) => [...prev, { label: "", description: "", amount: "" }])
     setSuccess(false)
+    setIsDirty(true)
   }
 
   function removeRow(idx: number) {
     setRows((prev) => prev.filter((_, i) => i !== idx))
     setSuccess(false)
+    setIsDirty(true)
   }
 
   function handleSave() {
@@ -77,6 +83,7 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
         setError(result.error)
       } else {
         setSuccess(true)
+        setIsDirty(false)
       }
     })
   }
@@ -117,18 +124,21 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
                     ref={(el) => { labelRefs.current[idx] = el }}
                     defaultValue={row.label}
                     placeholder="e.g., Small Cottage"
+                    onChange={() => setIsDirty(true)}
                     className="h-8 w-full rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <input
                     ref={(el) => { descRefs.current[idx] = el }}
                     defaultValue={row.description}
                     placeholder="e.g., 2–4 persons"
+                    onChange={() => setIsDirty(true)}
                     className="h-8 w-full rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <input
                     ref={(el) => { amountRefs.current[idx] = el }}
                     defaultValue={row.amount}
                     placeholder="e.g. 500"
+                    onChange={() => setIsDirty(true)}
                     className="h-8 w-full rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <button
@@ -164,16 +174,18 @@ export function AdminCottageRates({ spotId, initialRates }: AdminCottageRatesPro
             Add Cottage Type
           </Button>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleSave}
-            disabled={isPending}
-            className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white gap-2 ml-auto"
-          >
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save Cottage Rates
-          </Button>
+          {isDirty && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSave}
+              disabled={isPending}
+              className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white gap-2 ml-auto"
+            >
+              {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Save Cottage Rates
+            </Button>
+          )}
         </div>
 
         {error && (
