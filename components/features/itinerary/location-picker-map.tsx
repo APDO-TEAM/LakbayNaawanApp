@@ -1,11 +1,11 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { MapContainer, TileLayer, Marker, Circle, useMapEvents, useMap } from "react-leaflet"
+import { MapContainer, TileLayer, Marker, Polygon, useMapEvents, useMap } from "react-leaflet"
 import type { LatLng } from "leaflet"
 import "leaflet/dist/leaflet.css"
 import L from "leaflet"
-import { NAAWAN_CENTER, NAAWAN_RADIUS_KM, isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
+import { NAAWAN_CENTER, NAAWAN_BARANGAY_RINGS, isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
 L.Icon.Default.mergeOptions({
@@ -114,11 +114,13 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <Circle
-          center={NAAWAN_CENTER_TUPLE}
-          radius={NAAWAN_RADIUS_KM * 1000}
-          pathOptions={{ color: "#059669", weight: 1.5, fillOpacity: 0.05 }}
-        />
+        {NAAWAN_BARANGAY_RINGS.map((ring, i) => (
+          <Polygon
+            key={i}
+            positions={ring}
+            pathOptions={{ color: "#059669", weight: 1.5, fillOpacity: 0.05 }}
+          />
+        ))}
         <PanToPin position={pin} />
         <ClickAndDragMarker
           position={pin}
@@ -129,7 +131,7 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
       {/* Address preview */}
       <div className="mt-2 min-h-[32px] flex items-center justify-center">
         {outOfBounds ? (
-          <span className="text-xs text-red-700 font-medium bg-red-50 border border-red-200 rounded-full px-3 py-1 text-center">
+          <span className="text-xs text-amber-700 font-medium bg-amber-50 border border-amber-200 rounded-full px-3 py-1 text-center">
             {NAAWAN_BOUNDARY_ERROR}
           </span>
         ) : resolving ? (

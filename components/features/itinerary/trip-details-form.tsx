@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
@@ -17,7 +17,7 @@ import { tripDetailsSchema, type TripDetailsInput } from "@/lib/validations/itin
 import { LocationPickerModal } from "./location-picker-modal"
 import { formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
-import { isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
+import { isWithinNaawan, NAAWAN_BOUNDARY_ERROR, NAAWAN_VIEWBOX } from "@/lib/utils/geo"
 
 interface TripDetailsFormProps {
   defaultValues?: Partial<TripDetailsInput>
@@ -129,6 +129,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const [gpsLocation, setGpsLocation] = useState<string | null>(null)
   const [mapModalOpen, setMapModalOpen] = useState(false)
   const [locationError, setLocationError] = useState<string | null>(null)
+  const [checkingTypedLocation, setCheckingTypedLocation] = useState(false)
 
   const {
     register,
@@ -163,6 +164,52 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const includeMeals = watch("includeMeals") ?? false
   const includeCottage = watch("includeCottage") ?? false
   const startDate = watch("startDate")
+  const startingLocationText = watch("startingLocation")
+  const startingLat = watch("startingLat")
+  const startingLng = watch("startingLng")
+
+  // Free-typed locations (no pin/GPS coordinates yet) get forward-geocoded
+  // and checked against Naawan's actual boundary — the map pin and GPS paths
+  // already validate coordinates directly, so this only needs to cover
+  // typing. Debounced so it doesn't fire a request on every keystroke.
+  useEffect(() => {
+    if (gpsLocation || startingLat != null || !startingLocationText || startingLocationText.trim().length < 3) {
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      setCheckingTypedLocation(true)
+      try {
+        const viewbox = `${NAAWAN_VIEWBOX.minLng},${NAAWAN_VIEWBOX.maxLat},${NAAWAN_VIEWBOX.maxLng},${NAAWAN_VIEWBOX.minLat}`
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(startingLocationText)}&format=json&viewbox=${viewbox}&bounded=0&limit=1`,
+          { headers: { "Accept-Language": "en" } }
+        )
+        const results = await res.json() as { lat: string; lon: string }[]
+        if (cancelled) return
+        if (results.length > 0) {
+          const lat = Number(results[0].lat)
+          const lng = Number(results[0].lon)
+          if (!isWithinNaawan(lat, lng)) {
+            setLocationError(NAAWAN_BOUNDARY_ERROR)
+            setValue("startingLat", undefined)
+            setValue("startingLng", undefined)
+          } else {
+            setLocationError(null)
+            setValue("startingLat", lat)
+            setValue("startingLng", lng)
+          }
+        }
+        // No match found — can't verify, so don't block a plausible label
+        // like "My Hotel" that Nominatim simply won't resolve.
+      } catch {
+        // Network hiccup — don't block typing on a transient failure.
+      }
+      if (!cancelled) setCheckingTypedLocation(false)
+    }, 700)
+    return () => { cancelled = true; clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startingLocationText])
 
   const minBudget = groupSize * numberOfDays * 500
   const maxBudget = groupSize * numberOfDays * 3000
@@ -395,9 +442,12 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               <p className="text-xs text-stone-400">
                 Naawan-based starting points only. Use the pin or GPS button to select on the map.
               </p>
+              {checkingTypedLocation && !locationError && (
+                <p className="text-xs text-stone-400 animate-pulse">Checking location…</p>
+              )}
               {locationError && (
-                <p className="text-xs text-red-600 flex items-center gap-1">
-                  ⚠ {locationError}
+                <p className="text-xs text-amber-700 flex items-center gap-1">
+                  {locationError}
                 </p>
               )}
               {errors.startingLocation && (
@@ -688,6 +738,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               type="submit"
               className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white h-12 text-base font-semibold"
               size="lg"
+              disabled={!!locationError}
             >
               Next: Choose Theme
               <ChevronRight className="ml-2 h-5 w-5" />
