@@ -71,9 +71,11 @@ export async function getUsers({
   }
 }
 
-// Records referencing a user with an onDelete: RESTRICT relation — a hard
-// delete must be blocked while any of these exist, so real activity history
-// is never silently destroyed.
+// Informational only — these relations are all onDelete: SetNull at the DB
+// level (VisitorLog/Feedback/Itinerary/AuditLog.userId, TouristSpot.managerId),
+// so deleting a user never fails or destroys this history; it just detaches
+// it (kept, but no longer attributed to this account). Surfaced so the
+// delete confirmation can tell the admin what will be unlinked.
 export async function getUserDeletionBlockers(id: string) {
   const [visitorLogs, feedbacks, itineraries, auditLogs, managedSpots] = await Promise.all([
     prisma.visitorLog.count({ where: { userId: id } }),
@@ -89,11 +91,5 @@ export async function getUserDeletionBlockers(id: string) {
 }
 
 export async function deleteUser(id: string) {
-  const blockers = await getUserDeletionBlockers(id)
-  if (blockers.total > 0) {
-    throw new Error(
-      `Cannot delete — this user has ${blockers.visitorLogs} visitor log(s), ${blockers.feedbacks} feedback entr(y/ies), ${blockers.itineraries} saved itinerar(y/ies), ${blockers.auditLogs} audit log entr(y/ies), and manages ${blockers.managedSpots} tourist spot(s). Reassign or remove those first.`
-    )
-  }
   return prisma.user.delete({ where: { id } })
 }

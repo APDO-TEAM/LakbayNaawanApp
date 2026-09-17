@@ -18,9 +18,10 @@ interface UserRowActionsProps {
   id: string
   label: string
   isSelf: boolean
+  managedSpotNames?: string[]
 }
 
-export function UserRowActions({ id, label, isSelf }: UserRowActionsProps) {
+export function UserRowActions({ id, label, isSelf, managedSpotNames = [] }: UserRowActionsProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -59,6 +60,10 @@ export function UserRowActions({ id, label, isSelf }: UserRowActionsProps) {
             <DialogTitle>Delete this account?</DialogTitle>
             <DialogDescription>
               &ldquo;{label}&rdquo; will be permanently removed. This cannot be undone.
+              {managedSpotNames.length > 0 && (
+                <> {managedSpotNames.join(", ")} will be left without a manager.</>
+              )}
+              {" "}Any visitor logs, feedback, or saved itineraries linked to this account are kept, just unlinked.
             </DialogDescription>
           </DialogHeader>
           {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">{error}</p>}

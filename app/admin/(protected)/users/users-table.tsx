@@ -214,6 +214,7 @@ export function UsersTable({
                       id={user.id}
                       label={user.name ?? user.email}
                       isSelf={user.id === currentUserId}
+                      managedSpotNames={user.managedSpots.map((s) => s.name)}
                     />
                   </TableCell>
                 </TableRow>

@@ -289,10 +289,27 @@ export async function deleteSpot(id: string) {
       `Cannot permanently delete — this spot has ${blockers.visitorLogs} visitor log(s), ${blockers.feedbacks} feedback entr(y/ies), and ${blockers.itineraryStops} saved itinerary stop(s) referencing it. Archive it instead, or remove those records first.`
     )
   }
+
+  const spot = await prisma.touristSpot.findUnique({ where: { id }, select: { managerId: true } })
+
   const [, deleted] = await prisma.$transaction([
     prisma.tourismCircuitStop.deleteMany({ where: { spotId: id } }),
     prisma.touristSpot.delete({ where: { id } }),
   ])
+
+  // A manager account with no other spot left to manage is orphaned — clean
+  // it up too so it doesn't linger on the Users page. If they still manage
+  // another spot, leave the account alone (this spot's managerId is simply
+  // gone along with the spot itself).
+  if (spot?.managerId) {
+    const stillManaging = await prisma.touristSpot.count({ where: { managerId: spot.managerId } })
+    if (stillManaging === 0) {
+      await prisma.user.delete({ where: { id: spot.managerId } }).catch(() => {
+        // Best-effort — if this somehow fails, the spot deletion above still succeeded.
+      })
+    }
+  }
+
   return deleted
 }
 
