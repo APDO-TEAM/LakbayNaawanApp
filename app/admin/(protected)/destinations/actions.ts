@@ -30,7 +30,11 @@ type ActionResult<T = void> =
 
 export async function createSpotAction(
   formData: unknown
-): Promise<ActionResult<{ id: string; slug: string }>> {
+): Promise<ActionResult<{
+  id: string
+  slug: string
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean }
+}>> {
   const session = await requireAdmin()
   const parsed = touristSpotSchema.safeParse(formData)
   if (!parsed.success) {
@@ -79,18 +83,29 @@ export async function createSpotAction(
     newValues: { name: spot.name, slug: spot.slug, managerId },
   })
 
+  let emailSent = false
   if (newManagerCredentials && sendManagerCredentials) {
-    await sendManagerCredentialsEmail({
+    const result = await sendManagerCredentialsEmail({
       to: newManagerCredentials.email,
       name: newManagerName || newManagerCredentials.email,
       tempPassword: newManagerCredentials.tempPassword,
       spotName: spot.name,
     })
+    emailSent = result.sent
   }
 
   revalidatePath("/admin/destinations")
   revalidatePath("/destinations")
-  return { success: true, data: { id: spot.id, slug: spot.slug } }
+  return {
+    success: true,
+    data: {
+      id: spot.id,
+      slug: spot.slug,
+      managerCredentials: newManagerCredentials
+        ? { ...newManagerCredentials, emailSent }
+        : undefined,
+    },
+  }
 }
 
 export async function updateSpotAction(

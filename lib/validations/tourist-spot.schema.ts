@@ -42,11 +42,16 @@ export const touristSpotSchema = z.object({
   rulesAndRegulations: z.string().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("DRAFT"),
   featured: z.boolean().default(false),
+  // Only used when editing an existing spot (reassigning its manager) — the
+  // create form always creates a brand-new manager account instead.
   managerId: z.string().nullable().optional(),
-  // New-manager account creation (Add Tourist Spot wizard's Manager Account step).
-  // Leave newManagerEmail empty to skip and use managerId (assign an existing manager) instead.
+  // New-manager account creation (Add Tourist Spot wizard's Manager Account
+  // step) — required on create, since creating a tourist spot always creates
+  // its manager account directly. Not sent when editing (edit reassigns via
+  // managerId instead), so left as a plain required-email rule here; the
+  // partial() schema used for updates makes it optional again.
   newManagerName: z.string().optional(),
-  newManagerEmail: z.union([z.literal(""), z.string().email("Enter a valid email")]).optional(),
+  newManagerEmail: z.string().min(1, "Manager email is required").email("Enter a valid email"),
   newManagerPhone: z.string().optional(),
   sendManagerCredentials: z.boolean().default(true),
 })

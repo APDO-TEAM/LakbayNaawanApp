@@ -62,6 +62,9 @@ export function TouristSpotForm({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [managerCredentialsResult, setManagerCredentialsResult] = useState<
+    { email: string; tempPassword: string; emailSent: boolean } | null
+  >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [mapPickerOpen, setMapPickerOpen] = useState(false)
   const [pickedLabel, setPickedLabel] = useState<string | null>(null)
@@ -130,7 +133,14 @@ export function TouristSpotForm({
       }
       setSuccessMsg(mode === "create" ? "Tourist spot created!" : "Changes saved.")
       if (mode === "create" && result.data) {
-        setTimeout(() => router.push("/admin/destinations"), 1200)
+        const credentials = "managerCredentials" in result.data ? result.data.managerCredentials : undefined
+        if (credentials) {
+          // Don't auto-redirect — the admin needs to see (and possibly copy)
+          // the temporary password, especially if the email failed to send.
+          setManagerCredentialsResult(credentials)
+        } else {
+          setTimeout(() => router.push("/admin/destinations"), 1200)
+        }
       }
     })
   }
@@ -150,6 +160,44 @@ export function TouristSpotForm({
         <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {errorMsg}
+        </div>
+      )}
+
+      {managerCredentialsResult && (
+        <div className={`rounded-xl border px-4 py-3 space-y-2 ${
+          managerCredentialsResult.emailSent
+            ? "bg-emerald-50 border-emerald-200"
+            : "bg-amber-50 border-amber-200"
+        }`}>
+          {managerCredentialsResult.emailSent ? (
+            <p className="text-sm text-emerald-800 font-medium flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Login credentials sent to {managerCredentialsResult.email}.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm text-amber-800 font-medium flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                Manager account created, but the credential email could not be sent.
+              </p>
+              <p className="text-xs text-amber-700">
+                Share these login details with the manager yourself:
+              </p>
+              <div className="rounded-lg bg-white border border-amber-200 px-3 py-2 text-xs font-mono text-stone-700">
+                Email: {managerCredentialsResult.email}<br />
+                Temporary password: {managerCredentialsResult.tempPassword}
+              </div>
+            </>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-lg"
+            onClick={() => router.push("/admin/destinations")}
+          >
+            Continue to Tourist Spots
+          </Button>
         </div>
       )}
 
@@ -609,45 +657,43 @@ export function TouristSpotForm({
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Manager Account</h2>
             <p className="text-xs text-stone-500 -mt-2">
-              Every tourist spot needs a manager to handle day-to-day operations from the Manager Panel.
+              {mode === "create"
+                ? "Every tourist spot needs a manager account. Creating this spot will create a new manager account for it."
+                : "Every tourist spot needs a manager to handle day-to-day operations from the Manager Panel."}
             </p>
             <Separator />
 
-            <div className="space-y-1.5">
-              <Label>Assign Existing Manager</Label>
-              <Select
-                defaultValue={defaultValues?.managerId ?? "none"}
-                onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="No manager assigned" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No manager</SelectItem>
-                  {managers.map((m: { id: string; name: string | null; email: string }) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name ?? m.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {mode === "edit" && (
+              <div className="space-y-1.5">
+                <Label>Assign Existing Manager</Label>
+                <Select
+                  defaultValue={defaultValues?.managerId ?? "none"}
+                  onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="No manager assigned" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No manager</SelectItem>
+                    {managers.map((m: { id: string; name: string | null; email: string }) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name ?? m.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             {mode === "create" && (
               <>
-                <div className="flex items-center gap-3">
-                  <Separator className="flex-1" />
-                  <span className="text-xs font-medium text-stone-400">OR CREATE A NEW MANAGER</span>
-                  <Separator className="flex-1" />
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="newManagerName">Manager Name</Label>
                     <Input id="newManagerName" placeholder="Enter full name" {...register("newManagerName")} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="newManagerEmail">Manager Email</Label>
+                    <Label htmlFor="newManagerEmail">Manager Email <span className="text-red-500">*</span></Label>
                     <Input id="newManagerEmail" type="email" placeholder="Enter email address" {...register("newManagerEmail")} />
                     {err("newManagerEmail") && <p className="text-xs text-red-600">{err("newManagerEmail")}</p>}
                   </div>
