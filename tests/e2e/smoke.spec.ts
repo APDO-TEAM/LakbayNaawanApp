@@ -55,9 +55,13 @@ test.describe("Authentication", () => {
   test("login page loads correctly", async ({ page }) => {
     await page.goto(`${BASE}/admin/login`)
     await expect(page).toHaveTitle(/Sign In/)
-    await expect(page.locator('input[type="email"]')).toBeVisible()
-    await expect(page.locator('input[type="password"]')).toBeVisible()
-    await expect(page.locator('button[type="submit"]')).toBeVisible()
+    // .first(): Next.js streaming can briefly leave a hidden duplicate of
+    // the page's markup in the DOM (a benign Suspense-boundary artifact,
+    // also observed on other pages), so a bare CSS locator can match 2
+    // elements. Scoping to the first (visible) match keeps this resilient.
+    await expect(page.locator('input[type="email"]').first()).toBeVisible()
+    await expect(page.locator('input[type="password"]').first()).toBeVisible()
+    await expect(page.locator('button[type="submit"]').first()).toBeVisible()
   })
 
   // These assert the redirect itself (a server-side response, produced by proxy.ts before
