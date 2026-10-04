@@ -47,6 +47,7 @@ interface TouristSpotFormProps {
   categories: CategoryListItem[]
   amenities: { id: string; name: string; icon: string | null }[]
   activities: { id: string; name: string; icon: string | null }[]
+  diningOptions: { id: string; name: string }[]
   managers: { id: string; name: string | null; email: string }[]
 }
 
@@ -57,6 +58,7 @@ export function TouristSpotForm({
   categories,
   amenities,
   activities,
+  diningOptions,
   managers,
 }: TouristSpotFormProps) {
   const router = useRouter()
@@ -77,13 +79,18 @@ export function TouristSpotForm({
     control,
     formState: { errors, isValid },
   } = useForm({
-    resolver: zodResolver(touristSpotSchema),
+    // Edit mode must validate against the partial schema — create-only
+    // fields like newManagerEmail aren't shown/editable here, so requiring
+    // them against the full schema would fail validation on every save.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver: zodResolver(mode === "create" ? touristSpotSchema : touristSpotSchema.partial()) as any,
     mode: "onChange",
     defaultValues: {
       status: mode === "create" ? "PUBLISHED" : "DRAFT",
       featured: false,
       amenityIds: [],
       activityIds: [],
+      diningIds: [],
       themes: [],
       sendManagerCredentials: true,
       ...defaultValues,
@@ -93,6 +100,7 @@ export function TouristSpotForm({
   const nameValue = watch("name")
   const selectedAmenityIds = watch("amenityIds") ?? []
   const selectedActivityIds = watch("activityIds") ?? []
+  const selectedDiningIds = watch("diningIds") ?? []
   const statusValue = watch("status")
   const newManagerEmailValue = watch("newManagerEmail")
 
@@ -114,6 +122,14 @@ export function TouristSpotForm({
     const current = watch("activityIds") ?? []
     setValue(
       "activityIds",
+      current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
+    )
+  }
+
+  function toggleDining(id: string) {
+    const current = watch("diningIds") ?? []
+    setValue(
+      "diningIds",
       current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
     )
   }
@@ -148,8 +164,27 @@ export function TouristSpotForm({
   const err = (field: keyof TouristSpotInput) =>
     errors[field]?.message as string | undefined
 
+  // Inline field errors live inside their own tab's content, which Radix
+  // unmounts when another tab is active — so without this, a validation
+  // failure on a field in a non-visible tab fails the submit with zero
+  // feedback to the admin. This surfaces it in the always-visible banner.
+  function onInvalid(formErrors: typeof errors) {
+    const firstField = Object.keys(formErrors)[0]
+    if (!firstField) return
+    const label = FIELD_LABELS[firstField] ?? firstField
+    setSuccessMsg(null)
+    setErrorMsg(`Please check the "${label}" field — it may be on a different tab.`)
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit as unknown as Parameters<typeof handleSubmit>[0])} className="space-y-6" noValidate>
+    <form
+      onSubmit={handleSubmit(
+        onSubmit as unknown as Parameters<typeof handleSubmit>[0],
+        onInvalid as unknown as Parameters<typeof handleSubmit>[1]
+      )}
+      className="space-y-6"
+      noValidate
+    >
       {successMsg && (
         <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -508,6 +543,35 @@ export function TouristSpotForm({
                   </button>
                 )
               })}
+            </div>
+
+            <h2 className="font-semibold text-stone-900 pt-2">Dining Options</h2>
+            <p className="text-xs text-stone-500 -mt-2">
+              Link existing dining places that are near or associated with this destination. They&apos;ll show up in a &quot;Where to Eat&quot; section on the public page.
+            </p>
+            <Separator />
+            <div className="flex flex-wrap gap-2">
+              {diningOptions.length === 0 ? (
+                <p className="text-sm text-stone-400">No dining places added yet.</p>
+              ) : (
+                diningOptions.map((d: { id: string; name: string }) => {
+                  const selected = selectedDiningIds.includes(d.id)
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => toggleDining(d.id)}
+                      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                        selected
+                          ? "border-amber-500 bg-amber-50 text-amber-700"
+                          : "border-stone-300 bg-white text-stone-600 hover:border-stone-400"
+                      }`}
+                    >
+                      {d.name}
+                    </button>
+                  )
+                })
+              )}
             </div>
           </div>
         </TabsContent>
