@@ -13,7 +13,7 @@ import {
 } from "@/lib/services/dining.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
-import { diningSchema } from "@/lib/validations/dining.schema"
+import { diningSchema, diningBaseSchema } from "@/lib/validations/dining.schema"
 import type { DiningAvailability } from "@prisma/client"
 
 type ActionResult<T = void> =
@@ -46,7 +46,7 @@ export async function updateDiningAction(
   formData: unknown
 ): Promise<ActionResult<void>> {
   const session = await requireAdmin()
-  const parsed = diningSchema.partial().safeParse(formData)
+  const parsed = diningBaseSchema.partial().safeParse(formData)
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0].message }
   }

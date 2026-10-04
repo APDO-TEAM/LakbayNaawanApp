@@ -14,7 +14,10 @@ export const DINING_AVAILABILITY_LABELS: Record<typeof DINING_AVAILABILITIES[num
   NOT_AVAILABLE: "Not Available",
 }
 
-export const diningSchema = z
+// Defined as a plain object (not the refined version below) so
+// `.partial()` can be used on it for update payloads — Zod v4 doesn't
+// allow `.partial()` on a schema that carries a `.refine()`.
+export const diningBaseSchema = z
   .object({
     name: z.string().min(2, "Name must be at least 2 characters").max(120, "Name is too long"),
     slug: z
@@ -42,10 +45,18 @@ export const diningSchema = z
     googleMapsUrl: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
     specialties: z.string().optional().nullable(),
     notes: z.string().optional().nullable(),
+    openingTime: z.string().optional().nullable(),
+    closingTime: z.string().optional().nullable(),
+    avgWaitMinutes: z.number().int().min(0, "Wait time can't be negative").optional().nullable(),
+    tagIds: z.array(z.string()).default([]),
   })
-  .refine((data) => data.priceMax >= data.priceMin, {
+
+export const diningSchema = diningBaseSchema.refine(
+  (data) => data.priceMax >= data.priceMin,
+  {
     message: "Maximum price must be at or above the minimum price",
     path: ["priceMax"],
-  })
+  }
+)
 
 export type DiningInput = z.infer<typeof diningSchema>
