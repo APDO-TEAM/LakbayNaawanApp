@@ -1,0 +1,57 @@
+"use server"
+
+import { headers } from "next/headers"
+import { revalidatePath } from "next/cache"
+import { prisma } from "@/lib/db/prisma"
+import { createDiningFeedback } from "@/lib/services/dining-feedback.service"
+import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
+import { diningFeedbackSchema } from "@/lib/validations/dining-feedback.schema"
+import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
+import { logger } from "@/lib/logger"
+
+type ActionResult<T = void> =
+  | { success: true; data: T }
+  | { success: false; error: string }
+
+export async function submitDiningFeedbackAction(
+  diningId: string,
+  formData: unknown
+): Promise<ActionResult<{ id: string }>> {
+  const headersList = await headers()
+  const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
+  const rl = rateLimit(`dining-feedback:${ip}`, RATE_LIMITS.FEEDBACK_SUBMISSION)
+  if (!rl.allowed) {
+    logger.warn("Rate limit hit for dining feedback submission", { ip, diningId })
+    return { success: false, error: "Too many submissions from your location. Please try again later." }
+  }
+
+  if (!diningId || typeof diningId !== "string" || diningId.length > 50) {
+    return { success: false, error: "Invalid dining establishment." }
+  }
+
+  const dining = await prisma.diningEstablishment.findUnique({
+    where: { id: diningId },
+    select: { id: true, name: true, managerId: true },
+  })
+  if (!dining) {
+    return { success: false, error: "This dining establishment is not available." }
+  }
+
+  const parsed = diningFeedbackSchema.safeParse(formData)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0].message }
+  }
+
+  const feedback = await createDiningFeedback({ diningId, ...parsed.data })
+
+  const isNegative = parsed.data.rating <= 2
+  await notifyAdminsAndManager(dining.managerId, {
+    title: isNegative ? "Negative Dining Review Received" : "New Dining Review Received",
+    message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${dining.name}. Pending approval.`,
+    type: isNegative ? "WARNING" : "INFO",
+    link: `/admin/dining`,
+  })
+
+  revalidatePath(`/dining`)
+  return { success: true, data: { id: feedback.id } }
+}

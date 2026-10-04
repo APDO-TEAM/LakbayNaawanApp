@@ -13,9 +13,11 @@ import {
   addDiningImageUrlAction,
 } from "@/app/admin/(protected)/dining/actions"
 
+type DiningImageType = "GENERAL" | "MENU"
+
 interface DiningImageManagerProps {
   diningId: string
-  images: { id: string; url: string; alt: string | null; isCover: boolean }[]
+  images: { id: string; url: string; alt: string | null; isCover: boolean; imageType: DiningImageType }[]
 }
 
 export function DiningImageManager({ diningId, images: initialImages }: DiningImageManagerProps) {
@@ -25,7 +27,10 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
   const [urlInput, setUrlInput] = useState("")
   const [showUrlInput, setShowUrlInput] = useState(false)
   const [uploadingCount, setUploadingCount] = useState(0)
+  const [activeType, setActiveType] = useState<DiningImageType>("GENERAL")
   const inputRef = useRef<HTMLInputElement>(null)
+
+  const visibleImages = initialImages.filter((img) => img.imageType === activeType)
 
   function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
@@ -37,7 +42,7 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
       for (const file of files) {
         const fd = new FormData()
         fd.append("image", file)
-        const result = await uploadDiningImageAction(diningId, fd)
+        const result = await uploadDiningImageAction(diningId, fd, activeType)
         if (!result.success) {
           setError(result.error)
           break
@@ -56,7 +61,7 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
     setError(null)
 
     startTransition(async () => {
-      const result = await addDiningImageUrlAction(diningId, url)
+      const result = await addDiningImageUrlAction(diningId, url, activeType)
       if (!result.success) {
         setError(result.error)
         return
@@ -89,6 +94,29 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
           <p className="text-xs text-stone-500 mt-0.5">
             Upload files or add image URLs. Click a photo to set as cover.
           </p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between mb-4">
+        <div className="inline-flex rounded-xl border border-stone-200 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveType("GENERAL")}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+              activeType === "GENERAL" ? "bg-emerald-600 text-white" : "text-stone-500 hover:text-stone-700"
+            }`}
+          >
+            General Photos
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveType("MENU")}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+              activeType === "MENU" ? "bg-amber-600 text-white" : "text-stone-500 hover:text-stone-700"
+            }`}
+          >
+            Menu Photos
+          </button>
         </div>
         <div className="flex gap-2">
           <Button
@@ -124,7 +152,7 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
             ) : (
               <ImagePlus className="mr-2 h-4 w-4" />
             )}
-            {isPending && uploadingCount > 0 ? `Uploading ${uploadingCount}…` : "Upload Photos"}
+            {isPending && uploadingCount > 0 ? `Uploading ${uploadingCount}…` : activeType === "MENU" ? "Upload Menu Photos" : "Upload Photos"}
           </Button>
         </div>
       </div>
@@ -164,7 +192,7 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
         <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error}</p>
       )}
 
-      {initialImages.length === 0 ? (
+      {visibleImages.length === 0 ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -172,12 +200,14 @@ export function DiningImageManager({ diningId, images: initialImages }: DiningIm
           className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 py-10 text-stone-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors"
         >
           <Upload className="h-8 w-8" />
-          <span className="text-sm font-medium">Click to upload photos</span>
+          <span className="text-sm font-medium">
+            Click to upload {activeType === "MENU" ? "menu photos" : "photos"}
+          </span>
           <span className="text-xs">JPEG, PNG, WebP — multiple files supported</span>
         </button>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {initialImages.map((img) => (
+          {visibleImages.map((img) => (
             <div key={img.id} className="group relative rounded-xl overflow-hidden aspect-[4/3] bg-stone-100">
               <Image
                 src={img.url}

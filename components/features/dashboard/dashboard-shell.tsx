@@ -44,6 +44,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/transport-routes", label: "Transport Fare Routes", icon: Route },
   { href: "/admin/visitors", label: "Visitor Records", icon: Users },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
+  { href: "/admin/dining-feedback", label: "Dining Reviews", icon: MessageSquare },
   { href: "/admin/reports", label: "Reports", icon: BarChart2 },
   { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },
   { href: "/admin/qr-codes", label: "QR Codes", icon: QrCode },

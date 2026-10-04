@@ -214,7 +214,11 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
 
                   {/* Info */}
                   <div className="p-4">
-                    <h3 className="font-bold text-stone-900 text-base leading-tight mb-1">{place.name}</h3>
+                    <h3 className="font-bold text-stone-900 text-base leading-tight mb-1">
+                      <Link href={`/dining/${place.slug}`} className="hover:text-emerald-700 transition-colors">
+                        {place.name}
+                      </Link>
+                    </h3>
                     <p className="text-sm text-stone-500 line-clamp-2 mb-1">{place.shortDesc}</p>
                     {place.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1 mb-1">

@@ -96,7 +96,8 @@ export async function deleteDiningAction(id: string): Promise<ActionResult<void>
 
 export async function uploadDiningImageAction(
   diningId: string,
-  formData: FormData
+  formData: FormData,
+  imageType: "GENERAL" | "MENU" = "GENERAL"
 ): Promise<ActionResult<{ id: string; url: string }>> {
   await requireAdmin()
   const file = formData.get("image")
@@ -117,18 +118,22 @@ export async function uploadDiningImageAction(
     url: uploaded.url,
     alt: file.name,
     isCover: false,
+    imageType,
   })
   revalidatePath(`/admin/dining/${diningId}/edit`)
+  revalidatePath(`/dining`)
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
 export async function addDiningImageUrlAction(
   diningId: string,
-  url: string
+  url: string,
+  imageType: "GENERAL" | "MENU" = "GENERAL"
 ): Promise<ActionResult<{ id: string; url: string }>> {
   await requireAdmin()
-  const image = await addDiningImage({ diningId, url, alt: undefined, isCover: false })
+  const image = await addDiningImage({ diningId, url, alt: undefined, isCover: false, imageType })
   revalidatePath(`/admin/dining/${diningId}/edit`)
+  revalidatePath(`/dining`)
   return { success: true, data: { id: image.id, url: image.url } }
 }
 

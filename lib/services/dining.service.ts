@@ -202,6 +202,7 @@ export async function addDiningImage(data: {
   url: string
   alt?: string
   isCover?: boolean
+  imageType?: "GENERAL" | "MENU"
 }) {
   return prisma.diningImage.create({ data })
 }
