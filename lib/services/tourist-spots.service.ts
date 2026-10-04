@@ -45,6 +45,13 @@ const SPOT_DETAIL_SELECT = {
   images: { orderBy: { order: "asc" as const } },
   amenities: { select: { id: true, name: true, icon: true } },
   activities: { select: { id: true, name: true, icon: true } },
+  diningOptions: {
+    select: {
+      id: true, name: true, slug: true, shortDesc: true, coverImage: true,
+      priceMin: true, priceMax: true, recommendedMeals: true, rating: true, reviewCount: true,
+      availability: true,
+    },
+  },
   fareRates: { where: { isActive: true }, orderBy: { createdAt: "asc" as const } },
   createdAt: true,
   updatedAt: true,
@@ -180,18 +187,20 @@ export async function createSpot(data: {
   travelTips?: string
   amenityIds?: string[]
   activityIds?: string[]
+  diningIds?: string[]
   themes?: ItineraryTheme[]
   status?: SpotStatus
   featured?: boolean
   managerId?: string | null
 }) {
-  const { amenityIds = [], activityIds = [], managerId, ...rest } = data
+  const { amenityIds = [], activityIds = [], diningIds = [], managerId, ...rest } = data
   return prisma.touristSpot.create({
     data: {
       ...rest,
       managerId: managerId ?? undefined,
       amenities: { connect: amenityIds.map((id) => ({ id })) },
       activities: { connect: activityIds.map((id) => ({ id })) },
+      diningOptions: { connect: diningIds.map((id) => ({ id })) },
     },
     select: SPOT_DETAIL_SELECT,
   })
@@ -225,6 +234,7 @@ export async function updateSpot(
     rulesAndRegulations?: string | null
     amenityIds?: string[]
     activityIds?: string[]
+    diningIds?: string[]
     themes?: ItineraryTheme[]
     status?: SpotStatus
     featured?: boolean
@@ -232,7 +242,7 @@ export async function updateSpot(
     coverImage?: string | null
   }
 ) {
-  const { amenityIds, activityIds, ...rest } = data
+  const { amenityIds, activityIds, diningIds, ...rest } = data
   return prisma.touristSpot.update({
     where: { id },
     data: {
@@ -242,6 +252,9 @@ export async function updateSpot(
       }),
       ...(activityIds !== undefined && {
         activities: { set: activityIds.map((aid) => ({ id: aid })) },
+      }),
+      ...(diningIds !== undefined && {
+        diningOptions: { set: diningIds.map((did) => ({ id: did })) },
       }),
     },
     select: SPOT_DETAIL_SELECT,

@@ -19,6 +19,10 @@ const DINING_CARD_SELECT = {
   contactPhone: true,
   facebookUrl: true,
   googleMapsUrl: true,
+  openingTime: true,
+  closingTime: true,
+  avgWaitMinutes: true,
+  tags: { select: { id: true, name: true, slug: true, icon: true } },
 } as const
 
 const DINING_DETAIL_SELECT = {
@@ -33,6 +37,7 @@ const DINING_DETAIL_SELECT = {
   specialties: true,
   notes: true,
   images: { orderBy: { order: "asc" as const } },
+  spots: { select: { id: true, name: true, slug: true } },
   createdAt: true,
   updatedAt: true,
 } as const
@@ -58,6 +63,7 @@ export interface GetDiningParams {
   search?: string
   availability?: DiningAvailability | "ALL"
   meal?: DiningCategory
+  tagId?: string
   featuredOnly?: boolean
   page?: number
   pageSize?: number
@@ -67,6 +73,7 @@ export async function getDiningEstablishments({
   search,
   availability,
   meal,
+  tagId,
   featuredOnly,
   page = 1,
   pageSize = 20,
@@ -84,6 +91,7 @@ export async function getDiningEstablishments({
         : {},
       availability && availability !== "ALL" ? { availability } : {},
       meal ? { recommendedMeals: { has: meal } } : {},
+      tagId ? { tags: { some: { id: tagId } } } : {},
       featuredOnly ? { featured: true } : {},
     ],
   }
@@ -104,6 +112,13 @@ export async function getDiningEstablishments({
 
 export async function getAvailableDiningEstablishments(params: Omit<GetDiningParams, "availability"> = {}) {
   return getDiningEstablishments({ ...params, availability: "AVAILABLE" })
+}
+
+export async function getDiningOptions() {
+  return prisma.diningEstablishment.findMany({
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  })
 }
 
 export async function getDiningBySlug(slug: string) {
@@ -140,17 +155,32 @@ export async function createDining(data: {
   googleMapsUrl?: string | null
   specialties?: string | null
   notes?: string | null
+  openingTime?: string | null
+  closingTime?: string | null
+  avgWaitMinutes?: number | null
+  tagIds?: string[]
 }) {
-  return prisma.diningEstablishment.create({ data, select: DINING_DETAIL_SELECT })
+  const { tagIds, ...rest } = data
+  return prisma.diningEstablishment.create({
+    data: {
+      ...rest,
+      ...(tagIds !== undefined && { tags: { connect: tagIds.map((id) => ({ id })) } }),
+    },
+    select: DINING_DETAIL_SELECT,
+  })
 }
 
 export async function updateDining(
   id: string,
   data: Partial<Parameters<typeof createDining>[0]>
 ) {
+  const { tagIds, ...rest } = data
   return prisma.diningEstablishment.update({
     where: { id },
-    data,
+    data: {
+      ...rest,
+      ...(tagIds !== undefined && { tags: { set: tagIds.map((tid) => ({ id: tid })) } }),
+    },
     select: DINING_DETAIL_SELECT,
   })
 }

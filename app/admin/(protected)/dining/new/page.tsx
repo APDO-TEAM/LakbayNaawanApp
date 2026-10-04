@@ -4,13 +4,15 @@ import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
+import { getDiningTags } from "@/lib/services/dining-tags.service"
 
 export const metadata: Metadata = {
   title: "Add Dining Establishment",
   description: "Create a new dining establishment listing.",
 }
 
-export default function NewDiningPage() {
+export default async function NewDiningPage() {
+  const tags = await getDiningTags(true)
   return (
     <div>
       <PageHeader
@@ -25,7 +27,7 @@ export default function NewDiningPage() {
         </Button>
       </PageHeader>
 
-      <DiningForm mode="create" />
+      <DiningForm mode="create" tags={tags} />
     </div>
   )
 }

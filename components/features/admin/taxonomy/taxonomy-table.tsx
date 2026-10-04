@@ -41,16 +41,18 @@ interface TaxonomyItem {
   slug: string
   icon: string | null
   isActive: boolean
-  _count?: { spots: number }
+  _count?: Record<string, number>
 }
 
 interface TaxonomyTableProps {
   title: string
   items: TaxonomyItem[]
   onSave: (id: string | null, data: ItemForm) => Promise<{ success: boolean; error?: string }>
+  countKey?: string
+  countLabel?: string
 }
 
-export function TaxonomyTable({ title, items, onSave }: TaxonomyTableProps) {
+export function TaxonomyTable({ title, items, onSave, countKey = "spots", countLabel = "Spots" }: TaxonomyTableProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -126,7 +128,7 @@ export function TaxonomyTable({ title, items, onSave }: TaxonomyTableProps) {
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead>Name</TableHead>
                 <TableHead className="hidden sm:table-cell">Slug</TableHead>
-                <TableHead className="hidden md:table-cell">Spots</TableHead>
+                <TableHead className="hidden md:table-cell">{countLabel}</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
@@ -137,7 +139,7 @@ export function TaxonomyTable({ title, items, onSave }: TaxonomyTableProps) {
                   <TableCell className="font-medium text-stone-900">{item.name}</TableCell>
                   <TableCell className="hidden sm:table-cell text-xs text-stone-500">{item.slug}</TableCell>
                   <TableCell className="hidden md:table-cell text-sm text-stone-500">
-                    {item._count?.spots ?? 0}
+                    {item._count?.[countKey] ?? 0}
                   </TableCell>
                   <TableCell>
                     {item.isActive ? (

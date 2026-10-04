@@ -21,6 +21,7 @@ import {
   ThumbsDown,
   Minus,
   BadgeCheck,
+  UtensilsCrossed,
 } from "lucide-react"
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getFeedback } from "@/lib/services/feedback.service"
@@ -40,6 +41,7 @@ type SpotActivityItem = SpotDetail["activities"][number]
 type SpotFareRateItem = SpotDetail["fareRates"][number]
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
 type SpotImageItem = SpotDetail["images"][number]
+type SpotDiningItem = SpotDetail["diningOptions"][number]
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
 interface DestinationPageProps {
@@ -304,6 +306,46 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Where to Eat */}
+            {spot.diningOptions.filter((d: SpotDiningItem) => d.availability === "AVAILABLE").length > 0 && (
+              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+                <h2 className="text-lg font-semibold text-stone-900 mb-4 flex items-center gap-2">
+                  <UtensilsCrossed className="h-5 w-5 text-amber-600" />
+                  Where to Eat
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {spot.diningOptions
+                    .filter((d: SpotDiningItem) => d.availability === "AVAILABLE")
+                    .map((d: SpotDiningItem) => (
+                      <Link
+                        key={d.id}
+                        href={`/dining/${d.slug}`}
+                        className="flex gap-3 rounded-xl border border-stone-200 p-3 hover:border-amber-300 hover:shadow-sm transition-all"
+                      >
+                        <div className="relative h-16 w-16 shrink-0 rounded-lg overflow-hidden bg-stone-100">
+                          {d.coverImage ? (
+                            <Image src={d.coverImage} alt={d.name} fill className="object-cover" sizes="64px" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
+                              <UtensilsCrossed className="h-6 w-6 text-stone-300" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-stone-900 text-sm truncate">{d.name}</p>
+                          <p className="text-xs text-stone-500 line-clamp-2">{d.shortDesc}</p>
+                          {(d.priceMin != null || d.priceMax != null) && (
+                            <p className="text-xs font-medium text-amber-700 mt-1">
+                              ₱{d.priceMin ?? 0}–₱{d.priceMax ?? 0} / person
+                            </p>
+                          )}
+                        </div>
+                      </Link>
+                    ))}
+                </div>
               </div>
             )}
 

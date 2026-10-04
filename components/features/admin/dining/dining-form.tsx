@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { TimePicker } from "@/components/ui/time-picker"
 import {
   diningSchema,
   type DiningInput,
@@ -38,9 +39,10 @@ interface DiningFormProps {
   diningId?: string
   defaultValues?: Partial<DiningInput>
   coverImage?: string | null
+  tags: { id: string; name: string; icon: string | null }[]
 }
 
-export function DiningForm({ mode, diningId, defaultValues, coverImage }: DiningFormProps) {
+export function DiningForm({ mode, diningId, defaultValues, coverImage, tags }: DiningFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
@@ -70,6 +72,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
       recommendedMeals: [],
       availability: "AVAILABLE",
       featured: false,
+      tagIds: [],
       ...defaultValues,
     },
   })
@@ -81,6 +84,15 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
   const priceMaxValue = watch("priceMax")
   const facebookUrlValue = watch("facebookUrl")
   const googleMapsUrlValue = watch("googleMapsUrl")
+  const selectedTagIds = watch("tagIds") ?? []
+
+  function toggleTag(id: string) {
+    const current = watch("tagIds") ?? []
+    setValue(
+      "tagIds",
+      current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
+    )
+  }
 
   function handleNameBlur() {
     if (!defaultValues?.slug) {
@@ -328,6 +340,76 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage }: Dining
             <p className="text-xs text-stone-500">
               Featured places appear in AI dining recommendations.
             </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Hours, Wait Time & Dietary Tags */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Hours, Wait Time & Dietary Tags</h2>
+        <Separator />
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <Label>Opens at</Label>
+            <Controller
+              name="openingTime"
+              control={control}
+              render={({ field }) => (
+                <TimePicker value={field.value ?? undefined} onChange={(v) => field.onChange(v ?? "")} />
+              )}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Closes at</Label>
+            <Controller
+              name="closingTime"
+              control={control}
+              render={({ field }) => (
+                <TimePicker value={field.value ?? undefined} onChange={(v) => field.onChange(v ?? "")} />
+              )}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="avgWaitMinutes">Avg. Wait Time (minutes)</Label>
+            <Input
+              id="avgWaitMinutes"
+              type="number"
+              min={0}
+              placeholder="e.g. 15"
+              {...register("avgWaitMinutes", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
+            />
+            {err("avgWaitMinutes") && <p className="text-xs text-red-600">{err("avgWaitMinutes")}</p>}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>Food-Type / Dietary Tags</Label>
+          <p className="text-xs text-stone-500">
+            Only tag what this place actually offers (manage the list under Settings → Dining Tags).
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {tags.length === 0 ? (
+              <p className="text-sm text-stone-400">No dining tags set up yet.</p>
+            ) : (
+              tags.map((t) => {
+                const checked = selectedTagIds.includes(t.id)
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => toggleTag(t.id)}
+                    className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                      checked
+                        ? "border-amber-500 bg-amber-50 text-amber-700"
+                        : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
+                    }`}
+                  >
+                    {t.name}
+                  </button>
+                )
+              })
+            )}
           </div>
         </div>
       </div>

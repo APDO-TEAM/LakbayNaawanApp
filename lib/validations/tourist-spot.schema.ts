@@ -25,6 +25,10 @@ export const touristSpotSchema = z.object({
   categoryId: z.string().min(1, "Category is required"),
   amenityIds: z.array(z.string()).default([]),
   activityIds: z.array(z.string()).default([]),
+  // Links existing DiningEstablishment records to this destination rather
+  // than creating new ones per spot, so the same restaurant can appear on
+  // multiple destination pages without duplication.
+  diningIds: z.array(z.string()).default([]),
   // Explicit AI-theme tags — a spot can belong to more than one theme.
   themes: z.array(z.enum(ITINERARY_THEMES)).default([]),
   adultFee: z.number().min(0).optional(),

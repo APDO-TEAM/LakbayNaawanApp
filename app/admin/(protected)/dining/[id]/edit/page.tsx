@@ -5,9 +5,12 @@ import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { getDiningById } from "@/lib/services/dining.service"
+import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
 import { DiningImageManager } from "@/components/features/admin/dining/dining-image-manager"
 import type { DiningCategory, DiningAvailability } from "@prisma/client"
+
+type DiningTagItem = NonNullable<Awaited<ReturnType<typeof getDiningById>>>["tags"][number]
 
 interface EditDiningPageProps {
   params: Promise<{ id: string }>
@@ -21,7 +24,7 @@ export async function generateMetadata({ params }: EditDiningPageProps): Promise
 
 export default async function EditDiningPage({ params }: EditDiningPageProps) {
   const { id } = await params
-  const dining = await getDiningById(id)
+  const [dining, tags] = await Promise.all([getDiningById(id), getDiningTags(true)])
 
   if (!dining) notFound()
 
@@ -45,6 +48,10 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
     specialties: dining.specialties ?? undefined,
     notes: dining.notes ?? undefined,
     featured: dining.featured,
+    openingTime: dining.openingTime ?? undefined,
+    closingTime: dining.closingTime ?? undefined,
+    avgWaitMinutes: dining.avgWaitMinutes ?? undefined,
+    tagIds: dining.tags.map((t: DiningTagItem) => t.id),
   }
 
   return (
@@ -68,6 +75,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
         diningId={id}
         defaultValues={defaultValues}
         coverImage={dining.coverImage}
+        tags={tags}
       />
     </div>
   )

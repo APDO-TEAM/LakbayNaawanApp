@@ -12,6 +12,7 @@ import {
   Search,
 } from "lucide-react"
 import { getDiningEstablishments } from "@/lib/services/dining.service"
+import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/shared/empty-state"
 import type { DiningCategory } from "@prisma/client"
@@ -33,22 +34,28 @@ const MEAL_CONFIG: Record<DiningCategory, { label: string; icon: typeof Coffee; 
 const MEALS: Array<DiningCategory | "ALL"> = ["ALL", "BREAKFAST", "LUNCH", "DINNER"]
 
 interface DiningPageProps {
-  searchParams: Promise<{ meal?: string; search?: string }>
+  searchParams: Promise<{ meal?: string; search?: string; tagId?: string }>
 }
 
 type DiningItem = Awaited<ReturnType<typeof getDiningEstablishments>>["establishments"][number]
+type DiningTagItem = DiningItem["tags"][number]
 
 export default async function DiningPage({ searchParams }: DiningPageProps) {
   const params = await searchParams
   const activeMeal = (params.meal ?? "ALL") as DiningCategory | "ALL"
   const search = params.search
+  const activeTagId = params.tagId
 
-  const { establishments, total } = await getDiningEstablishments({
-    availability: "AVAILABLE",
-    meal: activeMeal !== "ALL" ? activeMeal : undefined,
-    search,
-    pageSize: 50,
-  })
+  const [{ establishments, total }, tags] = await Promise.all([
+    getDiningEstablishments({
+      availability: "AVAILABLE",
+      meal: activeMeal !== "ALL" ? activeMeal : undefined,
+      tagId: activeTagId,
+      search,
+      pageSize: 50,
+    }),
+    getDiningTags(),
+  ])
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -79,6 +86,9 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
             {activeMeal !== "ALL" && (
               <input type="hidden" name="meal" value={activeMeal} />
             )}
+            {activeTagId && (
+              <input type="hidden" name="tagId" value={activeTagId} />
+            )}
           </form>
 
           {/* Meal filter */}
@@ -86,7 +96,10 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
             {MEALS.map((meal) => {
               const isActive = activeMeal === meal
               const config = meal !== "ALL" ? MEAL_CONFIG[meal] : null
-              const href = meal === "ALL" ? "/dining" : `/dining?meal=${meal}`
+              const qs = new URLSearchParams()
+              if (meal !== "ALL") qs.set("meal", meal)
+              if (activeTagId) qs.set("tagId", activeTagId)
+              const href = qs.size > 0 ? `/dining?${qs}` : "/dining"
               return (
                 <Link
                   key={meal}
@@ -103,6 +116,40 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
               )
             })}
           </div>
+
+          {/* Dietary / food-type tag filter */}
+          {tags.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              <Link
+                href={activeMeal !== "ALL" ? `/dining?meal=${activeMeal}` : "/dining"}
+                className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${
+                  !activeTagId
+                    ? "bg-stone-900 text-white border-stone-900"
+                    : "bg-white text-stone-500 border-stone-200 hover:border-stone-400"
+                }`}
+              >
+                All Cuisines
+              </Link>
+              {tags.map((tag) => {
+                const qs = new URLSearchParams()
+                if (activeMeal !== "ALL") qs.set("meal", activeMeal)
+                qs.set("tagId", tag.id)
+                return (
+                  <Link
+                    key={tag.id}
+                    href={`/dining?${qs}`}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${
+                      activeTagId === tag.id
+                        ? "bg-stone-900 text-white border-stone-900"
+                        : "bg-white text-stone-500 border-stone-200 hover:border-stone-400"
+                    }`}
+                  >
+                    {tag.name}
+                  </Link>
+                )
+              })}
+            </div>
+          )}
 
           <p className="text-xs text-stone-400 mt-4">
             Meal costs are not included in AI-generated itinerary budgets — prices shown are estimates per person.
@@ -169,6 +216,15 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
                   <div className="p-4">
                     <h3 className="font-bold text-stone-900 text-base leading-tight mb-1">{place.name}</h3>
                     <p className="text-sm text-stone-500 line-clamp-2 mb-1">{place.shortDesc}</p>
+                    {place.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mb-1">
+                        {place.tags.map((tag: DiningTagItem) => (
+                          <span key={tag.id} className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
+                            {tag.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {place.priceMin != null && place.priceMax != null && (
                       <p className="text-xs text-stone-500 mb-2">
                         ₱{place.priceMin} – ₱{place.priceMax} <span className="text-stone-400">per person</span>
@@ -180,6 +236,18 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
                       <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5 text-stone-400" />
                       <span>{place.barangay ? `${place.barangay}, ` : ""}{place.address}</span>
                     </div>
+
+                    {(place.openingTime || place.avgWaitMinutes != null) && (
+                      <p className="text-xs text-stone-500 mb-2">
+                        {place.openingTime && place.closingTime && (
+                          <span>{place.openingTime} – {place.closingTime}</span>
+                        )}
+                        {place.openingTime && place.avgWaitMinutes != null && <span> · </span>}
+                        {place.avgWaitMinutes != null && (
+                          <span>~{place.avgWaitMinutes} min wait</span>
+                        )}
+                      </p>
+                    )}
 
                     {/* Links row */}
                     <div className="flex items-center gap-2 mt-3 pt-3 border-t border-stone-100">
