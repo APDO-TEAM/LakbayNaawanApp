@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, Pencil, Archive, RefreshCw, Eye, Trash2, AlertCircle } from "lucide-react"
+import { MoreHorizontal, Pencil, Archive, RefreshCw, Eye, Trash2, AlertCircle, BadgeCheck, BadgeX } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { archiveSpotAction, restoreSpotAction, deleteSpotAction } from "@/app/admin/(protected)/destinations/actions"
+import { archiveSpotAction, restoreSpotAction, deleteSpotAction, setSpotCertifiedAction } from "@/app/admin/(protected)/destinations/actions"
 import type { SpotStatus } from "@/types/spot"
 
 interface SpotTableActionsProps {
@@ -27,9 +27,10 @@ interface SpotTableActionsProps {
   name: string
   slug: string
   status: SpotStatus
+  isCertified?: boolean
 }
 
-export function SpotTableActions({ id, name, slug, status }: SpotTableActionsProps) {
+export function SpotTableActions({ id, name, slug, status, isCertified = false }: SpotTableActionsProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [confirmAction, setConfirmAction] = useState<"archive" | "restore" | "delete" | null>(null)
@@ -52,6 +53,13 @@ export function SpotTableActions({ id, name, slug, status }: SpotTableActionsPro
     })
   }
 
+  function handleToggleCertified() {
+    startTransition(async () => {
+      await setSpotCertifiedAction(id, !isCertified)
+      router.refresh()
+    })
+  }
+
   return (
     <>
       <DropdownMenu>
@@ -70,6 +78,19 @@ export function SpotTableActions({ id, name, slug, status }: SpotTableActionsPro
           <DropdownMenuItem onClick={() => router.push(`/admin/destinations/${id}/edit`)}>
             <Pencil className="mr-2 h-4 w-4" />
             Edit
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={handleToggleCertified} disabled={isPending}>
+            {isCertified ? (
+              <>
+                <BadgeX className="mr-2 h-4 w-4 text-stone-500" />
+                Remove Certification
+              </>
+            ) : (
+              <>
+                <BadgeCheck className="mr-2 h-4 w-4 text-emerald-600" />
+                Mark Certified
+              </>
+            )}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           {status === "ARCHIVED" ? (

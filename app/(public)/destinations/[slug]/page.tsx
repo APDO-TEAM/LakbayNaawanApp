@@ -20,6 +20,7 @@ import {
   ThumbsUp,
   ThumbsDown,
   Minus,
+  BadgeCheck,
 } from "lucide-react"
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getFeedback } from "@/lib/services/feedback.service"
@@ -131,6 +132,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
       category: s.category
         ? { id: s.category.id, name: s.category.name, icon: s.category.icon, color: s.category.color }
         : null,
+      isCertified: s.isCertified,
     }))
 
   const adultFee = getStartingAdultFee(feeSchedules, spot.adultFee ?? spot.entryFee)
@@ -196,14 +198,22 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
             <div className="flex flex-wrap items-end gap-4">
               <div>
-                {spot.category && (
-                  <span
-                    className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white mb-2"
-                    style={{ backgroundColor: spot.category.color }}
-                  >
-                    {spot.category.name}
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  {spot.category && (
+                    <span
+                      className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white"
+                      style={{ backgroundColor: spot.category.color }}
+                    >
+                      {spot.category.name}
+                    </span>
+                  )}
+                  {spot.isCertified && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">
+                      <BadgeCheck className="h-3.5 w-3.5" />
+                      Certified Tourism of Naawan
+                    </span>
+                  )}
+                </div>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">
                   {spot.name}
                 </h1>

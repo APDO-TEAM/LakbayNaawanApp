@@ -82,6 +82,7 @@ export default async function HomePage() {
     category: s.category
       ? { id: s.category.id, name: s.category.name, icon: s.category.icon, color: s.category.color }
       : null,
+    isCertified: s.isCertified,
   }))
 
   const STATS = [

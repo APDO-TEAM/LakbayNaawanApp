@@ -17,6 +17,7 @@ const SPOT_CARD_SELECT = {
   visitCount: true,
   status: true,
   featured: true,
+  isCertified: true,
   openingTime: true,
   closingTime: true,
   category: { select: { id: true, name: true, icon: true, color: true } },
@@ -311,6 +312,18 @@ export async function deleteSpot(id: string) {
   }
 
   return deleted
+}
+
+// A deliberately separate action from the general spot edit form — the
+// "Certified Tourism of Naawan" badge is only ever set by authorized
+// tourism personnel via this dedicated toggle, never bundled into a normal
+// edit and never defaulted on for new spots.
+export async function setSpotCertified(id: string, isCertified: boolean) {
+  return prisma.touristSpot.update({
+    where: { id },
+    data: { isCertified },
+    select: { id: true, name: true, isCertified: true },
+  })
 }
 
 export async function assignManager(spotId: string, managerId: string | null) {

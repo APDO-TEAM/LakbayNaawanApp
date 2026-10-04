@@ -1,6 +1,6 @@
 import Link from "next/link"
 import Image from "next/image"
-import { Star, MapPin } from "lucide-react"
+import { Star, MapPin, BadgeCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import type { TouristSpotCard } from "@/types"
@@ -67,8 +67,11 @@ export function DestinationCard({ spot, className }: DestinationCardProps) {
         </div>
 
         <div className="p-5">
-          <h3 className="font-bold text-stone-900 text-lg leading-tight mb-1.5">
+          <h3 className="font-bold text-stone-900 text-lg leading-tight mb-1.5 flex items-center gap-1.5">
             {spot.name}
+            {spot.isCertified && (
+              <BadgeCheck className="h-4 w-4 text-emerald-600 shrink-0" aria-label="Certified Tourism of Naawan" />
+            )}
           </h3>
           <p className="text-sm sm:text-base text-stone-500 line-clamp-2 mb-4">
             {spot.shortDesc}

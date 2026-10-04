@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Plus, MapPin } from "lucide-react"
+import { Plus, MapPin, BadgeCheck } from "lucide-react"
 import { getSpots } from "@/lib/services/tourist-spots.service"
 import { getCategories } from "@/lib/services/categories.service"
 import { PageHeader } from "@/components/shared/page-header"
@@ -97,7 +97,12 @@ export default async function AdminDestinationsPage({
                 <TableRow key={spot.id} className="hover:bg-stone-50">
                   <TableCell>
                     <div>
-                      <p className="text-sm font-medium text-stone-900">{spot.name}</p>
+                      <p className="text-sm font-medium text-stone-900 flex items-center gap-1.5">
+                        {spot.name}
+                        {spot.isCertified && (
+                          <BadgeCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        )}
+                      </p>
                       <p className="text-xs text-stone-500 truncate max-w-[220px]">
                         {spot.barangay ? `${spot.barangay}, ` : ""}Naawan
                       </p>
@@ -148,6 +153,7 @@ export default async function AdminDestinationsPage({
                       name={spot.name}
                       slug={spot.slug}
                       status={spot.status as SpotStatus}
+                      isCertified={spot.isCertified}
                     />
                   </TableCell>
                 </TableRow>
