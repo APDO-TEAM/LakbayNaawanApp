@@ -1,0 +1,158 @@
+"use client"
+
+import { useState, useTransition, useRef } from "react"
+import { useRouter } from "next/navigation"
+import Image from "next/image"
+import { Upload, Trash2, Star, Loader2, ImagePlus } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  uploadActivityImageAction,
+  deleteActivityImageAction,
+  setActivityCoverImageAction,
+} from "@/app/admin/(protected)/activities/actions"
+
+interface ActivityImageManagerProps {
+  activityId: string
+  images: { id: string; url: string; alt: string | null }[]
+  coverImage: string | null
+}
+
+export function ActivityImageManager({ activityId, images: initialImages, coverImage }: ActivityImageManagerProps) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const [uploadingCount, setUploadingCount] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? [])
+    if (files.length === 0) return
+    setError(null)
+    setUploadingCount(files.length)
+
+    startTransition(async () => {
+      for (const file of files) {
+        const fd = new FormData()
+        fd.append("image", file)
+        const result = await uploadActivityImageAction(activityId, fd)
+        if (!result.success) {
+          setError(result.error)
+          break
+        }
+      }
+      setUploadingCount(0)
+      if (inputRef.current) inputRef.current.value = ""
+      router.refresh()
+    })
+  }
+
+  function handleDelete(imageId: string, imageUrl: string) {
+    startTransition(async () => {
+      await deleteActivityImageAction(activityId, imageId, imageUrl)
+      router.refresh()
+    })
+  }
+
+  function handleSetCover(imageUrl: string) {
+    startTransition(async () => {
+      await setActivityCoverImageAction(activityId, imageUrl)
+      router.refresh()
+    })
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-stone-200 p-6">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h2 className="font-semibold text-stone-900">Photos</h2>
+          <p className="text-xs text-stone-500 mt-0.5">Upload photos. Click a photo to set as cover.</p>
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          className="hidden"
+          onChange={handleUpload}
+          disabled={isPending}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="rounded-xl"
+          onClick={() => inputRef.current?.click()}
+          disabled={isPending}
+        >
+          {isPending && uploadingCount > 0 ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <ImagePlus className="mr-2 h-4 w-4" />
+          )}
+          {isPending && uploadingCount > 0 ? `Uploading ${uploadingCount}…` : "Upload Photos"}
+        </Button>
+      </div>
+
+      {error && (
+        <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error}</p>
+      )}
+
+      {initialImages.length === 0 ? (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={isPending}
+          className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 py-10 text-stone-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors"
+        >
+          <Upload className="h-8 w-8" />
+          <span className="text-sm font-medium">Click to upload photos</span>
+          <span className="text-xs">JPEG, PNG, WebP — multiple files supported</span>
+        </button>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {initialImages.map((img) => (
+            <div key={img.id} className="group relative rounded-xl overflow-hidden aspect-[4/3] bg-stone-100">
+              <Image src={img.url} alt={img.alt ?? "Photo"} fill className="object-cover" sizes="(max-width: 640px) 50vw, 25vw" />
+              {img.url === coverImage && (
+                <div className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white">
+                  <Star className="h-2.5 w-2.5 fill-white" />
+                  Cover
+                </div>
+              )}
+              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
+                {img.url !== coverImage && (
+                  <button
+                    type="button"
+                    onClick={() => handleSetCover(img.url)}
+                    disabled={isPending}
+                    className="rounded-lg bg-white/90 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white"
+                  >
+                    Set Cover
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(img.id, img.url)}
+                  disabled={isPending}
+                  className="rounded-lg bg-red-600/90 p-1 text-white hover:bg-red-600"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={isPending}
+            className="flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-stone-200 aspect-[4/3] text-stone-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors"
+          >
+            {isPending && uploadingCount > 0 ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+            <span className="text-xs">Add More</span>
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

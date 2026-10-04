@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, MapPin, Map, CalendarDays, UtensilsCrossed, Hotel } from "lucide-react"
+import { Menu, X, MapPin, Map, CalendarDays, UtensilsCrossed, Hotel, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
@@ -13,6 +13,7 @@ const NAV_LINKS = [
   { href: "/destinations", label: "Destinations", icon: MapPin },
   { href: "/dining", label: "Dining", icon: UtensilsCrossed },
   { href: "/accommodations", label: "Stay", icon: Hotel },
+  { href: "/activities", label: "Activities", icon: Sparkles },
   { href: "/map", label: "Map", icon: Map },
   { href: "/itinerary", label: "Itinerary", icon: CalendarDays },
 ]
