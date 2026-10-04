@@ -23,6 +23,7 @@ import {
   Sparkles,
   Hotel,
   Megaphone,
+  Milestone,
   X,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -46,6 +47,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/accommodations", label: "Accommodations", icon: Hotel },
   { href: "/admin/activities", label: "Activities", icon: Sparkles },
   { href: "/admin/activity-ads", label: "Activity Ads", icon: Megaphone },
+  { href: "/admin/travel-guides", label: "Travel Guides", icon: Milestone },
   { href: "/admin/transport-routes", label: "Transport Fare Routes", icon: Route },
   { href: "/admin/visitors", label: "Visitor Records", icon: Users },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },

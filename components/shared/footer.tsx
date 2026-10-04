@@ -7,6 +7,7 @@ const EXPLORE_LINKS = [
   { href: "/destinations", label: "Destinations" },
   { href: "/map", label: "Interactive Map" },
   { href: "/itinerary", label: "Itinerary Builder" },
+  { href: "/travel-guide", label: "Getting to Naawan" },
 ]
 
 const VISIT_LINKS = [
