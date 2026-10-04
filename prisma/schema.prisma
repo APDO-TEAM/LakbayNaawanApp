@@ -650,6 +650,8 @@ model DiningTag {
   id        String                @id @default(cuid())
   name      String                @unique
   slug      String                @unique
+  icon      String?
+  isActive  Boolean               @default(true)
   dining    DiningEstablishment[]
   createdAt DateTime              @default(now())
 }
