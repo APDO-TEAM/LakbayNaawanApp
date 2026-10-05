@@ -15,6 +15,7 @@ const VISIT_LINKS = [
   { href: "/scan", label: "QR Check-in" },
   { href: "/feedback", label: "Leave Feedback" },
   { href: "/safety", label: "Safety & Emergency" },
+  { href: "/register", label: "Register Your Establishment" },
 ]
 
 const CONNECT_LINKS = [

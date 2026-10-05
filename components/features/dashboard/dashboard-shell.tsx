@@ -24,6 +24,7 @@ import {
   Hotel,
   Megaphone,
   Milestone,
+  ClipboardCheck,
   X,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -42,6 +43,7 @@ interface NavItem {
 
 const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/admin/applications", label: "Applications", icon: ClipboardCheck },
   { href: "/admin/destinations", label: "Tourist Spots", icon: MapPin },
   { href: "/admin/dining", label: "Dining", icon: UtensilsCrossed },
   { href: "/admin/accommodations", label: "Accommodations", icon: Hotel },

@@ -1,0 +1,107 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { requireAdmin } from "@/lib/auth/require-admin"
+import {
+  approveApplication,
+  rejectApplication,
+  retryManagerCredentialsEmail,
+  markUnderReview,
+} from "@/lib/services/establishment-applications.service"
+import { getSignedDocumentUrl } from "@/lib/services/storage.service"
+import { writeAuditLog } from "@/lib/services/audit.service"
+import { rejectApplicationSchema } from "@/lib/validations/establishment-application.schema"
+
+type ActionResult<T = void> =
+  | { success: true; data: T }
+  | { success: false; error: string }
+
+export async function markUnderReviewAction(id: string): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  await markUnderReview(id)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "EstablishmentApplication",
+    entityId: id,
+    newValues: { status: "UNDER_REVIEW" },
+  })
+  revalidatePath("/admin/applications")
+  revalidatePath(`/admin/applications/${id}`)
+  return { success: true, data: undefined }
+}
+
+export async function approveApplicationAction(
+  id: string
+): Promise<ActionResult<{ entityId: string; managerCredentials: { email: string; tempPassword: string; emailSent: boolean } | null; linkedExistingManager: boolean }>> {
+  const session = await requireAdmin()
+  try {
+    const result = await approveApplication(id, session.user.id)
+    await writeAuditLog({
+      userId: session.user.id,
+      action: "PUBLISH",
+      entity: "EstablishmentApplication",
+      entityId: id,
+      newValues: { status: "APPROVED", entityId: result.entityId, linkedExistingManager: result.linkedExistingManager },
+    })
+    revalidatePath("/admin/applications")
+    revalidatePath(`/admin/applications/${id}`)
+    revalidatePath("/admin/destinations")
+    revalidatePath("/admin/dining")
+    revalidatePath("/admin/accommodations")
+    return { success: true, data: result }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Failed to approve application." }
+  }
+}
+
+export async function rejectApplicationAction(id: string, formData: unknown): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  const parsed = rejectApplicationSchema.safeParse(formData)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0].message }
+  }
+  try {
+    await rejectApplication(id, session.user.id, parsed.data.reason)
+    await writeAuditLog({
+      userId: session.user.id,
+      action: "UPDATE",
+      entity: "EstablishmentApplication",
+      entityId: id,
+      newValues: { status: "REJECTED", reason: parsed.data.reason },
+    })
+    revalidatePath("/admin/applications")
+    revalidatePath(`/admin/applications/${id}`)
+    return { success: true, data: undefined }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Failed to reject application." }
+  }
+}
+
+export async function retryCredentialsEmailAction(id: string): Promise<ActionResult<{ sent: boolean }>> {
+  const session = await requireAdmin()
+  try {
+    const result = await retryManagerCredentialsEmail(id)
+    await writeAuditLog({
+      userId: session.user.id,
+      action: "UPDATE",
+      entity: "EstablishmentApplication",
+      entityId: id,
+      newValues: { retriedCredentialsEmail: true, sent: result.sent },
+    })
+    revalidatePath(`/admin/applications/${id}`)
+    return { success: true, data: result }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Failed to resend credentials." }
+  }
+}
+
+export async function getPermitViewUrlAction(key: string): Promise<ActionResult<{ url: string }>> {
+  await requireAdmin()
+  try {
+    const url = await getSignedDocumentUrl(key)
+    return { success: true, data: { url } }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Failed to generate document link." }
+  }
+}

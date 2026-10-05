@@ -1,0 +1,230 @@
+"use client"
+
+import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import Link from "next/link"
+import {
+  Loader2, CheckCircle2, XCircle, FileText, ExternalLink,
+  AlertCircle, Mail, RefreshCw,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  approveApplicationAction,
+  rejectApplicationAction,
+  retryCredentialsEmailAction,
+  getPermitViewUrlAction,
+  markUnderReviewAction,
+} from "@/app/admin/(protected)/applications/actions"
+import type { ApplicationStatus } from "@prisma/client"
+
+interface ApplicationReviewPanelProps {
+  id: string
+  status: ApplicationStatus
+  businessPermitKey: string
+  managerCredentialsEmailSent: boolean
+}
+
+export function ApplicationReviewPanel({ id, status, businessPermitKey, managerCredentialsEmailSent }: ApplicationReviewPanelProps) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [reason, setReason] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [approveResult, setApproveResult] = useState<{
+    managerCredentials: { email: string; tempPassword: string; emailSent: boolean } | null
+    linkedExistingManager: boolean
+  } | null>(null)
+  const [permitError, setPermitError] = useState<string | null>(null)
+  const [isLoadingPermit, startLoadPermit] = useTransition()
+
+  function handleMarkUnderReview() {
+    startTransition(async () => {
+      await markUnderReviewAction(id)
+      router.refresh()
+    })
+  }
+
+  function handleApprove() {
+    setError(null)
+    startTransition(async () => {
+      const result = await approveApplicationAction(id)
+      if (!result.success) {
+        setError(result.error)
+        return
+      }
+      setApproveResult(result.data)
+      router.refresh()
+    })
+  }
+
+  function handleReject() {
+    setError(null)
+    startTransition(async () => {
+      const result = await rejectApplicationAction(id, { reason })
+      if (!result.success) {
+        setError(result.error)
+        return
+      }
+      setRejectOpen(false)
+      router.refresh()
+    })
+  }
+
+  function handleRetryEmail() {
+    setError(null)
+    startTransition(async () => {
+      const result = await retryCredentialsEmailAction(id)
+      if (!result.success) {
+        setError(result.error)
+        return
+      }
+      router.refresh()
+    })
+  }
+
+  function handleViewPermit() {
+    setPermitError(null)
+    startLoadPermit(async () => {
+      const result = await getPermitViewUrlAction(businessPermitKey)
+      if (!result.success) {
+        setPermitError(result.error)
+        return
+      }
+      window.open(result.data.url, "_blank", "noopener,noreferrer")
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-3">
+        <h2 className="font-semibold text-stone-900">Business Permit</h2>
+        <p className="text-xs text-stone-500">
+          Stored privately — only authorized personnel can view it, via a link that expires in 10 minutes.
+        </p>
+        <Button variant="outline" className="rounded-xl" onClick={handleViewPermit} disabled={isLoadingPermit}>
+          {isLoadingPermit ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
+          View Business Permit
+          <ExternalLink className="ml-2 h-3.5 w-3.5" />
+        </Button>
+        {permitError && <p className="text-xs text-red-600">{permitError}</p>}
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {error}
+        </div>
+      )}
+
+      {approveResult && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+          <p className="text-sm font-semibold text-emerald-800">Application Approved</p>
+          {approveResult.linkedExistingManager ? (
+            <p className="text-xs text-emerald-700">
+              Linked to the applicant&apos;s existing manager account — no new credentials needed.
+            </p>
+          ) : approveResult.managerCredentials ? (
+            <div className="text-xs text-emerald-700 space-y-1">
+              <p>
+                New manager account created for <strong>{approveResult.managerCredentials.email}</strong>.
+              </p>
+              <p className="flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5" />
+                {approveResult.managerCredentials.emailSent
+                  ? "Credentials email sent successfully."
+                  : "Email could not be sent — use Resend below, or share the temporary password directly."}
+              </p>
+              {!approveResult.managerCredentials.emailSent && (
+                <p className="font-mono bg-emerald-100 rounded px-2 py-1 inline-block">
+                  Temp password: {approveResult.managerCredentials.tempPassword}
+                </p>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {status === "APPROVED" && (
+        <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold text-stone-900">Manager Credentials Email</p>
+              <p className="text-xs text-stone-500">
+                {managerCredentialsEmailSent ? "Delivered successfully." : "Delivery failed or not sent."}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" className="rounded-xl" onClick={handleRetryEmail} disabled={isPending}>
+              <RefreshCw className="mr-2 h-3.5 w-3.5" />
+              Resend
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {(status === "PENDING" || status === "UNDER_REVIEW") && (
+        <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-3">
+          <h2 className="font-semibold text-stone-900">Decision</h2>
+          {status === "PENDING" && (
+            <Button variant="outline" className="w-full rounded-xl" onClick={handleMarkUnderReview} disabled={isPending}>
+              Mark as Under Review
+            </Button>
+          )}
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-xl border-red-300 text-red-700 hover:bg-red-50"
+              onClick={() => setRejectOpen(true)}
+              disabled={isPending}
+            >
+              <XCircle className="mr-2 h-4 w-4" />
+              Reject
+            </Button>
+            <Button
+              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={handleApprove}
+              disabled={isPending}
+            >
+              {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+              Approve
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {status === "APPROVED" && approveResult === null && (
+        <Link href="/admin/applications" className="block text-sm text-emerald-700 hover:underline">
+          ← Back to Applications
+        </Link>
+      )}
+
+      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Reject Application</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="reason">Reason for rejection</Label>
+            <Textarea id="reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain why this application is being rejected…" />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectOpen(false)} disabled={isPending}>
+              Cancel
+            </Button>
+            <Button onClick={handleReject} disabled={isPending || reason.trim().length < 5} className="bg-red-600 hover:bg-red-700 text-white">
+              {isPending ? "Rejecting…" : "Reject Application"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

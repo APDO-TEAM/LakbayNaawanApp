@@ -1,0 +1,51 @@
+"use server"
+
+import { headers } from "next/headers"
+import { createApplication } from "@/lib/services/establishment-applications.service"
+import { uploadPrivateDocument } from "@/lib/services/storage.service"
+import { establishmentApplicationSchema } from "@/lib/validations/establishment-application.schema"
+import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
+import { logger } from "@/lib/logger"
+
+type ActionResult<T = void> =
+  | { success: true; data: T }
+  | { success: false; error: string }
+
+export async function uploadBusinessPermitAction(formData: FormData): Promise<ActionResult<{ key: string }>> {
+  const headersList = await headers()
+  const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
+  const rl = rateLimit(`permit-upload:${ip}`, RATE_LIMITS.QR_SUBMISSION)
+  if (!rl.allowed) {
+    return { success: false, error: "Too many uploads from your location. Please try again later." }
+  }
+
+  const file = formData.get("file")
+  if (!(file instanceof File)) {
+    return { success: false, error: "No file provided." }
+  }
+
+  try {
+    const { key } = await uploadPrivateDocument(file)
+    return { success: true, data: { key } }
+  } catch (err) {
+    logger.warn("Business permit upload failed", { error: err instanceof Error ? err.message : String(err) })
+    return { success: false, error: err instanceof Error ? err.message : "Upload failed." }
+  }
+}
+
+export async function submitApplicationAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
+  const headersList = await headers()
+  const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
+  const rl = rateLimit(`application-submit:${ip}`, RATE_LIMITS.FEEDBACK_SUBMISSION)
+  if (!rl.allowed) {
+    return { success: false, error: "Too many submissions from your location. Please try again later." }
+  }
+
+  const parsed = establishmentApplicationSchema.safeParse(formData)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0].message }
+  }
+
+  const application = await createApplication(parsed.data)
+  return { success: true, data: { id: application.id } }
+}
