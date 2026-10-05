@@ -34,7 +34,7 @@ import { DashboardHeader } from "./dashboard-header"
 import { Breadcrumbs } from "./breadcrumbs"
 import { cn } from "@/lib/utils"
 
-interface NavItem {
+export interface NavItem {
   href: string
   label: string
   icon: LucideIcon
@@ -64,22 +64,46 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/settings", label: "Settings", icon: Settings, exact: true },
 ]
 
-const MANAGER_NAV: NavItem[] = [
-  { href: "/manager", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/manager/spot", label: "My Tourist Spot", icon: Store },
-  { href: "/manager/visitors", label: "Visitors", icon: Users },
-  { href: "/manager/feedback", label: "Feedback", icon: Star },
-  { href: "/manager/reports", label: "Reports", icon: FileBarChart },
-  { href: "/manager/qr-codes", label: "QR Codes", icon: QrCode },
-  { href: "/manager/notifications", label: "Notifications", icon: Bell },
-  { href: "/manager/settings", label: "Settings", icon: Settings },
-]
+function buildManagerNav(flags?: ManagerNavFlags): NavItem[] {
+  const hasSpot = flags?.hasSpot ?? true
+  const hasDining = flags?.hasDining ?? false
+  const hasAccommodation = flags?.hasAccommodation ?? false
+
+  return [
+    { href: "/manager", label: "Dashboard", icon: LayoutDashboard, exact: true },
+    ...(hasSpot
+      ? [
+          { href: "/manager/spot", label: "My Tourist Spot", icon: Store },
+          { href: "/manager/visitors", label: "Visitors", icon: Users },
+          { href: "/manager/feedback", label: "Feedback", icon: Star },
+          { href: "/manager/reports", label: "Reports", icon: FileBarChart },
+          { href: "/manager/qr-codes", label: "QR Codes", icon: QrCode },
+        ]
+      : []),
+    ...(hasDining
+      ? [
+          { href: "/manager/dining", label: "Dining", icon: UtensilsCrossed },
+          { href: "/manager/dining/feedback", label: "Dining Reviews", icon: MessageSquare },
+        ]
+      : []),
+    ...(hasAccommodation ? [{ href: "/manager/accommodations", label: "Accommodations", icon: Hotel }] : []),
+    { href: "/manager/notifications", label: "Notifications", icon: Bell },
+    { href: "/manager/settings", label: "Settings", icon: Settings },
+  ]
+}
+
+export interface ManagerNavFlags {
+  hasSpot: boolean
+  hasDining: boolean
+  hasAccommodation: boolean
+}
 
 interface DashboardShellProps {
   children: React.ReactNode
   panelLabel: string
   role: "admin" | "manager"
   unreadCount?: number
+  managerNavFlags?: ManagerNavFlags
   user: {
     name?: string | null
     email?: string | null
@@ -93,12 +117,13 @@ export function DashboardShell({
   panelLabel,
   role,
   unreadCount = 0,
+  managerNavFlags,
   user,
 }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [liveUnreadCount, setLiveUnreadCount] = useState(unreadCount)
   const pathname = usePathname()
-  const navItems = role === "admin" ? ADMIN_NAV : MANAGER_NAV
+  const navItems = role === "admin" ? ADMIN_NAV : buildManagerNav(managerNavFlags)
 
   useEffect(() => {
     setLiveUnreadCount(unreadCount)
