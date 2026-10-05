@@ -85,6 +85,7 @@ export const saveItinerarySchema = z.object({
   ),
   totalEntranceCost: z.number().min(0),
   totalTransportCost: z.number().min(0),
+  totalActivityCost: z.number().min(0).default(0),
   totalMealCost: z.number().min(0),
   totalAccommodationCost: z.number().min(0).default(0),
   totalEstimatedCost: z.number().min(0),

@@ -74,6 +74,19 @@ export interface DiningRecommendation {
   slug?: string
 }
 
+export interface ActivityRecommendation {
+  dayNumber: number
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  coverImage: string | null
+  price: number | null
+  scheduleInfo: string | null
+  spotId: string
+  spotName: string
+}
+
 export interface AccommodationRecommendation {
   id: string
   name: string
@@ -105,13 +118,14 @@ export interface GeneratedItinerary {
   includeAccommodation: boolean
   totalEntranceCost: number
   totalTransportCost: number
+  totalActivityCost: number
   totalMealCost: number
   totalAccommodationCost: number
   totalEstimatedCost: number
-  // Entrance fees and transport fares come from official fee schedules and
-  // registered routes, so they're treated as confirmed; meals, accommodation,
-  // and the flat "other expenses" are averages/heuristics the traveler's
-  // actual spending may vary from.
+  // Entrance fees, transport fares, and activity prices are admin/system-set
+  // exact values, so they're treated as confirmed; meals, accommodation, and
+  // the flat "other expenses" are averages/heuristics the traveler's actual
+  // spending may vary from.
   confirmedCost: number
   estimatedCost: number
   totalTripDistanceKm: number
@@ -120,6 +134,7 @@ export interface GeneratedItinerary {
   generationNotes: string[]
   recommendedDining: DiningRecommendation[]
   recommendedAccommodation: AccommodationRecommendation | null
+  recommendedActivities: ActivityRecommendation[]
 }
 
 // The fixed slug of the seeded "Naawan Bus Terminal" TouristSpot row — kept in
@@ -324,6 +339,47 @@ function formatTime12(time24: string): string {
   const suffix = h >= 12 ? "PM" : "AM"
   const h12 = h % 12 || 12
   return `${h12}:${String(m).padStart(2, "0")} ${suffix}`
+}
+
+// ─── DB: recommend activities tied to the chosen stops ───────────────────────
+
+// Only activities an admin has explicitly linked to one of the itinerary's own
+// destinations (Activity.associatedSpotId) are recommended — the lightweight,
+// unlinked Activity rows used purely as TouristSpot tags for theme filtering
+// (e.g. "Swimming", "Hiking") have no associatedSpotId and are naturally
+// excluded by the `in: spotIds` filter below.
+async function generateActivityRecommendations(
+  chosenStops: { spot: ItinerarySpot; dayNumber: number }[]
+): Promise<ActivityRecommendation[]> {
+  const spotIds = [...new Set(chosenStops.map((s) => s.spot.id))]
+  if (spotIds.length === 0) return []
+
+  const dayByspotId = new Map(chosenStops.map((s) => [s.spot.id, s.dayNumber]))
+
+  const activities = await prisma.activity.findMany({
+    where: { isActive: true, associatedSpotId: { in: spotIds } },
+    select: {
+      id: true, name: true, slug: true, description: true,
+      coverImage: true, price: true, scheduleInfo: true,
+      associatedSpotId: true, associatedSpot: { select: { name: true } },
+    },
+    orderBy: { name: "asc" },
+  })
+
+  return activities
+    .filter((a): a is typeof a & { associatedSpotId: string } => a.associatedSpotId != null)
+    .map((a) => ({
+      dayNumber: dayByspotId.get(a.associatedSpotId)!,
+      id: a.id,
+      name: a.name,
+      slug: a.slug,
+      description: a.description,
+      coverImage: a.coverImage,
+      price: a.price,
+      scheduleInfo: a.scheduleInfo,
+      spotId: a.associatedSpotId,
+      spotName: a.associatedSpot?.name ?? "",
+    }))
 }
 
 // ─── AI + DB: generate dining recommendations ────────────────────────────────
@@ -1024,6 +1080,15 @@ export async function generateItinerary(
 
   const selectedSpots = chosenStops.map((s) => s.spot)
 
+  // 4b. Activity recommendations — admin-linked activities for the chosen stops.
+  const recommendedActivities = await generateActivityRecommendations(
+    chosenStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber }))
+  )
+  const totalActivityCost = recommendedActivities.reduce(
+    (sum, a) => sum + (a.price ?? 0) * groupSize,
+    0
+  )
+
   // 5. Dining recommendations — per-day, location- and budget-aware. Unlike
   // the old single-set-per-trip version, the estimated cost now DOES count
   // toward the budget (7.4 requires all cost types to be included); it's
@@ -1063,9 +1128,10 @@ export async function generateItinerary(
   }
 
   // 6. Total and budget status — cottage is user-selected client-side, not
-  // pre-included. Entrance fees and transport fares are confirmed (official
-  // schedules/routes); meals and accommodation are estimates.
-  const confirmedCost = totalEntranceCost + totalTransportCost
+  // pre-included. Entrance fees, transport fares, and activity prices are
+  // confirmed (official schedules/routes/admin-set prices); meals and
+  // accommodation are estimates.
+  const confirmedCost = totalEntranceCost + totalTransportCost + totalActivityCost
   const estimatedCost = totalMealCost + totalAccommodationCost
   const totalEstimatedCost = confirmedCost + estimatedCost
   const budgetRatio = totalEstimatedCost / input.budget
@@ -1108,6 +1174,7 @@ export async function generateItinerary(
     stops: generatedStops,
     totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
     totalTransportCost: Math.round(totalTransportCost * 100) / 100,
+    totalActivityCost: Math.round(totalActivityCost * 100) / 100,
     totalMealCost: Math.round(totalMealCost * 100) / 100,
     totalAccommodationCost: Math.round(totalAccommodationCost * 100) / 100,
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
@@ -1119,6 +1186,7 @@ export async function generateItinerary(
     generationNotes: notes,
     recommendedDining,
     recommendedAccommodation,
+    recommendedActivities,
   }
 }
 
@@ -1283,6 +1351,11 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     })
   }
 
+  const recommendedActivities = await generateActivityRecommendations(
+    generatedStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber }))
+  )
+  const totalActivityCost = recommendedActivities.reduce((sum, a) => sum + (a.price ?? 0) * groupSize, 0)
+
   const recommendedDining = tripDetails.includeMeals
     ? await generateDiningRecommendations(
         generatedStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
@@ -1307,7 +1380,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     notes.push("Transport costs excluded — tourist has own vehicle.")
   }
 
-  const confirmedCost = totalEntranceCost + totalTransportCost
+  const confirmedCost = totalEntranceCost + totalTransportCost + totalActivityCost
   const estimatedCost = totalMealCost + totalAccommodationCost
   const totalEstimatedCost = confirmedCost + estimatedCost
   const budgetRatio = totalEstimatedCost / tripDetails.budget
@@ -1339,6 +1412,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     stops: generatedStops,
     totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
     totalTransportCost: Math.round(totalTransportCost * 100) / 100,
+    totalActivityCost: Math.round(totalActivityCost * 100) / 100,
     totalMealCost: Math.round(totalMealCost * 100) / 100,
     totalAccommodationCost: Math.round(totalAccommodationCost * 100) / 100,
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
@@ -1350,6 +1424,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     generationNotes: notes,
     recommendedDining,
     recommendedAccommodation,
+    recommendedActivities,
   }
 }
 

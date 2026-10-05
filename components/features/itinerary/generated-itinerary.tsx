@@ -7,7 +7,7 @@ import {
   CalendarDays, Sparkles, CheckCircle2, Map, Navigation,
   AlertTriangle, Bus, UtensilsCrossed, ExternalLink,
   FileImage, FileText, Car, CreditCard, Download,
-  Printer, Info, Home, Plus, X,
+  Printer, Info, Home, Plus, X, Ticket,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -213,6 +213,13 @@ export function GeneratedItineraryView({
     diningByDay[d.dayNumber].push(d)
   }
 
+  // Group activity recommendations by day
+  const activitiesByDay: Record<number, typeof itinerary.recommendedActivities> = {}
+  for (const a of itinerary.recommendedActivities) {
+    if (!activitiesByDay[a.dayNumber]) activitiesByDay[a.dayNumber] = []
+    activitiesByDay[a.dayNumber].push(a)
+  }
+
   const totalDestinations = itinerary.stops.length
   const totalTravelMinutes = itinerary.stops.reduce((sum, s) => {
     const km = s.distanceFromPreviousKm
@@ -266,6 +273,7 @@ export function GeneratedItineraryView({
         })),
         totalEntranceCost: itinerary.totalEntranceCost,
         totalTransportCost: itinerary.totalTransportCost,
+        totalActivityCost: itinerary.totalActivityCost,
         totalMealCost: itinerary.totalMealCost,
         totalAccommodationCost: itinerary.totalAccommodationCost,
         totalEstimatedCost: finalTotal,
@@ -587,6 +595,69 @@ export function GeneratedItineraryView({
             </div>
           </div>
 
+          {/* 3b. Recommended Activities */}
+          {itinerary.recommendedActivities.length > 0 && (
+            <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+              <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Ticket className="h-4 w-4 text-rose-600" />
+                  <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Recommended Activities</h3>
+                </div>
+                <span className="text-xs bg-emerald-100 text-emerald-700 font-medium rounded-full px-2.5 py-0.5">
+                  Confirmed — included in budget
+                </span>
+              </div>
+
+              <div className="p-5 space-y-6">
+                {Object.keys(activitiesByDay).map(Number).sort((a, b) => a - b).map((dayNum) => (
+                  <div key={dayNum}>
+                    {itinerary.numberOfDays > 1 && (
+                      <p className="text-xs font-bold text-stone-500 uppercase tracking-wide mb-2">Day {dayNum}</p>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      {activitiesByDay[dayNum].map((a) => (
+                        <div key={a.id} className="rounded-2xl border border-stone-100 overflow-hidden bg-stone-50">
+                          {a.coverImage ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={a.coverImage} alt={a.name} className="h-20 w-full object-cover" />
+                          ) : (
+                            <div className="h-20 bg-gradient-to-br from-stone-100 to-stone-200 flex items-center justify-center">
+                              <Ticket className="h-8 w-8 text-stone-300" />
+                            </div>
+                          )}
+                          <div className="p-3 space-y-2">
+                            <div>
+                              <p className="font-bold text-stone-900 text-sm leading-tight">{a.name}</p>
+                              <p className="text-xs text-stone-500">at {a.spotName}</p>
+                              {a.description && <p className="text-xs text-stone-600 leading-relaxed mt-1">{a.description}</p>}
+                            </div>
+                            <div className="space-y-1 text-xs">
+                              {a.scheduleInfo && (
+                                <div className="flex items-center justify-between text-stone-500">
+                                  <span>Schedule</span>
+                                  <span className="font-semibold text-stone-700">{a.scheduleInfo}</span>
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between text-stone-500">
+                                <span>Price</span>
+                                <span className="font-semibold text-emerald-700">
+                                  {a.price != null ? formatCurrency(a.price) + "/person" : "Free"}
+                                </span>
+                              </div>
+                            </div>
+                            <Link href={`/activities/${a.slug}`} className="block text-[10px] text-emerald-700 hover:underline">
+                              View activity page
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* 4. Recommended Dining */}
           {itinerary.recommendedDining.length > 0 && (
             <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
@@ -882,6 +953,25 @@ export function GeneratedItineraryView({
                   )}
                 </div>
               </div>
+
+              {/* Activities — admin-set prices, confirmed tier like entrance fees */}
+              {itinerary.recommendedActivities.length > 0 && (
+                <div className="border-t border-stone-100 pt-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100">
+                        <Ticket className="h-3 w-3 text-rose-700" />
+                      </span>
+                      <span className="text-xs font-bold text-stone-700">Activities</span>
+                      <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
+                    </div>
+                    <span className="text-xs font-bold text-rose-600">{formatCurrency(itinerary.totalActivityCost)}</span>
+                  </div>
+                  <p className="text-xs text-stone-500 pl-6">
+                    {itinerary.recommendedActivities.length} activit{itinerary.recommendedActivities.length !== 1 ? "ies" : "y"} × {itinerary.groupSize} traveler{itinerary.groupSize !== 1 ? "s" : ""}.
+                  </p>
+                </div>
+              )}
 
               {/* Meals — estimated from average menu prices, now counted in the total */}
               {itinerary.recommendedDining.length > 0 && (
