@@ -17,10 +17,11 @@ import {
 import { updateManagerSpotAction } from "@/app/manager/spot/actions"
 
 interface ManagerSpotFormProps {
+  spotId: string
   defaultValues: ManagerSpotUpdateInput
 }
 
-export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
+export function ManagerSpotForm({ spotId, defaultValues }: ManagerSpotFormProps) {
   const [isPending, startTransition] = useTransition()
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,7 +35,7 @@ export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
     setSuccess(false)
     setError(null)
     startTransition(async () => {
-      const result = await updateManagerSpotAction(data)
+      const result = await updateManagerSpotAction(spotId, data)
       if (!result.success) {
         setError(result.error)
       } else {

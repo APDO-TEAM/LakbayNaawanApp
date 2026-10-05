@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 }
 
 interface PageProps {
-  searchParams: Promise<{ search?: string; rating?: string; page?: string }>
+  searchParams: Promise<{ search?: string; rating?: string; page?: string; spotId?: string }>
 }
 
 const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
@@ -47,7 +47,7 @@ function RatingStars({ rating }: { rating: number }) {
 export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
   const params = await searchParams
   const page = Number(params.page ?? "1")
-  const spot = await getManagerSpot()
+  const spot = await getManagerSpot(params.spotId)
 
   if (!spot) {
     return (

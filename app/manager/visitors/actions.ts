@@ -15,13 +15,14 @@ type ActionResult<T = void> =
   | { success: false; error: string }
 
 export async function createManualLogAction(
+  spotId: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const session = await requireManager()
-  const spot = await getManagerSpot()
+  const spot = await getManagerSpot(spotId)
 
   if (!spot) {
-    return { success: false, error: "No tourist spot assigned to your account." }
+    return { success: false, error: "You do not manage this tourist spot." }
   }
 
   const parsed = visitorLogSchema.safeParse(formData)

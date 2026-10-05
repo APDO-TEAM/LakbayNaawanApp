@@ -18,7 +18,11 @@ import {
 import { visitorLogSchema } from "@/lib/validations/visitor-log.schema"
 import { createManualLogAction } from "@/app/manager/visitors/actions"
 
-export function ManualVisitorLogDialog() {
+interface ManualVisitorLogDialogProps {
+  spotId: string
+}
+
+export function ManualVisitorLogDialog({ spotId }: ManualVisitorLogDialogProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -37,7 +41,7 @@ export function ManualVisitorLogDialog() {
   function onSubmit(data: unknown) {
     setServerError(null)
     startTransition(async () => {
-      const result = await createManualLogAction(data)
+      const result = await createManualLogAction(spotId, data)
       if (!result.success) { setServerError(result.error); return }
       setOpen(false)
       reset()

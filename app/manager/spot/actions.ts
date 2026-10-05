@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
-import { getManagerSpot } from "@/lib/auth/ownership"
+import { verifySpotOwnership } from "@/lib/auth/ownership"
 import { updateSpot } from "@/lib/services/tourist-spots.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { managerSpotUpdateSchema } from "@/lib/validations/feedback.schema"
@@ -20,13 +20,14 @@ type ActionResult<T = void> =
   | { success: false; error: string }
 
 export async function updateManagerSpotAction(
+  spotId: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
   const session = await requireManager()
-  const spot = await getManagerSpot()
+  const owned = await verifySpotOwnership(spotId)
 
-  if (!spot) {
-    return { success: false, error: "No tourist spot assigned to your account." }
+  if (!owned) {
+    return { success: false, error: "You do not manage this tourist spot." }
   }
 
   const parsed = managerSpotUpdateSchema.safeParse(formData)
@@ -34,12 +35,12 @@ export async function updateManagerSpotAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  await updateSpot(spot.id, parsed.data)
+  const spot = await updateSpot(spotId, parsed.data)
   await writeAuditLog({
     userId: session.user.id,
     action: "UPDATE",
     entity: "TouristSpot",
-    entityId: spot.id,
+    entityId: spotId,
     newValues: parsed.data as Record<string, unknown>,
   })
 
@@ -51,19 +52,20 @@ export async function updateManagerSpotAction(
 const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
 
 export async function upsertManagerCottageRatesAction(
+  spotId: string,
   cottageRates: { label: string; amount: number; description?: string }[]
 ): Promise<ActionResult<void>> {
   const session = await requireManager()
-  const spot = await getManagerSpot()
-  if (!spot) return { success: false, error: "No tourist spot assigned to your account." }
+  const owned = await verifySpotOwnership(spotId)
+  if (!owned) return { success: false, error: "You do not manage this tourist spot." }
 
   // Preserve existing non-cottage fare rates (e.g., entrance fees)
-  const existingRates = await getSpotFareRates(spot.id)
+  const existingRates = await getSpotFareRates(spotId)
   const nonCottageRates = existingRates.filter(
     (r) => !COTTAGE_KEYWORDS.some((k) => r.label.toLowerCase().includes(k))
   )
 
-  await upsertSpotFareRates(spot.id, [
+  await upsertSpotFareRates(spotId, [
     ...nonCottageRates.map((r) => ({ label: r.label, amount: r.amount, description: r.description ?? undefined })),
     ...cottageRates,
   ])
@@ -71,21 +73,21 @@ export async function upsertManagerCottageRatesAction(
     userId: session.user.id,
     action: "UPDATE",
     entity: "TouristSpot",
-    entityId: spot.id,
+    entityId: spotId,
     newValues: { cottageRatesCount: cottageRates.length } as Record<string, unknown>,
   })
 
   revalidatePath("/manager/spot")
-  revalidatePath(`/destinations/${spot.slug}`)
   return { success: true, data: undefined }
 }
 
 export async function upsertManagerFeeSchedulesAction(
+  spotId: string,
   schedules: unknown[]
 ): Promise<ActionResult<void>> {
   const session = await requireManager()
-  const spot = await getManagerSpot()
-  if (!spot) return { success: false, error: "No tourist spot assigned to your account." }
+  const owned = await verifySpotOwnership(spotId)
+  if (!owned) return { success: false, error: "You do not manage this tourist spot." }
 
   const parsed = schedules.map((s) => feeScheduleSchema.safeParse(s))
   const firstError = parsed.find((p) => !p.success)
@@ -94,17 +96,16 @@ export async function upsertManagerFeeSchedulesAction(
   }
 
   const validSchedules = parsed.map((p) => (p as { success: true; data: ReturnType<typeof feeScheduleSchema.parse> }).data)
-  await replaceFeeSchedules(spot.id, validSchedules)
+  await replaceFeeSchedules(spotId, validSchedules)
   await writeAuditLog({
     userId: session.user.id,
     action: "UPDATE",
     entity: "TouristSpot",
-    entityId: spot.id,
+    entityId: spotId,
     newValues: { feeSchedulesCount: validSchedules.length } as Record<string, unknown>,
   })
 
   revalidatePath("/manager/spot")
-  revalidatePath(`/destinations/${spot.slug}`)
   return { success: true, data: undefined }
 }
 
@@ -113,8 +114,8 @@ export async function managerUploadImageAction(
   spotId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string; url: string }>> {
-  const spot = await getManagerSpot()
-  if (!spot || spot.id !== spotId) {
+  const owned = await verifySpotOwnership(spotId)
+  if (!owned) {
     return { success: false, error: "Unauthorized." }
   }
   return uploadSpotImageAction(spotId, formData)
@@ -125,8 +126,8 @@ export async function managerDeleteImageAction(
   imageUrl: string,
   spotId: string
 ): Promise<ActionResult<void>> {
-  const spot = await getManagerSpot()
-  if (!spot || spot.id !== spotId) {
+  const owned = await verifySpotOwnership(spotId)
+  if (!owned) {
     return { success: false, error: "Unauthorized." }
   }
   return deleteSpotImageAction(spotId, imageId, imageUrl)
@@ -136,8 +137,8 @@ export async function managerSetCoverAction(
   spotId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
-  const spot = await getManagerSpot()
-  if (!spot || spot.id !== spotId) {
+  const owned = await verifySpotOwnership(spotId)
+  if (!owned) {
     return { success: false, error: "Unauthorized." }
   }
   return setCoverImageAction(spotId, imageId)

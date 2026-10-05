@@ -31,6 +31,7 @@ interface ScheduleRow {
 }
 
 interface ManagerFeeScheduleProps {
+  spotId: string
   initialSchedules: {
     name: string
     dayType: FeeScheduleDayType
@@ -69,7 +70,7 @@ const EMPTY_ROW: ScheduleRow = {
   isActive: true,
 }
 
-export function ManagerFeeSchedule({ initialSchedules }: ManagerFeeScheduleProps) {
+export function ManagerFeeSchedule({ spotId, initialSchedules }: ManagerFeeScheduleProps) {
   const [isPending, startTransition] = useTransition()
   const [rows, setRows] = useState<ScheduleRow[]>(() => initialSchedules.map(toRow))
   const [savedRows, setSavedRows] = useState<ScheduleRow[]>(() => initialSchedules.map(toRow))
@@ -126,7 +127,7 @@ export function ManagerFeeSchedule({ initialSchedules }: ManagerFeeScheduleProps
     }))
 
     startTransition(async () => {
-      const result = await upsertManagerFeeSchedulesAction(payload)
+      const result = await upsertManagerFeeSchedulesAction(spotId, payload)
       if (!result.success) {
         setError(result.error)
       } else {

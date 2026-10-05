@@ -11,8 +11,13 @@ export const metadata: Metadata = {
   description: "Generate and download QR codes for your tourist spot.",
 }
 
-export default async function ManagerQRCodesPage() {
-  const spot = await getManagerSpot()
+interface ManagerQRCodesPageProps {
+  searchParams: Promise<{ spotId?: string }>
+}
+
+export default async function ManagerQRCodesPage({ searchParams }: ManagerQRCodesPageProps) {
+  const { spotId } = await searchParams
+  const spot = await getManagerSpot(spotId)
 
   if (!spot) {
     return (

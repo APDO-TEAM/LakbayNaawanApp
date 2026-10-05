@@ -31,9 +31,14 @@ export const metadata: Metadata = {
   description: "Download visitor and feedback reports for your assigned spot.",
 }
 
-export default async function ManagerReportsPage() {
+interface ManagerReportsPageProps {
+  searchParams: Promise<{ spotId?: string }>
+}
+
+export default async function ManagerReportsPage({ searchParams }: ManagerReportsPageProps) {
   await requireManager()
-  const spot = await getManagerSpot()
+  const { spotId } = await searchParams
+  const spot = await getManagerSpot(spotId)
 
   if (!spot) {
     return (

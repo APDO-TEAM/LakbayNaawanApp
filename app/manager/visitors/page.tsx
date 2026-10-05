@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 }
 
 interface PageProps {
-  searchParams: Promise<{ search?: string; source?: string; page?: string }>
+  searchParams: Promise<{ search?: string; source?: string; page?: string; spotId?: string }>
 }
 
 const SOURCE_COLORS: Record<string, string> = {
@@ -39,7 +39,7 @@ const SOURCE_COLORS: Record<string, string> = {
 export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
   const params = await searchParams
   const page = Number(params.page ?? "1")
-  const spot = await getManagerSpot()
+  const spot = await getManagerSpot(params.spotId)
 
   if (!spot) {
     return (
@@ -75,7 +75,7 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
         title="Visitor Records"
         description={`${total} log${total !== 1 ? "s" : ""} for ${spot.name}`}
       >
-        <ManualVisitorLogDialog />
+        <ManualVisitorLogDialog spotId={spot.id} />
       </PageHeader>
 
       <div className="flex flex-col sm:flex-row gap-3 mb-4">

@@ -26,8 +26,13 @@ const STATUS_COLORS: Record<string, string> = {
   ARCHIVED: "bg-stone-100 text-stone-600 border-stone-200",
 }
 
-export default async function ManagerSpotPage() {
-  const spotSummary = await getManagerSpot()
+interface ManagerSpotPageProps {
+  searchParams: Promise<{ spotId?: string }>
+}
+
+export default async function ManagerSpotPage({ searchParams }: ManagerSpotPageProps) {
+  const { spotId } = await searchParams
+  const spotSummary = await getManagerSpot(spotId)
 
   if (!spotSummary) {
     return (
@@ -153,10 +158,10 @@ export default async function ManagerSpotPage() {
       <ManagerImageManager spotId={spot.id} images={spot.images} />
 
       {/* Entrance Fee Schedule */}
-      <ManagerFeeSchedule initialSchedules={feeSchedules} />
+      <ManagerFeeSchedule spotId={spot.id} initialSchedules={feeSchedules} />
 
       {/* Cottage Rates */}
-      <ManagerCottageRates initialRates={cottageRates} />
+      <ManagerCottageRates spotId={spot.id} initialRates={cottageRates} />
 
       {/* Edit form */}
       <div>
@@ -165,7 +170,7 @@ export default async function ManagerSpotPage() {
           You can update descriptions, operating hours, contact details, tips, cottage rates, and
           entrance fee schedules. Status and category are managed by the admin.
         </p>
-        <ManagerSpotForm defaultValues={defaultValues} />
+        <ManagerSpotForm spotId={spot.id} defaultValues={defaultValues} />
       </div>
     </div>
   )

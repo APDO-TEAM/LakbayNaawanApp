@@ -12,10 +12,11 @@ interface CottageRateRow {
 }
 
 interface ManagerCottageRatesProps {
+  spotId: string
   initialRates: { id: string; label: string; amount: number; description: string | null }[]
 }
 
-export function ManagerCottageRates({ initialRates }: ManagerCottageRatesProps) {
+export function ManagerCottageRates({ spotId, initialRates }: ManagerCottageRatesProps) {
   const [isPending, startTransition] = useTransition()
   const [count, setCount] = useState(initialRates.length)
   const [error, setError] = useState<string | null>(null)
@@ -81,7 +82,7 @@ export function ManagerCottageRates({ initialRates }: ManagerCottageRatesProps) 
     }))
 
     startTransition(async () => {
-      const result = await upsertManagerCottageRatesAction(payload)
+      const result = await upsertManagerCottageRatesAction(spotId, payload)
       if (!result.success) {
         setError(result.error)
       } else {
