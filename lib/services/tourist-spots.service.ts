@@ -311,13 +311,18 @@ export async function deleteSpot(id: string) {
     prisma.touristSpot.delete({ where: { id } }),
   ])
 
-  // A manager account with no other spot left to manage is orphaned — clean
-  // it up too so it doesn't linger on the Users page. If they still manage
-  // another spot, leave the account alone (this spot's managerId is simply
-  // gone along with the spot itself).
+  // A manager account with no other establishment left to manage is
+  // orphaned — clean it up too so it doesn't linger on the Users page. A
+  // manager can now be linked to spots, dining establishments, and
+  // accommodations at once, so this must check all three before deleting
+  // the account, not just remaining TouristSpots.
   if (spot?.managerId) {
-    const stillManaging = await prisma.touristSpot.count({ where: { managerId: spot.managerId } })
-    if (stillManaging === 0) {
+    const [remainingSpots, remainingDining, remainingAccommodations] = await Promise.all([
+      prisma.touristSpot.count({ where: { managerId: spot.managerId } }),
+      prisma.diningEstablishment.count({ where: { managerId: spot.managerId } }),
+      prisma.accommodation.count({ where: { managerId: spot.managerId } }),
+    ])
+    if (remainingSpots === 0 && remainingDining === 0 && remainingAccommodations === 0) {
       await prisma.user.delete({ where: { id: spot.managerId } }).catch(() => {
         // Best-effort — if this somehow fails, the spot deletion above still succeeded.
       })
