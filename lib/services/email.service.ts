@@ -62,3 +62,83 @@ Sign in at ${loginUrl} and change your password after logging in.
 
   return { sent: true }
 }
+
+export async function sendApplicationApprovedEmail(params: {
+  to: string
+  name: string
+  establishmentName: string
+  hasExistingAccount: boolean
+}) {
+  const transport = getTransport()
+  if (!transport) {
+    console.warn(
+      `[email] SMTP not configured — would have emailed approval notice for "${params.establishmentName}" to ${params.to}`
+    )
+    return { sent: false }
+  }
+
+  const loginUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/admin/login`
+  const accountLine = params.hasExistingAccount
+    ? `It's now linked to your existing manager account — sign in at ${loginUrl} to manage it alongside your other listings.`
+    : `A separate email with your manager login details is on its way.`
+
+  await transport.sendMail({
+    from: FROM_ADDRESS,
+    to: params.to,
+    subject: `Your application for ${params.establishmentName} was approved`,
+    text: `Hi ${params.name},
+
+Good news — your application for "${params.establishmentName}" has been reviewed and approved by the Naawan Tourism Office. It's now live on LakbayNaawan.
+
+${accountLine}
+
+— LakbayNaawan Tourism Office`,
+    html: `
+      <p>Hi ${params.name},</p>
+      <p>Good news — your application for <strong>${params.establishmentName}</strong> has been reviewed and approved by the Naawan Tourism Office. It's now live on LakbayNaawan.</p>
+      <p>${accountLine}</p>
+      <p>— LakbayNaawan Tourism Office</p>
+    `,
+  })
+
+  return { sent: true }
+}
+
+export async function sendApplicationRejectedEmail(params: {
+  to: string
+  name: string
+  establishmentName: string
+  reason: string
+}) {
+  const transport = getTransport()
+  if (!transport) {
+    console.warn(
+      `[email] SMTP not configured — would have emailed rejection notice for "${params.establishmentName}" to ${params.to}`
+    )
+    return { sent: false }
+  }
+
+  await transport.sendMail({
+    from: FROM_ADDRESS,
+    to: params.to,
+    subject: `Update on your application for ${params.establishmentName}`,
+    text: `Hi ${params.name},
+
+Your application for "${params.establishmentName}" was not approved by the Naawan Tourism Office.
+
+Reason: ${params.reason}
+
+If you believe this was a mistake or would like to reapply with updated information, please contact the Tourism Office.
+
+— LakbayNaawan Tourism Office`,
+    html: `
+      <p>Hi ${params.name},</p>
+      <p>Your application for <strong>${params.establishmentName}</strong> was not approved by the Naawan Tourism Office.</p>
+      <p><strong>Reason:</strong> ${params.reason}</p>
+      <p>If you believe this was a mistake or would like to reapply with updated information, please contact the Tourism Office.</p>
+      <p>— LakbayNaawan Tourism Office</p>
+    `,
+  })
+
+  return { sent: true }
+}

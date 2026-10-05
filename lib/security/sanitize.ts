@@ -55,6 +55,50 @@ export function generateSafeFilename(mimeType: string): string {
   return `${randomUUID()}.${ext}`
 }
 
+const ALLOWED_DOCUMENT_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"])
+const ALLOWED_DOCUMENT_EXTENSIONS = new Set([".pdf", ".jpg", ".jpeg", ".png"])
+const MAX_DOCUMENT_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+
+/**
+ * Validate an uploaded business-permit-style document (PDF or photo of a
+ * physical permit) before it's written to private storage.
+ */
+export function validateUploadedDocument(file: File): void {
+  if (!ALLOWED_DOCUMENT_MIME_TYPES.has(file.type)) {
+    throw new Error(`Invalid file type: "${file.type}". Only PDF, JPEG, and PNG files are allowed.`)
+  }
+
+  if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
+    throw new Error(`File is too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Maximum allowed is 10 MB.`)
+  }
+
+  if (file.size === 0) {
+    throw new Error("File is empty.")
+  }
+
+  const originalExt = path.extname(file.name).toLowerCase()
+  if (!ALLOWED_DOCUMENT_EXTENSIONS.has(originalExt)) {
+    throw new Error(`Invalid file extension: "${originalExt}". Only .pdf, .jpg, and .png are allowed.`)
+  }
+
+  const basename = path.basename(file.name)
+  if (basename !== file.name || basename.includes("..") || basename.includes("/")) {
+    throw new Error("Invalid filename.")
+  }
+
+  if (file.name.length > MAX_FILENAME_LENGTH) {
+    throw new Error("Filename is too long.")
+  }
+}
+
+/**
+ * Generate a safe, random filename for a validated document upload.
+ */
+export function generateSafeDocumentFilename(mimeType: string): string {
+  const ext = mimeType === "application/pdf" ? "pdf" : mimeType === "image/png" ? "png" : "jpg"
+  return `${randomUUID()}.${ext}`
+}
+
 /**
  * Strip potentially dangerous characters from a text input.
  * For display purposes — does NOT replace server-side Zod validation.
