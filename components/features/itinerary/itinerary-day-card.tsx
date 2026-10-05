@@ -1,6 +1,6 @@
 "use client"
 
-import { MapPin, Clock, Navigation, Car, CheckCircle2, ChevronDown, Home, Plus, X } from "lucide-react"
+import { MapPin, Clock, Navigation, Car, CheckCircle2, ChevronDown, Home, Plus, X, ArrowUp, ArrowDown, Trash2 } from "lucide-react"
 import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type { GeneratedStop, CottageOption } from "@/lib/services/itinerary.service"
 import { formatCurrency } from "@/lib/utils/format"
@@ -11,6 +11,13 @@ export interface CottageState {
   selectedCottages: Record<string, CottageOption>
   onAddCottage: (spotId: string) => void
   onRemoveCottage: (spotId: string) => void
+}
+
+export interface EditState {
+  onRemoveStop: (spotId: string) => void
+  onMoveStop: (spotId: string, direction: -1 | 1) => void
+  onAddStopClick: (dayNumber: number) => void
+  isRecalculating: boolean
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -164,9 +171,10 @@ interface ExpandedDayProps {
   startingLocation?: string
   onCollapse: () => void
   cottageState?: CottageState
+  editState?: EditState
 }
 
-function ExpandedDay({ dayNumber, totalDays, date, stops, startingLocation, onCollapse, cottageState }: ExpandedDayProps) {
+function ExpandedDay({ dayNumber, totalDays, date, stops, startingLocation, onCollapse, cottageState, editState }: ExpandedDayProps) {
   const themeLabel = getDayThemeLabel(stops)
   const dateStr = getDayDate(date, dayNumber)
   const totalDist = stops.reduce((s, st) => s + (st.distanceFromPreviousKm ?? 0), 0)
@@ -259,7 +267,42 @@ function ExpandedDay({ dayNumber, totalDays, date, stops, startingLocation, onCo
 
                 {/* Right: stop card + optional cottage rental */}
                 <div className="flex-1 min-w-0 pb-4 space-y-2">
-                  <ItineraryStopCard stop={stop} stopNumber={idx + 1} departureTime={departureTime} />
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1 min-w-0">
+                      <ItineraryStopCard stop={stop} stopNumber={idx + 1} departureTime={departureTime} />
+                    </div>
+                    {editState && (
+                      <div className="flex flex-col gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => editState.onMoveStop(stop.spot.id, -1)}
+                          disabled={editState.isRecalculating || idx === 0}
+                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-stone-200 text-stone-500 hover:border-violet-300 hover:text-violet-600 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                          aria-label="Move earlier"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => editState.onMoveStop(stop.spot.id, 1)}
+                          disabled={editState.isRecalculating || isLast}
+                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-stone-200 text-stone-500 hover:border-violet-300 hover:text-violet-600 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                          aria-label="Move later"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => editState.onRemoveStop(stop.spot.id)}
+                          disabled={editState.isRecalculating}
+                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-red-200 text-red-500 hover:bg-red-50 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                          aria-label="Remove destination"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
                   {/* Cottage rental UI (shown for any stop with available cottages) */}
                   {cottageState && stop.availableCottages.length > 0 && (() => {
@@ -374,6 +417,18 @@ function ExpandedDay({ dayNumber, totalDays, date, stops, startingLocation, onCo
           )
         })}
 
+        {editState && (
+          <button
+            type="button"
+            onClick={() => editState.onAddStopClick(dayNumber)}
+            disabled={editState.isRecalculating}
+            className="w-full flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-stone-200 py-3 text-sm font-medium text-stone-500 hover:border-violet-300 hover:text-violet-600 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            Add Destination to Day {dayNumber}
+          </button>
+        )}
+
         {/* Day Summary */}
         <div className="mt-5 rounded-xl bg-stone-50 border border-stone-200 p-4">
           <div className="flex items-center gap-2 mb-3">
@@ -419,6 +474,7 @@ interface ItineraryDayCardProps {
   isExpanded: boolean
   onToggle: () => void
   cottageState?: CottageState
+  editState?: EditState
 }
 
 export function ItineraryDayCard({
@@ -430,6 +486,7 @@ export function ItineraryDayCard({
   isExpanded,
   onToggle,
   cottageState,
+  editState,
 }: ItineraryDayCardProps) {
   if (!isExpanded) {
     return (
@@ -451,6 +508,7 @@ export function ItineraryDayCard({
       startingLocation={startingLocation}
       onCollapse={onToggle}
       cottageState={cottageState}
+      editState={editState}
     />
   )
 }

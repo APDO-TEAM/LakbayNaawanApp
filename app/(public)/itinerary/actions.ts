@@ -1,8 +1,8 @@
 "use server"
 
 import { auth } from "@/lib/auth/auth"
-import { generateItinerary, saveItinerary } from "@/lib/services/itinerary.service"
-import { generateItinerarySchema, saveItinerarySchema } from "@/lib/validations/itinerary.schema"
+import { generateItinerary, saveItinerary, recalculateItinerary, getAddableSpotOptions } from "@/lib/services/itinerary.service"
+import { generateItinerarySchema, saveItinerarySchema, recalculateItinerarySchema } from "@/lib/validations/itinerary.schema"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
 
@@ -16,6 +16,23 @@ export async function generateItineraryAction(
 
   const itinerary = await generateItinerary(parsed.data)
   return { success: true, data: itinerary }
+}
+
+export async function recalculateItineraryAction(
+  formData: unknown
+): Promise<ActionResult<Awaited<ReturnType<typeof recalculateItinerary>>>> {
+  const parsed = recalculateItinerarySchema.safeParse(formData)
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0].message }
+  }
+
+  const itinerary = await recalculateItinerary(parsed.data)
+  return { success: true, data: itinerary }
+}
+
+export async function getAddableSpotsAction(): Promise<ActionResult<Awaited<ReturnType<typeof getAddableSpotOptions>>>> {
+  const spots = await getAddableSpotOptions()
+  return { success: true, data: spots }
 }
 
 export async function saveItineraryAction(

@@ -48,6 +48,24 @@ export type ThemeInput = z.infer<typeof themeSchema>
 export const generateItinerarySchema = tripDetailsSchema.merge(themeSchema)
 export type GenerateItineraryInput = z.infer<typeof generateItinerarySchema>
 
+// Re-prices and re-times a tourist-edited stop sequence (after add/remove/
+// reorder) without re-running the AI selection algorithm — the tourist has
+// already chosen the destinations and order, so this only recomputes route
+// distance/time/fees and the resulting budget totals for that exact sequence.
+export const recalculateItinerarySchema = z.object({
+  tripDetails: generateItinerarySchema,
+  arrangement: z
+    .array(
+      z.object({
+        spotId: z.string().min(1),
+        dayNumber: z.number().int().min(1),
+        order: z.number().int().min(1),
+      })
+    )
+    .min(1, "At least one destination is required"),
+})
+export type RecalculateItineraryInput = z.infer<typeof recalculateItinerarySchema>
+
 export const saveItinerarySchema = z.object({
   name: z.string().min(2, "Name is required").max(120).default("My Naawan Trip"),
   tripDetails: tripDetailsSchema,

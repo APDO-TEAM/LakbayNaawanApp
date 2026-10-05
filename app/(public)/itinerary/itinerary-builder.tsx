@@ -199,9 +199,10 @@ export function ItineraryBuilder() {
         </div>
       )}
 
-      {step === "result" && itinerary && !isPending && (
+      {step === "result" && itinerary && tripDetails && !isPending && (
         <GeneratedItineraryView
           itinerary={itinerary}
+          tripDetails={tripDetails}
           onStartOver={handleStartOver}
         />
       )}

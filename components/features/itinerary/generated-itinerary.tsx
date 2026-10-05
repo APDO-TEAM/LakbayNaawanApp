@@ -25,12 +25,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ItineraryDayCard, DayTabs } from "./itinerary-day-card"
-import type { CottageState } from "./itinerary-day-card"
+import type { CottageState, EditState } from "./itinerary-day-card"
 import { ItineraryMapPreview } from "./itinerary-map-preview"
+import { AddStopDialog } from "./add-stop-dialog"
 import { THEMES } from "./theme-selector"
 import type { GeneratedItinerary, GeneratedStop, CottageOption } from "@/lib/services/itinerary.service"
 import type { BudgetStatus } from "@prisma/client"
-import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
+import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
+import { saveItineraryAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
@@ -38,6 +40,7 @@ type ThemeItem = (typeof THEMES)[number]
 
 interface GeneratedItineraryViewProps {
   itinerary: GeneratedItinerary
+  tripDetails: TripDetailsInput
   onStartOver: () => void
 }
 
@@ -49,10 +52,15 @@ function formatTravelTime(minutes: number): string {
 }
 
 export function GeneratedItineraryView({
-  itinerary,
+  itinerary: initialItinerary,
+  tripDetails,
   onStartOver,
 }: GeneratedItineraryViewProps) {
   const [isPending, startTransition] = useTransition()
+  const [itinerary, setItinerary] = useState(initialItinerary)
+  const [isRecalculating, startRecalculate] = useTransition()
+  const [recalcError, setRecalcError] = useState<string | null>(null)
+  const [addStopDay, setAddStopDay] = useState<number | null>(null)
   const [saveOpen, setSaveOpen] = useState(false)
   const [itineraryName, setItineraryName] = useState("My Naawan Trip")
   const [saved, setSaved] = useState<{ id: string; shareToken: string } | null>(null)
@@ -62,6 +70,67 @@ export function GeneratedItineraryView({
   const [selectedDay, setSelectedDay] = useState(1)
   const [savingImage, setSavingImage] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
+
+  // Builds the current on-screen arrangement and asks the server to re-price
+  // and re-time it — used after every add/remove/reorder so route distance,
+  // transport fares, arrival times, and the budget total all stay accurate
+  // for the tourist's edited sequence rather than the originally generated one.
+  function recalculate(nextStops: { spotId: string; dayNumber: number; order: number }[]) {
+    setRecalcError(null)
+    startRecalculate(async () => {
+      const result = await recalculateItineraryAction({
+        tripDetails: { ...tripDetails, budget: budgetOverride, theme: itinerary.theme },
+        arrangement: nextStops,
+      })
+      if (!result.success) {
+        setRecalcError(result.error)
+        return
+      }
+      setItinerary(result.data)
+    })
+  }
+
+  function currentArrangement() {
+    return itinerary.stops.map((s) => ({ spotId: s.spot.id, dayNumber: s.dayNumber, order: s.order }))
+  }
+
+  function handleRemoveStop(spotId: string) {
+    recalculate(currentArrangement().filter((s) => s.spotId !== spotId))
+  }
+
+  function handleMoveStop(spotId: string, direction: -1 | 1) {
+    const dayStops = itinerary.stops.filter((s) => s.spot.id === spotId)
+    if (dayStops.length === 0) return
+    const dayNumber = dayStops[0].dayNumber
+    const sameDay = [...itinerary.stops.filter((s) => s.dayNumber === dayNumber)].sort((a, b) => a.order - b.order)
+    const idx = sameDay.findIndex((s) => s.spot.id === spotId)
+    const targetIdx = idx + direction
+    if (targetIdx < 0 || targetIdx >= sameDay.length) return
+    ;[sameDay[idx], sameDay[targetIdx]] = [sameDay[targetIdx], sameDay[idx]]
+
+    const arrangement = currentArrangement()
+    const reordered = arrangement.filter((s) => s.dayNumber !== dayNumber)
+    sameDay.forEach((s, i) => reordered.push({ spotId: s.spot.id, dayNumber, order: i + 1 }))
+    recalculate(reordered)
+  }
+
+  function handleAddStop(spotId: string) {
+    const day = addStopDay ?? selectedDay
+    const existingDayCount = itinerary.stops.filter((s) => s.dayNumber === day).length
+    const arrangement = [
+      ...currentArrangement(),
+      { spotId, dayNumber: day, order: existingDayCount + 1 },
+    ]
+    setAddStopDay(null)
+    recalculate(arrangement)
+  }
+
+  const editState: EditState = {
+    onRemoveStop: handleRemoveStop,
+    onMoveStop: handleMoveStop,
+    onAddStopClick: (day) => setAddStopDay(day),
+    isRecalculating,
+  }
 
   // Cottage rental state
   const [selectedCottages, setSelectedCottages] = useState<Record<string, CottageOption>>({})
@@ -78,7 +147,12 @@ export function GeneratedItineraryView({
   const [budgetDraft, setBudgetDraft] = useState(String(itinerary.budget))
 
   const cottageModalStop = itinerary.stops.find((s) => s.spot.id === cottageModalSpotId)
-  const cottageTotal = Object.values(selectedCottages).reduce((sum, c) => sum + c.ratePerDay * itinerary.numberOfDays, 0)
+  // Only count cottage selections for stops still in the itinerary — a stop
+  // removed via editing takes its cottage choice with it.
+  const currentStopIds = new Set(itinerary.stops.map((s) => s.spot.id))
+  const cottageTotal = Object.entries(selectedCottages)
+    .filter(([spotId]) => currentStopIds.has(spotId))
+    .reduce((sum, [, c]) => sum + c.ratePerDay * itinerary.numberOfDays, 0)
   const anyCottageAvailable = itinerary.stops.some((s) => s.availableCottages.length > 0)
 
   function openCottageModal(spotId: string) {
@@ -465,10 +539,24 @@ export function GeneratedItineraryView({
 
           {/* 3. Destination Timeline */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">3</span>
-              <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Destination Timeline (by Day)</h3>
+            <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">3</span>
+                <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Destination Timeline (by Day)</h3>
+              </div>
+              {isRecalculating && (
+                <span className="flex items-center gap-1.5 text-xs font-medium text-violet-600">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Updating route &amp; budget…
+                </span>
+              )}
             </div>
+            {recalcError && (
+              <div className="mx-5 mt-3 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs text-red-700">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                {recalcError}
+              </div>
+            )}
             <div className="p-5 space-y-3">
               {/* Day tabs */}
               {itinerary.numberOfDays > 1 && (
@@ -492,6 +580,7 @@ export function GeneratedItineraryView({
                     isExpanded={selectedDay === dayNum}
                     onToggle={() => setSelectedDay(selectedDay === dayNum ? (dayNum > 1 ? dayNum - 1 : dayNum + 1) : dayNum)}
                     cottageState={cottageState}
+                    editState={editState}
                   />
                 ))}
               </div>
@@ -1143,6 +1232,14 @@ export function GeneratedItineraryView({
           </div>
         </DialogContent>
       </Dialog>
+
+      <AddStopDialog
+        open={addStopDay !== null}
+        dayNumber={addStopDay ?? selectedDay}
+        excludeSpotIds={itinerary.stops.map((s) => s.spot.id)}
+        onClose={() => setAddStopDay(null)}
+        onSelect={handleAddStop}
+      />
     </div>
   )
 }

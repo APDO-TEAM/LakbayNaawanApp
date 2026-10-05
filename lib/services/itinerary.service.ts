@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
-import type { GenerateItineraryInput, SaveItineraryInput } from "@/lib/validations/itinerary.schema"
+import type { GenerateItineraryInput, SaveItineraryInput, RecalculateItineraryInput } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
 import { resolveEffectiveSchedule } from "@/lib/services/fee-schedule.service"
@@ -1105,6 +1105,237 @@ export async function generateItinerary(
     hasOwnVehicle: input.hasOwnVehicle,
     includeCottage: input.includeCottage ?? false,
     includeAccommodation: input.includeAccommodation ?? false,
+    stops: generatedStops,
+    totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
+    totalTransportCost: Math.round(totalTransportCost * 100) / 100,
+    totalMealCost: Math.round(totalMealCost * 100) / 100,
+    totalAccommodationCost: Math.round(totalAccommodationCost * 100) / 100,
+    totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
+    confirmedCost: Math.round(confirmedCost * 100) / 100,
+    estimatedCost: Math.round(estimatedCost * 100) / 100,
+    totalTripDistanceKm,
+    otherExpenses,
+    budgetStatus,
+    generationNotes: notes,
+    recommendedDining,
+    recommendedAccommodation,
+  }
+}
+
+// ─── Recalculate an edited itinerary ─────────────────────────────────────────
+
+// Published spots not tied to the Naawan Bus Terminal hub row — the picker
+// a tourist uses to add a destination to an in-progress edit.
+export async function getAddableSpotOptions() {
+  return prisma.touristSpot.findMany({
+    where: { status: "PUBLISHED", slug: { not: NAAWAN_BUS_TERMINAL_SLUG } },
+    select: {
+      id: true, name: true, shortDesc: true, coverImage: true,
+      category: { select: { name: true, color: true } },
+    },
+    orderBy: { name: "asc" },
+  })
+}
+
+export async function recalculateItinerary(input: RecalculateItineraryInput): Promise<GeneratedItinerary> {
+  const { tripDetails, arrangement } = input
+  const notes: string[] = []
+  const groupSize = tripDetails.adultCount + tripDetails.childCount + tripDetails.seniorCount
+
+  const spotIds = [...new Set(arrangement.map((a) => a.spotId))]
+  const rawSpots = await prisma.touristSpot.findMany({
+    where: { id: { in: spotIds } },
+    select: {
+      id: true, name: true, slug: true, shortDesc: true,
+      coverImage: true, address: true, barangay: true,
+      lat: true, lng: true,
+      adultFee: true, childFee: true, seniorFee: true, entryFee: true,
+      openingTime: true, closingTime: true,
+      safetyNotes: true, travelTips: true,
+      category: { select: { id: true, name: true, color: true, icon: true } },
+      activities: { select: { id: true, name: true } },
+    },
+  })
+  const spotsById = new Map(rawSpots.map((s) => [s.id, s as ItinerarySpot]))
+
+  const generatedAt = new Date()
+  const scheduleRows = await prisma.entranceFeeSchedule.findMany({
+    where: { spotId: { in: spotIds }, isActive: true },
+    select: { spotId: true, dayType: true, startTime: true, endTime: true, isActive: true, adultFee: true, childFee: true, seniorFee: true },
+  })
+  const schedulesBySpotId = new Map<string, EntranceSchedule[]>()
+  for (const s of scheduleRows) {
+    const list = schedulesBySpotId.get(s.spotId) ?? []
+    list.push(s)
+    schedulesBySpotId.set(s.spotId, list)
+  }
+
+  const cottageKeywordsAll = ["cottage", "room", "hut", "kubo"]
+  const allCottageRateRows = await prisma.fareRate.findMany({
+    where: {
+      spotId: { in: spotIds },
+      isActive: true,
+      OR: cottageKeywordsAll.map((k) => ({ label: { contains: k, mode: "insensitive" as const } })),
+    },
+    select: { id: true, spotId: true, label: true, amount: true, description: true },
+  })
+  const cottagesBySpotId: Record<string, CottageOption[]> = {}
+  for (const r of allCottageRateRows) {
+    if (!cottagesBySpotId[r.spotId]) cottagesBySpotId[r.spotId] = []
+    cottagesBySpotId[r.spotId].push({ id: r.id, label: r.label, description: r.description ?? null, ratePerDay: r.amount })
+  }
+
+  const hubSpot = await prisma.touristSpot.findFirst({
+    where: { slug: NAAWAN_BUS_TERMINAL_SLUG },
+    select: { id: true, name: true, lat: true, lng: true },
+  })
+
+  const routeLookupIds = hubSpot ? [...spotIds, hubSpot.id] : spotIds
+  const routeRows = await prisma.transportRoute.findMany({
+    where: { isActive: true, fromSpotId: { in: routeLookupIds }, toSpotId: { in: routeLookupIds } },
+    select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true },
+  })
+  const routesByPair = new Map<string, { fare: number; transportType: TransportType }[]>()
+  for (const r of routeRows) {
+    const key = [r.fromSpotId, r.toSpotId].sort().join("|")
+    const list = routesByPair.get(key) ?? []
+    list.push({ fare: r.fare, transportType: r.transportType })
+    routesByPair.set(key, list)
+  }
+
+  const dailyStartTime = "08:00"
+  const stopDuration = tripDetails.pace === "PACKED" ? 90 : tripDetails.pace === "RELAXED" ? 150 : 120
+  const travelBuffer = 30
+  const preferredTransport = (tripDetails.preferredTransport as TransportType | undefined) ?? null
+  const startedFromHub = tripDetails.startingLat == null && tripDetails.startingLng == null && !!hubSpot
+
+  const byDay = new Map<number, typeof arrangement>()
+  for (const a of [...arrangement].sort((x, y) => x.order - y.order)) {
+    if (!spotsById.has(a.spotId)) continue // defensively skip ids that no longer resolve to a spot
+    const list = byDay.get(a.dayNumber) ?? []
+    list.push(a)
+    byDay.set(a.dayNumber, list)
+  }
+
+  const generatedStops: GeneratedStop[] = []
+  let totalEntranceCost = 0
+  let totalTransportCost = 0
+
+  for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
+    let dayTime = dailyStartTime
+    let curLat = tripDetails.startingLat ?? hubSpot?.lat ?? null
+    let curLng = tripDetails.startingLng ?? hubSpot?.lng ?? null
+    let curSpotId: string | null = null
+    let curSpotName = hubSpot?.name ?? tripDetails.startingLocation
+
+    const dayItems = byDay.get(day)!
+    dayItems.forEach((item, idx) => {
+      const spot = spotsById.get(item.spotId)!
+
+      if (!isOpenAt(spot, dayTime)) {
+        notes.push(`"${spot.name}" may be closed at its estimated arrival time (${formatTime12(dayTime)}) on Day ${day} — you may want to reorder it.`)
+      }
+
+      const fees = resolveEntranceFees(spot, schedulesBySpotId.get(spot.id), generatedAt)
+      const entrance =
+        fees.adultFeeVal * tripDetails.adultCount + fees.childFeeVal * tripDetails.childCount + fees.seniorFeeVal * tripDetails.seniorCount
+
+      let transportCost = 0
+      let distanceKm: number | null = null
+      const transportFromLabel = curSpotName
+      if (!tripDetails.hasOwnVehicle) {
+        const result = curSpotId
+          ? resolveLegTransport(curSpotId, spot.id, curLat!, curLng!, spot.lat, spot.lng, preferredTransport, routesByPair, curSpotName, spot.name, notes)
+          : startedFromHub && hubSpot
+            ? resolveLegTransport(hubSpot.id, spot.id, hubSpot.lat, hubSpot.lng, spot.lat, spot.lng, preferredTransport, routesByPair, hubSpot.name, spot.name, notes)
+            : estimateStartingLegCost(curLat, curLng, spot.lat, spot.lng, preferredTransport, notes)
+        transportCost = result.cost
+        distanceKm = result.distanceKm
+      } else {
+        distanceKm = curLat != null && curLng != null ? Math.round(haversineKm(curLat, curLng, spot.lat, spot.lng) * 10) / 10 : null
+      }
+
+      totalEntranceCost += entrance
+      totalTransportCost += transportCost
+
+      generatedStops.push({
+        spot,
+        dayNumber: day,
+        order: idx + 1,
+        estimatedArrivalTime: formatTime12(dayTime),
+        estimatedDurationMinutes: stopDuration,
+        entranceCost: entrance,
+        adultFeeApplied: fees.adultFeeVal,
+        childFeeApplied: fees.childFeeVal,
+        seniorFeeApplied: fees.seniorFeeVal,
+        transportCostFromPrevious: transportCost,
+        transportFromLabel,
+        distanceFromPreviousKm: distanceKm,
+        notes: spot.travelTips ?? null,
+        availableCottages: cottagesBySpotId[spot.id] ?? [],
+      })
+
+      dayTime = addMinutes(dayTime, stopDuration + travelBuffer)
+      curLat = spot.lat
+      curLng = spot.lng
+      curSpotId = spot.id
+      curSpotName = spot.name
+    })
+  }
+
+  const recommendedDining = tripDetails.includeMeals
+    ? await generateDiningRecommendations(
+        generatedStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
+        tripDetails.numberOfDays,
+        groupSize,
+        tripDetails.budget
+      )
+    : []
+  const totalMealCost = recommendedDining.reduce((sum, d) => sum + d.estimatedCostPerPerson * groupSize, 0)
+
+  const numberOfNights = Math.max(1, tripDetails.numberOfDays - 1)
+  const recommendedAccommodation = tripDetails.includeAccommodation
+    ? await selectAccommodationRecommendation(tripDetails.budget, groupSize, numberOfNights)
+    : null
+  const totalAccommodationCost = recommendedAccommodation?.totalCost ?? 0
+
+  const totalTripDistanceKm = Math.round(
+    generatedStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0) * 10
+  ) / 10
+
+  if (tripDetails.hasOwnVehicle) {
+    notes.push("Transport costs excluded — tourist has own vehicle.")
+  }
+
+  const confirmedCost = totalEntranceCost + totalTransportCost
+  const estimatedCost = totalMealCost + totalAccommodationCost
+  const totalEstimatedCost = confirmedCost + estimatedCost
+  const budgetRatio = totalEstimatedCost / tripDetails.budget
+  const budgetStatus: BudgetStatus =
+    budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
+
+  if (budgetStatus === "OVER_BUDGET") {
+    notes.push(
+      `Total estimated cost (₱${totalEstimatedCost.toLocaleString()}) exceeds your budget of ₱${tripDetails.budget.toLocaleString()}.`
+    )
+  }
+
+  const otherExpenses = { parking: 100, souvenirs: 120, contingency: 100, total: 320 }
+
+  return {
+    theme: tripDetails.theme as ItineraryTheme,
+    startDate: tripDetails.startDate,
+    startingLocation: tripDetails.startingLocation,
+    numberOfDays: tripDetails.numberOfDays,
+    groupSize,
+    adultCount: tripDetails.adultCount,
+    childCount: tripDetails.childCount,
+    seniorCount: tripDetails.seniorCount,
+    pace: tripDetails.pace,
+    budget: tripDetails.budget,
+    hasOwnVehicle: tripDetails.hasOwnVehicle,
+    includeCottage: tripDetails.includeCottage ?? false,
+    includeAccommodation: tripDetails.includeAccommodation ?? false,
     stops: generatedStops,
     totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
     totalTransportCost: Math.round(totalTransportCost * 100) / 100,
