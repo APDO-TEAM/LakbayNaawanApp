@@ -70,6 +70,21 @@ async function main() {
 
   console.log(`✅ ${activities.length} activities created`)
 
+  // Dining food-type/dietary categories (capstone revision 3.4's required list)
+  const diningTags = await Promise.all([
+    prisma.diningTag.upsert({ where: { name: "Filipino Cuisine" }, update: {}, create: { name: "Filipino Cuisine", slug: "filipino-cuisine", icon: "UtensilsCrossed" } }),
+    prisma.diningTag.upsert({ where: { name: "Seafood" }, update: {}, create: { name: "Seafood", slug: "seafood", icon: "Fish" } }),
+    prisma.diningTag.upsert({ where: { name: "Local Cuisine" }, update: {}, create: { name: "Local Cuisine", slug: "local-cuisine", icon: "ChefHat" } }),
+    prisma.diningTag.upsert({ where: { name: "Fast Food" }, update: {}, create: { name: "Fast Food", slug: "fast-food", icon: "Sandwich" } }),
+    prisma.diningTag.upsert({ where: { name: "Café" }, update: {}, create: { name: "Café", slug: "cafe", icon: "Coffee" } }),
+    prisma.diningTag.upsert({ where: { name: "Vegan-Friendly" }, update: {}, create: { name: "Vegan-Friendly", slug: "vegan-friendly", icon: "Leaf" } }),
+    prisma.diningTag.upsert({ where: { name: "Vegetarian-Friendly" }, update: {}, create: { name: "Vegetarian-Friendly", slug: "vegetarian-friendly", icon: "Salad" } }),
+    prisma.diningTag.upsert({ where: { name: "No-Pork Options" }, update: {}, create: { name: "No-Pork Options", slug: "no-pork-options", icon: "Ban" } }),
+    prisma.diningTag.upsert({ where: { name: "Halal" }, update: {}, create: { name: "Halal", slug: "halal", icon: "BadgeCheck" } }),
+  ])
+
+  console.log(`✅ ${diningTags.length} dining tags created`)
+
   // Users
   const adminPassword = await hash("Admin123!", 12)
   const managerPassword = await hash("Manager123!", 12)
