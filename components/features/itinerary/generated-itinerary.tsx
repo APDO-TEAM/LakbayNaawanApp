@@ -132,6 +132,13 @@ export function GeneratedItineraryView({
     stopsByDay[stop.dayNumber].push(stop)
   }
 
+  // Group dining recommendations by day
+  const diningByDay: Record<number, typeof itinerary.recommendedDining> = {}
+  for (const d of itinerary.recommendedDining) {
+    if (!diningByDay[d.dayNumber]) diningByDay[d.dayNumber] = []
+    diningByDay[d.dayNumber].push(d)
+  }
+
   const totalDestinations = itinerary.stops.length
   const totalTravelMinutes = itinerary.stops.reduce((sum, s) => {
     const km = s.distanceFromPreviousKm
@@ -186,6 +193,7 @@ export function GeneratedItineraryView({
         totalEntranceCost: itinerary.totalEntranceCost,
         totalTransportCost: itinerary.totalTransportCost,
         totalMealCost: itinerary.totalMealCost,
+        totalAccommodationCost: itinerary.totalAccommodationCost,
         totalEstimatedCost: finalTotal,
         budgetStatus: finalBudgetStatus,
         generationNotes:
@@ -498,65 +506,129 @@ export function GeneratedItineraryView({
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">4</span>
                   <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Recommended Dining</h3>
                 </div>
-                <span className="text-xs bg-stone-100 text-stone-500 font-medium rounded-full px-2.5 py-0.5">
-                  Not included in budget
+                <span className="text-xs bg-amber-100 text-amber-700 font-medium rounded-full px-2.5 py-0.5">
+                  Estimated — included in budget
                 </span>
               </div>
 
-              <div className="p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {itinerary.recommendedDining.map((d) => (
-                    <div key={d.meal} className="rounded-2xl border border-stone-100 overflow-hidden bg-stone-50">
-                      {/* Meal tag */}
-                      <div className={cn(
-                        "px-3 py-2 flex items-center justify-between",
-                        d.meal === "Breakfast" ? "bg-amber-50 border-b border-amber-100" :
-                        d.meal === "Lunch" ? "bg-orange-50 border-b border-orange-100" :
-                        "bg-violet-50 border-b border-violet-100"
-                      )}>
-                        <span className={cn(
-                          "text-xs font-bold rounded-full px-2 py-0.5",
-                          d.meal === "Breakfast" ? "bg-amber-200 text-amber-800" :
-                          d.meal === "Lunch" ? "bg-orange-200 text-orange-800" :
-                          "bg-violet-200 text-violet-800"
-                        )}>{d.meal}</span>
-                        <div className="flex gap-0.5">
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <span key={i} className="text-amber-400 text-[10px]">★</span>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Image placeholder */}
-                      <div className="h-20 bg-gradient-to-br from-stone-100 to-stone-200 flex items-center justify-center">
-                        <UtensilsCrossed className="h-8 w-8 text-stone-300" />
-                      </div>
-
-                      <div className="p-3 space-y-2">
-                        <div>
-                          <p className="font-bold text-stone-900 text-sm leading-tight">{d.name}</p>
-                          <p className="text-xs text-stone-500">{d.cuisine}</p>
-                          <p className="text-xs text-stone-600 leading-relaxed mt-1">{d.description}</p>
-                        </div>
-
-                        <div className="space-y-1 text-xs">
-                          <div className="flex items-center justify-between text-stone-500">
-                            <span>Best Time</span>
-                            <span className="font-semibold text-stone-700">{d.bestTime}</span>
+              <div className="p-5 space-y-6">
+                {Object.keys(diningByDay).map(Number).sort((a, b) => a - b).map((dayNum) => (
+                  <div key={dayNum}>
+                    {itinerary.numberOfDays > 1 && (
+                      <p className="text-xs font-bold text-stone-500 uppercase tracking-wide mb-2">Day {dayNum}</p>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      {diningByDay[dayNum].map((d, i) => (
+                        <div key={`${dayNum}-${d.meal}-${i}`} className="rounded-2xl border border-stone-100 overflow-hidden bg-stone-50">
+                          {/* Meal tag */}
+                          <div className={cn(
+                            "px-3 py-2 flex items-center justify-between",
+                            d.meal === "Breakfast" ? "bg-amber-50 border-b border-amber-100" :
+                            d.meal === "Lunch" ? "bg-orange-50 border-b border-orange-100" :
+                            "bg-violet-50 border-b border-violet-100"
+                          )}>
+                            <span className={cn(
+                              "text-xs font-bold rounded-full px-2 py-0.5",
+                              d.meal === "Breakfast" ? "bg-amber-200 text-amber-800" :
+                              d.meal === "Lunch" ? "bg-orange-200 text-orange-800" :
+                              "bg-violet-200 text-violet-800"
+                            )}>{d.meal}</span>
                           </div>
-                          <div className="flex items-center justify-between text-stone-500">
-                            <span>Price Range</span>
-                            <span className="font-semibold text-stone-700">{d.priceRange}</span>
+
+                          {d.coverImage ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={d.coverImage} alt={d.name} className="h-20 w-full object-cover" />
+                          ) : (
+                            <div className="h-20 bg-gradient-to-br from-stone-100 to-stone-200 flex items-center justify-center">
+                              <UtensilsCrossed className="h-8 w-8 text-stone-300" />
+                            </div>
+                          )}
+
+                          <div className="p-3 space-y-2">
+                            <div>
+                              <p className="font-bold text-stone-900 text-sm leading-tight">{d.name}</p>
+                              <p className="text-xs text-stone-500">{d.cuisine}</p>
+                              <p className="text-xs text-stone-600 leading-relaxed mt-1">{d.description}</p>
+                              {d.address && <p className="text-[10px] text-stone-400 mt-1">{d.address}</p>}
+                            </div>
+
+                            <div className="space-y-1 text-xs">
+                              <div className="flex items-center justify-between text-stone-500">
+                                <span>Best Time</span>
+                                <span className="font-semibold text-stone-700">{d.bestTime}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-stone-500">
+                                <span>Price Range</span>
+                                <span className="font-semibold text-stone-700">{d.priceRange}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-stone-500">
+                                <span>Est. Cost / Person</span>
+                                <span className="font-semibold text-amber-700">{formatCurrency(d.estimatedCostPerPerson)}</span>
+                              </div>
+                            </div>
+                            {d.menuImage && (
+                              <a href={d.menuImage} target="_blank" rel="noopener noreferrer" className="block text-[10px] text-sky-600 hover:underline">
+                                View menu photo
+                              </a>
+                            )}
+                            {d.slug && (
+                              <Link href={`/dining/${d.slug}`} className="block text-[10px] text-emerald-700 hover:underline">
+                                View dining page
+                              </Link>
+                            )}
                           </div>
                         </div>
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
 
                 <p className="text-xs text-stone-400 text-center">
-                  Meal costs are not included in the estimated budget — prices vary by order and restaurant.
+                  Meal costs are estimates based on average menu prices — actual spending may vary by order and restaurant.
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* 4b. Recommended Accommodation */}
+          {itinerary.recommendedAccommodation && (
+            <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+              <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Home className="h-4 w-4 text-sky-600" />
+                  <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Recommended Accommodation</h3>
+                </div>
+                <span className="text-xs bg-amber-100 text-amber-700 font-medium rounded-full px-2.5 py-0.5">
+                  Estimated — included in budget
+                </span>
+              </div>
+              <div className="p-5 flex flex-col sm:flex-row gap-4">
+                <div className="relative h-32 sm:w-48 shrink-0 rounded-xl overflow-hidden bg-stone-100">
+                  {itinerary.recommendedAccommodation.coverImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={itinerary.recommendedAccommodation.coverImage} alt={itinerary.recommendedAccommodation.name} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Home className="h-8 w-8 text-stone-300" />
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 space-y-1.5">
+                  <p className="font-bold text-stone-900">{itinerary.recommendedAccommodation.name}</p>
+                  <p className="text-xs text-stone-500">{itinerary.recommendedAccommodation.address}</p>
+                  <p className="text-xs text-stone-600">{itinerary.recommendedAccommodation.shortDesc}</p>
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500 pt-1">
+                    <span>{itinerary.recommendedAccommodation.roomTypeName}</span>
+                    <span>{formatCurrency(itinerary.recommendedAccommodation.pricePerNight)}/night</span>
+                    <span>{itinerary.recommendedAccommodation.numberOfNights} night{itinerary.recommendedAccommodation.numberOfNights !== 1 ? "s" : ""}</span>
+                  </div>
+                  <p className="text-sm font-bold text-amber-700 pt-1">
+                    Total: {formatCurrency(itinerary.recommendedAccommodation.totalCost)}
+                  </p>
+                  <Link href={`/accommodations/${itinerary.recommendedAccommodation.slug}`} className="inline-block text-xs text-emerald-700 hover:underline">
+                    View accommodation page
+                  </Link>
+                </div>
               </div>
             </div>
           )}
@@ -622,6 +694,7 @@ export function GeneratedItineraryView({
                   <div className="flex items-center gap-1.5">
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-orange-700 text-[10px] font-bold">A</span>
                     <span className="text-xs font-bold text-stone-700">Entrance Fees</span>
+                    <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
                   </div>
                   <span className="text-xs font-bold text-orange-600">{formatCurrency(itinerary.totalEntranceCost)}</span>
                 </div>
@@ -699,6 +772,7 @@ export function GeneratedItineraryView({
                   <div className="flex items-center gap-1.5">
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">C</span>
                     <span className="text-xs font-bold text-stone-700">Transportation</span>
+                    <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
                   </div>
                   <span className="text-xs font-bold text-blue-600">
                     {itinerary.hasOwnVehicle ? "₱0" : formatCurrency(itinerary.totalTransportCost)}
@@ -720,7 +794,7 @@ export function GeneratedItineraryView({
                 </div>
               </div>
 
-              {/* Meals — informational only, no cost added to the total */}
+              {/* Meals — estimated from average menu prices, now counted in the total */}
               {itinerary.recommendedDining.length > 0 && (
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-1">
@@ -729,12 +803,31 @@ export function GeneratedItineraryView({
                         <UtensilsCrossed className="h-3 w-3 text-emerald-700" />
                       </span>
                       <span className="text-xs font-bold text-stone-700">Meals</span>
-                      <span className="text-[10px] text-stone-400">(Not Included)</span>
+                      <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
                     </div>
-                    <span className="text-xs font-bold text-amber-600">Not included</span>
+                    <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalMealCost)}</span>
                   </div>
                   <p className="text-xs text-stone-500 pl-6">
-                    Meal costs are not included in the estimated budget.
+                    Based on average menu prices for {itinerary.recommendedDining.length} meal{itinerary.recommendedDining.length !== 1 ? "s" : ""} × {itinerary.groupSize} traveler{itinerary.groupSize !== 1 ? "s" : ""} — actual spending may vary.
+                  </p>
+                </div>
+              )}
+
+              {/* Accommodation — estimated, only shown when overnight stay was requested */}
+              {itinerary.recommendedAccommodation && (
+                <div className="border-t border-stone-100 pt-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-100">
+                        <Home className="h-3 w-3 text-sky-700" />
+                      </span>
+                      <span className="text-xs font-bold text-stone-700">Accommodation</span>
+                      <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
+                    </div>
+                    <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalAccommodationCost)}</span>
+                  </div>
+                  <p className="text-xs text-stone-500 pl-6">
+                    {itinerary.recommendedAccommodation.name} — {itinerary.recommendedAccommodation.roomTypeName} × {itinerary.recommendedAccommodation.numberOfNights} night{itinerary.recommendedAccommodation.numberOfNights !== 1 ? "s" : ""}
                   </p>
                 </div>
               )}
@@ -745,7 +838,7 @@ export function GeneratedItineraryView({
                   <div className="flex items-center gap-1.5">
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">D</span>
                     <span className="text-xs font-bold text-stone-700">Other Expenses</span>
-                    <span className="text-[10px] text-stone-400">(Optional)</span>
+                    <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
                   </div>
                   <span className="text-xs font-bold text-stone-600">{formatCurrency(itinerary.otherExpenses.total)}</span>
                 </div>
@@ -767,6 +860,22 @@ export function GeneratedItineraryView({
                     <span>{formatCurrency(itinerary.otherExpenses.total)}</span>
                   </div>
                 </div>
+              </div>
+
+              {/* Confirmed vs Estimated split */}
+              <div className="border-t border-stone-100 pt-3 flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-stone-500">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Confirmed (fees &amp; fares)
+                </span>
+                <span className="font-semibold text-stone-700">{formatCurrency(itinerary.confirmedCost)}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-stone-500">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  Estimated (meals, stay &amp; extras)
+                </span>
+                <span className="font-semibold text-stone-700">{formatCurrency(itinerary.estimatedCost + itinerary.otherExpenses.total + cottageTotal)}</span>
               </div>
 
               {/* Grand Total */}

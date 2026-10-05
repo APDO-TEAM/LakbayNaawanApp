@@ -35,6 +35,7 @@ function TripSummarySidebar({
   budget,
   includeMeals,
   includeCottage,
+  includeAccommodation,
   hasOwnVehicle,
 }: {
   startDate?: string
@@ -45,6 +46,7 @@ function TripSummarySidebar({
   budget: number
   includeMeals: boolean
   includeCottage: boolean
+  includeAccommodation: boolean
   hasOwnVehicle: boolean
 }) {
   const totalTravelers = adultCount + childCount + seniorCount
@@ -76,6 +78,7 @@ function TripSummarySidebar({
             { icon: <UtensilsCrossed className="h-3.5 w-3.5 text-violet-400" />, label: "Meal Suggestions", value: includeMeals ? "Yes" : "No" },
             { icon: <Car className="h-3.5 w-3.5 text-violet-400" />, label: "Transport", value: transportLabel },
             { icon: <Home className="h-3.5 w-3.5 text-violet-400" />, label: "Cottage Recommendation", value: includeCottage ? "Enabled" : "Disabled" },
+            { icon: <Home className="h-3.5 w-3.5 text-violet-400" />, label: "Overnight Stay", value: includeAccommodation ? "Enabled" : "Disabled" },
           ].map(({ icon, label, value }) => (
             <div key={label} className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs text-stone-500">
@@ -147,6 +150,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
       seniorCount: 0,
       budget: 1000,
       includeMeals: false,
+      includeAccommodation: false,
       pace: "BALANCED",
       hasOwnVehicle: false,
       ...defaultValues,
@@ -163,6 +167,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
   const numberOfDays = watch("numberOfDays") ?? 1
   const includeMeals = watch("includeMeals") ?? false
   const includeCottage = watch("includeCottage") ?? false
+  const includeAccommodation = watch("includeAccommodation") ?? false
   const startDate = watch("startDate")
   const startingLocationText = watch("startingLocation")
   const startingLat = watch("startingLat")
@@ -644,6 +649,30 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                   You can add or remove cottage rental later before generating your itinerary.
                 </p>
               )}
+
+              <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 mt-1">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-100">
+                    <Home className="h-4 w-4 text-sky-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-stone-800">Staying Overnight?</p>
+                    <p className="text-xs text-stone-500">Include an accommodation suggestion and its cost in your budget</p>
+                  </div>
+                </div>
+                <Controller
+                  name="includeAccommodation"
+                  control={control}
+                  render={({ field }) => (
+                    <Switch checked={field.value ?? false} onCheckedChange={field.onChange} />
+                  )}
+                />
+              </div>
+              {includeAccommodation && (
+                <p className="text-xs text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2">
+                  A recommended place to stay will be added to your results, and its cost will count toward your total budget.
+                </p>
+              )}
             </div>
           </div>
 
@@ -757,6 +786,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
             budget={budget}
             includeMeals={includeMeals}
             includeCottage={includeCottage}
+            includeAccommodation={includeAccommodation}
             hasOwnVehicle={hasOwnVehicle}
           />
         </div>

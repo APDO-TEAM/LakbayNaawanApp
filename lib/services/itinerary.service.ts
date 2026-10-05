@@ -57,14 +57,35 @@ export interface GeneratedStop {
 }
 
 export interface DiningRecommendation {
+  dayNumber: number
   meal: "Breakfast" | "Lunch" | "Dinner"
   name: string
   cuisine: string
   description: string
   bestTime: string
   priceRange: string
+  estimatedCostPerPerson: number
+  coverImage: string | null
+  menuImage: string | null
+  address: string | null
+  tags: string[]
+  diningId?: string
   spotId?: string
   slug?: string
+}
+
+export interface AccommodationRecommendation {
+  id: string
+  name: string
+  slug: string
+  shortDesc: string
+  coverImage: string | null
+  address: string
+  roomTypeName: string
+  pricePerNight: number
+  numberOfNights: number
+  totalCost: number
+  amenities: string[]
 }
 
 export interface GeneratedItinerary {
@@ -81,15 +102,24 @@ export interface GeneratedItinerary {
   hasOwnVehicle: boolean
   includeCottage: boolean
   stops: GeneratedStop[]
+  includeAccommodation: boolean
   totalEntranceCost: number
   totalTransportCost: number
   totalMealCost: number
+  totalAccommodationCost: number
   totalEstimatedCost: number
+  // Entrance fees and transport fares come from official fee schedules and
+  // registered routes, so they're treated as confirmed; meals, accommodation,
+  // and the flat "other expenses" are averages/heuristics the traveler's
+  // actual spending may vary from.
+  confirmedCost: number
+  estimatedCost: number
   totalTripDistanceKm: number
   otherExpenses: { parking: number; souvenirs: number; contingency: number; total: number }
   budgetStatus: BudgetStatus
   generationNotes: string[]
   recommendedDining: DiningRecommendation[]
+  recommendedAccommodation: AccommodationRecommendation | null
 }
 
 // The fixed slug of the seeded "Naawan Bus Terminal" TouristSpot row — kept in
@@ -298,56 +328,100 @@ function formatTime12(time24: string): string {
 
 // ─── AI + DB: generate dining recommendations ────────────────────────────────
 
+// Per-day, location- and budget-aware dining suggestions (breakfast/lunch/
+// dinner for EACH day, not a single set for the whole trip) — picks the
+// nearest available real DiningEstablishment to that day's destinations
+// when coordinates are known, falling back to featured/rating order.
 async function generateDiningRecommendations(
-  groupSize: number,
+  chosenStops: { spot: ItinerarySpot; dayNumber: number }[],
   numberOfDays: number,
+  groupSize: number,
   budget: number
 ): Promise<DiningRecommendation[]> {
+  const dayLocations = new Map<number, { lat: number; lng: number }>()
+  for (let day = 1; day <= numberOfDays; day++) {
+    const dayStops = chosenStops.filter((s) => s.dayNumber === day)
+    if (dayStops.length > 0) {
+      dayLocations.set(day, {
+        lat: dayStops.reduce((sum, s) => sum + s.spot.lat, 0) / dayStops.length,
+        lng: dayStops.reduce((sum, s) => sum + s.spot.lng, 0) / dayStops.length,
+      })
+    }
+  }
+
+  const budgetPerMeal = Math.round((budget / numberOfDays / groupSize) * 0.33)
+
   // 1. Pull real dining establishments from the DiningEstablishment table
   const realDining = await prisma.diningEstablishment.findMany({
     where: { availability: "AVAILABLE" },
     select: {
-      id: true, name: true, slug: true, shortDesc: true,
-      recommendedMeals: true, priceMin: true, priceMax: true, facebookUrl: true,
+      id: true, name: true, slug: true, shortDesc: true, address: true,
+      recommendedMeals: true, priceMin: true, priceMax: true, coverImage: true,
+      lat: true, lng: true,
+      tags: { select: { name: true } },
+      images: { where: { imageType: "MENU" }, select: { url: true }, take: 1 },
     },
     orderBy: [{ featured: "desc" }, { rating: "desc" }],
-    take: 9,
   })
+  type RealDining = (typeof realDining)[number]
 
-  // Map recommended meals to meal slot
-  const bySlot: Record<"Breakfast" | "Lunch" | "Dinner", typeof realDining> = {
+  const bySlot: Record<"Breakfast" | "Lunch" | "Dinner", RealDining[]> = {
     Breakfast: realDining.filter((d) => d.recommendedMeals.includes("BREAKFAST")),
     Lunch: realDining.filter((d) => d.recommendedMeals.includes("LUNCH")),
     Dinner: realDining.filter((d) => d.recommendedMeals.includes("DINNER")),
   }
 
-  const budgetPerMeal = Math.round((budget / numberOfDays / groupSize) * 0.33)
+  function toRecommendation(d: RealDining, dayNumber: number, meal: "Breakfast" | "Lunch" | "Dinner"): DiningRecommendation {
+    const bestTime = meal === "Breakfast" ? "7:00 AM" : meal === "Lunch" ? "12:00 PM" : "6:30 PM"
+    const avgCost =
+      d.priceMin != null && d.priceMax != null
+        ? Math.round((d.priceMin + d.priceMax) / 2)
+        : budgetPerMeal
+    return {
+      dayNumber,
+      meal,
+      name: d.name,
+      cuisine: d.tags.map((t) => t.name).join(", ") || "Filipino Local",
+      description: d.shortDesc,
+      bestTime,
+      priceRange: d.priceMin != null && d.priceMax != null ? `₱${d.priceMin}-${d.priceMax}` : "Varies",
+      estimatedCostPerPerson: avgCost,
+      coverImage: d.coverImage,
+      menuImage: d.images[0]?.url ?? null,
+      address: d.address,
+      tags: d.tags.map((t) => t.name),
+      diningId: d.id,
+      spotId: d.id,
+      slug: d.slug,
+    }
+  }
 
   // If we have enough real records, skip Gemini entirely
   if (bySlot.Breakfast.length > 0 && bySlot.Lunch.length > 0 && bySlot.Dinner.length > 0) {
-    // Pick different establishments for each meal to avoid repeating the same place
     const usedIds = new Set<string>()
-    const pickUnique = (slot: "Breakfast" | "Lunch" | "Dinner") => {
-      const preferred = bySlot[slot].find((d) => !usedIds.has(d.id))
-      const chosen = preferred ?? bySlot[slot][0]!
+    const pickForDaySlot = (day: number, slot: "Breakfast" | "Lunch" | "Dinner") => {
+      const loc = dayLocations.get(day)
+      const sorted = [...bySlot[slot]].sort((a, b) => {
+        const aUsed = usedIds.has(a.id) ? 1 : 0
+        const bUsed = usedIds.has(b.id) ? 1 : 0
+        if (aUsed !== bUsed) return aUsed - bUsed
+        if (loc && a.lat != null && a.lng != null && b.lat != null && b.lng != null) {
+          return haversineKm(loc.lat, loc.lng, a.lat, a.lng) - haversineKm(loc.lat, loc.lng, b.lat, b.lng)
+        }
+        return 0
+      })
+      const chosen = sorted[0]!
       usedIds.add(chosen.id)
       return chosen
     }
 
-    return (["Breakfast", "Lunch", "Dinner"] as const).map((meal) => {
-      const d = pickUnique(meal)
-      const bestTime = meal === "Breakfast" ? "7:00 AM" : meal === "Lunch" ? "12:00 PM" : "6:30 PM"
-      return {
-        meal,
-        name: d.name,
-        cuisine: "Filipino Local",
-        description: d.shortDesc,
-        bestTime,
-        priceRange: d.priceMin != null && d.priceMax != null ? `₱${d.priceMin}-${d.priceMax}` : "Varies",
-        spotId: d.id,
-        slug: d.slug,
+    const recommendations: DiningRecommendation[] = []
+    for (let day = 1; day <= numberOfDays; day++) {
+      for (const meal of ["Breakfast", "Lunch", "Dinner"] as const) {
+        recommendations.push(toRecommendation(pickForDaySlot(day, meal), day, meal))
       }
-    })
+    }
+    return recommendations
   }
 
   // 3. Fallback: try to get food-tagged tourist spots from DB
@@ -403,15 +477,24 @@ Each object must have:
         priceRange: string
       }>
 
+      // Real dining data wasn't complete enough for every day, so these
+      // AI/hardcoded suggestions are generic rather than location-specific —
+      // applied once (day 1) instead of repeated identically across days.
       return parsed.map((d) => {
         const dbMatch = dbSpots.find(s => s.name.toLowerCase().includes(d.name.toLowerCase().split(" ")[0]))
         return {
+          dayNumber: 1,
           meal: d.meal,
           name: d.name,
           cuisine: d.cuisine,
           description: d.description,
           bestTime: d.bestTime,
           priceRange: d.priceRange,
+          estimatedCostPerPerson: budgetPerMeal,
+          coverImage: null,
+          menuImage: null,
+          address: null,
+          tags: [],
           spotId: dbMatch?.id,
           slug: dbMatch?.slug,
         }
@@ -424,30 +507,112 @@ Each object must have:
   // 3. Hardcoded fallback — real Naawan dining context
   return [
     {
+      dayNumber: 1,
       meal: "Breakfast",
       name: "Local Carinderia",
       cuisine: "Filipino Breakfast",
       description: "Start your day with silog meals and fresh brewed coffee.",
       bestTime: "7:00 AM",
       priceRange: `₱${Math.round(budgetPerMeal * 0.5)}-${budgetPerMeal}`,
+      estimatedCostPerPerson: Math.round(budgetPerMeal * 0.75),
+      coverImage: null,
+      menuImage: null,
+      address: null,
+      tags: [],
     },
     {
+      dayNumber: 1,
       meal: "Lunch",
       name: "Naawan Public Market",
       cuisine: "Filipino Local",
       description: "Fresh seafood from Macajalar Bay — grilled fish and kinilaw.",
       bestTime: "12:00 PM",
       priceRange: `₱${budgetPerMeal}-${Math.round(budgetPerMeal * 1.5)}`,
+      estimatedCostPerPerson: Math.round(budgetPerMeal * 1.25),
+      coverImage: null,
+      menuImage: null,
+      address: null,
+      tags: [],
     },
     {
+      dayNumber: 1,
       meal: "Dinner",
       name: "Seaside Grill",
       cuisine: "Filipino Grilled",
       description: "End the day with BBQ and fresh catch along the bay.",
       bestTime: "6:30 PM",
       priceRange: `₱${Math.round(budgetPerMeal * 1.2)}-${Math.round(budgetPerMeal * 2)}`,
+      estimatedCostPerPerson: Math.round(budgetPerMeal * 1.6),
+      coverImage: null,
+      menuImage: null,
+      address: null,
+      tags: [],
     },
   ]
+}
+
+// ─── DB: select an accommodation recommendation for overnight trips ──────────
+
+// Only called when the tourist explicitly opts into an overnight stay
+// (input.includeAccommodation) — day trips never get a lodging suggestion or
+// its cost folded into the budget, per the capstone requirement that
+// accommodation must be opt-in, not inferred from trip length alone.
+async function selectAccommodationRecommendation(
+  budget: number,
+  groupSize: number,
+  numberOfNights: number
+): Promise<AccommodationRecommendation | null> {
+  if (numberOfNights <= 0) return null
+
+  const accommodations = await prisma.accommodation.findMany({
+    where: { status: "PUBLISHED" },
+    select: {
+      id: true, name: true, slug: true, shortDesc: true, coverImage: true, address: true,
+      amenities: { select: { name: true } },
+      roomTypes: {
+        where: { isAvailable: true },
+        select: { name: true, pricePerNight: true, capacity: true },
+        orderBy: { pricePerNight: "asc" },
+      },
+    },
+    orderBy: [{ featured: "desc" }, { rating: "desc" }],
+  })
+
+  type AccWithRooms = (typeof accommodations)[number]
+  type RoomType = AccWithRooms["roomTypes"][number]
+  const candidates: { acc: AccWithRooms; room: RoomType }[] = []
+  for (const acc of accommodations) {
+    for (const room of acc.roomTypes) {
+      candidates.push({ acc, room })
+    }
+  }
+  if (candidates.length === 0) return null
+
+  // Prefer rooms that fit the whole group in one booking; fall back to any
+  // room type if none of the available ones are large enough.
+  const fitting = candidates.filter((c) => c.room.capacity >= groupSize)
+  const pool = fitting.length > 0 ? fitting : candidates
+  pool.sort((a, b) => a.room.pricePerNight - b.room.pricePerNight)
+
+  // Reserve roughly 40% of the trip budget for lodging as a heuristic — pick
+  // the cheapest option that fits within it, or just the cheapest overall.
+  const lodgingBudgetHint = budget * 0.4
+  const withinHint = pool.find((c) => c.room.pricePerNight * numberOfNights <= lodgingBudgetHint)
+  const chosen = withinHint ?? pool[0]!
+
+  return {
+    id: chosen.acc.id,
+    name: chosen.acc.name,
+    slug: chosen.acc.slug,
+    shortDesc: chosen.acc.shortDesc,
+    coverImage: chosen.acc.coverImage,
+    address: chosen.acc.address,
+    roomTypeName: chosen.room.name,
+    pricePerNight: chosen.room.pricePerNight,
+    numberOfNights,
+    totalCost: Math.round(chosen.room.pricePerNight * numberOfNights * 100) / 100,
+    amenities: chosen.acc.amenities.map((a) => a.name),
+  }
 }
 
 // ─── AI: generate personalized notes per stop ────────────────────────────────
@@ -859,13 +1024,34 @@ export async function generateItinerary(
 
   const selectedSpots = chosenStops.map((s) => s.spot)
 
-  // 5. Dining recommendations — informational only, no cost estimate. Actual meal
-  // prices vary too much by order/restaurant to fold into the budget total.
-  const totalMealCost = 0
-
+  // 5. Dining recommendations — per-day, location- and budget-aware. Unlike
+  // the old single-set-per-trip version, the estimated cost now DOES count
+  // toward the budget (7.4 requires all cost types to be included); it's
+  // still an estimate (average menu price), not a confirmed charge.
   const recommendedDining = input.includeMeals
-    ? await generateDiningRecommendations(groupSize, input.numberOfDays, input.budget)
+    ? await generateDiningRecommendations(
+        chosenStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
+        input.numberOfDays,
+        groupSize,
+        input.budget
+      )
     : []
+  const totalMealCost = recommendedDining.reduce(
+    (sum, d) => sum + d.estimatedCostPerPerson * groupSize,
+    0
+  )
+
+  // 5b. Accommodation recommendation — opt-in only (input.includeAccommodation).
+  // Nights default to (days - 1) for a standard multi-day trip, or 1 night
+  // for a single-day trip that still wants an overnight stay.
+  const numberOfNights = Math.max(1, input.numberOfDays - 1)
+  const recommendedAccommodation = input.includeAccommodation
+    ? await selectAccommodationRecommendation(input.budget, groupSize, numberOfNights)
+    : null
+  const totalAccommodationCost = recommendedAccommodation?.totalCost ?? 0
+  if (input.includeAccommodation && !recommendedAccommodation) {
+    notes.push("No published accommodation currently fits — accommodation cost was not added to your budget.")
+  }
 
   // Total trip distance
   const totalTripDistanceKm = Math.round(
@@ -876,8 +1062,12 @@ export async function generateItinerary(
     notes.push("Transport costs excluded — tourist has own vehicle.")
   }
 
-  // 6. Total and budget status — cottage is user-selected client-side, not pre-included
-  const totalEstimatedCost = totalEntranceCost + totalTransportCost + totalMealCost
+  // 6. Total and budget status — cottage is user-selected client-side, not
+  // pre-included. Entrance fees and transport fares are confirmed (official
+  // schedules/routes); meals and accommodation are estimates.
+  const confirmedCost = totalEntranceCost + totalTransportCost
+  const estimatedCost = totalMealCost + totalAccommodationCost
+  const totalEstimatedCost = confirmedCost + estimatedCost
   const budgetRatio = totalEstimatedCost / input.budget
   const budgetStatus: BudgetStatus =
     budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
@@ -914,16 +1104,21 @@ export async function generateItinerary(
     budget: input.budget,
     hasOwnVehicle: input.hasOwnVehicle,
     includeCottage: input.includeCottage ?? false,
+    includeAccommodation: input.includeAccommodation ?? false,
     stops: generatedStops,
     totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
     totalTransportCost: Math.round(totalTransportCost * 100) / 100,
     totalMealCost: Math.round(totalMealCost * 100) / 100,
+    totalAccommodationCost: Math.round(totalAccommodationCost * 100) / 100,
     totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
+    confirmedCost: Math.round(confirmedCost * 100) / 100,
+    estimatedCost: Math.round(estimatedCost * 100) / 100,
     totalTripDistanceKm,
     otherExpenses,
     budgetStatus,
     generationNotes: notes,
     recommendedDining,
+    recommendedAccommodation,
   }
 }
 

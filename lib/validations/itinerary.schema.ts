@@ -30,6 +30,9 @@ export const tripDetailsSchema = z.object({
     .optional(),
   includeMeals: z.boolean().default(false),
   includeCottage: z.boolean().default(false),
+  // Opt-in only — day trips (even multi-day ones where the tourist already
+  // has lodging arranged) must not have accommodation cost auto-added.
+  includeAccommodation: z.boolean().default(false),
   pace: z.enum(PACE_OPTIONS).default("BALANCED"),
   hasOwnVehicle: z.boolean().default(false),
 })
@@ -65,6 +68,7 @@ export const saveItinerarySchema = z.object({
   totalEntranceCost: z.number().min(0),
   totalTransportCost: z.number().min(0),
   totalMealCost: z.number().min(0),
+  totalAccommodationCost: z.number().min(0).default(0),
   totalEstimatedCost: z.number().min(0),
   budgetStatus: z.enum(["WITHIN_BUDGET", "NEAR_LIMIT", "OVER_BUDGET"]),
   generationNotes: z.string().optional(),
