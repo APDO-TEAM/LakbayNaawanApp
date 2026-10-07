@@ -81,6 +81,9 @@ export function ReportGenerator() {
   const exportUrl = report
     ? `/api/reports/export?type=report&dateFrom=${report.dateFrom.split("T")[0]}&dateTo=${report.dateTo.split("T")[0]}&format=excel`
     : "#"
+  const dta2mExportUrl = report
+    ? `/api/reports/export?type=dta2m&dateFrom=${report.dateFrom.split("T")[0]}&dateTo=${report.dateTo.split("T")[0]}&format=excel`
+    : "#"
 
   return (
     <div className="space-y-6">
@@ -234,6 +237,12 @@ export function ReportGenerator() {
               <a href={exportUrl} download>
                 <Download className="mr-2 h-4 w-4 text-emerald-600" />
                 Export Excel
+              </a>
+            </Button>
+            <Button asChild variant="outline" className="rounded-xl">
+              <a href={dta2mExportUrl} download>
+                <FileBarChart className="mr-2 h-4 w-4 text-amber-600" />
+                Export Tourism Statistics Form (DTA2M)
               </a>
             </Button>
             <Button variant="outline" className="rounded-xl" onClick={() => window.print()}>
