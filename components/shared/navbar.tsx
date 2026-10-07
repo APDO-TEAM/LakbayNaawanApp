@@ -55,52 +55,56 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Logo variant={transparent ? "light" : "dark"} />
 
-        <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
-          {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                "px-4 py-2.5 text-base font-semibold rounded-xl transition-colors",
-                pathname === href
-                  ? transparent
-                    ? "text-emerald-300"
-                    : "text-emerald-600"
-                  : transparent
-                  ? "text-white/90 hover:text-white hover:bg-white/10"
-                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-100"
-              )}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
+        {/* Nav links and Register grouped together and pushed to the right,
+            not spread across the bar — matches the provided mockup. */}
+        <div className="hidden md:flex items-center gap-4">
+          <nav className="flex items-center gap-1" aria-label="Main navigation">
+            {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => (
+              <Link
+                key={href}
+                href={href}
+                className={cn(
+                  "flex items-center gap-1.5 px-3.5 py-2.5 text-base font-semibold rounded-xl transition-colors",
+                  pathname === href
+                    ? transparent
+                      ? "text-emerald-300"
+                      : "text-emerald-600"
+                    : transparent
+                    ? "text-white/90 hover:text-white hover:bg-white/10"
+                    : "text-stone-700 hover:text-stone-900 hover:bg-stone-100"
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </Link>
+            ))}
+          </nav>
 
-        <div className="flex items-center gap-2">
           <Button
             asChild
-            className="hidden md:inline-flex rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+            className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
           >
             <Link href="/register">
               <UserPlus className="mr-1.5 h-4 w-4" />
               Register
             </Link>
           </Button>
+        </div>
 
-          <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  "md:hidden",
-                  transparent ? "text-white hover:bg-white/10" : ""
-                )}
-                aria-label="Open navigation menu"
-              >
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "md:hidden",
+                transparent ? "text-white hover:bg-white/10" : ""
+              )}
+              aria-label="Open navigation menu"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+          </SheetTrigger>
           <SheetContent side="left" className="w-72 p-0">
             <div className="flex h-16 items-center border-b border-stone-100 px-6">
               <Logo />
@@ -142,7 +146,6 @@ export function Navbar() {
             </nav>
           </SheetContent>
         </Sheet>
-        </div>
       </div>
     </header>
   )

@@ -39,7 +39,7 @@ export function Logo({ className, variant = "dark" }: LogoProps) {
           aria-hidden="true"
         >
           <path
-            d="M0 5 Q 15 0, 30 5 T 60 5 T 90 5 T 120 5"
+            d="M0 7 Q 35 -3, 65 5 Q 85 10, 120 3"
             stroke="currentColor"
             strokeWidth="2"
             fill="none"
