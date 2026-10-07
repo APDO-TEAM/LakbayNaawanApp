@@ -14,7 +14,7 @@ export function Logo({ className, variant = "dark" }: LogoProps) {
       className={cn("flex items-center gap-2", className)}
     >
       <Image
-        src="/naawan-logo.jpeg"
+        src="/naawan-logo.png"
         alt="Municipality of Naawan"
         width={40}
         height={40}

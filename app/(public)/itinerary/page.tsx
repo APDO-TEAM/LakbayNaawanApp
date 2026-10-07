@@ -15,7 +15,7 @@ export default function ItineraryPage() {
       <div className="relative overflow-hidden">
         <div
           className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('/naawan-cover.png')" }}
+          style={{ backgroundImage: "url('/naawan-cover.jpg')" }}
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/45 to-black/65" />
 

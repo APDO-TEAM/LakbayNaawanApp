@@ -27,7 +27,7 @@ export default function AboutPage() {
         </div>
         <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10 mx-auto mb-5">
-            <Image src="/naawan-logo.jpeg" alt="Naawan" width={40} height={40} className="rounded-xl object-contain" />
+            <Image src="/naawan-logo.png" alt="Naawan" width={40} height={40} className="rounded-xl object-contain" />
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold text-white mb-4">About LakbayNaawan</h1>
           <p className="text-emerald-200/80 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">

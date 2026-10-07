@@ -101,14 +101,17 @@ test.describe("QR public pages", () => {
   test("scan page without spot param shows fallback", async ({ page }) => {
     await page.goto(`${BASE}/scan`)
     await expect(page.getByRole("heading", { name: "Visitor Check-in" })).toBeVisible()
-    // Without spot param, should show a help message
-    await expect(page.locator("text=requires a valid spot")).toBeVisible()
+    // Without spot param, should show a help message. .first(): Next.js
+    // streaming can briefly leave a hidden duplicate of the page's markup in
+    // the DOM (a benign Suspense-boundary artifact, also observed on other
+    // pages), so a bare text locator can match 2 elements.
+    await expect(page.locator("text=requires a valid spot").first()).toBeVisible()
   })
 
   test("feedback page without spot param shows fallback", async ({ page }) => {
     await page.goto(`${BASE}/feedback`)
     await expect(page.getByRole("heading", { name: "Leave Feedback" })).toBeVisible()
-    await expect(page.locator("text=requires a valid spot")).toBeVisible()
+    await expect(page.locator("text=requires a valid spot").first()).toBeVisible()
   })
 
   test("scan page with invalid spot shows unavailable message", async ({ page }) => {

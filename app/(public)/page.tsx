@@ -120,7 +120,7 @@ export default async function HomePage() {
       <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
         <div
           className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('/naawan-cover.png')" }}
+          style={{ backgroundImage: "url('/naawan-cover.jpg')" }}
         />
         <div className="absolute inset-0 bg-black/50" />
 

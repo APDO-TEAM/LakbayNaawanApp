@@ -21,7 +21,7 @@ export default async function AdminLoginPage() {
     <div className="relative min-h-screen flex items-center justify-center px-4 py-12 sm:py-16">
       <div
         className="absolute inset-0 bg-cover bg-center"
-        style={{ backgroundImage: "url('/naawan-cover.png')" }}
+        style={{ backgroundImage: "url('/naawan-cover.jpg')" }}
       />
       <div className="absolute inset-0 bg-black/60" />
       <div className="relative z-10 w-full flex flex-col items-center justify-center">

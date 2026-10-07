@@ -232,8 +232,8 @@ async function main() {
     "images/destinations/circuit-coastal-bliss-banner.jpg",
     "images/destinations/circuit-heritage-culture-banner.jpg",
     "images/destinations/circuit-nature-highlands-banner.jpg",
-    "naawan-cover.png",
-    "naawan-logo.jpeg",
+    "naawan-cover.jpg",
+    "naawan-logo.png",
   ]
   let imageMissing = 0
   for (const img of EXPECTED_IMAGES) {
