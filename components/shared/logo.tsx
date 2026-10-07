@@ -29,29 +29,24 @@ export function Logo({ className, variant = "dark" }: LogoProps) {
         >
           Lakbay<span className={variant === "dark" ? "text-emerald-600" : "text-emerald-400"}>Naawan</span>
         </span>
-        {/* Echoes the official seal's ocean-wave band: a constant-width
-            filled stripe in one smooth sine curve, with a lighter curve
-            threading through it like the seal's white wave highlight. */}
+        {/* Tapered ribbon with two gentle peaks, thin at both tips and
+            widest at each crest — matches the provided mockup's wave
+            under the wordmark. */}
         <svg
-          viewBox="0 0 120 20"
+          viewBox="0 0 120 24"
           preserveAspectRatio="none"
-          className={cn(
-            "w-full h-2.5 mt-0.5",
-            variant === "dark" ? "text-emerald-600" : "text-emerald-400"
-          )}
+          className="w-full h-3 mt-0.5"
           aria-hidden="true"
         >
+          <defs>
+            <linearGradient id="logo-wave-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={variant === "dark" ? "#0d9488" : "#5eead4"} />
+              <stop offset="100%" stopColor={variant === "dark" ? "#5eead4" : "#ccfbf1"} />
+            </linearGradient>
+          </defs>
           <path
-            d="M4 7 C24 0, 44 0, 60 7 C76 14, 96 14, 116 7 L116 12 C96 19, 76 19, 60 12 C44 5, 24 5, 4 12 Z"
-            fill="currentColor"
-          />
-          <path
-            d="M4 9 C24 2, 44 2, 60 9 C76 16, 96 16, 116 9"
-            fill="none"
-            stroke="white"
-            strokeOpacity="0.5"
-            strokeWidth="1.2"
-            strokeLinecap="round"
+            d="M2 16 Q20 2,36 6 Q50 10,62 11 Q76 12,90 7 Q105 4,118 14 Q105 10,90 13 Q76 16,62 18 Q50 20,36 12 Q20 10,2 16 Z"
+            fill="url(#logo-wave-gradient)"
           />
         </svg>
       </span>
