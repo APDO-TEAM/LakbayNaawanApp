@@ -116,12 +116,18 @@ export default async function HomePage() {
 
   return (
     <>
+      {/* The cover photo is pinned to the viewport (not just the hero) so it
+          stays in place behind the Hero, Stats Strip, and Featured
+          Destinations while their content scrolls over it — true `fixed`
+          positioning rather than the `background-attachment: fixed` CSS
+          property, which most mobile browsers silently ignore. */}
+      <div
+        className="fixed inset-0 -z-10 bg-cover bg-center"
+        style={{ backgroundImage: "url('/naawan-cover.jpg')" }}
+      />
+
       {/* Hero */}
       <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('/naawan-cover.jpg')" }}
-        />
         <div className="absolute inset-0 bg-black/50" />
 
         <div className="relative z-10 w-full mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 text-center py-24">
@@ -178,8 +184,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Stats Strip */}
-      <section className="bg-white border-y border-stone-100">
+      {/* Stats Strip — translucent so the fixed cover photo shows through */}
+      <section className="relative bg-white/85 backdrop-blur-sm border-y border-stone-100">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8">
             {STATS.map(({ value, label, icon: Icon }) => (
@@ -193,8 +199,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Featured Destinations */}
-      <section className="bg-white py-12 sm:py-20">
+      {/* Featured Destinations — translucent so the fixed cover photo shows through */}
+      <section className="relative bg-white/80 backdrop-blur-sm py-12 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-8 sm:mb-12">
             <Badge variant="outline" className="mb-3 rounded-full border-emerald-200 text-emerald-700 bg-emerald-50">
