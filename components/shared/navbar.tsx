@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, MapPin, Map, CalendarDays, UtensilsCrossed, Hotel, Sparkles } from "lucide-react"
+import { Menu, X, MapPin, Map, CalendarDays, UtensilsCrossed, Hotel, Sparkles, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
@@ -76,20 +76,31 @@ export function Navbar() {
           ))}
         </nav>
 
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn(
-                "md:hidden",
-                transparent ? "text-white hover:bg-white/10" : ""
-              )}
-              aria-label="Open navigation menu"
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-          </SheetTrigger>
+        <div className="flex items-center gap-2">
+          <Button
+            asChild
+            className="hidden md:inline-flex rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+          >
+            <Link href="/register">
+              <UserPlus className="mr-1.5 h-4 w-4" />
+              Register
+            </Link>
+          </Button>
+
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  "md:hidden",
+                  transparent ? "text-white hover:bg-white/10" : ""
+                )}
+                aria-label="Open navigation menu"
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+            </SheetTrigger>
           <SheetContent side="left" className="w-72 p-0">
             <div className="flex h-16 items-center border-b border-stone-100 px-6">
               <Logo />
@@ -120,9 +131,18 @@ export function Navbar() {
                   {label}
                 </Link>
               ))}
+              <Link
+                href="/register"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-4 rounded-xl px-5 py-4 text-lg font-semibold bg-emerald-600 text-white mt-2"
+              >
+                <UserPlus className="h-5 w-5 shrink-0" />
+                Register
+              </Link>
             </nav>
           </SheetContent>
         </Sheet>
+        </div>
       </div>
     </header>
   )

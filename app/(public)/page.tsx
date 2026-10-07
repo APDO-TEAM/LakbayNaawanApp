@@ -8,8 +8,9 @@ import {
   Route,
   CalendarDays,
   QrCode,
-  Leaf,
-  CheckCircle,
+  UtensilsCrossed,
+  Hotel,
+  Compass,
   ArrowRight,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -112,7 +113,12 @@ export default async function HomePage() {
     },
   ]
 
-  const destinationCount = metrics?.activeSpots ?? rawSpots.length
+  const HERO_QUICK_LINKS = [
+    { href: "/destinations", label: "Destinations", icon: MapPin },
+    { href: "/dining", label: "Dining", icon: UtensilsCrossed },
+    { href: "/accommodations", label: "Stays", icon: Hotel },
+    { href: "/itinerary", label: "Itinerary", icon: Compass },
+  ]
 
   return (
     <>
@@ -126,56 +132,44 @@ export default async function HomePage() {
         style={{ backgroundImage: "url('/naawan-cover.jpg')" }}
       />
 
-      {/* Hero */}
+      {/* Hero — the cover photo's own hex-icon/"NAAWAN IS HOME" graphic is
+          the hero's visual centerpiece, so unlike the old design this adds
+          no competing badge/headline/overlay on top of it. */}
       <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 bg-black/50" />
-
         <div className="relative z-10 w-full mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 text-center py-24">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm sm:text-base text-white/90 backdrop-blur-sm mb-6 sm:mb-8 font-medium">
-            <Leaf className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400 shrink-0" />
-            Official Naawan Tourism Platform
-          </div>
-
-          <h1 className="text-5xl sm:text-6xl lg:text-8xl font-bold text-white leading-tight tracking-tight">
-            Discover the Hidden
-            <br className="hidden sm:block" />
-            {" "}<span className="text-emerald-400">Paradise of Naawan</span>
-          </h1>
-
-          <p className="mt-5 sm:mt-7 text-lg sm:text-xl text-white/80 max-w-xl mx-auto leading-relaxed px-2">
-            Explore pristine beaches, lush mountains, and rich cultural heritage
-            in Misamis Oriental&apos;s best-kept secret.
-          </p>
+          {/* Visually hidden — the cover photo's own "Naawan Is Home" graphic
+              is the visible heading, but the page still needs a real <h1>
+              for accessibility and SEO. */}
+          <h1 className="sr-only">LakbayNaawan — Discover the Hidden Paradise of Naawan</h1>
 
           {/* Search bar */}
-          <div className="mt-8 mx-auto max-w-xl px-0">
+          <div className="mt-56 sm:mt-64 mx-auto max-w-xl px-0">
             <div className="flex items-center gap-2 rounded-2xl bg-white p-2.5 shadow-2xl">
               <Search className="ml-2 h-5 w-5 shrink-0 text-stone-400" />
               <input
                 type="text"
-                placeholder="Search destinations..."
+                placeholder="Where do you want to go?"
                 className="flex-1 min-w-0 bg-transparent py-2 text-stone-800 placeholder:text-stone-400 outline-none text-base"
               />
               <Button className="shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-5 sm:px-7 text-base font-semibold h-11">
                 Explore
+                <ArrowRight className="ml-1.5 h-4 w-4" />
               </Button>
             </div>
           </div>
 
-          {/* Trust badges */}
-          <div className="mt-7 flex flex-wrap justify-center gap-4 sm:gap-6 text-sm sm:text-base text-white/80 font-medium">
-            <div className="flex items-center gap-2">
-              <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400" />
-              {destinationCount > 0 ? `${destinationCount}+ Destinations` : "Destinations"}
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400" />
-              Official Tourism Partner
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-400" />
-              QR Smart Check-in
-            </div>
+          {/* Quick links */}
+          <div className="mt-8 flex flex-wrap justify-center gap-6 sm:gap-10">
+            {HERO_QUICK_LINKS.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                className="flex flex-col items-center gap-1.5 text-white hover:text-emerald-300 transition-colors"
+              >
+                <Icon className="h-6 w-6" />
+                <span className="text-sm sm:text-base font-medium">{label}</span>
+              </Link>
+            ))}
           </div>
         </div>
 
