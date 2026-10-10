@@ -62,7 +62,7 @@ export function AdminLoginForm() {
 
   return (
     <div className="w-full max-w-md mx-auto">
-      <div className="bg-white rounded-2xl border border-stone-200 shadow-lg p-5 sm:p-8">
+      <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-white/40 shadow-xl p-5 sm:p-8">
         <div className="flex flex-col items-center mb-8">
           <Logo className="mb-5" />
           <div className="flex items-center gap-2 mb-3">
@@ -149,7 +149,7 @@ export function AdminLoginForm() {
         </form>
       </div>
 
-      <p className="text-center text-xs text-stone-400 mt-4">
+      <p className="text-center text-xs text-white/80 mt-4 drop-shadow">
         Unauthorized access attempts are logged and monitored.
       </p>
     </div>
