@@ -1,7 +1,9 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { hash } from "bcryptjs"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import { prisma } from "@/lib/db/prisma"
 import {
   createDining,
   updateDining,
@@ -14,6 +16,8 @@ import {
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
 import { diningSchema, diningBaseSchema } from "@/lib/validations/dining.schema"
+import { generateTempPassword } from "@/lib/utils/password"
+import { sendManagerCredentialsEmail } from "@/lib/services/email.service"
 import type { DiningAvailability } from "@prisma/client"
 
 type ActionResult<T = void> =
@@ -22,23 +26,82 @@ type ActionResult<T = void> =
 
 export async function createDiningAction(
   formData: unknown
-): Promise<ActionResult<{ id: string; slug: string }>> {
+): Promise<ActionResult<{
+  id: string
+  slug: string
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean }
+}>> {
   const session = await requireAdmin()
   const parsed = diningSchema.safeParse(formData)
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  const dining = await createDining(parsed.data)
+  const {
+    newManagerName,
+    newManagerEmail,
+    newManagerPhone,
+    sendManagerCredentials,
+    managerId: assignedManagerId,
+    ...diningData
+  } = parsed.data
+
+  let managerId = assignedManagerId ?? null
+  let newManagerCredentials: { email: string; tempPassword: string } | null = null
+
+  if (newManagerEmail) {
+    const existing = await prisma.user.findUnique({ where: { email: newManagerEmail } })
+    if (existing) {
+      return { success: false, error: `A user with email ${newManagerEmail} already exists.` }
+    }
+
+    const tempPassword = generateTempPassword()
+    const manager = await prisma.user.create({
+      data: {
+        name: newManagerName || newManagerEmail,
+        email: newManagerEmail,
+        phone: newManagerPhone || undefined,
+        password: await hash(tempPassword, 12),
+        role: "MANAGER",
+        status: "ACTIVE",
+      },
+    })
+    managerId = manager.id
+    newManagerCredentials = { email: newManagerEmail, tempPassword }
+  }
+
+  const dining = await createDining({ ...diningData, managerId })
   await writeAuditLog({
     userId: session.user.id,
     action: "CREATE",
     entity: "DiningEstablishment",
     entityId: dining.id,
-    newValues: { name: dining.name, slug: dining.slug },
+    newValues: { name: dining.name, slug: dining.slug, managerId },
   })
+
+  let emailSent = false
+  if (newManagerCredentials && sendManagerCredentials) {
+    const result = await sendManagerCredentialsEmail({
+      to: newManagerCredentials.email,
+      name: newManagerName || newManagerCredentials.email,
+      tempPassword: newManagerCredentials.tempPassword,
+      spotName: dining.name,
+    })
+    emailSent = result.sent
+  }
+
   revalidatePath("/admin/dining")
-  return { success: true, data: { id: dining.id, slug: dining.slug } }
+  revalidatePath("/dining")
+  return {
+    success: true,
+    data: {
+      id: dining.id,
+      slug: dining.slug,
+      managerCredentials: newManagerCredentials
+        ? { ...newManagerCredentials, emailSent }
+        : undefined,
+    },
+  }
 }
 
 export async function updateDiningAction(
@@ -51,13 +114,24 @@ export async function updateDiningAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  await updateDining(id, parsed.data)
+  // Strip the create-only "new manager account" fields — editing an existing
+  // dining establishment never creates a manager, and DiningEstablishment has
+  // no columns for these.
+  const {
+    newManagerName: _newManagerName,
+    newManagerEmail: _newManagerEmail,
+    newManagerPhone: _newManagerPhone,
+    sendManagerCredentials: _sendManagerCredentials,
+    ...diningData
+  } = parsed.data
+
+  await updateDining(id, diningData)
   await writeAuditLog({
     userId: session.user.id,
     action: "UPDATE",
     entity: "DiningEstablishment",
     entityId: id,
-    newValues: parsed.data as Record<string, unknown>,
+    newValues: diningData as Record<string, unknown>,
   })
   revalidatePath("/admin/dining")
   revalidatePath(`/admin/dining/${id}/edit`)

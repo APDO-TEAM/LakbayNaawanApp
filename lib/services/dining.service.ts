@@ -38,6 +38,7 @@ const DINING_DETAIL_SELECT = {
   notes: true,
   images: { orderBy: { order: "asc" as const } },
   spots: { select: { id: true, name: true, slug: true } },
+  managerId: true,
   createdAt: true,
   updatedAt: true,
 } as const
@@ -159,11 +160,13 @@ export async function createDining(data: {
   closingTime?: string | null
   avgWaitMinutes?: number | null
   tagIds?: string[]
+  managerId?: string | null
 }) {
-  const { tagIds, ...rest } = data
+  const { tagIds, managerId, ...rest } = data
   return prisma.diningEstablishment.create({
     data: {
       ...rest,
+      managerId: managerId ?? undefined,
       ...(tagIds !== undefined && { tags: { connect: tagIds.map((id) => ({ id })) } }),
     },
     select: DINING_DETAIL_SELECT,

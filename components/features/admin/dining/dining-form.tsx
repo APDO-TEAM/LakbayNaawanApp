@@ -21,6 +21,7 @@ import { Separator } from "@/components/ui/separator"
 import { TimePicker } from "@/components/ui/time-picker"
 import {
   diningSchema,
+  diningBaseSchema,
   type DiningInput,
   DINING_MEALS,
   DINING_MEAL_LABELS,
@@ -40,12 +41,16 @@ interface DiningFormProps {
   defaultValues?: Partial<DiningInput>
   coverImage?: string | null
   tags: { id: string; name: string; icon: string | null }[]
+  managers: { id: string; name: string | null; email: string }[]
 }
 
-export function DiningForm({ mode, diningId, defaultValues, coverImage, tags }: DiningFormProps) {
+export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, managers }: DiningFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [managerCredentialsResult, setManagerCredentialsResult] = useState<
+    { email: string; tempPassword: string; emailSent: boolean } | null
+  >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
@@ -66,13 +71,17 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags }: 
     control,
     formState: { errors },
   } = useForm<DiningInput>({
+    // Edit mode must validate against the partial schema — create-only
+    // fields like newManagerEmail aren't shown/editable here, so requiring
+    // them against the full schema would fail validation on every save.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resolver: zodResolver(diningSchema) as any,
+    resolver: zodResolver(mode === "create" ? diningSchema : diningBaseSchema.partial()) as any,
     defaultValues: {
       recommendedMeals: [],
       availability: "AVAILABLE",
       featured: false,
       tagIds: [],
+      sendManagerCredentials: true,
       ...defaultValues,
     },
   })
@@ -85,6 +94,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags }: 
   const facebookUrlValue = watch("facebookUrl")
   const googleMapsUrlValue = watch("googleMapsUrl")
   const selectedTagIds = watch("tagIds") ?? []
+  const newManagerEmailValue = watch("newManagerEmail")
 
   function toggleTag(id: string) {
     const current = watch("tagIds") ?? []
@@ -124,8 +134,15 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags }: 
       }
 
       setSuccessMsg(mode === "create" ? "Dining place created!" : "Changes saved.")
-      if (mode === "create") {
-        setTimeout(() => router.push("/admin/dining"), 1200)
+      if (mode === "create" && result.data) {
+        const credentials = "managerCredentials" in result.data ? result.data.managerCredentials : undefined
+        if (credentials) {
+          // Don't auto-redirect — the admin needs to see (and possibly copy)
+          // the temporary password, especially if the email failed to send.
+          setManagerCredentialsResult(credentials)
+        } else {
+          setTimeout(() => router.push("/admin/dining"), 1200)
+        }
       }
     })
   }
@@ -149,6 +166,44 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags }: 
         <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {errorMsg}
+        </div>
+      )}
+
+      {managerCredentialsResult && (
+        <div className={`rounded-xl border px-4 py-3 space-y-2 ${
+          managerCredentialsResult.emailSent
+            ? "bg-emerald-50 border-emerald-200"
+            : "bg-amber-50 border-amber-200"
+        }`}>
+          {managerCredentialsResult.emailSent ? (
+            <p className="text-sm text-emerald-800 font-medium flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Login credentials sent to {managerCredentialsResult.email}.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm text-amber-800 font-medium flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                Manager account created, but the credential email could not be sent.
+              </p>
+              <p className="text-xs text-amber-700">
+                Share these login details with the manager yourself:
+              </p>
+              <div className="rounded-lg bg-white border border-amber-200 px-3 py-2 text-xs font-mono text-stone-700">
+                Email: {managerCredentialsResult.email}<br />
+                Temporary password: {managerCredentialsResult.tempPassword}
+              </div>
+            </>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-lg"
+            onClick={() => router.push("/admin/dining")}
+          >
+            Continue to Dining
+          </Button>
         </div>
       )}
 
@@ -515,6 +570,87 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags }: 
             {...register("notes")}
           />
         </div>
+      </div>
+
+      {/* Manager Account */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Manager Account</h2>
+        <p className="text-xs text-stone-500 -mt-2">
+          {mode === "create"
+            ? "Every dining establishment needs a manager account. Creating this listing will create a new manager account for it."
+            : "Every dining establishment needs a manager to handle day-to-day operations from the Manager Panel."}
+        </p>
+        <Separator />
+
+        {mode === "edit" && (
+          <div className="space-y-1.5">
+            <Label>Assign Existing Manager</Label>
+            <Select
+              defaultValue={defaultValues?.managerId ?? "none"}
+              onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="No manager assigned" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No manager</SelectItem>
+                {managers.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name ?? m.email}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {mode === "create" && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="newManagerName">Manager Name</Label>
+                <Input id="newManagerName" placeholder="Enter full name" {...register("newManagerName")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="newManagerEmail">Manager Email <span className="text-red-500">*</span></Label>
+                <Input id="newManagerEmail" type="email" placeholder="Enter email address" {...register("newManagerEmail")} />
+                {err("newManagerEmail") && <p className="text-xs text-red-600">{err("newManagerEmail")}</p>}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="newManagerPhone">Phone Number</Label>
+              <Input id="newManagerPhone" placeholder="Enter phone number" {...register("newManagerPhone")} />
+            </div>
+
+            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+              <input
+                id="sendManagerCredentials"
+                type="checkbox"
+                className="h-4 w-4 rounded border-stone-300 text-emerald-600"
+                {...register("sendManagerCredentials")}
+              />
+              <div>
+                <label htmlFor="sendManagerCredentials" className="text-sm font-medium text-stone-900 cursor-pointer">
+                  Send account credentials automatically
+                </label>
+                <p className="text-xs text-stone-500">
+                  The system will generate a temporary password and email it to the manager.
+                </p>
+              </div>
+            </div>
+
+            {newManagerEmailValue && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 space-y-1">
+                <p className="text-xs font-semibold text-emerald-800">When this dining place is created, the system will:</p>
+                <ul className="text-xs text-emerald-700 space-y-0.5 list-disc list-inside">
+                  <li>Create a manager account</li>
+                  <li>Generate a temporary password</li>
+                  {watch("sendManagerCredentials") && <li>Send credentials via email</li>}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       </div>

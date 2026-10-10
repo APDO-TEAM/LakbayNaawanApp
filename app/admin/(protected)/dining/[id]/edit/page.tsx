@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { getDiningById } from "@/lib/services/dining.service"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
+import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
 import { DiningImageManager } from "@/components/features/admin/dining/dining-image-manager"
 import type { DiningCategory, DiningAvailability } from "@prisma/client"
@@ -24,7 +25,11 @@ export async function generateMetadata({ params }: EditDiningPageProps): Promise
 
 export default async function EditDiningPage({ params }: EditDiningPageProps) {
   const { id } = await params
-  const [dining, tags] = await Promise.all([getDiningById(id), getDiningTags(true)])
+  const [dining, tags, managers] = await Promise.all([
+    getDiningById(id),
+    getDiningTags(true),
+    getAvailableManagers(),
+  ])
 
   if (!dining) notFound()
 
@@ -52,6 +57,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
     closingTime: dining.closingTime ?? undefined,
     avgWaitMinutes: dining.avgWaitMinutes ?? undefined,
     tagIds: dining.tags.map((t: DiningTagItem) => t.id),
+    managerId: dining.managerId ?? undefined,
   }
 
   return (
@@ -76,6 +82,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
         defaultValues={defaultValues}
         coverImage={dining.coverImage}
         tags={tags}
+        managers={managers}
       />
     </div>
   )
