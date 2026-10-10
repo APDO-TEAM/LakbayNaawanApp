@@ -93,6 +93,7 @@ model User {
   visitorLogs   VisitorLog[]
   feedbacks     Feedback[]
   diningFeedbacks DiningFeedback[]
+  accommodationFeedbacks AccommodationFeedback[]
   itineraries   Itinerary[]
   notifications Notification[]
   auditLogs     AuditLog[]
@@ -685,6 +686,7 @@ model Accommodation {
   amenities     Amenity[]
   roomTypes     RoomType[]
   images        AccommodationImage[]
+  feedbacks     AccommodationFeedback[]
   managerId     String?
   manager       User?                @relation("AccommodationManager", fields: [managerId], references: [id])
   rating        Float                @default(0)
@@ -694,6 +696,30 @@ model Accommodation {
 
   @@index([status])
   @@index([featured])
+}
+
+// Mirrors DiningFeedback's shape (rating/comment/sentiment/moderation) for
+// accommodations — kept as its own model (rather than a nullable spotId on
+// the TouristSpot Feedback model) for the same reason DiningFeedback is
+// separate: existing spot-feedback code and types stay untouched.
+model AccommodationFeedback {
+  id              String        @id @default(cuid())
+  accommodationId String
+  accommodation   Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id])
+  rating          Int
+  comment         String?
+  sentiment       FeedbackSentiment @default(NEUTRAL)
+  visitorName     String?
+  isApproved      Boolean       @default(false)
+  isReviewed      Boolean       @default(false)
+  managerReply    String?
+  repliedAt       DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@index([accommodationId])
+  @@index([createdAt(sort: Desc)])
 }
 
 model AccommodationImage {

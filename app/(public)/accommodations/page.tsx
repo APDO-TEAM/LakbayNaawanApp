@@ -65,55 +65,63 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
               const minPrice = place.roomTypes.length > 0
                 ? Math.min(...place.roomTypes.map((r) => r.pricePerNight))
                 : null
+              const hasLinksRow = place.googleMapsUrl || place.facebookUrl || place.contactPhone
               return (
                 <div
                   key={place.id}
-                  className="bg-white rounded-2xl border border-stone-100 overflow-hidden hover:shadow-md hover:border-stone-200 transition-all"
+                  className="group bg-white rounded-2xl border border-stone-100 overflow-hidden hover:shadow-md hover:border-stone-200 transition-all"
                 >
-                  <div className="relative h-40 bg-stone-100 overflow-hidden">
-                    {place.coverImage ? (
-                      <Image
-                        src={place.coverImage}
-                        alt={place.name}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center bg-sky-50">
-                        <Hotel className="h-10 w-10 text-sky-200" />
-                      </div>
-                    )}
-                    {minPrice != null && (
-                      <div className="absolute top-3 right-3">
-                        <span className="inline-flex items-center rounded-full border border-white/30 bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">
-                          from ₱{minPrice}/night
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-4">
-                    <h3 className="font-bold text-stone-900 text-base leading-tight mb-1">
-                      <Link href={`/accommodations/${place.slug}`} className="hover:text-emerald-700 transition-colors">
-                        {place.name}
-                      </Link>
-                    </h3>
-                    <p className="text-sm text-stone-500 line-clamp-2 mb-2">{place.shortDesc}</p>
-
-                    {place.roomTypes.length > 0 && (
-                      <div className="flex items-center gap-1.5 text-xs text-stone-500 mb-2">
-                        <BedDouble className="h-3.5 w-3.5 text-stone-400" />
-                        {place.roomTypes.length} room type{place.roomTypes.length !== 1 ? "s" : ""}
-                      </div>
-                    )}
-
-                    <div className="flex items-start gap-1.5 text-xs text-stone-500 mb-2">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5 text-stone-400" />
-                      <span>{place.barangay ? `${place.barangay}, ` : ""}{place.address}</span>
+                  {/* Entire card body is one link to the detail page — the links
+                      row below is deliberately kept outside this <Link> since
+                      nesting <a> inside <a> is invalid HTML and breaks on render. */}
+                  <Link href={`/accommodations/${place.slug}`} className="block">
+                    <div className="relative h-40 bg-stone-100 overflow-hidden">
+                      {place.coverImage ? (
+                        <Image
+                          src={place.coverImage}
+                          alt={place.name}
+                          fill
+                          className="object-cover"
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center bg-sky-50">
+                          <Hotel className="h-10 w-10 text-sky-200" />
+                        </div>
+                      )}
+                      {minPrice != null && (
+                        <div className="absolute top-3 right-3">
+                          <span className="inline-flex items-center rounded-full border border-white/30 bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            from ₱{minPrice}/night
+                          </span>
+                        </div>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2 mt-3 pt-3 border-t border-stone-100">
+                    <div className={hasLinksRow ? "p-4 pb-0" : "p-4"}>
+                      <h3 className="font-bold text-stone-900 text-base leading-tight mb-1 group-hover:text-emerald-700 transition-colors">
+                        {place.name}
+                      </h3>
+                      <p className="text-sm text-stone-500 line-clamp-2 mb-2">{place.shortDesc}</p>
+
+                      {place.roomTypes.length > 0 && (
+                        <div className="flex items-center gap-1.5 text-xs text-stone-500 mb-2">
+                          <BedDouble className="h-3.5 w-3.5 text-stone-400" />
+                          {place.roomTypes.length} room type{place.roomTypes.length !== 1 ? "s" : ""}
+                        </div>
+                      )}
+
+                      <div className="flex items-start gap-1.5 text-xs text-stone-500 mb-2">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5 text-stone-400" />
+                        <span>{place.barangay ? `${place.barangay}, ` : ""}{place.address}</span>
+                      </div>
+                    </div>
+                  </Link>
+
+                  {/* Links row — sits outside the card <Link> above so these
+                      <a> tags don't end up nested inside another <a>. */}
+                  {hasLinksRow && (
+                    <div className="flex items-center gap-2 flex-wrap px-4 pt-3 pb-4 mt-3 border-t border-stone-100">
                       {place.googleMapsUrl && (
                         <a
                           href={place.googleMapsUrl}
@@ -146,7 +154,7 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
                         </a>
                       )}
                     </div>
-                  </div>
+                  )}
                 </div>
               )
             })}

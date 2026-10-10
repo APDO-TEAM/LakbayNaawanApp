@@ -54,6 +54,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/visitors", label: "Visitor Records", icon: Users },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
   { href: "/admin/dining-feedback", label: "Dining Reviews", icon: MessageSquare },
+  { href: "/admin/accommodation-feedback", label: "Accommodation Reviews", icon: MessageSquare },
   { href: "/admin/reports", label: "Reports", icon: BarChart2 },
   { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },
   { href: "/admin/qr-codes", label: "QR Codes", icon: QrCode },
@@ -86,7 +87,12 @@ function buildManagerNav(flags?: ManagerNavFlags): NavItem[] {
           { href: "/manager/dining/feedback", label: "Dining Reviews", icon: MessageSquare },
         ]
       : []),
-    ...(hasAccommodation ? [{ href: "/manager/accommodations", label: "Accommodations", icon: Hotel }] : []),
+    ...(hasAccommodation
+      ? [
+          { href: "/manager/accommodations", label: "Accommodations", icon: Hotel },
+          { href: "/manager/accommodations/feedback", label: "Accommodation Reviews", icon: MessageSquare },
+        ]
+      : []),
     { href: "/manager/notifications", label: "Notifications", icon: Bell },
     { href: "/manager/settings", label: "Settings", icon: Settings },
   ]
