@@ -1,13 +1,27 @@
 import type { Metadata } from "next"
 import { Building2 } from "lucide-react"
 import { RegisterForm } from "@/components/features/register/register-form"
+import { getCategories } from "@/lib/services/categories.service"
+import { getAmenities } from "@/lib/services/amenities.service"
+import { getActivities } from "@/lib/services/activities.service"
+import { getDiningTags } from "@/lib/services/dining-tags.service"
 
 export const metadata: Metadata = {
   title: "Register Your Establishment",
   description: "Register your destination, dining place, or accommodation with the Naawan Tourism Office.",
 }
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  // These power the type-specific pickers (category/amenities/activities/
+  // dietary tags) in the form below — the same lookup lists the Admin
+  // create-forms use, loaded here since RegisterForm is a client component.
+  const [categories, amenities, activities, diningTags] = await Promise.all([
+    getCategories(),
+    getAmenities(),
+    getActivities(),
+    getDiningTags(),
+  ])
+
   return (
     <div className="min-h-screen bg-stone-50">
       <div className="bg-white border-b border-stone-100">
@@ -28,7 +42,12 @@ export default function RegisterPage() {
       </div>
 
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-10">
-        <RegisterForm />
+        <RegisterForm
+          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+          amenities={amenities.map((a) => ({ id: a.id, name: a.name }))}
+          activities={activities.map((a) => ({ id: a.id, name: a.name }))}
+          diningTags={diningTags.map((t) => ({ id: t.id, name: t.name }))}
+        />
       </div>
     </div>
   )
