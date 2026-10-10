@@ -142,21 +142,27 @@ export default async function HomePage() {
               for accessibility and SEO. */}
           <h1 className="sr-only">LakbayNaawan — Discover the Hidden Paradise of Naawan</h1>
 
-          {/* Search bar */}
-          <div className="mt-56 sm:mt-64 mx-auto max-w-xl px-0">
+          {/* Search bar — plain GET form to /search so it works without
+              client JS; an empty query is redirected to /destinations by
+              the search page itself. */}
+          <form action="/search" method="GET" className="mt-56 sm:mt-64 mx-auto max-w-xl px-0">
             <div className="flex items-center gap-2 rounded-2xl bg-white p-2.5 shadow-2xl">
               <Search className="ml-2 h-5 w-5 shrink-0 text-stone-400" />
               <input
                 type="text"
+                name="q"
                 placeholder="Where do you want to go?"
                 className="flex-1 min-w-0 bg-transparent py-2 text-stone-800 placeholder:text-stone-400 outline-none text-base"
               />
-              <Button className="shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-5 sm:px-7 text-base font-semibold h-11">
+              <Button
+                type="submit"
+                className="shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-5 sm:px-7 text-base font-semibold h-11"
+              >
                 Explore
                 <ArrowRight className="ml-1.5 h-4 w-4" />
               </Button>
             </div>
-          </div>
+          </form>
 
           {/* Quick links */}
           <div className="mt-8 flex flex-wrap justify-center gap-6 sm:gap-10">
