@@ -8,6 +8,10 @@ import {
   sendApplicationApprovedEmail,
   sendApplicationRejectedEmail,
 } from "@/lib/services/email.service"
+import {
+  APPLICATION_DINING_MEAL_LABELS,
+  type EstablishmentApplicationInput,
+} from "@/lib/validations/establishment-application.schema"
 
 const APPLICATION_SELECT = {
   id: true,
@@ -84,23 +88,111 @@ export async function getApplicationById(id: string) {
   return prisma.establishmentApplication.findUnique({ where: { id }, select: APPLICATION_SELECT })
 }
 
-export async function createApplication(data: {
-  establishmentType: ApplicationEstablishmentType
-  name: string
-  description: string
-  shortDesc?: string
-  address: string
-  barangay?: string
-  lat?: number
-  lng?: number
-  contactPhone?: string
-  applicantName: string
-  applicantEmail: string
-  applicantPhone?: string
-  businessPermitKey: string
-}) {
+// EstablishmentApplication only has columns for the fields every type
+// shares (name/description/address/lat/lng/contactPhone/etc. — see
+// prisma/schema.prisma). The richer, type-specific fields the public form
+// now collects (entrance fees, hours, amenities, external links, dietary
+// tags, safety notes, ...) mirror what the Admin create-forms capture
+// directly on TouristSpot/DiningEstablishment/Accommodation, but those
+// columns don't exist on EstablishmentApplication itself, so there's
+// nowhere to stage them between submission and the (often much later)
+// admin approval step without a schema migration.
+//
+// Interim fix (no schema change): fold every extra field the applicant
+// provided into a clearly labeled appendix on `description`, so nothing is
+// silently dropped. The admin reviewer sees the full picture immediately
+// (the application detail page already renders `description` in full), and
+// once approved it becomes the published listing's description — ready for
+// an admin/manager to promote into the proper structured fields via the
+// normal edit form. See the TODO in approveApplication() for the follow-up
+// schema change that would make this unnecessary.
+async function composeDescription(data: EstablishmentApplicationInput): Promise<string> {
+  const lines: string[] = []
+
+  if (data.establishmentType === "DESTINATION") {
+    if (data.categoryId) {
+      const category = await prisma.category.findUnique({ where: { id: data.categoryId }, select: { name: true } })
+      if (category) lines.push(`Suggested category: ${category.name}`)
+    }
+    if (data.amenityIds.length > 0) {
+      const amenities = await prisma.amenity.findMany({ where: { id: { in: data.amenityIds } }, select: { name: true } })
+      if (amenities.length > 0) lines.push(`Amenities: ${amenities.map((a) => a.name).join(", ")}`)
+    }
+    if (data.activityIds.length > 0) {
+      const activities = await prisma.activity.findMany({ where: { id: { in: data.activityIds } }, select: { name: true } })
+      if (activities.length > 0) lines.push(`Activities: ${activities.map((a) => a.name).join(", ")}`)
+    }
+    if (data.adultFee != null || data.childFee != null || data.seniorFee != null) {
+      const fees = [
+        data.adultFee != null ? `Adult ₱${data.adultFee}` : null,
+        data.childFee != null ? `Child ₱${data.childFee}` : null,
+        data.seniorFee != null ? `Senior/PWD ₱${data.seniorFee}` : null,
+      ].filter(Boolean)
+      lines.push(`Entrance fees: ${fees.join(", ")}`)
+    }
+    if (data.openingTime || data.closingTime) {
+      lines.push(`Operating hours: ${data.openingTime || "—"} to ${data.closingTime || "—"}`)
+    }
+    if (data.contactEmail) lines.push(`Contact email: ${data.contactEmail}`)
+    if (data.website) lines.push(`Website: ${data.website}`)
+    if (data.facebookUrl) lines.push(`Facebook: ${data.facebookUrl}`)
+    if (data.googleMapsUrl) lines.push(`Google Maps: ${data.googleMapsUrl}`)
+    if (data.safetyNotes) lines.push(`Safety notes: ${data.safetyNotes}`)
+    if (data.travelTips) lines.push(`Travel tips: ${data.travelTips}`)
+    if (data.rulesAndRegulations) lines.push(`Rules & regulations: ${data.rulesAndRegulations}`)
+  } else if (data.establishmentType === "DINING") {
+    if (data.recommendedMeals.length > 0) {
+      lines.push(`Recommended for: ${data.recommendedMeals.map((m) => APPLICATION_DINING_MEAL_LABELS[m]).join(", ")}`)
+    }
+    if (data.tagIds.length > 0) {
+      const tags = await prisma.diningTag.findMany({ where: { id: { in: data.tagIds } }, select: { name: true } })
+      if (tags.length > 0) lines.push(`Food-type / dietary tags: ${tags.map((t) => t.name).join(", ")}`)
+    }
+    if (data.priceMin != null || data.priceMax != null) {
+      lines.push(`Price range (per person): ₱${data.priceMin ?? "—"} – ₱${data.priceMax ?? "—"}`)
+    }
+    if (data.openingTime || data.closingTime) {
+      lines.push(`Operating hours: ${data.openingTime || "—"} to ${data.closingTime || "—"}`)
+    }
+    if (data.avgWaitMinutes != null) lines.push(`Average wait time: ${data.avgWaitMinutes} minutes`)
+    if (data.facebookUrl) lines.push(`Facebook: ${data.facebookUrl}`)
+    if (data.googleMapsUrl) lines.push(`Google Maps: ${data.googleMapsUrl}`)
+    if (data.specialties) lines.push(`Specialties / popular dishes: ${data.specialties}`)
+    if (data.notes) lines.push(`Notes: ${data.notes}`)
+  } else {
+    if (data.amenityIds.length > 0) {
+      const amenities = await prisma.amenity.findMany({ where: { id: { in: data.amenityIds } }, select: { name: true } })
+      if (amenities.length > 0) lines.push(`Amenities: ${amenities.map((a) => a.name).join(", ")}`)
+    }
+    if (data.contactEmail) lines.push(`Contact email: ${data.contactEmail}`)
+    if (data.website) lines.push(`Website: ${data.website}`)
+    if (data.facebookUrl) lines.push(`Facebook: ${data.facebookUrl}`)
+    if (data.googleMapsUrl) lines.push(`Google Maps: ${data.googleMapsUrl}`)
+  }
+
+  if (lines.length === 0) return data.description
+  return `${data.description}\n\n— Additional details provided by the applicant —\n${lines.join("\n")}`
+}
+
+export async function createApplication(data: EstablishmentApplicationInput) {
+  const description = await composeDescription(data)
   return prisma.establishmentApplication.create({
-    data: { ...data, status: "PENDING" },
+    data: {
+      establishmentType: data.establishmentType,
+      name: data.name,
+      description,
+      shortDesc: data.shortDesc,
+      address: data.address,
+      barangay: data.barangay,
+      lat: data.lat,
+      lng: data.lng,
+      contactPhone: data.contactPhone,
+      applicantName: data.applicantName,
+      applicantEmail: data.applicantEmail,
+      applicantPhone: data.applicantPhone,
+      businessPermitKey: data.businessPermitKey,
+      status: "PENDING",
+    },
     select: { id: true },
   })
 }
@@ -130,6 +222,23 @@ export interface ApproveResult {
   linkedExistingManager: boolean
 }
 
+// TODO(schema): the Admin create-forms let the person creating the listing
+// uncheck "Send account credentials automatically" (see
+// tourist-spot-form.tsx) and decide right away, in the same action, whether
+// the credentials email fires. The public application flow can't offer that
+// same checkbox without a schema change: an applicant would set it at
+// submission time, but it can only take effect later, at approval — often
+// days afterward — so the choice has to be persisted on
+// EstablishmentApplication in the meantime, and that model currently has no
+// column for it. Adding `sendManagerCredentials Boolean @default(true)` to
+// EstablishmentApplication and reading it below (instead of always sending)
+// would close this gap. Left as a TODO rather than done here because this
+// task is scoped to avoid schema.prisma changes. Note also that, unlike the
+// admin flow — where the admin is present to hand a manager the temp
+// password some other way if the email fails — a public applicant has no
+// such fallback besides the existing "resend" action, which makes letting
+// them opt out entirely less safe until that fallback exists too.
+//
 // Approving an application both publishes the establishment and grants its
 // applicant manager access — reusing an existing account (by email) instead
 // of creating a duplicate when the same person already manages something

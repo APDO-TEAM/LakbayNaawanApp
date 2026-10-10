@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import type React from "react"
 import { useRouter } from "next/navigation"
 import { useForm, Controller, type Resolver } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
@@ -13,14 +14,20 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { TimePicker } from "@/components/ui/time-picker"
+import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
+import { ChipMultiSelect } from "@/components/features/register/chip-multi-select"
 import { cn } from "@/lib/utils"
 import {
   establishmentApplicationSchema,
   type EstablishmentApplicationInput,
   APPLICATION_ESTABLISHMENT_TYPES,
   APPLICATION_ESTABLISHMENT_TYPE_LABELS,
+  APPLICATION_DINING_MEALS,
+  APPLICATION_DINING_MEAL_LABELS,
 } from "@/lib/validations/establishment-application.schema"
 import { uploadBusinessPermitAction, submitApplicationAction } from "@/app/(public)/register/actions"
+import type { ApplicationEstablishmentType } from "@prisma/client"
 
 const TYPE_ICONS = {
   DESTINATION: MapPin,
@@ -28,7 +35,87 @@ const TYPE_ICONS = {
   ACCOMMODATION: Hotel,
 } as const
 
-export function RegisterForm() {
+// react-hook-form needs one concrete shape to key its internal state off of.
+// The actual validation (and the narrower, per-type shape sent to the
+// server) comes from establishmentApplicationSchema's discriminated union —
+// this is just every field across all three branches, optional except what's
+// always required, so the same form instance can carry whichever type is
+// currently selected. Unused fields for the current type are simply left
+// out of the final submission by the schema (extra object keys are stripped
+// by the matching union member during validation).
+interface EstablishmentApplicationFormValues {
+  establishmentType: ApplicationEstablishmentType
+  name: string
+  shortDesc?: string
+  description: string
+  address: string
+  barangay?: string
+  lat?: number
+  lng?: number
+  contactPhone?: string
+  applicantName: string
+  applicantEmail: string
+  applicantPhone?: string
+  businessPermitKey: string
+  // Destination-only
+  categoryId?: string
+  amenityIds: string[]
+  activityIds: string[]
+  adultFee?: number
+  childFee?: number
+  seniorFee?: number
+  safetyNotes?: string
+  travelTips?: string
+  rulesAndRegulations?: string
+  // Dining-only
+  recommendedMeals: ("BREAKFAST" | "LUNCH" | "DINNER")[]
+  tagIds: string[]
+  priceMin?: number
+  priceMax?: number
+  avgWaitMinutes?: number
+  specialties?: string
+  notes?: string
+  // Shared by Destination + Dining + Accommodation, but not by every type at once
+  openingTime?: string
+  closingTime?: string
+  contactEmail?: string
+  website?: string
+  facebookUrl?: string
+  googleMapsUrl?: string
+}
+
+interface LookupOption {
+  id: string
+  name: string
+}
+
+interface RegisterFormProps {
+  categories: LookupOption[]
+  amenities: LookupOption[]
+  activities: LookupOption[]
+  diningTags: LookupOption[]
+}
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+      <h2 className="font-semibold text-stone-900">{title}</h2>
+      {description && <p className="text-xs text-stone-500 -mt-2">{description}</p>}
+      <Separator />
+      {children}
+    </div>
+  )
+}
+
+export function RegisterForm({ categories, amenities, activities, diningTags }: RegisterFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isUploading, setIsUploading] = useState(false)
@@ -36,6 +123,8 @@ export function RegisterForm() {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
+  const [mapPickerOpen, setMapPickerOpen] = useState(false)
+  const [pickedLabel, setPickedLabel] = useState<string | null>(null)
 
   const {
     register,
@@ -44,13 +133,38 @@ export function RegisterForm() {
     setValue,
     control,
     formState: { errors },
-  } = useForm<EstablishmentApplicationInput>({
-    resolver: zodResolver(establishmentApplicationSchema) as unknown as Resolver<EstablishmentApplicationInput>,
-    defaultValues: { establishmentType: "DESTINATION" },
+  } = useForm<EstablishmentApplicationFormValues>({
+    resolver: zodResolver(establishmentApplicationSchema) as unknown as Resolver<EstablishmentApplicationFormValues>,
+    defaultValues: {
+      establishmentType: "DESTINATION",
+      amenityIds: [],
+      activityIds: [],
+      tagIds: [],
+      recommendedMeals: [],
+    },
   })
 
   const establishmentType = watch("establishmentType")
   const businessPermitKey = watch("businessPermitKey")
+  const selectedAmenityIds = watch("amenityIds") ?? []
+  const selectedActivityIds = watch("activityIds") ?? []
+  const selectedTagIds = watch("tagIds") ?? []
+  const selectedMeals = watch("recommendedMeals") ?? []
+  const lat = watch("lat")
+  const lng = watch("lng")
+
+  function toggleInArray(field: "amenityIds" | "activityIds" | "tagIds", id: string) {
+    const current = watch(field) ?? []
+    setValue(field, current.includes(id) ? current.filter((x) => x !== id) : [...current, id])
+  }
+
+  function toggleMeal(meal: "BREAKFAST" | "LUNCH" | "DINNER") {
+    const current = watch("recommendedMeals") ?? []
+    setValue(
+      "recommendedMeals",
+      current.includes(meal) ? current.filter((m) => m !== meal) : [...current, meal]
+    )
+  }
 
   function handleFileSelect(file: File | null) {
     if (!file) return
@@ -75,10 +189,14 @@ export function RegisterForm() {
     setPermitFileName(null)
   }
 
-  function onSubmit(data: EstablishmentApplicationInput) {
+  function onSubmit(data: EstablishmentApplicationFormValues) {
     setSubmitError(null)
     startTransition(async () => {
-      const result = await submitApplicationAction(data)
+      // The server-side schema is a discriminated union keyed on
+      // establishmentType — it validates only the branch that matches, and
+      // silently strips fields that belong to the other two types, so the
+      // full form state can be sent as-is.
+      const result = await submitApplicationAction(data as unknown as EstablishmentApplicationInput)
       if (!result.success) {
         setSubmitError(result.error)
         return
@@ -86,6 +204,8 @@ export function RegisterForm() {
       setSubmitted(true)
     })
   }
+
+  const err = (field: keyof EstablishmentApplicationFormValues) => errors[field]?.message as string | undefined
 
   if (submitted) {
     return (
@@ -146,15 +266,12 @@ export function RegisterForm() {
         />
       </div>
 
-      {/* Establishment Details */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Establishment Details</h2>
-        <Separator />
-
+      {/* Establishment Details (shared basics) */}
+      <Section title="Establishment Details">
         <div className="space-y-1.5">
           <Label htmlFor="name">Name <span className="text-red-500">*</span></Label>
           <Input id="name" placeholder="e.g. Naawan Seaside Resort" {...register("name")} />
-          {errors.name && <p className="text-xs text-red-600">{errors.name.message as string}</p>}
+          {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
         </div>
 
         <div className="space-y-1.5">
@@ -165,13 +282,16 @@ export function RegisterForm() {
         <div className="space-y-1.5">
           <Label htmlFor="description">Description <span className="text-red-500">*</span></Label>
           <Textarea id="description" rows={4} placeholder="Describe what you offer, amenities, specialties, etc." {...register("description")} />
-          {errors.description && <p className="text-xs text-red-600">{errors.description.message as string}</p>}
+          {err("description") && <p className="text-xs text-red-600">{err("description")}</p>}
         </div>
+      </Section>
 
+      {/* Location (shared) */}
+      <Section title="Location" description="Address is required; pinning the exact spot on the map helps the Tourism Office verify and later list you accurately.">
         <div className="space-y-1.5">
           <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
           <Input id="address" placeholder="Full address" {...register("address")} />
-          {errors.address && <p className="text-xs text-red-600">{errors.address.message as string}</p>}
+          {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
         </div>
 
         <div className="space-y-1.5">
@@ -180,46 +300,312 @@ export function RegisterForm() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="contactPhone">Contact Phone</Label>
-          <Input id="contactPhone" placeholder="+63 9XX XXX XXXX" {...register("contactPhone")} />
+          <Label>Map Location</Label>
+          <div className="flex items-center gap-3 flex-wrap">
+            <Button type="button" variant="outline" onClick={() => setMapPickerOpen(true)} className="gap-2 rounded-xl">
+              <MapPin className="h-4 w-4" />
+              {lat != null ? "Change Location on Map" : "Find Location on Map"}
+            </Button>
+            {lat != null && lng != null && (
+              <span className="text-xs text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 truncate max-w-full">
+                📍 {pickedLabel ?? `${lat}, ${lng}`}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-stone-400">Optional, but helps us find you faster during inspection.</p>
         </div>
-      </div>
+      </Section>
+
+      {/* Type-specific: Destination */}
+      {establishmentType === "DESTINATION" && (
+        <>
+          <Section title="Category & Amenities">
+            {categories.length > 0 && (
+              <div className="space-y-1.5">
+                <Label>Category</Label>
+                <select
+                  className="flex h-10 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm"
+                  {...register("categoryId")}
+                  defaultValue=""
+                >
+                  <option value="">Select a category (optional)</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>Amenities</Label>
+              <ChipMultiSelect
+                options={amenities}
+                selectedIds={selectedAmenityIds}
+                onToggle={(id) => toggleInArray("amenityIds", id)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Activities</Label>
+              <ChipMultiSelect
+                options={activities}
+                selectedIds={selectedActivityIds}
+                onToggle={(id) => toggleInArray("activityIds", id)}
+                selectedClassName="border-sky-500 bg-sky-50 text-sky-700"
+              />
+            </div>
+          </Section>
+
+          <Section title="Entrance Fees & Operating Hours">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="adultFee">Adult Fee (₱)</Label>
+                <Input id="adultFee" type="number" step="any" min="0" placeholder="0 = Free"
+                  {...register("adultFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="childFee">Child Fee (₱)</Label>
+                <Input id="childFee" type="number" step="any" min="0" placeholder="0 = Free"
+                  {...register("childFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="seniorFee">Senior/PWD Fee (₱)</Label>
+                <Input id="seniorFee" type="number" step="any" min="0" placeholder="0 = Free"
+                  {...register("seniorFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })} />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label>Opens at</Label>
+                <Controller name="openingTime" control={control} render={({ field }) => (
+                  <TimePicker value={field.value ?? undefined} onChange={(v) => field.onChange(v ?? "")} />
+                )} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Closes at</Label>
+                <Controller name="closingTime" control={control} render={({ field }) => (
+                  <TimePicker value={field.value ?? undefined} onChange={(v) => field.onChange(v ?? "")} />
+                )} />
+              </div>
+            </div>
+          </Section>
+
+          <Section title="Contact & External Links">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="contactPhone">Phone Number</Label>
+                <Input id="contactPhone" placeholder="+63 9XX XXX XXXX" {...register("contactPhone")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="contactEmail">Email</Label>
+                <Input id="contactEmail" type="email" placeholder="info@example.com" {...register("contactEmail")} />
+                {err("contactEmail") && <p className="text-xs text-red-600">{err("contactEmail")}</p>}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="website">Website URL</Label>
+              <Input id="website" placeholder="https://..." {...register("website")} />
+              {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="facebookUrl">Facebook Page URL</Label>
+              <Input id="facebookUrl" placeholder="https://facebook.com/..." {...register("facebookUrl")} />
+              {err("facebookUrl") && <p className="text-xs text-red-600">{err("facebookUrl")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
+              <Input id="googleMapsUrl" placeholder="https://maps.google.com/..." {...register("googleMapsUrl")} />
+              {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
+            </div>
+          </Section>
+
+          <Section title="Safety, Tips & Rules">
+            <div className="space-y-1.5">
+              <Label htmlFor="safetyNotes">Safety Notes</Label>
+              <Textarea id="safetyNotes" rows={3} placeholder="Important safety information for visitors…" {...register("safetyNotes")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="travelTips">Travel Tips</Label>
+              <Textarea id="travelTips" rows={3} placeholder="Tips for getting there, best time to visit, what to bring…" {...register("travelTips")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="rulesAndRegulations">Rules &amp; Regulations</Label>
+              <Textarea id="rulesAndRegulations" rows={3} placeholder="Visitor rules, prohibited items, conduct guidelines…" {...register("rulesAndRegulations")} />
+            </div>
+          </Section>
+        </>
+      )}
+
+      {/* Type-specific: Dining */}
+      {establishmentType === "DINING" && (
+        <>
+          <Section title="Recommended Meals & Dietary Tags">
+            <div className="space-y-1.5">
+              <Label>Recommended For</Label>
+              <div className="flex flex-wrap gap-2">
+                {APPLICATION_DINING_MEALS.map((meal) => {
+                  const checked = selectedMeals.includes(meal)
+                  return (
+                    <button
+                      key={meal}
+                      type="button"
+                      onClick={() => toggleMeal(meal)}
+                      className={cn(
+                        "rounded-xl border px-4 py-2 text-sm font-medium transition-colors",
+                        checked ? "bg-emerald-600 border-emerald-600 text-white" : "bg-white border-stone-200 text-stone-600 hover:border-emerald-300"
+                      )}
+                    >
+                      {APPLICATION_DINING_MEAL_LABELS[meal]}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Food-Type / Dietary Tags</Label>
+              <ChipMultiSelect
+                options={diningTags}
+                selectedIds={selectedTagIds}
+                onToggle={(id) => toggleInArray("tagIds", id)}
+                selectedClassName="border-amber-500 bg-amber-50 text-amber-700"
+                emptyLabel="No dietary tags set up yet."
+              />
+            </div>
+          </Section>
+
+          <Section title="Price Range, Hours & Wait Time">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="priceMin">Min Price (₱, per person)</Label>
+                <Input id="priceMin" type="number" min={0} placeholder="e.g. 165"
+                  {...register("priceMin", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="priceMax">Max Price (₱, per person)</Label>
+                <Input id="priceMax" type="number" min={0} placeholder="e.g. 330"
+                  {...register("priceMax", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })} />
+                {err("priceMax") && <p className="text-xs text-red-600">{err("priceMax")}</p>}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <Label>Opens at</Label>
+                <Controller name="openingTime" control={control} render={({ field }) => (
+                  <TimePicker value={field.value ?? undefined} onChange={(v) => field.onChange(v ?? "")} />
+                )} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Closes at</Label>
+                <Controller name="closingTime" control={control} render={({ field }) => (
+                  <TimePicker value={field.value ?? undefined} onChange={(v) => field.onChange(v ?? "")} />
+                )} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="avgWaitMinutes">Avg. Wait (minutes)</Label>
+                <Input id="avgWaitMinutes" type="number" min={0} placeholder="e.g. 15"
+                  {...register("avgWaitMinutes", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })} />
+              </div>
+            </div>
+          </Section>
+
+          <Section title="Contact & Links">
+            <div className="space-y-1.5">
+              <Label htmlFor="contactPhone">Phone Number</Label>
+              <Input id="contactPhone" placeholder="+63 9XX XXX XXXX" {...register("contactPhone")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="facebookUrl">Facebook Page URL</Label>
+              <Input id="facebookUrl" placeholder="https://facebook.com/..." {...register("facebookUrl")} />
+              {err("facebookUrl") && <p className="text-xs text-red-600">{err("facebookUrl")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
+              <Input id="googleMapsUrl" placeholder="https://maps.google.com/..." {...register("googleMapsUrl")} />
+              {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
+            </div>
+          </Section>
+
+          <Section title="Additional Details">
+            <div className="space-y-1.5">
+              <Label htmlFor="specialties">Specialties / Popular Dishes</Label>
+              <Textarea id="specialties" rows={3} placeholder="e.g. Grilled Tuna, Kinilaw, Inato…" {...register("specialties")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea id="notes" rows={3} placeholder="Any other useful info (seating, parking, etc.)…" {...register("notes")} />
+            </div>
+          </Section>
+        </>
+      )}
+
+      {/* Type-specific: Accommodation */}
+      {establishmentType === "ACCOMMODATION" && (
+        <>
+          <Section title="Amenities">
+            <ChipMultiSelect
+              options={amenities}
+              selectedIds={selectedAmenityIds}
+              onToggle={(id) => toggleInArray("amenityIds", id)}
+            />
+          </Section>
+
+          <Section title="Contact & Links">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="contactPhone">Phone Number</Label>
+                <Input id="contactPhone" placeholder="+63 9XX XXX XXXX" {...register("contactPhone")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="contactEmail">Email</Label>
+                <Input id="contactEmail" type="email" placeholder="info@example.com" {...register("contactEmail")} />
+                {err("contactEmail") && <p className="text-xs text-red-600">{err("contactEmail")}</p>}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="website">Website</Label>
+              <Input id="website" placeholder="https://..." {...register("website")} />
+              {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="facebookUrl">Facebook Page URL</Label>
+              <Input id="facebookUrl" placeholder="https://facebook.com/..." {...register("facebookUrl")} />
+              {err("facebookUrl") && <p className="text-xs text-red-600">{err("facebookUrl")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
+              <Input id="googleMapsUrl" placeholder="https://maps.google.com/..." {...register("googleMapsUrl")} />
+              {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
+            </div>
+          </Section>
+        </>
+      )}
 
       {/* Applicant Details */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Your Details</h2>
-        <p className="text-xs text-stone-500 -mt-2">
-          If approved, a manager account will be created using this email so you can manage your listing.
-        </p>
-        <Separator />
-
+      <Section
+        title="Your Details"
+        description="If approved, a manager account will be created using this email so you can manage your listing."
+      >
         <div className="space-y-1.5">
           <Label htmlFor="applicantName">Your Name <span className="text-red-500">*</span></Label>
           <Input id="applicantName" {...register("applicantName")} />
-          {errors.applicantName && <p className="text-xs text-red-600">{errors.applicantName.message as string}</p>}
+          {err("applicantName") && <p className="text-xs text-red-600">{err("applicantName")}</p>}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="applicantEmail">Email <span className="text-red-500">*</span></Label>
           <Input id="applicantEmail" type="email" {...register("applicantEmail")} />
-          {errors.applicantEmail && <p className="text-xs text-red-600">{errors.applicantEmail.message as string}</p>}
+          {err("applicantEmail") && <p className="text-xs text-red-600">{err("applicantEmail")}</p>}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="applicantPhone">Phone</Label>
           <Input id="applicantPhone" {...register("applicantPhone")} />
         </div>
-      </div>
+      </Section>
 
       {/* Business Permit Upload */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Business Permit <span className="text-red-500">*</span></h2>
-        <p className="text-xs text-stone-500 -mt-2">
-          Upload a copy of your valid business permit (PDF, JPG, or PNG). This document is only accessible to
-          authorized Tourism Office personnel and is required before your application can be reviewed.
-        </p>
-        <Separator />
-
+      <Section
+        title="Business Permit *"
+        description="Upload a copy of your valid business permit (PDF, JPG, or PNG). This document is only accessible to authorized Tourism Office personnel and is required before your application can be reviewed."
+      >
         {uploadError && (
           <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{uploadError}</p>
         )}
@@ -261,7 +647,19 @@ export function RegisterForm() {
         {errors.businessPermitKey && !businessPermitKey && (
           <p className="text-xs text-red-600">{errors.businessPermitKey.message as string}</p>
         )}
-      </div>
+      </Section>
+
+      <LocationPickerModal
+        open={mapPickerOpen}
+        onClose={() => setMapPickerOpen(false)}
+        initialLat={lat}
+        initialLng={lng}
+        onConfirm={(label, newLat, newLng) => {
+          setValue("lat", newLat, { shouldValidate: true })
+          setValue("lng", newLng, { shouldValidate: true })
+          setPickedLabel(label)
+        }}
+      />
 
       <Button
         type="submit"
