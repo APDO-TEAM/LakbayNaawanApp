@@ -11,6 +11,7 @@ yarn-error.log*
 .git
 .gitignore
 .github
+.claude/worktrees
 
 .env
 .env.local
