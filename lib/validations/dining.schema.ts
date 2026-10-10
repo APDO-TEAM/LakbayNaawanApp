@@ -49,6 +49,20 @@ export const diningBaseSchema = z
     closingTime: z.string().optional().nullable(),
     avgWaitMinutes: z.number().int().min(0, "Wait time can't be negative").optional().nullable(),
     tagIds: z.array(z.string()).default([]),
+    // Only used when editing an existing dining establishment (reassigning its
+    // manager) — the create form always creates a brand-new manager account
+    // instead, mirroring the tourist-spot admin form.
+    managerId: z.string().nullable().optional(),
+    // New-manager account creation (mirrors the Tourist Spot "Add" form's
+    // Manager Account section) — required on create, since creating a dining
+    // establishment always creates its manager account directly. Not sent
+    // when editing (edit reassigns via managerId instead), so left as a plain
+    // required-email rule here; the partial() schema used for updates makes
+    // it optional again.
+    newManagerName: z.string().optional(),
+    newManagerEmail: z.string().min(1, "Manager email is required").email("Enter a valid email"),
+    newManagerPhone: z.string().optional(),
+    sendManagerCredentials: z.boolean().default(true),
   })
 
 export const diningSchema = diningBaseSchema.refine(

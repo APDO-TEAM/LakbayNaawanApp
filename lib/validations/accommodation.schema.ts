@@ -31,7 +31,18 @@ export const accommodationBaseSchema = z.object({
   facebookUrl: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
   googleMapsUrl: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
   amenityIds: z.array(z.string()).default([]),
+  // Reassigns to a different existing manager — available in both create and
+  // edit modes alongside the new-manager-creation fields below.
   managerId: z.string().nullable().optional(),
+  // New-manager account creation (mirrors the Tourist Spot "Add" form's
+  // Manager Account section), offered alongside the "assign existing
+  // manager" dropdown above rather than replacing it — an accommodation can
+  // be created with no manager, an existing manager, or a brand-new one, so
+  // these fields stay optional unlike the tourist-spot/dining forms.
+  newManagerName: z.string().optional(),
+  newManagerEmail: z.union([z.literal(""), z.string().email("Enter a valid email")]).optional(),
+  newManagerPhone: z.string().optional(),
+  sendManagerCredentials: z.boolean().default(true),
 })
 
 export const accommodationSchema = accommodationBaseSchema

@@ -1,7 +1,9 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { hash } from "bcryptjs"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import { prisma } from "@/lib/db/prisma"
 import {
   createAccommodation,
   updateAccommodation,
@@ -18,6 +20,8 @@ import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
 import { accommodationBaseSchema } from "@/lib/validations/accommodation.schema"
 import { roomTypeSchema } from "@/lib/validations/accommodation.schema"
+import { generateTempPassword } from "@/lib/utils/password"
+import { sendManagerCredentialsEmail } from "@/lib/services/email.service"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -25,24 +29,82 @@ type ActionResult<T = void> =
 
 export async function createAccommodationAction(
   formData: unknown
-): Promise<ActionResult<{ id: string; slug: string }>> {
+): Promise<ActionResult<{
+  id: string
+  slug: string
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean }
+}>> {
   const session = await requireAdmin()
   const parsed = accommodationBaseSchema.safeParse(formData)
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  const accommodation = await createAccommodation(parsed.data)
+  const {
+    newManagerName,
+    newManagerEmail,
+    newManagerPhone,
+    sendManagerCredentials,
+    managerId: assignedManagerId,
+    ...accommodationData
+  } = parsed.data
+
+  let managerId = assignedManagerId ?? null
+  let newManagerCredentials: { email: string; tempPassword: string } | null = null
+
+  if (newManagerEmail) {
+    const existing = await prisma.user.findUnique({ where: { email: newManagerEmail } })
+    if (existing) {
+      return { success: false, error: `A user with email ${newManagerEmail} already exists.` }
+    }
+
+    const tempPassword = generateTempPassword()
+    const manager = await prisma.user.create({
+      data: {
+        name: newManagerName || newManagerEmail,
+        email: newManagerEmail,
+        phone: newManagerPhone || undefined,
+        password: await hash(tempPassword, 12),
+        role: "MANAGER",
+        status: "ACTIVE",
+      },
+    })
+    managerId = manager.id
+    newManagerCredentials = { email: newManagerEmail, tempPassword }
+  }
+
+  const accommodation = await createAccommodation({ ...accommodationData, managerId })
   await writeAuditLog({
     userId: session.user.id,
     action: "CREATE",
     entity: "Accommodation",
     entityId: accommodation.id,
-    newValues: { name: accommodation.name, slug: accommodation.slug },
+    newValues: { name: accommodation.name, slug: accommodation.slug, managerId },
   })
+
+  let emailSent = false
+  if (newManagerCredentials && sendManagerCredentials) {
+    const result = await sendManagerCredentialsEmail({
+      to: newManagerCredentials.email,
+      name: newManagerName || newManagerCredentials.email,
+      tempPassword: newManagerCredentials.tempPassword,
+      spotName: accommodation.name,
+    })
+    emailSent = result.sent
+  }
+
   revalidatePath("/admin/accommodations")
   revalidatePath("/accommodations")
-  return { success: true, data: { id: accommodation.id, slug: accommodation.slug } }
+  return {
+    success: true,
+    data: {
+      id: accommodation.id,
+      slug: accommodation.slug,
+      managerCredentials: newManagerCredentials
+        ? { ...newManagerCredentials, emailSent }
+        : undefined,
+    },
+  }
 }
 
 export async function updateAccommodationAction(
@@ -55,13 +117,24 @@ export async function updateAccommodationAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  await updateAccommodation(id, parsed.data)
+  // Strip the create-only "new manager account" fields — editing an existing
+  // accommodation never creates a manager (it only reassigns via managerId),
+  // and Accommodation has no columns for these.
+  const {
+    newManagerName: _newManagerName,
+    newManagerEmail: _newManagerEmail,
+    newManagerPhone: _newManagerPhone,
+    sendManagerCredentials: _sendManagerCredentials,
+    ...accommodationData
+  } = parsed.data
+
+  await updateAccommodation(id, accommodationData)
   await writeAuditLog({
     userId: session.user.id,
     action: "UPDATE",
     entity: "Accommodation",
     entityId: id,
-    newValues: parsed.data as Record<string, unknown>,
+    newValues: accommodationData as Record<string, unknown>,
   })
   revalidatePath("/admin/accommodations")
   revalidatePath(`/admin/accommodations/${id}/edit`)

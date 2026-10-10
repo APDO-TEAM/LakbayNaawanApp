@@ -53,6 +53,9 @@ export function AccommodationForm({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [managerCredentialsResult, setManagerCredentialsResult] = useState<
+    { email: string; tempPassword: string; emailSent: boolean } | null
+  >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
@@ -79,6 +82,7 @@ export function AccommodationForm({
       status: "DRAFT",
       featured: false,
       amenityIds: [],
+      sendManagerCredentials: true,
       ...defaultValues,
     },
   })
@@ -88,6 +92,7 @@ export function AccommodationForm({
   const selectedAmenityIds = watch("amenityIds") ?? []
   const facebookUrlValue = watch("facebookUrl")
   const googleMapsUrlValue = watch("googleMapsUrl")
+  const newManagerEmailValue = watch("newManagerEmail")
 
   function handleNameBlur() {
     if (!defaultValues?.slug) {
@@ -127,8 +132,15 @@ export function AccommodationForm({
       }
 
       setSuccessMsg(mode === "create" ? "Accommodation created!" : "Changes saved.")
-      if (mode === "create") {
-        setTimeout(() => router.push("/admin/accommodations"), 1200)
+      if (mode === "create" && result.data) {
+        const credentials = "managerCredentials" in result.data ? result.data.managerCredentials : undefined
+        if (credentials) {
+          // Don't auto-redirect — the admin needs to see (and possibly copy)
+          // the temporary password, especially if the email failed to send.
+          setManagerCredentialsResult(credentials)
+        } else {
+          setTimeout(() => router.push("/admin/accommodations"), 1200)
+        }
       }
     })
   }
@@ -152,6 +164,44 @@ export function AccommodationForm({
         <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {errorMsg}
+        </div>
+      )}
+
+      {managerCredentialsResult && (
+        <div className={`rounded-xl border px-4 py-3 space-y-2 ${
+          managerCredentialsResult.emailSent
+            ? "bg-emerald-50 border-emerald-200"
+            : "bg-amber-50 border-amber-200"
+        }`}>
+          {managerCredentialsResult.emailSent ? (
+            <p className="text-sm text-emerald-800 font-medium flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Login credentials sent to {managerCredentialsResult.email}.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm text-amber-800 font-medium flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                Manager account created, but the credential email could not be sent.
+              </p>
+              <p className="text-xs text-amber-700">
+                Share these login details with the manager yourself:
+              </p>
+              <div className="rounded-lg bg-white border border-amber-200 px-3 py-2 text-xs font-mono text-stone-700">
+                Email: {managerCredentialsResult.email}<br />
+                Temporary password: {managerCredentialsResult.tempPassword}
+              </div>
+            </>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-lg"
+            onClick={() => router.push("/admin/accommodations")}
+          >
+            Continue to Accommodations
+          </Button>
         </div>
       )}
 
@@ -400,7 +450,7 @@ export function AccommodationForm({
         <Separator />
 
         <div className="space-y-1.5">
-          <Label>Assign Manager</Label>
+          <Label>Assign Existing Manager</Label>
           <Select
             defaultValue={defaultValues?.managerId ?? "none"}
             onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
@@ -418,6 +468,58 @@ export function AccommodationForm({
             </SelectContent>
           </Select>
         </div>
+
+        {mode === "create" && (
+          <>
+            <Separator />
+            <p className="text-xs text-stone-500">
+              Or create a brand-new manager account for this accommodation instead of assigning an existing one.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="newManagerName">Manager Name</Label>
+                <Input id="newManagerName" placeholder="Enter full name" {...register("newManagerName")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="newManagerEmail">Manager Email</Label>
+                <Input id="newManagerEmail" type="email" placeholder="Enter email address" {...register("newManagerEmail")} />
+                {err("newManagerEmail") && <p className="text-xs text-red-600">{err("newManagerEmail")}</p>}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="newManagerPhone">Phone Number</Label>
+              <Input id="newManagerPhone" placeholder="Enter phone number" {...register("newManagerPhone")} />
+            </div>
+
+            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+              <input
+                id="sendManagerCredentials"
+                type="checkbox"
+                className="h-4 w-4 rounded border-stone-300 text-emerald-600"
+                {...register("sendManagerCredentials")}
+              />
+              <div>
+                <label htmlFor="sendManagerCredentials" className="text-sm font-medium text-stone-900 cursor-pointer">
+                  Send account credentials automatically
+                </label>
+                <p className="text-xs text-stone-500">
+                  The system will generate a temporary password and email it to the manager.
+                </p>
+              </div>
+            </div>
+
+            {newManagerEmailValue && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 space-y-1">
+                <p className="text-xs font-semibold text-emerald-800">When this accommodation is created, the system will:</p>
+                <ul className="text-xs text-emerald-700 space-y-0.5 list-disc list-inside">
+                  <li>Create a manager account</li>
+                  <li>Generate a temporary password</li>
+                  {watch("sendManagerCredentials") && <li>Send credentials via email</li>}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       </div>
