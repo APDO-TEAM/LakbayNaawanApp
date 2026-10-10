@@ -1,0 +1,143 @@
+import { prisma } from "@/lib/db/prisma"
+import type { FeedbackSentiment } from "@prisma/client"
+
+function calculateSentiment(rating: number): FeedbackSentiment {
+  if (rating >= 4) return "POSITIVE"
+  if (rating === 3) return "NEUTRAL"
+  return "NEGATIVE"
+}
+
+export interface CreateAccommodationFeedbackData {
+  accommodationId: string
+  rating: number
+  comment?: string
+  visitorName?: string
+  userId?: string
+}
+
+export interface GetAccommodationFeedbackParams {
+  accommodationId?: string
+  search?: string
+  rating?: number | "ALL"
+  sentiment?: FeedbackSentiment | "ALL"
+  page?: number
+  pageSize?: number
+}
+
+const ACCOMMODATION_FEEDBACK_SELECT = {
+  id: true,
+  accommodationId: true,
+  rating: true,
+  comment: true,
+  sentiment: true,
+  visitorName: true,
+  isApproved: true,
+  isReviewed: true,
+  managerReply: true,
+  repliedAt: true,
+  createdAt: true,
+  accommodation: { select: { id: true, name: true } },
+} as const
+
+async function recomputeAccommodationRating(accommodationId: string): Promise<void> {
+  const agg = await prisma.accommodationFeedback.aggregate({
+    where: { accommodationId, isApproved: true },
+    _avg: { rating: true },
+    _count: { id: true },
+  })
+
+  await prisma.accommodation.update({
+    where: { id: accommodationId },
+    data: {
+      rating: Math.round((agg._avg.rating ?? 0) * 10) / 10,
+      reviewCount: agg._count.id,
+    },
+  })
+}
+
+// Accommodation reviews require admin/manager approval before they're shown
+// publicly (unlike TouristSpot Feedback, which is auto-approved) — mirrors
+// the same moderated-review pattern used for DiningFeedback.
+export async function createAccommodationFeedback(data: CreateAccommodationFeedbackData) {
+  const sentiment = calculateSentiment(data.rating)
+
+  return prisma.accommodationFeedback.create({
+    data: {
+      accommodationId: data.accommodationId,
+      rating: data.rating,
+      comment: data.comment,
+      visitorName: data.visitorName,
+      sentiment,
+      userId: data.userId,
+      isApproved: false,
+    },
+    select: ACCOMMODATION_FEEDBACK_SELECT,
+  })
+}
+
+export async function getAccommodationFeedback({
+  accommodationId,
+  search,
+  rating,
+  sentiment,
+  page = 1,
+  pageSize = 20,
+}: GetAccommodationFeedbackParams = {}) {
+  const where = {
+    AND: [
+      accommodationId ? { accommodationId } : {},
+      search
+        ? {
+            OR: [
+              { visitorName: { contains: search, mode: "insensitive" as const } },
+              { comment: { contains: search, mode: "insensitive" as const } },
+            ],
+          }
+        : {},
+      rating && rating !== "ALL" ? { rating: Number(rating) } : {},
+      sentiment && sentiment !== "ALL" ? { sentiment } : {},
+    ],
+  }
+
+  const [feedback, total] = await Promise.all([
+    prisma.accommodationFeedback.findMany({
+      where,
+      select: ACCOMMODATION_FEEDBACK_SELECT,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.accommodationFeedback.count({ where }),
+  ])
+
+  return { feedback, total, totalPages: Math.ceil(total / pageSize) }
+}
+
+export async function setAccommodationFeedbackApproval(id: string, isApproved: boolean) {
+  const updated = await prisma.accommodationFeedback.update({
+    where: { id },
+    data: { isApproved },
+    select: { id: true, accommodationId: true, isApproved: true },
+  })
+  await recomputeAccommodationRating(updated.accommodationId)
+  return updated
+}
+
+export async function markAccommodationFeedbackReviewed(id: string) {
+  return prisma.accommodationFeedback.update({
+    where: { id },
+    data: { isReviewed: true },
+    select: { id: true, isReviewed: true },
+  })
+}
+
+export async function setAccommodationManagerReply(id: string, reply: string | null) {
+  return prisma.accommodationFeedback.update({
+    where: { id },
+    data: {
+      managerReply: reply,
+      repliedAt: reply ? new Date() : null,
+    },
+    select: { id: true, managerReply: true, repliedAt: true },
+  })
+}

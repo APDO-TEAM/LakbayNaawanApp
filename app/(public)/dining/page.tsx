@@ -169,92 +169,99 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {establishments.map((place: DiningItem) => {
               const meals = place.recommendedMeals as DiningCategory[]
+              const hasLinksRow = place.googleMapsUrl || place.facebookUrl || place.contactPhone
               return (
                 <div
                   key={place.id}
-                  className="bg-white rounded-2xl border border-stone-100 overflow-hidden hover:shadow-md hover:border-stone-200 transition-all"
+                  className="group bg-white rounded-2xl border border-stone-100 overflow-hidden hover:shadow-md hover:border-stone-200 transition-all"
                 >
-                  {/* Cover image */}
-                  <div className="relative h-40 bg-stone-100 overflow-hidden">
-                    {place.coverImage ? (
-                      <Image
-                        src={place.coverImage}
-                        alt={place.name}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center bg-orange-50">
-                        <UtensilsCrossed className="h-10 w-10 text-orange-200" />
+                  {/* Entire card body is one link to the detail page — the links
+                      row below is deliberately kept outside this <Link> since
+                      nesting <a> inside <a> is invalid HTML and breaks on render. */}
+                  <Link href={`/dining/${place.slug}`} className="block">
+                    {/* Cover image */}
+                    <div className="relative h-40 bg-stone-100 overflow-hidden">
+                      {place.coverImage ? (
+                        <Image
+                          src={place.coverImage}
+                          alt={place.name}
+                          fill
+                          className="object-cover"
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center bg-orange-50">
+                          <UtensilsCrossed className="h-10 w-10 text-orange-200" />
+                        </div>
+                      )}
+                      {/* Meal badges */}
+                      <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                        {meals.map((meal) => {
+                          const config = MEAL_CONFIG[meal]
+                          const MealIcon = config.icon
+                          return (
+                            <span key={meal} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${config.bg} ${config.color}`}>
+                              <MealIcon className="h-3 w-3" />
+                              {config.label}
+                            </span>
+                          )
+                        })}
                       </div>
-                    )}
-                    {/* Meal badges */}
-                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      {meals.map((meal) => {
-                        const config = MEAL_CONFIG[meal]
-                        const MealIcon = config.icon
-                        return (
-                          <span key={meal} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${config.bg} ${config.color}`}>
-                            <MealIcon className="h-3 w-3" />
-                            {config.label}
+                      {/* Price range */}
+                      {place.priceMin != null && place.priceMax != null && (
+                        <div className="absolute top-3 right-3">
+                          <span className="inline-flex items-center rounded-full border border-white/30 bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            ₱{place.priceMin}–₱{place.priceMax}
                           </span>
-                        )
-                      })}
+                        </div>
+                      )}
                     </div>
-                    {/* Price range */}
-                    {place.priceMin != null && place.priceMax != null && (
-                      <div className="absolute top-3 right-3">
-                        <span className="inline-flex items-center rounded-full border border-white/30 bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">
-                          ₱{place.priceMin}–₱{place.priceMax}
-                        </span>
-                      </div>
-                    )}
-                  </div>
 
-                  {/* Info */}
-                  <div className="p-4">
-                    <h3 className="font-bold text-stone-900 text-base leading-tight mb-1">
-                      <Link href={`/dining/${place.slug}`} className="hover:text-emerald-700 transition-colors">
+                    {/* Info */}
+                    <div className={hasLinksRow ? "p-4 pb-0" : "p-4"}>
+                      <h3 className="font-bold text-stone-900 text-base leading-tight mb-1 group-hover:text-emerald-700 transition-colors">
                         {place.name}
-                      </Link>
-                    </h3>
-                    <p className="text-sm text-stone-500 line-clamp-2 mb-1">{place.shortDesc}</p>
-                    {place.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mb-1">
-                        {place.tags.map((tag: DiningTagItem) => (
-                          <span key={tag.id} className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
-                            {tag.name}
-                          </span>
-                        ))}
+                      </h3>
+                      <p className="text-sm text-stone-500 line-clamp-2 mb-1">{place.shortDesc}</p>
+                      {place.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-1">
+                          {place.tags.map((tag: DiningTagItem) => (
+                            <span key={tag.id} className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
+                              {tag.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {place.priceMin != null && place.priceMax != null && (
+                        <p className="text-xs text-stone-500 mb-2">
+                          ₱{place.priceMin} – ₱{place.priceMax} <span className="text-stone-400">per person</span>
+                        </p>
+                      )}
+
+                      {/* Location */}
+                      <div className="flex items-start gap-1.5 text-xs text-stone-500 mb-2">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5 text-stone-400" />
+                        <span>{place.barangay ? `${place.barangay}, ` : ""}{place.address}</span>
                       </div>
-                    )}
-                    {place.priceMin != null && place.priceMax != null && (
-                      <p className="text-xs text-stone-500 mb-2">
-                        ₱{place.priceMin} – ₱{place.priceMax} <span className="text-stone-400">per person</span>
-                      </p>
-                    )}
 
-                    {/* Location */}
-                    <div className="flex items-start gap-1.5 text-xs text-stone-500 mb-2">
-                      <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5 text-stone-400" />
-                      <span>{place.barangay ? `${place.barangay}, ` : ""}{place.address}</span>
+                      {(place.openingTime || place.avgWaitMinutes != null) && (
+                        <p className="text-xs text-stone-500 mb-2">
+                          {place.openingTime && place.closingTime && (
+                            <span>{place.openingTime} – {place.closingTime}</span>
+                          )}
+                          {place.openingTime && place.avgWaitMinutes != null && <span> · </span>}
+                          {place.avgWaitMinutes != null && (
+                            <span>~{place.avgWaitMinutes} min wait</span>
+                          )}
+                        </p>
+                      )}
                     </div>
+                  </Link>
 
-                    {(place.openingTime || place.avgWaitMinutes != null) && (
-                      <p className="text-xs text-stone-500 mb-2">
-                        {place.openingTime && place.closingTime && (
-                          <span>{place.openingTime} – {place.closingTime}</span>
-                        )}
-                        {place.openingTime && place.avgWaitMinutes != null && <span> · </span>}
-                        {place.avgWaitMinutes != null && (
-                          <span>~{place.avgWaitMinutes} min wait</span>
-                        )}
-                      </p>
-                    )}
-
-                    {/* Links row */}
-                    <div className="flex items-center gap-2 mt-3 pt-3 border-t border-stone-100">
+                  {/* Links row — sits outside the card <Link> above so these
+                      <a> tags don't end up nested inside another <a>. */}
+                  {hasLinksRow && (
+                    <div className="flex items-center gap-2 flex-wrap px-4 pt-3 pb-4 mt-3 border-t border-stone-100">
                       {place.googleMapsUrl && (
                         <a
                           href={place.googleMapsUrl}
@@ -287,7 +294,7 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
                         </a>
                       )}
                     </div>
-                  </div>
+                  )}
                 </div>
               )
             })}

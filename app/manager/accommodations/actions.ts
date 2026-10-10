@@ -12,10 +12,15 @@ import {
   updateRoomType,
   deleteRoomType,
 } from "@/lib/services/accommodations.service"
+import {
+  markAccommodationFeedbackReviewed,
+  setAccommodationManagerReply,
+} from "@/lib/services/accommodation-feedback.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage, uploadImage } from "@/lib/services/storage.service"
 import { managerAccommodationUpdateSchema } from "@/lib/validations/manager-establishment.schema"
 import { roomTypeSchema } from "@/lib/validations/accommodation.schema"
+import { prisma } from "@/lib/db/prisma"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -162,5 +167,60 @@ export async function managerDeleteRoomTypeAction(
     entityId: id,
   })
   revalidatePath("/manager/accommodations")
+  return { success: true, data: undefined }
+}
+
+export async function markManagerAccommodationFeedbackReviewedAction(
+  feedbackId: string
+): Promise<ActionResult<void>> {
+  const session = await requireManager()
+
+  const fb = await prisma.accommodationFeedback.findUnique({
+    where: { id: feedbackId },
+    select: { accommodationId: true },
+  })
+  if (!fb) return { success: false, error: "Feedback not found." }
+
+  const owned = await verifyAccommodationOwnership(fb.accommodationId)
+  if (!owned) return { success: false, error: "Unauthorized." }
+
+  await markAccommodationFeedbackReviewed(feedbackId)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "AccommodationFeedback",
+    entityId: feedbackId,
+    newValues: { isReviewed: true },
+  })
+
+  revalidatePath("/manager/accommodations/feedback")
+  return { success: true, data: undefined }
+}
+
+export async function setManagerAccommodationReplyAction(
+  feedbackId: string,
+  reply: string | null
+): Promise<ActionResult<void>> {
+  const session = await requireManager()
+
+  const fb = await prisma.accommodationFeedback.findUnique({
+    where: { id: feedbackId },
+    select: { accommodationId: true },
+  })
+  if (!fb) return { success: false, error: "Feedback not found." }
+
+  const owned = await verifyAccommodationOwnership(fb.accommodationId)
+  if (!owned) return { success: false, error: "Unauthorized." }
+
+  await setAccommodationManagerReply(feedbackId, reply)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "AccommodationFeedback",
+    entityId: feedbackId,
+    newValues: { managerReply: reply },
+  })
+
+  revalidatePath("/manager/accommodations/feedback")
   return { success: true, data: undefined }
 }
