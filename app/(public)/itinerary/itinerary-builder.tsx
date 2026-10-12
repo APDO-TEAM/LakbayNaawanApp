@@ -26,7 +26,11 @@ const STEPS: { key: Step; label: string }[] = [
   { key: "result", label: "Review" },
 ]
 
-export function ItineraryBuilder() {
+interface ItineraryBuilderProps {
+  travelGuideCities?: string[]
+}
+
+export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderProps) {
   const [step, setStep] = useState<Step>("details")
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
   const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
@@ -139,6 +143,7 @@ export function ItineraryBuilder() {
         <TripDetailsForm
           defaultValues={tripDetails ?? undefined}
           onNext={handleDetailsNext}
+          travelGuideCities={travelGuideCities}
         />
       )}
 

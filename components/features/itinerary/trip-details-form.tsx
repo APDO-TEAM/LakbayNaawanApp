@@ -3,10 +3,11 @@
 import { useState, useEffect } from "react"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
+import Link from "next/link"
 import {
   CalendarDays, MapPin, Users, Wallet,
   LocateFixed, ChevronRight, UtensilsCrossed, Car, CheckCircle2,
-  Minus, Plus, Lightbulb, Home,
+  Minus, Plus, Lightbulb, Home, Plane, ExternalLink,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -22,6 +23,19 @@ import { isWithinNaawan, NAAWAN_BOUNDARY_ERROR, NAAWAN_VIEWBOX } from "@/lib/uti
 interface TripDetailsFormProps {
   defaultValues?: Partial<TripDetailsInput>
   onNext: (data: TripDetailsInput) => void
+  /** Cities with a published Travel Guide, for the "Coming from Outside Naawan" path. */
+  travelGuideCities?: string[]
+}
+
+const NAAWAN_BUS_TERMINAL_MAPS_DESTINATION = "Naawan Bus Terminal, Naawan, Misamis Oriental, Philippines"
+
+function buildGoogleMapsDirectionsUrl(origin: string): string {
+  const params = new URLSearchParams({
+    api: "1",
+    origin,
+    destination: NAAWAN_BUS_TERMINAL_MAPS_DESTINATION,
+  })
+  return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
 // ─── Sidebar live preview ──────────────────────────────────────────────────────
@@ -127,12 +141,20 @@ function TripSummarySidebar({
 
 // ─── Main Form ────────────────────────────────────────────────────────────────
 
-export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps) {
+export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] }: TripDetailsFormProps) {
   const [locating, setLocating] = useState(false)
   const [gpsLocation, setGpsLocation] = useState<string | null>(null)
   const [mapModalOpen, setMapModalOpen] = useState(false)
   const [locationError, setLocationError] = useState<string | null>(null)
   const [checkingTypedLocation, setCheckingTypedLocation] = useState(false)
+
+  // "Where are you starting from?" is purely a guidance step — the itinerary
+  // itself always starts from an in-Naawan point (startingLocation below),
+  // regardless of which path the tourist picks here.
+  const [arrivalMode, setArrivalMode] = useState<"naawan" | "outside">("naawan")
+  const [outsideSubMode, setOutsideSubMode] = useState<"city" | "other" | null>(null)
+  const [outsideCity, setOutsideCity] = useState("")
+  const [outsideOtherLocation, setOutsideOtherLocation] = useState("")
 
   const {
     register,
@@ -384,7 +406,127 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
           {/* 2. Starting Location */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <SectionHeader num="2" label="Starting Location" sub="Where will your journey begin?" color="#10b981" />
-            <div className="p-5 space-y-3">
+            <div className="p-5 space-y-5">
+              {/* Branch: already in Naawan vs. coming from elsewhere. Pure
+                  guidance — either path ends at the same in-Naawan picker
+                  below, since the itinerary itself must start within Naawan. */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setArrivalMode("naawan")}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-xl border-2 px-4 py-3 text-left transition-colors",
+                    arrivalMode === "naawan"
+                      ? "border-emerald-500 bg-emerald-50"
+                      : "border-stone-200 hover:border-emerald-200"
+                  )}
+                >
+                  <Home className={cn("h-4.5 w-4.5 shrink-0", arrivalMode === "naawan" ? "text-emerald-600" : "text-stone-400")} />
+                  <span className="text-sm font-semibold text-stone-900">I&apos;m Already in Naawan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArrivalMode("outside")}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-xl border-2 px-4 py-3 text-left transition-colors",
+                    arrivalMode === "outside"
+                      ? "border-emerald-500 bg-emerald-50"
+                      : "border-stone-200 hover:border-emerald-200"
+                  )}
+                >
+                  <Plane className={cn("h-4.5 w-4.5 shrink-0", arrivalMode === "outside" ? "text-emerald-600" : "text-stone-400")} />
+                  <span className="text-sm font-semibold text-stone-900">I&apos;m Coming from Outside Naawan</span>
+                </button>
+              </div>
+
+              {arrivalMode === "outside" && (
+                <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-4 space-y-3">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOutsideSubMode("city")}
+                      className={cn(
+                        "rounded-lg px-3 py-1.5 text-xs font-semibold border transition-colors",
+                        outsideSubMode === "city"
+                          ? "bg-sky-600 text-white border-sky-600"
+                          : "bg-white text-stone-600 border-stone-200 hover:border-sky-300"
+                      )}
+                    >
+                      Major City
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOutsideSubMode("other")}
+                      className={cn(
+                        "rounded-lg px-3 py-1.5 text-xs font-semibold border transition-colors",
+                        outsideSubMode === "other"
+                          ? "bg-sky-600 text-white border-sky-600"
+                          : "bg-white text-stone-600 border-stone-200 hover:border-sky-300"
+                      )}
+                    >
+                      Other Location
+                    </button>
+                  </div>
+
+                  {outsideSubMode === "city" && (
+                    <div className="space-y-2">
+                      {travelGuideCities.length > 0 ? (
+                        <>
+                          <select
+                            value={outsideCity}
+                            onChange={(e) => setOutsideCity(e.target.value)}
+                            className="w-full h-10 rounded-lg border border-stone-200 bg-white px-3 text-sm text-stone-900"
+                          >
+                            <option value="">Select a city…</option>
+                            {travelGuideCities.map((city) => (
+                              <option key={city} value={city}>{city}</option>
+                            ))}
+                          </select>
+                          {outsideCity && (
+                            <Link
+                              href={`/travel-guide?city=${encodeURIComponent(outsideCity)}`}
+                              target="_blank"
+                              className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:underline"
+                            >
+                              View Travel Guide from {outsideCity}
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </Link>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-xs text-stone-500">No major-city travel guides are available yet.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {outsideSubMode === "other" && (
+                    <div className="space-y-2">
+                      <Input
+                        value={outsideOtherLocation}
+                        onChange={(e) => setOutsideOtherLocation(e.target.value)}
+                        placeholder="Type your city or municipality (e.g. Iligan City)"
+                        className="h-10 text-sm bg-white"
+                      />
+                      {outsideOtherLocation.trim().length > 1 && (
+                        <a
+                          href={buildGoogleMapsDirectionsUrl(outsideOtherLocation.trim())}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:underline"
+                        >
+                          View Directions on Google Maps
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="text-xs text-stone-500 pt-1 border-t border-sky-100">
+                    Once you&apos;ve arrived in Naawan, confirm your starting point below to continue.
+                  </p>
+                </div>
+              )}
+
               <div className="relative flex items-center gap-2">
                 <Controller
                   name="startingLocation"

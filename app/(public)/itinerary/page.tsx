@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Sparkles } from "lucide-react"
 import { ItineraryBuilder } from "./itinerary-builder"
+import { getTravelGuides } from "@/lib/services/travel-guides.service"
 
 export const metadata: Metadata = {
   title: "Plan Your Itinerary",
@@ -8,7 +9,12 @@ export const metadata: Metadata = {
     "Build your personalized Naawan travel itinerary with day-by-day stops, cost estimates, and route preview.",
 }
 
-export default function ItineraryPage() {
+export const dynamic = "force-dynamic"
+
+export default async function ItineraryPage() {
+  const guides = await getTravelGuides()
+  const travelGuideCities = [...new Set(guides.map((g) => g.originCity))]
+
   return (
     <div className="min-h-screen bg-stone-50">
       {/* Hero */}
@@ -84,7 +90,7 @@ export default function ItineraryPage() {
       {/* Builder — ItineraryBuilder controls its own max-width per step, since
           the result step needs much more horizontal room than the form steps. */}
       <div id="builder" className="px-4 py-10 sm:py-12">
-        <ItineraryBuilder />
+        <ItineraryBuilder travelGuideCities={travelGuideCities} />
       </div>
     </div>
   )
