@@ -797,13 +797,21 @@ model EstablishmentApplication {
 // ─── Travel guide (major city -> Naawan) ─────────────────────────────────────
 
 model TravelGuide {
-  id          String            @id @default(cuid())
-  originCity  String            @unique
-  isActive    Boolean           @default(true)
-  mapImageUrl String?
-  steps       TravelGuideStep[]
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id            String            @id @default(cuid())
+  originCity    String
+  // Distinguishes multiple travel options from the same city, e.g.
+  // "By Air" vs. "By Sea + Land (Alternative)" — originCity is no longer
+  // unique on its own so a city can have more than one TravelGuide.
+  label         String            @default("Primary Route")
+  isActive      Boolean           @default(true)
+  mapImageUrl   String?
+  googleMapsUrl String?
+  steps         TravelGuideStep[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@unique([originCity, label])
+  @@index([originCity])
 }
 
 model TravelGuideStep {
@@ -814,8 +822,14 @@ model TravelGuideStep {
   title             String
   description       String
   transportType     String?
-  estimatedDuration  String?
+  // Airport / seaport / bus terminal / transfer point this step departs
+  // from or arrives at — e.g. "NAIA Terminal 3", "Cagayan de Oro Port".
+  fromLocation      String?
+  toLocation        String?
+  transferPoint     String?
+  estimatedDuration String?
   estimatedFare     String?
+  bookingUrl        String?
   createdAt         DateTime    @default(now())
 }
 

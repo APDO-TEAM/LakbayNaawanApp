@@ -34,7 +34,7 @@ export default async function AdminTravelGuidesPage() {
         <Button asChild className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
           <Link href="/admin/travel-guides/new">
             <Plus className="mr-2 h-4 w-4" />
-            Add City Guide
+            Add Travel Option
           </Link>
         </Button>
       </PageHeader>
@@ -52,6 +52,7 @@ export default async function AdminTravelGuidesPage() {
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600">Origin City</TableHead>
+                <TableHead className="text-stone-600">Travel Option</TableHead>
                 <TableHead className="text-stone-600 hidden md:table-cell">Steps</TableHead>
                 <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
                 <TableHead className="text-stone-600 w-10" />
@@ -61,6 +62,7 @@ export default async function AdminTravelGuidesPage() {
               {guides.map((guide: TravelGuideItem) => (
                 <TableRow key={guide.id} className="hover:bg-stone-50">
                   <TableCell className="text-sm font-medium text-stone-900">{guide.originCity}</TableCell>
+                  <TableCell className="text-sm text-stone-600">{guide.label}</TableCell>
                   <TableCell className="hidden md:table-cell text-sm text-stone-600">
                     {guide.steps.length} step{guide.steps.length !== 1 ? "s" : ""}
                   </TableCell>

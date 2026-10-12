@@ -9,6 +9,7 @@ import {
   createTravelGuideStep,
   updateTravelGuideStep,
   deleteTravelGuideStep,
+  reorderTravelGuideSteps,
 } from "@/lib/services/travel-guides.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { travelGuideSchema, travelGuideStepSchema } from "@/lib/validations/travel-guide.schema"
@@ -123,6 +124,24 @@ export async function deleteTravelGuideStepAction(
     action: "DELETE",
     entity: "TravelGuideStep",
     entityId: id,
+  })
+  revalidatePath(`/admin/travel-guides/${travelGuideId}/edit`)
+  revalidatePath("/travel-guide")
+  return { success: true, data: undefined }
+}
+
+export async function reorderTravelGuideStepsAction(
+  travelGuideId: string,
+  orderedStepIds: string[]
+): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  await reorderTravelGuideSteps(travelGuideId, orderedStepIds)
+  await writeAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entity: "TravelGuideStep",
+    entityId: travelGuideId,
+    newValues: { reordered: orderedStepIds },
   })
   revalidatePath(`/admin/travel-guides/${travelGuideId}/edit`)
   revalidatePath("/travel-guide")

@@ -30,7 +30,7 @@ export function TravelGuideForm({ mode, travelGuideId, defaultValues }: TravelGu
   } = useForm({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(mode === "create" ? travelGuideSchema : travelGuideSchema.partial()) as any,
-    defaultValues: { isActive: true, ...defaultValues },
+    defaultValues: { isActive: true, label: "Primary Route", ...defaultValues },
   })
 
   function onSubmit(data: TravelGuideInput) {
@@ -71,16 +71,34 @@ export function TravelGuideForm({ mode, travelGuideId, defaultValues }: TravelGu
       )}
 
       <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="originCity">Origin City <span className="text-red-500">*</span></Label>
-          <Input id="originCity" placeholder="e.g. Manila" {...register("originCity")} />
-          {errors.originCity && <p className="text-xs text-red-600">{errors.originCity.message as string}</p>}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="originCity">Origin City <span className="text-red-500">*</span></Label>
+            <Input id="originCity" placeholder="e.g. Manila" {...register("originCity")} />
+            {errors.originCity && <p className="text-xs text-red-600">{errors.originCity.message as string}</p>}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="label">Travel Option Label <span className="text-red-500">*</span></Label>
+            <Input id="label" placeholder="e.g. By Air, By Sea + Land (Alternative)" {...register("label")} />
+            <p className="text-xs text-stone-400">
+              A city can have more than one guide — use this to tell them apart, e.g. &ldquo;By Air&rdquo; vs. &ldquo;By Sea + Land&rdquo;.
+            </p>
+            {errors.label && <p className="text-xs text-red-600">{errors.label.message as string}</p>}
+          </div>
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="mapImageUrl">Map Image URL (optional)</Label>
           <Input id="mapImageUrl" placeholder="https://..." {...register("mapImageUrl")} />
           {errors.mapImageUrl && <p className="text-xs text-red-600">{errors.mapImageUrl.message as string}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="googleMapsUrl">Google Maps Route Link (optional)</Label>
+          <Input id="googleMapsUrl" placeholder="https://maps.google.com/..." {...register("googleMapsUrl")} />
+          <p className="text-xs text-stone-400">Shown as a &ldquo;View on Map&rdquo; button on the public page.</p>
+          {errors.googleMapsUrl && <p className="text-xs text-red-600">{errors.googleMapsUrl.message as string}</p>}
         </div>
 
         <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">

@@ -10,6 +10,7 @@ import {
   createTravelGuideStepAction,
   updateTravelGuideStepAction,
   deleteTravelGuideStepAction,
+  reorderTravelGuideStepsAction,
 } from "@/app/admin/(protected)/travel-guides/actions"
 
 interface Step {
@@ -18,8 +19,12 @@ interface Step {
   title: string
   description: string
   transportType: string | null
+  fromLocation: string | null
+  toLocation: string | null
+  transferPoint: string | null
   estimatedDuration: string | null
   estimatedFare: string | null
+  bookingUrl: string | null
 }
 
 interface TravelGuideStepManagerProps {
@@ -33,8 +38,12 @@ interface DraftStep {
   title: string
   description: string
   transportType: string
+  fromLocation: string
+  toLocation: string
+  transferPoint: string
   estimatedDuration: string
   estimatedFare: string
+  bookingUrl: string
 }
 
 function toDraft(s: Step): DraftStep {
@@ -44,8 +53,12 @@ function toDraft(s: Step): DraftStep {
     title: s.title,
     description: s.description,
     transportType: s.transportType ?? "",
+    fromLocation: s.fromLocation ?? "",
+    toLocation: s.toLocation ?? "",
+    transferPoint: s.transferPoint ?? "",
     estimatedDuration: s.estimatedDuration ?? "",
     estimatedFare: s.estimatedFare ?? "",
+    bookingUrl: s.bookingUrl ?? "",
   }
 }
 
@@ -60,7 +73,18 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
   function addStep() {
     setSteps((prev) => [
       ...prev,
-      { order: prev.length, title: "", description: "", transportType: "", estimatedDuration: "", estimatedFare: "" },
+      {
+        order: prev.length,
+        title: "",
+        description: "",
+        transportType: "",
+        fromLocation: "",
+        toLocation: "",
+        transferPoint: "",
+        estimatedDuration: "",
+        estimatedFare: "",
+        bookingUrl: "",
+      },
     ])
   }
 
@@ -69,13 +93,26 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
   }
 
   function move(idx: number, dir: -1 | 1) {
-    setSteps((prev) => {
-      const next = [...prev]
+    const reordered = (() => {
+      const next = [...steps]
       const target = idx + dir
-      if (target < 0 || target >= next.length) return prev
+      if (target < 0 || target >= next.length) return null
       ;[next[idx], next[target]] = [next[target], next[idx]]
       return next.map((s, i) => ({ ...s, order: i }))
-    })
+    })()
+    if (!reordered) return
+
+    setSteps(reordered)
+
+    // Persist immediately — only already-saved steps (with an id) can be
+    // reordered server-side; unsaved drafts just keep their new local order.
+    const savedIds = reordered.filter((s) => s.id).map((s) => s.id!)
+    if (savedIds.length > 1) {
+      startTransition(async () => {
+        await reorderTravelGuideStepsAction(travelGuideId, savedIds)
+        router.refresh()
+      })
+    }
   }
 
   function removeStep(idx: number) {
@@ -103,8 +140,12 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
       title: step.title.trim(),
       description: step.description.trim(),
       transportType: step.transportType.trim() || undefined,
+      fromLocation: step.fromLocation.trim() || undefined,
+      toLocation: step.toLocation.trim() || undefined,
+      transferPoint: step.transferPoint.trim() || undefined,
       estimatedDuration: step.estimatedDuration.trim() || undefined,
       estimatedFare: step.estimatedFare.trim() || undefined,
+      bookingUrl: step.bookingUrl.trim() || undefined,
     }
 
     startTransition(async () => {
@@ -169,6 +210,23 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
               />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <Input
+                  placeholder="From (e.g. Manila)"
+                  value={step.fromLocation}
+                  onChange={(e) => updateStep(idx, { fromLocation: e.target.value })}
+                />
+                <Input
+                  placeholder="To (e.g. Cagayan de Oro)"
+                  value={step.toLocation}
+                  onChange={(e) => updateStep(idx, { toLocation: e.target.value })}
+                />
+                <Input
+                  placeholder="Airport / Port / Terminal / Transfer point"
+                  value={step.transferPoint}
+                  onChange={(e) => updateStep(idx, { transferPoint: e.target.value })}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Input
                   placeholder="Transport type (e.g. Bus)"
                   value={step.transportType}
                   onChange={(e) => updateStep(idx, { transportType: e.target.value })}
@@ -184,6 +242,11 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
                   onChange={(e) => updateStep(idx, { estimatedFare: e.target.value })}
                 />
               </div>
+              <Input
+                placeholder="Booking / info link (optional, e.g. airline or ferry booking page)"
+                value={step.bookingUrl}
+                onChange={(e) => updateStep(idx, { bookingUrl: e.target.value })}
+              />
 
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => removeStep(idx)} disabled={isPending} className="rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700">

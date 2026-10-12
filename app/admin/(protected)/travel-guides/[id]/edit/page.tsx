@@ -15,7 +15,7 @@ interface EditTravelGuidePageProps {
 export async function generateMetadata({ params }: EditTravelGuidePageProps): Promise<Metadata> {
   const { id } = await params
   const guide = await getTravelGuideById(id)
-  return { title: guide ? `Edit: ${guide.originCity}` : "Edit Travel Guide" }
+  return { title: guide ? `Edit: ${guide.originCity} — ${guide.label}` : "Edit Travel Guide" }
 }
 
 export default async function EditTravelGuidePage({ params }: EditTravelGuidePageProps) {
@@ -26,7 +26,7 @@ export default async function EditTravelGuidePage({ params }: EditTravelGuidePag
 
   return (
     <div className="space-y-8">
-      <PageHeader title={`Edit: ${guide.originCity}`} description="Update this city's travel guide.">
+      <PageHeader title={`Edit: ${guide.originCity} — ${guide.label}`} description="Update this travel option.">
         <Button asChild variant="outline" className="rounded-xl">
           <Link href="/admin/travel-guides">
             <ChevronLeft className="mr-1 h-4 w-4" />
@@ -40,7 +40,9 @@ export default async function EditTravelGuidePage({ params }: EditTravelGuidePag
         travelGuideId={id}
         defaultValues={{
           originCity: guide.originCity,
+          label: guide.label,
           mapImageUrl: guide.mapImageUrl ?? undefined,
+          googleMapsUrl: guide.googleMapsUrl ?? undefined,
           isActive: guide.isActive,
         }}
       />
