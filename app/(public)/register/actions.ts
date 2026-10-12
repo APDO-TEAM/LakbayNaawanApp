@@ -28,8 +28,9 @@ export async function uploadBusinessPermitAction(formData: FormData): Promise<Ac
     const { key } = await uploadPrivateDocument(file)
     return { success: true, data: { key } }
   } catch (err) {
-    logger.warn("Business permit upload failed", { error: err instanceof Error ? err.message : String(err) })
-    return { success: false, error: err instanceof Error ? err.message : "Upload failed." }
+    const message = err instanceof Error && err.message ? err.message : "Upload failed."
+    logger.warn("Business permit upload failed", { error: err instanceof Error ? err.message || err.name : String(err) })
+    return { success: false, error: `${message} Please check your connection and try again.` }
   }
 }
 
