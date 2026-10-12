@@ -48,10 +48,14 @@ export type ThemeInput = z.infer<typeof themeSchema>
 export const generateItinerarySchema = tripDetailsSchema.merge(themeSchema)
 export type GenerateItineraryInput = z.infer<typeof generateItinerarySchema>
 
-// Re-prices and re-times a tourist-edited stop sequence (after add/remove/
-// reorder) without re-running the AI selection algorithm — the tourist has
-// already chosen the destinations and order, so this only recomputes route
-// distance/time/fees and the resulting budget totals for that exact sequence.
+export const MEAL_SLOTS = ["Breakfast", "Lunch", "Dinner"] as const
+
+// Re-prices and re-times a tourist-edited draft (after add/remove/reorder of
+// stops, toggling a stop's activities, or swapping a meal/stay slot's pick)
+// without re-running the AI selection algorithm or re-optimizing stop order
+// — the tourist has already chosen the destinations and order, so this only
+// recomputes route distance/time/fees and the resulting budget totals for
+// that exact plan.
 export const recalculateItinerarySchema = z.object({
   tripDetails: generateItinerarySchema,
   arrangement: z
@@ -60,11 +64,54 @@ export const recalculateItinerarySchema = z.object({
         spotId: z.string().min(1),
         dayNumber: z.number().int().min(1),
         order: z.number().int().min(1),
+        // Which of this stop's candidate activities the tourist checked.
+        selectedActivityIds: z.array(z.string().min(1)).max(50).default([]),
+        // The tip already shown for this stop, kept across edits.
+        notes: z.string().max(2000).optional(),
       })
     )
     .min(1, "At least one destination is required"),
+  // The restaurant chosen for each meal slot (from that meal's candidates).
+  mealSelections: z
+    .array(
+      z.object({
+        dayNumber: z.number().int().min(1),
+        meal: z.enum(MEAL_SLOTS),
+        diningId: z.string().min(1),
+      })
+    )
+    .max(100)
+    .default([]),
+  // The accommodation chosen for each night (night N = after day N).
+  accommodationSelections: z
+    .array(
+      z.object({
+        afterDayNumber: z.number().int().min(1),
+        accommodationId: z.string().min(1),
+      })
+    )
+    .max(20)
+    .default([]),
 })
 export type RecalculateItineraryInput = z.infer<typeof recalculateItinerarySchema>
+
+export const savedMealSchema = z.object({
+  dayNumber: z.number().int().min(1),
+  order: z.number().int().min(1),
+  meal: z.enum(MEAL_SLOTS),
+  name: z.string().min(1).max(200),
+  estimatedTime: z.string().max(20),
+  cost: z.number().min(0),
+  diningId: z.string().nullable(),
+})
+
+export const savedAccommodationSchema = z.object({
+  afterDayNumber: z.number().int().min(1),
+  name: z.string().min(1).max(200),
+  roomTypeName: z.string().max(200).optional(),
+  cost: z.number().min(0),
+  accommodationId: z.string().nullable(),
+})
 
 export const saveItinerarySchema = z.object({
   name: z.string().min(2, "Name is required").max(120).default("My Naawan Trip"),
@@ -81,8 +128,15 @@ export const saveItinerarySchema = z.object({
       transportCostFromPrevious: z.number().min(0).default(0),
       distanceFromPreviousKm: z.number().min(0).optional(),
       notes: z.string().optional(),
+      selectedActivityIds: z.array(z.string().min(1)).max(50).default([]),
+      activityCost: z.number().min(0).default(0),
     })
   ),
+  // Snapshots of the finalized timeline's meal and stay entries, stored as
+  // plain JSON so the saved itinerary keeps showing them even if the
+  // referenced restaurant/accommodation is later edited or deleted.
+  savedMeals: z.array(savedMealSchema).max(100).default([]),
+  savedAccommodation: z.array(savedAccommodationSchema).max(20).default([]),
   totalEntranceCost: z.number().min(0),
   totalTransportCost: z.number().min(0),
   totalActivityCost: z.number().min(0).default(0),

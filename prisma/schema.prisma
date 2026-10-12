@@ -478,6 +478,13 @@ model Itinerary {
   totalEstimatedCost   Float           @default(0)
   budgetStatus         BudgetStatus    @default(WITHIN_BUDGET)
   generationNotes      String?
+  // Plain-JSON snapshots of the finalized timeline's meal entries
+  // ([{dayNumber, order, meal, name, estimatedTime, cost, diningId}]) and
+  // nightly stays ([{afterDayNumber, name, roomTypeName, cost, accommodationId}])
+  // — deliberately not relations, so a saved/printed itinerary keeps showing
+  // them even if the referenced DiningEstablishment/Accommodation changes.
+  savedMeals           Json?
+  savedAccommodation   Json?
   isPublic             Boolean         @default(true)
   stops                ItineraryStop[]
   createdAt            DateTime        @default(now())
@@ -498,6 +505,9 @@ model ItineraryStop {
   transportCostFromPrevious Float       @default(0)
   distanceFromPreviousKm    Float?
   notes                     String?
+  // Activity ids the tourist selected at this stop, and their whole-group cost.
+  selectedActivityIds       String[]    @default([])
+  activityCost              Float       @default(0)
   createdAt                 DateTime    @default(now())
 }
 

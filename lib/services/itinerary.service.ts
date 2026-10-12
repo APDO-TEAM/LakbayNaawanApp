@@ -1,8 +1,25 @@
 import { prisma } from "@/lib/db/prisma"
 import type { GenerateItineraryInput, SaveItineraryInput, RecalculateItineraryInput } from "@/lib/validations/itinerary.schema"
+import { savedMealSchema, savedAccommodationSchema } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
 import { resolveEffectiveSchedule } from "@/lib/services/fee-schedule.service"
+import {
+  MEAL_TYPES,
+  TRAVEL_BUFFER_MINUTES,
+  accommodationNights,
+  addMinutes,
+  applyActivitySelection,
+  baseStopDurationMinutes,
+  buildTimeline,
+  computeTimelineTotals,
+  cursorAfterLunch,
+  firstStopCursor,
+  formatTime12,
+  lunchAfterStopIndex,
+  type SavedAccommodationEntry,
+  type SavedMealEntry,
+} from "@/lib/services/itinerary-timeline"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -54,11 +71,20 @@ export interface GeneratedStop {
   distanceFromPreviousKm: number | null
   notes: string | null
   availableCottages: CottageOption[]
+  // Activities offered at this destination the tourist can opt into (shown
+  // as checkboxes). Nothing is pre-selected at generation time.
+  availableActivities: ActivityRecommendation[]
+  selectedActivityIds: string[]
+  // Whole-group cost of the selected activities (price/person x group size),
+  // expressed the same way entranceCost is.
+  activityCost: number
 }
+
+export type MealType = "Breakfast" | "Lunch" | "Dinner"
 
 export interface DiningRecommendation {
   dayNumber: number
-  meal: "Breakfast" | "Lunch" | "Dinner"
+  meal: MealType
   name: string
   cuisine: string
   description: string
@@ -87,6 +113,8 @@ export interface ActivityRecommendation {
   spotName: string
 }
 
+// In the timeline every accommodation entry represents ONE night (the night
+// after its day), so numberOfNights is 1 and totalCost is that night's price.
 export interface AccommodationRecommendation {
   id: string
   name: string
@@ -101,6 +129,19 @@ export interface AccommodationRecommendation {
   amenities: string[]
 }
 
+export type TimelineEntry =
+  | { type: "STOP"; order: number; stop: GeneratedStop }
+  | { type: "MEAL"; order: number; estimatedTime: string; meal: MealType; dining: DiningRecommendation }
+  | { type: "ACCOMMODATION_CHECKIN"; order: number; estimatedTime: string; accommodation: AccommodationRecommendation }
+  | { type: "ACCOMMODATION_CHECKOUT"; order: number; estimatedTime: string; accommodation: AccommodationRecommendation }
+
+export interface GeneratedDay {
+  dayNumber: number
+  timeline: TimelineEntry[]
+}
+
+export type ItineraryStatus = "DRAFT" | "FINAL"
+
 export interface GeneratedItinerary {
   theme: ItineraryTheme
   startDate: string
@@ -114,7 +155,6 @@ export interface GeneratedItinerary {
   budget: number
   hasOwnVehicle: boolean
   includeCottage: boolean
-  stops: GeneratedStop[]
   includeAccommodation: boolean
   totalEntranceCost: number
   totalTransportCost: number
@@ -132,9 +172,15 @@ export interface GeneratedItinerary {
   otherExpenses: { parking: number; souvenirs: number; contingency: number; total: number }
   budgetStatus: BudgetStatus
   generationNotes: string[]
-  recommendedDining: DiningRecommendation[]
-  recommendedAccommodation: AccommodationRecommendation | null
-  recommendedActivities: ActivityRecommendation[]
+  // Single source of truth for what the tourist does each day — destinations,
+  // meals, and check-in/check-out, in order, with cascaded times.
+  days: GeneratedDay[]
+  // Ephemeral UI state (never persisted): a freshly generated or edited plan
+  // is a DRAFT; the tourist finalizes it before saving/printing/downloading.
+  status: ItineraryStatus
+  // Candidate pools for the "Change" controls on meal and stay slots.
+  diningOptions: Record<MealType, DiningRecommendation[]>
+  accommodationOptions: AccommodationRecommendation[]
 }
 
 // The fixed slug of the seeded "Naawan Bus Terminal" TouristSpot row — kept in
@@ -324,62 +370,65 @@ function isOpenAt(spot: Pick<ItinerarySpot, "openingTime" | "closingTime">, time
   return now >= open && now < close
 }
 
-// ─── Helper: arrival time strings ────────────────────────────────────────────
+// ─── DB: candidate activities for each chosen stop ───────────────────────────
 
-function addMinutes(time: string, minutes: number): string {
-  const [h, m] = time.split(":").map(Number)
-  const total = h * 60 + m + minutes
-  const nh = Math.floor(total / 60) % 24
-  const nm = total % 60
-  return `${String(nh).padStart(2, "0")}:${String(nm).padStart(2, "0")}`
-}
-
-function formatTime12(time24: string): string {
-  const [h, m] = time24.split(":").map(Number)
-  const suffix = h >= 12 ? "PM" : "AM"
-  const h12 = h % 12 || 12
-  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`
-}
-
-// ─── DB: recommend activities tied to the chosen stops ───────────────────────
-
-// Only activities an admin has explicitly linked to one of the itinerary's own
-// destinations (Activity.associatedSpotId) are recommended — the lightweight,
-// unlinked Activity rows used purely as TouristSpot tags for theme filtering
-// (e.g. "Swimming", "Hiking") have no associatedSpotId and are naturally
-// excluded by the `in: spotIds` filter below.
+// Candidates for a stop's "Activities" checkboxes. Activities an admin has
+// explicitly linked to the destination (Activity.associatedSpotId) — the
+// bookable, priced ones — come first; the destination's own tagged
+// activities (the TouristSpot.activities relation, e.g. "Swimming") are
+// included too as free, time-only options. Within each group, activities
+// matching the chosen theme (THEME_ACTIVITY_NAMES) sort first. Returned keyed
+// by spot id; nothing is selected here.
 async function generateActivityRecommendations(
-  chosenStops: { spot: ItinerarySpot; dayNumber: number }[]
-): Promise<ActivityRecommendation[]> {
+  chosenStops: { spot: ItinerarySpot; dayNumber: number }[],
+  theme: string
+): Promise<Map<string, ActivityRecommendation[]>> {
+  const result = new Map<string, ActivityRecommendation[]>()
   const spotIds = [...new Set(chosenStops.map((s) => s.spot.id))]
-  if (spotIds.length === 0) return []
-
-  const dayByspotId = new Map(chosenStops.map((s) => [s.spot.id, s.dayNumber]))
+  if (spotIds.length === 0) return result
 
   const activities = await prisma.activity.findMany({
-    where: { isActive: true, associatedSpotId: { in: spotIds } },
+    where: {
+      isActive: true,
+      OR: [
+        { associatedSpotId: { in: spotIds } },
+        { spots: { some: { id: { in: spotIds } } } },
+      ],
+    },
     select: {
       id: true, name: true, slug: true, description: true,
       coverImage: true, price: true, scheduleInfo: true,
-      associatedSpotId: true, associatedSpot: { select: { name: true } },
+      associatedSpotId: true,
+      spots: { where: { id: { in: spotIds } }, select: { id: true } },
     },
     orderBy: { name: "asc" },
   })
 
-  return activities
-    .filter((a): a is typeof a & { associatedSpotId: string } => a.associatedSpotId != null)
-    .map((a) => ({
-      dayNumber: dayByspotId.get(a.associatedSpotId)!,
-      id: a.id,
-      name: a.name,
-      slug: a.slug,
-      description: a.description,
-      coverImage: a.coverImage,
-      price: a.price,
-      scheduleInfo: a.scheduleInfo,
-      spotId: a.associatedSpotId,
-      spotName: a.associatedSpot?.name ?? "",
-    }))
+  const themeNames = new Set((THEME_ACTIVITY_NAMES[theme] ?? []).map((n) => n.toLowerCase()))
+  const rank = (a: { linked: boolean; name: string }) =>
+    (a.linked ? 0 : 2) + (themeNames.has(a.name.toLowerCase()) ? 0 : 1)
+
+  for (const stop of chosenStops) {
+    if (result.has(stop.spot.id)) continue
+    const forSpot = activities
+      .filter((a) => a.associatedSpotId === stop.spot.id || a.spots.some((s) => s.id === stop.spot.id))
+      .map((a) => ({ a, linked: a.associatedSpotId === stop.spot.id, name: a.name }))
+      .sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name))
+      .map(({ a }) => ({
+        dayNumber: stop.dayNumber,
+        id: a.id,
+        name: a.name,
+        slug: a.slug,
+        description: a.description,
+        coverImage: a.coverImage,
+        price: a.price,
+        scheduleInfo: a.scheduleInfo,
+        spotId: stop.spot.id,
+        spotName: stop.spot.name,
+      }))
+    result.set(stop.spot.id, forSpot)
+  }
+  return result
 }
 
 // ─── AI + DB: generate dining recommendations ────────────────────────────────
@@ -388,12 +437,39 @@ async function generateActivityRecommendations(
 // dinner for EACH day, not a single set for the whole trip) — picks the
 // nearest available real DiningEstablishment to that day's destinations
 // when coordinates are known, falling back to featured/rating order.
+// Also returns the full per-meal candidate pool, which backs the timeline's
+// "Change" control on each meal slot.
+interface DiningResult {
+  recommendations: DiningRecommendation[]
+  options: Record<MealType, DiningRecommendation[]>
+}
+
+function groupDiningByMeal(recs: DiningRecommendation[]): Record<MealType, DiningRecommendation[]> {
+  return {
+    Breakfast: recs.filter((r) => r.meal === "Breakfast"),
+    Lunch: recs.filter((r) => r.meal === "Lunch"),
+    Dinner: recs.filter((r) => r.meal === "Dinner"),
+  }
+}
+
 async function generateDiningRecommendations(
   chosenStops: { spot: ItinerarySpot; dayNumber: number }[],
   numberOfDays: number,
   groupSize: number,
   budget: number
-): Promise<DiningRecommendation[]> {
+): Promise<DiningResult> {
+  const recommendations = await pickDiningRecommendations(chosenStops, numberOfDays, groupSize, budget)
+  return recommendations.options
+    ? { recommendations: recommendations.picked, options: recommendations.options }
+    : { recommendations: recommendations.picked, options: groupDiningByMeal(recommendations.picked) }
+}
+
+async function pickDiningRecommendations(
+  chosenStops: { spot: ItinerarySpot; dayNumber: number }[],
+  numberOfDays: number,
+  groupSize: number,
+  budget: number
+): Promise<{ picked: DiningRecommendation[]; options?: Record<MealType, DiningRecommendation[]> }> {
   const dayLocations = new Map<number, { lat: number; lng: number }>()
   for (let day = 1; day <= numberOfDays; day++) {
     const dayStops = chosenStops.filter((s) => s.dayNumber === day)
@@ -473,11 +549,17 @@ async function generateDiningRecommendations(
 
     const recommendations: DiningRecommendation[] = []
     for (let day = 1; day <= numberOfDays; day++) {
-      for (const meal of ["Breakfast", "Lunch", "Dinner"] as const) {
+      for (const meal of MEAL_TYPES) {
         recommendations.push(toRecommendation(pickForDaySlot(day, meal), day, meal))
       }
     }
-    return recommendations
+    // dayNumber 0 = "not placed yet"; it's set when swapped into a slot.
+    const options = {
+      Breakfast: bySlot.Breakfast.map((d) => toRecommendation(d, 0, "Breakfast")),
+      Lunch: bySlot.Lunch.map((d) => toRecommendation(d, 0, "Lunch")),
+      Dinner: bySlot.Dinner.map((d) => toRecommendation(d, 0, "Dinner")),
+    }
+    return { picked: recommendations, options }
   }
 
   // 3. Fallback: try to get food-tagged tourist spots from DB
@@ -536,7 +618,8 @@ Each object must have:
       // Real dining data wasn't complete enough for every day, so these
       // AI/hardcoded suggestions are generic rather than location-specific —
       // applied once (day 1) instead of repeated identically across days.
-      return parsed.map((d) => {
+      // (Only entries whose meal is a recognised slot can be placed in the timeline.)
+      return { picked: parsed.filter((d) => MEAL_TYPES.includes(d.meal)).map((d): DiningRecommendation => {
         const dbMatch = dbSpots.find(s => s.name.toLowerCase().includes(d.name.toLowerCase().split(" ")[0]))
         return {
           dayNumber: 1,
@@ -554,14 +637,14 @@ Each object must have:
           spotId: dbMatch?.id,
           slug: dbMatch?.slug,
         }
-      })
+      }) }
     } catch {
       // fall through to hardcoded fallback
     }
   }
 
   // 3. Hardcoded fallback — real Naawan dining context
-  return [
+  return { picked: [
     {
       dayNumber: 1,
       meal: "Breakfast",
@@ -604,7 +687,7 @@ Each object must have:
       address: null,
       tags: [],
     },
-  ]
+  ] }
 }
 
 // ─── DB: select an accommodation recommendation for overnight trips ──────────
@@ -613,12 +696,17 @@ Each object must have:
 // (input.includeAccommodation) — day trips never get a lodging suggestion or
 // its cost folded into the budget, per the capstone requirement that
 // accommodation must be opt-in, not inferred from trip length alone.
+//
+// Returns the default pick plus one candidate per accommodation (its
+// cheapest room that fits the group, else its cheapest room) for the
+// timeline's "Change" control. Every returned object is priced for ONE
+// night, since each check-in slot in the timeline is one night.
 async function selectAccommodationRecommendation(
   budget: number,
   groupSize: number,
   numberOfNights: number
-): Promise<AccommodationRecommendation | null> {
-  if (numberOfNights <= 0) return null
+): Promise<{ chosen: AccommodationRecommendation | null; options: AccommodationRecommendation[] }> {
+  if (numberOfNights <= 0) return { chosen: null, options: [] }
 
   const accommodations = await prisma.accommodation.findMany({
     where: { status: "PUBLISHED" },
@@ -642,7 +730,7 @@ async function selectAccommodationRecommendation(
       candidates.push({ acc, room })
     }
   }
-  if (candidates.length === 0) return null
+  if (candidates.length === 0) return { chosen: null, options: [] }
 
   // Prefer rooms that fit the whole group in one booking; fall back to any
   // room type if none of the available ones are large enough.
@@ -656,19 +744,31 @@ async function selectAccommodationRecommendation(
   const withinHint = pool.find((c) => c.room.pricePerNight * numberOfNights <= lodgingBudgetHint)
   const chosen = withinHint ?? pool[0]!
 
-  return {
-    id: chosen.acc.id,
-    name: chosen.acc.name,
-    slug: chosen.acc.slug,
-    shortDesc: chosen.acc.shortDesc,
-    coverImage: chosen.acc.coverImage,
-    address: chosen.acc.address,
-    roomTypeName: chosen.room.name,
-    pricePerNight: chosen.room.pricePerNight,
-    numberOfNights,
-    totalCost: Math.round(chosen.room.pricePerNight * numberOfNights * 100) / 100,
-    amenities: chosen.acc.amenities.map((a) => a.name),
+  const toNight = (c: { acc: AccWithRooms; room: RoomType }): AccommodationRecommendation => ({
+    id: c.acc.id,
+    name: c.acc.name,
+    slug: c.acc.slug,
+    shortDesc: c.acc.shortDesc,
+    coverImage: c.acc.coverImage,
+    address: c.acc.address,
+    roomTypeName: c.room.name,
+    pricePerNight: c.room.pricePerNight,
+    numberOfNights: 1,
+    totalCost: Math.round(c.room.pricePerNight * 100) / 100,
+    amenities: c.acc.amenities.map((a) => a.name),
+  })
+
+  // One option per accommodation: its first (cheapest) room in the
+  // already price-sorted pool, so the chosen default is always among them.
+  const seen = new Set<string>()
+  const options: AccommodationRecommendation[] = []
+  for (const c of pool) {
+    if (seen.has(c.acc.id)) continue
+    seen.add(c.acc.id)
+    options.push(toNight(c))
   }
+
+  return { chosen: toNight(chosen), options }
 }
 
 // ─── AI: generate personalized notes per stop ────────────────────────────────
@@ -925,9 +1025,15 @@ export async function generateItinerary(
   // evaluation, so the route doesn't backtrack to the original starting
   // point or jump between far-apart destinations when a closer, suitable
   // option is available.
-  const dailyStartTime = "08:00"
-  const stopDuration = input.pace === "PACKED" ? 90 : input.pace === "RELAXED" ? 150 : 120
-  const travelBuffer = 30 // minutes between stops
+  // The per-stop visit length and the day's time cursor follow the same rules
+  // as the final timeline (see itinerary-timeline.ts): each day starts after
+  // any check-out and breakfast, and lunch is slotted after the mid-day stop —
+  // so the opening-hours check below sees the arrival times the tourist will
+  // actually be shown, not a meal-less approximation.
+  const stopDuration = baseStopDurationMinutes(input.pace)
+  const includeMeals = input.includeMeals ?? false
+  const includeAccommodation = input.includeAccommodation ?? false
+  const lunchAfterSlot = lunchAfterStopIndex(stopsPerDay) + 1 // 1-based slot lunch follows
 
   const preferredTransport = (input.preferredTransport as TransportType | undefined) ?? null
   const remaining = new Map(candidatePool.map((s) => [s.id, s]))
@@ -960,7 +1066,7 @@ export async function generateItinerary(
   let skippedForBudget = 0
 
   outer: for (let day = 1; day <= input.numberOfDays; day++) {
-    let dayTime = dailyStartTime
+    let dayTime = firstStopCursor(includeAccommodation && day > 1, includeMeals)
     for (let slot = 1; slot <= stopsPerDay; slot++) {
       if (chosenStops.length >= maxStops || remaining.size === 0) break outer
 
@@ -1034,7 +1140,8 @@ export async function generateItinerary(
         distanceKm,
       })
 
-      dayTime = addMinutes(dayTime, stopDuration + travelBuffer)
+      dayTime = addMinutes(dayTime, stopDuration + TRAVEL_BUFFER_MINUTES)
+      if (includeMeals && slot === lunchAfterSlot) dayTime = cursorAfterLunch(dayTime)
       curLat = best.lat
       curLng = best.lng
       curSpotId = best.id
@@ -1053,108 +1160,77 @@ export async function generateItinerary(
   // 4. Generate AI tips for the final chosen stops
   const aiNotes = await generateAINotes(chosenStops.map((s) => s.spot), input.theme, groupSize, input.pace)
 
-  const generatedStops: GeneratedStop[] = []
-  let totalEntranceCost = 0
-  let totalTransportCost = 0
+  // 4b. Candidate activities per stop — offered as checkboxes on each stop,
+  // none selected by default (so they add no cost or time until chosen).
+  const activitiesBySpot = await generateActivityRecommendations(
+    chosenStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
+    input.theme
+  )
 
+  const stopsByDay = new Map<number, GeneratedStop[]>()
   for (const cs of chosenStops) {
-    totalEntranceCost += cs.entrance
-    totalTransportCost += cs.transportCost
-    generatedStops.push({
-      spot: cs.spot,
-      dayNumber: cs.dayNumber,
-      order: cs.order,
-      estimatedArrivalTime: formatTime12(cs.arrivalTime),
-      estimatedDurationMinutes: stopDuration,
-      entranceCost: cs.entrance,
-      adultFeeApplied: cs.adultFeeVal,
-      childFeeApplied: cs.childFeeVal,
-      seniorFeeApplied: cs.seniorFeeVal,
-      transportCostFromPrevious: cs.transportCost,
-      transportFromLabel: cs.transportFromLabel,
-      distanceFromPreviousKm: cs.distanceKm,
-      notes: aiNotes[cs.spot.name] ?? cs.spot.travelTips ?? null,
-      availableCottages: cottagesBySpotId[cs.spot.id] ?? [],
-    })
+    const stop = applyActivitySelection(
+      {
+        spot: cs.spot,
+        dayNumber: cs.dayNumber,
+        order: cs.order,
+        estimatedArrivalTime: formatTime12(cs.arrivalTime),
+        estimatedDurationMinutes: stopDuration,
+        entranceCost: cs.entrance,
+        adultFeeApplied: cs.adultFeeVal,
+        childFeeApplied: cs.childFeeVal,
+        seniorFeeApplied: cs.seniorFeeVal,
+        transportCostFromPrevious: cs.transportCost,
+        transportFromLabel: cs.transportFromLabel,
+        distanceFromPreviousKm: cs.distanceKm,
+        notes: aiNotes[cs.spot.name] ?? cs.spot.travelTips ?? null,
+        availableCottages: cottagesBySpotId[cs.spot.id] ?? [],
+        availableActivities: activitiesBySpot.get(cs.spot.id) ?? [],
+        selectedActivityIds: [],
+        activityCost: 0,
+      },
+      [],
+      groupSize,
+      stopDuration
+    )
+    const list = stopsByDay.get(cs.dayNumber) ?? []
+    list.push(stop)
+    stopsByDay.set(cs.dayNumber, list)
   }
 
-  const selectedSpots = chosenStops.map((s) => s.spot)
-
-  // 4b. Activity recommendations — admin-linked activities for the chosen stops.
-  const recommendedActivities = await generateActivityRecommendations(
-    chosenStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber }))
-  )
-  const totalActivityCost = recommendedActivities.reduce(
-    (sum, a) => sum + (a.price ?? 0) * groupSize,
-    0
-  )
-
-  // 5. Dining recommendations — per-day, location- and budget-aware. Unlike
-  // the old single-set-per-trip version, the estimated cost now DOES count
-  // toward the budget (7.4 requires all cost types to be included); it's
-  // still an estimate (average menu price), not a confirmed charge.
-  const recommendedDining = input.includeMeals
-    ? await generateDiningRecommendations(
-        chosenStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
-        input.numberOfDays,
-        groupSize,
-        input.budget
-      )
-    : []
-  const totalMealCost = recommendedDining.reduce(
-    (sum, d) => sum + d.estimatedCostPerPerson * groupSize,
-    0
-  )
-
-  // 5b. Accommodation recommendation — opt-in only (input.includeAccommodation).
-  // Nights default to (days - 1) for a standard multi-day trip, or 1 night
-  // for a single-day trip that still wants an overnight stay.
-  const numberOfNights = Math.max(1, input.numberOfDays - 1)
-  const recommendedAccommodation = input.includeAccommodation
-    ? await selectAccommodationRecommendation(input.budget, groupSize, numberOfNights)
-    : null
-  const totalAccommodationCost = recommendedAccommodation?.totalCost ?? 0
-  if (input.includeAccommodation && !recommendedAccommodation) {
-    notes.push("No published accommodation currently fits — accommodation cost was not added to your budget.")
-  }
-
-  // Total trip distance
-  const totalTripDistanceKm = Math.round(
-    generatedStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0) * 10
-  ) / 10
+  // 5. Interleave meals (breakfast / lunch after the mid-day stop / dinner)
+  // and, for overnight trips, check-in/check-out into one timeline per day.
+  // Meal and accommodation estimates count toward the budget (7.4 requires
+  // all cost types to be included); they're estimates, not confirmed charges.
+  const { days, diningOptions, accommodationOptions } = await assembleTimeline({
+    numberOfDays: input.numberOfDays,
+    groupSize,
+    budget: input.budget,
+    includeMeals,
+    includeAccommodation,
+    stopsByDay,
+    notes,
+  })
 
   if (input.hasOwnVehicle) {
     notes.push("Transport costs excluded — tourist has own vehicle.")
   }
 
-  // 6. Total and budget status — cottage is user-selected client-side, not
-  // pre-included. Entrance fees, transport fares, and activity prices are
-  // confirmed (official schedules/routes/admin-set prices); meals and
-  // accommodation are estimates.
-  const confirmedCost = totalEntranceCost + totalTransportCost + totalActivityCost
-  const estimatedCost = totalMealCost + totalAccommodationCost
-  const totalEstimatedCost = confirmedCost + estimatedCost
-  const budgetRatio = totalEstimatedCost / input.budget
-  const budgetStatus: BudgetStatus =
-    budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
+  // 6. Totals and budget status, all derived from the timeline. Cottage is
+  // user-selected client-side, not pre-included.
+  const totals = computeTimelineTotals(days, groupSize, input.budget)
 
-  if (budgetStatus === "OVER_BUDGET") {
+  if (totals.budgetStatus === "OVER_BUDGET") {
     notes.push(
-      `Total estimated cost (₱${totalEstimatedCost.toLocaleString()}) exceeds your budget of ₱${input.budget.toLocaleString()}.`
+      `Total estimated cost (₱${totals.totalEstimatedCost.toLocaleString()}) exceeds your budget of ₱${input.budget.toLocaleString()}.`
     )
   }
 
-  if (selectedSpots.length < Math.min(maxStops, candidatePool.length)) {
-    notes.push(`Fit ${selectedSpots.length} of your planned ${Math.min(maxStops, candidatePool.length)} destinations based on distance, opening hours, and budget.`)
-  } else if (selectedSpots.length < candidatePool.length) {
-    notes.push(`Showing ${selectedSpots.length} of ${candidatePool.length} available destinations based on your pace and days.`)
-  }
-
-  const otherExpenses = {
-    parking: 100,
-    souvenirs: 120,
-    contingency: 100,
-    total: 320,
+  const selectedCount = chosenStops.length
+  if (selectedCount < Math.min(maxStops, candidatePool.length)) {
+    notes.push(`Fit ${selectedCount} of your planned ${Math.min(maxStops, candidatePool.length)} destinations based on distance, opening hours, and budget.`)
+  } else if (selectedCount < candidatePool.length) {
+    notes.push(`Showing ${selectedCount} of ${candidatePool.length} available destinations based on your pace and days.`)
   }
 
   return {
@@ -1170,24 +1246,104 @@ export async function generateItinerary(
     budget: input.budget,
     hasOwnVehicle: input.hasOwnVehicle,
     includeCottage: input.includeCottage ?? false,
-    includeAccommodation: input.includeAccommodation ?? false,
-    stops: generatedStops,
-    totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
-    totalTransportCost: Math.round(totalTransportCost * 100) / 100,
-    totalActivityCost: Math.round(totalActivityCost * 100) / 100,
-    totalMealCost: Math.round(totalMealCost * 100) / 100,
-    totalAccommodationCost: Math.round(totalAccommodationCost * 100) / 100,
-    totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
-    confirmedCost: Math.round(confirmedCost * 100) / 100,
-    estimatedCost: Math.round(estimatedCost * 100) / 100,
-    totalTripDistanceKm,
-    otherExpenses,
-    budgetStatus,
+    includeAccommodation,
+    ...totals,
+    otherExpenses: OTHER_EXPENSES,
     generationNotes: notes,
-    recommendedDining,
-    recommendedAccommodation,
-    recommendedActivities,
+    days,
+    status: "DRAFT",
+    diningOptions,
+    accommodationOptions,
   }
+}
+
+// ─── Shared: assemble the per-day timeline ───────────────────────────────────
+
+const OTHER_EXPENSES = { parking: 100, souvenirs: 120, contingency: 100, total: 320 }
+
+interface AssembleTimelineInput {
+  numberOfDays: number
+  groupSize: number
+  budget: number
+  includeMeals: boolean
+  includeAccommodation: boolean
+  /** Stops per day, in visiting order, with their activity selection applied. */
+  stopsByDay: Map<number, GeneratedStop[]>
+  /** The tourist's chosen restaurant per meal slot (from the "Change" control). */
+  mealSelections?: { dayNumber: number; meal: MealType; diningId: string }[]
+  /** The tourist's chosen accommodation per night (night N = after day N). */
+  accommodationSelections?: { afterDayNumber: number; accommodationId: string }[]
+  notes: string[]
+}
+
+// Picks the default restaurant for every meal slot and the default stay for
+// every night (the existing location/budget-aware selection), applies any
+// choices the tourist made from the candidate pools, then lays out and times
+// each day. Selections that no longer resolve (e.g. a restaurant that's since
+// been made unavailable) quietly fall back to the default for that slot.
+async function assembleTimeline(
+  a: AssembleTimelineInput
+): Promise<Pick<GeneratedItinerary, "days" | "diningOptions" | "accommodationOptions">> {
+  const stopList = [...a.stopsByDay.values()].flat()
+
+  let diningOptions: Record<MealType, DiningRecommendation[]> = { Breakfast: [], Lunch: [], Dinner: [] }
+  const mealsByDay = new Map<number, Partial<Record<MealType, DiningRecommendation>>>()
+  if (a.includeMeals) {
+    const dining = await generateDiningRecommendations(
+      stopList.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
+      a.numberOfDays,
+      a.groupSize,
+      a.budget
+    )
+    diningOptions = dining.options
+    const setMeal = (dayNumber: number, rec: DiningRecommendation) => {
+      if (dayNumber < 1 || dayNumber > a.numberOfDays) return
+      const slots = mealsByDay.get(dayNumber) ?? {}
+      slots[rec.meal] = { ...rec, dayNumber }
+      mealsByDay.set(dayNumber, slots)
+    }
+    for (const rec of dining.recommendations) setMeal(rec.dayNumber, rec)
+    for (const sel of a.mealSelections ?? []) {
+      const alt = diningOptions[sel.meal]?.find((o) => o.diningId != null && o.diningId === sel.diningId)
+      if (alt) setMeal(sel.dayNumber, alt)
+    }
+  }
+
+  let accommodationOptions: AccommodationRecommendation[] = []
+  const accommodationByNight = new Map<number, AccommodationRecommendation>()
+  if (a.includeAccommodation) {
+    const nights = accommodationNights(a.numberOfDays)
+    const acc = await selectAccommodationRecommendation(a.budget, a.groupSize, nights.length)
+    accommodationOptions = acc.options
+    if (acc.chosen) {
+      for (const n of nights) accommodationByNight.set(n, acc.chosen)
+      for (const sel of a.accommodationSelections ?? []) {
+        const alt = acc.options.find((o) => o.id === sel.accommodationId)
+        if (alt && accommodationByNight.has(sel.afterDayNumber)) accommodationByNight.set(sel.afterDayNumber, alt)
+      }
+    } else {
+      a.notes.push("No published accommodation currently fits — accommodation cost was not added to your budget.")
+    }
+  }
+
+  const days = buildTimeline({
+    numberOfDays: a.numberOfDays,
+    stopsByDay: a.stopsByDay,
+    mealsByDay,
+    accommodationByNight,
+  })
+
+  // Times are final only once meals/stays/activities are interleaved, so the
+  // opening-hours sanity check runs against the timeline itself.
+  for (const day of days) {
+    for (const e of day.timeline) {
+      if (e.type === "STOP" && !isOpenAt(e.stop.spot, e.stop.estimatedArrivalTime)) {
+        a.notes.push(`"${e.stop.spot.name}" may be closed at its estimated arrival time (${e.stop.estimatedArrivalTime}) on Day ${day.dayNumber} — you may want to reorder it.`)
+      }
+    }
+  }
+
+  return { days, diningOptions, accommodationOptions }
 }
 
 // ─── Recalculate an edited itinerary ─────────────────────────────────────────
@@ -1205,6 +1361,11 @@ export async function getAddableSpotOptions() {
   })
 }
 
+// Re-prices and re-times the tourist's current draft exactly as it stands:
+// their stop order (never re-optimized here), each stop's selected
+// activities, and the restaurant/stay they picked for each meal/night slot.
+// Every later entry's time, every total, and the budget status cascade from
+// those choices via the same timeline rules generation uses.
 export async function recalculateItinerary(input: RecalculateItineraryInput): Promise<GeneratedItinerary> {
   const { tripDetails, arrangement } = input
   const notes: string[] = []
@@ -1271,38 +1432,37 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     routesByPair.set(key, list)
   }
 
-  const dailyStartTime = "08:00"
-  const stopDuration = tripDetails.pace === "PACKED" ? 90 : tripDetails.pace === "RELAXED" ? 150 : 120
-  const travelBuffer = 30
+  const stopDuration = baseStopDurationMinutes(tripDetails.pace)
   const preferredTransport = (tripDetails.preferredTransport as TransportType | undefined) ?? null
   const startedFromHub = tripDetails.startingLat == null && tripDetails.startingLng == null && !!hubSpot
 
   const byDay = new Map<number, typeof arrangement>()
   for (const a of [...arrangement].sort((x, y) => x.order - y.order)) {
     if (!spotsById.has(a.spotId)) continue // defensively skip ids that no longer resolve to a spot
+    if (a.dayNumber > tripDetails.numberOfDays) continue // outside the trip — can't be placed in the timeline
     const list = byDay.get(a.dayNumber) ?? []
     list.push(a)
     byDay.set(a.dayNumber, list)
   }
 
-  const generatedStops: GeneratedStop[] = []
-  let totalEntranceCost = 0
-  let totalTransportCost = 0
+  const activitiesBySpot = await generateActivityRecommendations(
+    [...byDay.entries()].flatMap(([dayNumber, items]) => items.map((i) => ({ spot: spotsById.get(i.spotId)!, dayNumber }))),
+    tripDetails.theme
+  )
 
+  // The route continues from wherever the previous day ended, exactly like
+  // generateItinerary() — so editing one day never silently re-prices the
+  // first leg of an untouched later day.
+  let curLat = tripDetails.startingLat ?? hubSpot?.lat ?? null
+  let curLng = tripDetails.startingLng ?? hubSpot?.lng ?? null
+  let curSpotId: string | null = null
+  let curSpotName = hubSpot?.name ?? tripDetails.startingLocation
+
+  const stopsByDay = new Map<number, GeneratedStop[]>()
   for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
-    let dayTime = dailyStartTime
-    let curLat = tripDetails.startingLat ?? hubSpot?.lat ?? null
-    let curLng = tripDetails.startingLng ?? hubSpot?.lng ?? null
-    let curSpotId: string | null = null
-    let curSpotName = hubSpot?.name ?? tripDetails.startingLocation
-
-    const dayItems = byDay.get(day)!
-    dayItems.forEach((item, idx) => {
+    const dayStops: GeneratedStop[] = []
+    byDay.get(day)!.forEach((item, idx) => {
       const spot = spotsById.get(item.spotId)!
-
-      if (!isOpenAt(spot, dayTime)) {
-        notes.push(`"${spot.name}" may be closed at its estimated arrival time (${formatTime12(dayTime)}) on Day ${day} — you may want to reorder it.`)
-      }
 
       const fees = resolveEntranceFees(spot, schedulesBySpotId.get(spot.id), generatedAt)
       const entrance =
@@ -1323,77 +1483,68 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
         distanceKm = curLat != null && curLng != null ? Math.round(haversineKm(curLat, curLng, spot.lat, spot.lng) * 10) / 10 : null
       }
 
-      totalEntranceCost += entrance
-      totalTransportCost += transportCost
+      dayStops.push(
+        applyActivitySelection(
+          {
+            spot,
+            dayNumber: day,
+            order: idx + 1,
+            estimatedArrivalTime: "", // set by the timeline builder
+            estimatedDurationMinutes: stopDuration,
+            entranceCost: entrance,
+            adultFeeApplied: fees.adultFeeVal,
+            childFeeApplied: fees.childFeeVal,
+            seniorFeeApplied: fees.seniorFeeVal,
+            transportCostFromPrevious: transportCost,
+            transportFromLabel,
+            distanceFromPreviousKm: distanceKm,
+            // Keep the tip the tourist was already shown (e.g. the AI tip from
+            // generation) instead of swapping it out on every edit.
+            notes: item.notes ?? spot.travelTips ?? null,
+            availableCottages: cottagesBySpotId[spot.id] ?? [],
+            availableActivities: activitiesBySpot.get(spot.id) ?? [],
+            selectedActivityIds: [],
+            activityCost: 0,
+          },
+          item.selectedActivityIds ?? [],
+          groupSize,
+          stopDuration
+        )
+      )
 
-      generatedStops.push({
-        spot,
-        dayNumber: day,
-        order: idx + 1,
-        estimatedArrivalTime: formatTime12(dayTime),
-        estimatedDurationMinutes: stopDuration,
-        entranceCost: entrance,
-        adultFeeApplied: fees.adultFeeVal,
-        childFeeApplied: fees.childFeeVal,
-        seniorFeeApplied: fees.seniorFeeVal,
-        transportCostFromPrevious: transportCost,
-        transportFromLabel,
-        distanceFromPreviousKm: distanceKm,
-        notes: spot.travelTips ?? null,
-        availableCottages: cottagesBySpotId[spot.id] ?? [],
-      })
-
-      dayTime = addMinutes(dayTime, stopDuration + travelBuffer)
       curLat = spot.lat
       curLng = spot.lng
       curSpotId = spot.id
       curSpotName = spot.name
     })
+    stopsByDay.set(day, dayStops)
   }
 
-  const recommendedActivities = await generateActivityRecommendations(
-    generatedStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber }))
-  )
-  const totalActivityCost = recommendedActivities.reduce((sum, a) => sum + (a.price ?? 0) * groupSize, 0)
-
-  const recommendedDining = tripDetails.includeMeals
-    ? await generateDiningRecommendations(
-        generatedStops.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
-        tripDetails.numberOfDays,
-        groupSize,
-        tripDetails.budget
-      )
-    : []
-  const totalMealCost = recommendedDining.reduce((sum, d) => sum + d.estimatedCostPerPerson * groupSize, 0)
-
-  const numberOfNights = Math.max(1, tripDetails.numberOfDays - 1)
-  const recommendedAccommodation = tripDetails.includeAccommodation
-    ? await selectAccommodationRecommendation(tripDetails.budget, groupSize, numberOfNights)
-    : null
-  const totalAccommodationCost = recommendedAccommodation?.totalCost ?? 0
-
-  const totalTripDistanceKm = Math.round(
-    generatedStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0) * 10
-  ) / 10
+  const includeMeals = tripDetails.includeMeals ?? false
+  const includeAccommodation = tripDetails.includeAccommodation ?? false
+  const { days, diningOptions, accommodationOptions } = await assembleTimeline({
+    numberOfDays: tripDetails.numberOfDays,
+    groupSize,
+    budget: tripDetails.budget,
+    includeMeals,
+    includeAccommodation,
+    stopsByDay,
+    mealSelections: input.mealSelections,
+    accommodationSelections: input.accommodationSelections,
+    notes,
+  })
 
   if (tripDetails.hasOwnVehicle) {
     notes.push("Transport costs excluded — tourist has own vehicle.")
   }
 
-  const confirmedCost = totalEntranceCost + totalTransportCost + totalActivityCost
-  const estimatedCost = totalMealCost + totalAccommodationCost
-  const totalEstimatedCost = confirmedCost + estimatedCost
-  const budgetRatio = totalEstimatedCost / tripDetails.budget
-  const budgetStatus: BudgetStatus =
-    budgetRatio > 1 ? "OVER_BUDGET" : budgetRatio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
+  const totals = computeTimelineTotals(days, groupSize, tripDetails.budget)
 
-  if (budgetStatus === "OVER_BUDGET") {
+  if (totals.budgetStatus === "OVER_BUDGET") {
     notes.push(
-      `Total estimated cost (₱${totalEstimatedCost.toLocaleString()}) exceeds your budget of ₱${tripDetails.budget.toLocaleString()}.`
+      `Total estimated cost (₱${totals.totalEstimatedCost.toLocaleString()}) exceeds your budget of ₱${tripDetails.budget.toLocaleString()}.`
     )
   }
-
-  const otherExpenses = { parking: 100, souvenirs: 120, contingency: 100, total: 320 }
 
   return {
     theme: tripDetails.theme as ItineraryTheme,
@@ -1408,23 +1559,15 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     budget: tripDetails.budget,
     hasOwnVehicle: tripDetails.hasOwnVehicle,
     includeCottage: tripDetails.includeCottage ?? false,
-    includeAccommodation: tripDetails.includeAccommodation ?? false,
-    stops: generatedStops,
-    totalEntranceCost: Math.round(totalEntranceCost * 100) / 100,
-    totalTransportCost: Math.round(totalTransportCost * 100) / 100,
-    totalActivityCost: Math.round(totalActivityCost * 100) / 100,
-    totalMealCost: Math.round(totalMealCost * 100) / 100,
-    totalAccommodationCost: Math.round(totalAccommodationCost * 100) / 100,
-    totalEstimatedCost: Math.round(totalEstimatedCost * 100) / 100,
-    confirmedCost: Math.round(confirmedCost * 100) / 100,
-    estimatedCost: Math.round(estimatedCost * 100) / 100,
-    totalTripDistanceKm,
-    otherExpenses,
-    budgetStatus,
+    includeAccommodation,
+    ...totals,
+    otherExpenses: OTHER_EXPENSES,
     generationNotes: notes,
-    recommendedDining,
-    recommendedAccommodation,
-    recommendedActivities,
+    days,
+    // Edits only ever happen on a draft.
+    status: "DRAFT",
+    diningOptions,
+    accommodationOptions,
   }
 }
 
@@ -1458,6 +1601,8 @@ export async function saveItinerary(
       totalEstimatedCost: input.totalEstimatedCost,
       budgetStatus: input.budgetStatus as BudgetStatus,
       generationNotes: input.generationNotes,
+      savedMeals: input.savedMeals satisfies SavedMealEntry[],
+      savedAccommodation: input.savedAccommodation satisfies SavedAccommodationEntry[],
       isPublic: true,
       stops: {
         create: input.stops.map((s) => ({
@@ -1470,6 +1615,8 @@ export async function saveItinerary(
           transportCostFromPrevious: s.transportCostFromPrevious,
           distanceFromPreviousKm: s.distanceFromPreviousKm,
           notes: s.notes,
+          selectedActivityIds: s.selectedActivityIds,
+          activityCost: s.activityCost,
         })),
       },
     },
@@ -1482,7 +1629,7 @@ export async function saveItinerary(
 // ─── Fetch public itinerary ───────────────────────────────────────────────────
 
 export async function getPublicItinerary(idOrToken: string) {
-  return prisma.itinerary.findFirst({
+  const itinerary = await prisma.itinerary.findFirst({
     where: {
       OR: [{ id: idOrToken }, { shareToken: idOrToken }],
       isPublic: true,
@@ -1509,6 +1656,8 @@ export async function getPublicItinerary(idOrToken: string) {
       totalEstimatedCost: true,
       budgetStatus: true,
       generationNotes: true,
+      savedMeals: true,
+      savedAccommodation: true,
       createdAt: true,
       stops: {
         select: {
@@ -1521,6 +1670,8 @@ export async function getPublicItinerary(idOrToken: string) {
           transportCostFromPrevious: true,
           distanceFromPreviousKm: true,
           notes: true,
+          selectedActivityIds: true,
+          activityCost: true,
           spot: {
             select: {
               id: true, name: true, slug: true, shortDesc: true,
@@ -1536,5 +1687,44 @@ export async function getPublicItinerary(idOrToken: string) {
         orderBy: [{ dayNumber: "asc" }, { order: "asc" }],
       },
     },
+  })
+  if (!itinerary) return null
+
+  // Resolve the selected activities' names for display. An activity deleted
+  // since saving simply drops out of the list (its cost stays in activityCost).
+  const activityIds = [...new Set(itinerary.stops.flatMap((s) => s.selectedActivityIds))]
+  const activities = activityIds.length
+    ? await prisma.activity.findMany({
+        where: { id: { in: activityIds } },
+        select: { id: true, name: true, slug: true },
+      })
+    : []
+  const activityById = new Map(activities.map((a) => [a.id, a]))
+
+  const { savedMeals, savedAccommodation, ...rest } = itinerary
+  return {
+    ...rest,
+    stops: itinerary.stops.map((s) => ({
+      ...s,
+      selectedActivities: s.selectedActivityIds.flatMap((id) => {
+        const a = activityById.get(id)
+        return a ? [a] : []
+      }),
+    })),
+    // Itineraries saved before the timeline existed have null here and
+    // render as stops-only, exactly as before.
+    savedMeals: parseSnapshot(savedMealSchema, savedMeals),
+    savedAccommodation: parseSnapshot(savedAccommodationSchema, savedAccommodation),
+    totalActivityCost: Math.round(itinerary.stops.reduce((sum, s) => sum + s.activityCost, 0) * 100) / 100,
+  }
+}
+
+// Stored JSON is validated item by item, so one malformed entry can't take
+// down the whole public page.
+function parseSnapshot<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } }, value: unknown): T[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    const parsed = schema.safeParse(item)
+    return parsed.success ? [parsed.data] : []
   })
 }

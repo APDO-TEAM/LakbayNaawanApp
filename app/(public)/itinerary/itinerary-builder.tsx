@@ -8,7 +8,7 @@ import { ThemeSelector, THEMES, type ThemeValue } from "@/components/features/it
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
 import { generateItineraryAction } from "./actions"
 import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
-import type { GeneratedItinerary } from "@/lib/services/itinerary.service"
+import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
 import { cn } from "@/lib/utils"
 import {
   Dialog,
@@ -39,6 +39,9 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
   const [isPending, startTransition] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pendingTheme, setPendingTheme] = useState<ThemeValue | null>(null)
+  // A freshly generated plan is always a draft the tourist reviews and edits;
+  // the result view flips this to FINAL when they finalize it.
+  const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>("DRAFT")
 
   function handleDetailsNext(data: TripDetailsInput) {
     setTripDetails(data)
@@ -61,7 +64,8 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
         setError(result.error)
         return
       }
-      setItinerary(result.data)
+      setItinerary({ ...result.data, status: "DRAFT" })
+      setItineraryStatus("DRAFT")
       setStep("result")
       window.scrollTo({ top: 0, behavior: "smooth" })
     })
@@ -72,6 +76,7 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
     setTripDetails(null)
     setTheme("COMPLETE_CIRCUIT")
     setItinerary(null)
+    setItineraryStatus("DRAFT")
     setError(null)
     setPendingTheme(null)
   }
@@ -205,11 +210,29 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
       )}
 
       {step === "result" && itinerary && tripDetails && !isPending && (
-        <GeneratedItineraryView
-          itinerary={itinerary}
-          tripDetails={tripDetails}
-          onStartOver={handleStartOver}
-        />
+        <>
+          <div className="print:hidden flex items-center justify-center gap-2 text-xs font-medium">
+            <span className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
+              itineraryStatus === "DRAFT" ? "bg-amber-100 text-amber-800" : "bg-stone-100 text-stone-500"
+            )}>
+              <span className="font-bold">1</span> Review &amp; edit draft
+            </span>
+            <span className="text-stone-300">→</span>
+            <span className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
+              itineraryStatus === "FINAL" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
+            )}>
+              <span className="font-bold">2</span> Finalize, then save / print / download
+            </span>
+          </div>
+          <GeneratedItineraryView
+            itinerary={itinerary}
+            tripDetails={tripDetails}
+            onStartOver={handleStartOver}
+            onStatusChange={setItineraryStatus}
+          />
+        </>
       )}
 
       {/* Theme Confirmation Modal */}

@@ -1,4 +1,4 @@
-import { Banknote, Bus, UtensilsCrossed, Wallet } from "lucide-react"
+import { Banknote, Bus, Home, Ticket, UtensilsCrossed, Wallet } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/utils/format"
 type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
@@ -11,6 +11,9 @@ interface CostBreakdownCardProps {
   budgetStatus: BudgetStatus
   groupSize: number
   includeMeals?: boolean
+  totalActivityCost?: number
+  totalMealCost?: number
+  totalAccommodationCost?: number
 }
 
 const STATUS_STYLES: Record<BudgetStatus, string> = {
@@ -33,8 +36,18 @@ export function CostBreakdownCard({
   budgetStatus,
   groupSize,
   includeMeals = false,
+  totalActivityCost = 0,
+  totalMealCost = 0,
+  totalAccommodationCost = 0,
 }: CostBreakdownCardProps) {
   const remaining = budget - totalEstimatedCost
+  // The saved total also covers the flat "other expenses" and any cottage
+  // rental, which have no column of their own — shown as the remainder so
+  // the lines visibly add up to the total.
+  const otherCost = Math.max(
+    0,
+    Math.round((totalEstimatedCost - totalEntranceCost - totalTransportCost - totalActivityCost - totalMealCost - totalAccommodationCost) * 100) / 100
+  )
 
   return (
     <div className="bg-white rounded-2xl border border-stone-200 p-6">
@@ -72,13 +85,46 @@ export function CostBreakdownCard({
           </div>
         </div>
 
-        {includeMeals && (
+        {totalActivityCost > 0 && (
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm text-stone-600">
+              <Ticket className="h-4 w-4 text-rose-600" />
+              Activities
+            </div>
+            <p className="text-sm font-semibold text-stone-900">{formatCurrency(totalActivityCost)}</p>
+          </div>
+        )}
+
+        {(includeMeals || totalMealCost > 0) && (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm text-stone-600">
               <UtensilsCrossed className="h-4 w-4 text-emerald-600" />
               Meals
             </div>
-            <p className="text-xs font-medium text-amber-600">Not included</p>
+            <div className="text-right">
+              <p className="text-sm font-semibold text-stone-900">{formatCurrency(totalMealCost)}</p>
+              <p className="text-[11px] text-stone-400">estimate</p>
+            </div>
+          </div>
+        )}
+
+        {totalAccommodationCost > 0 && (
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm text-stone-600">
+              <Home className="h-4 w-4 text-sky-600" />
+              Accommodation
+            </div>
+            <div className="text-right">
+              <p className="text-sm font-semibold text-stone-900">{formatCurrency(totalAccommodationCost)}</p>
+              <p className="text-[11px] text-stone-400">estimate</p>
+            </div>
+          </div>
+        )}
+
+        {otherCost > 0 && (
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-stone-600 pl-6">Other expenses &amp; cottage</p>
+            <p className="text-sm font-semibold text-stone-900">{formatCurrency(otherCost)}</p>
           </div>
         )}
 
