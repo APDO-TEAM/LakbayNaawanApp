@@ -413,7 +413,10 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setArrivalMode("naawan")}
+                  onClick={() => {
+                    setArrivalMode("naawan")
+                    setValue("originCity", undefined)
+                  }}
                   className={cn(
                     "flex items-center gap-2.5 rounded-xl border-2 px-4 py-3 text-left transition-colors",
                     arrivalMode === "naawan"
@@ -456,7 +459,11 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
                     </button>
                     <button
                       type="button"
-                      onClick={() => setOutsideSubMode("other")}
+                      onClick={() => {
+                        setOutsideSubMode("other")
+                        setOutsideCity("")
+                        setValue("originCity", undefined)
+                      }}
                       className={cn(
                         "rounded-lg px-3 py-1.5 text-xs font-semibold border transition-colors",
                         outsideSubMode === "other"
@@ -474,7 +481,10 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
                         <>
                           <select
                             value={outsideCity}
-                            onChange={(e) => setOutsideCity(e.target.value)}
+                            onChange={(e) => {
+                              setOutsideCity(e.target.value)
+                              setValue("originCity", e.target.value || undefined)
+                            }}
                             className="w-full h-10 rounded-lg border border-stone-200 bg-white px-3 text-sm text-stone-900"
                           >
                             <option value="">Select a city…</option>

@@ -5,6 +5,7 @@ import Link from "next/link"
 import {
   MapPin, Clock, Navigation, Car, CheckCircle2, ChevronDown, Home, Plus, X,
   ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogIn, LogOut, RefreshCw,
+  Plane, ExternalLink,
 } from "lucide-react"
 import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type {
@@ -15,6 +16,7 @@ import type {
   GeneratedDay,
   GeneratedStop,
   MealType,
+  OriginTravelGuide,
   TimelineEntry,
 } from "@/lib/services/itinerary.service"
 import { ACTIVITY_DURATION_MINUTES, stopsOfDay } from "@/lib/services/itinerary-timeline"
@@ -458,6 +460,51 @@ function StopCottage({ stop, cottageState }: { stop: GeneratedStop; cottageState
   )
 }
 
+// ─── Journey into Naawan (Day 1 only) ──────────────────────────────────────────
+
+function OriginTravelGuideRow({ guide }: { guide: OriginTravelGuide }) {
+  return (
+    <TimelineRow
+      time="0"
+      subLabel="Journey"
+      isLast={false}
+      marker={
+        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 border-2 border-sky-400 z-10">
+          <Plane className="h-4 w-4 text-sky-600" />
+        </div>
+      }
+    >
+      <p className="text-sm font-bold text-stone-900">Travel Guide — From {guide.originCity} to Naawan</p>
+      {guide.steps.length > 0 && (
+        <p className="text-xs text-stone-500 mt-0.5">
+          {guide.steps.map((s) => s.title).join(" → ")}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3 mt-1.5 print-hidden">
+        <Link
+          href={`/travel-guide?city=${encodeURIComponent(guide.originCity)}`}
+          target="_blank"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+        >
+          View Full Travel Guide
+          <ExternalLink className="h-3 w-3" />
+        </Link>
+        {guide.googleMapsUrl && (
+          <a
+            href={guide.googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+          >
+            View on Google Maps
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        )}
+      </div>
+    </TimelineRow>
+  )
+}
+
 // ─── Expanded Day ─────────────────────────────────────────────────────────────
 
 interface ExpandedDayProps {
@@ -465,12 +512,13 @@ interface ExpandedDayProps {
   groupSize: number
   date: string | null
   startingLocation?: string
+  originTravelGuide?: OriginTravelGuide | null
   onCollapse: () => void
   cottageState?: CottageState
   editState?: EditState
 }
 
-function ExpandedDay({ day, groupSize, date, startingLocation, onCollapse, cottageState, editState }: ExpandedDayProps) {
+function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide, onCollapse, cottageState, editState }: ExpandedDayProps) {
   const { dayNumber, timeline } = day
   const { stops, totalDist, totalTravel, totalEntrance, totalActivities } = dayStats(day)
   const themeLabel = getDayThemeLabel(stops)
@@ -508,6 +556,9 @@ function ExpandedDay({ day, groupSize, date, startingLocation, onCollapse, cotta
 
       {/* Timeline body */}
       <div className="p-5">
+        {/* Journey into Naawan (Day 1 only, when a Major City guide was picked) */}
+        {originTravelGuide && <OriginTravelGuideRow guide={originTravelGuide} />}
+
         {/* Starting point (Day 1) */}
         {startingLocation && (
           <TimelineRow
@@ -796,6 +847,7 @@ interface ItineraryDayCardProps {
   groupSize: number
   date: string | null
   startingLocation?: string
+  originTravelGuide?: OriginTravelGuide | null
   isExpanded: boolean
   onToggle: () => void
   cottageState?: CottageState
@@ -807,6 +859,7 @@ export function ItineraryDayCard({
   groupSize,
   date,
   startingLocation,
+  originTravelGuide,
   isExpanded,
   onToggle,
   cottageState,
@@ -822,6 +875,7 @@ export function ItineraryDayCard({
       groupSize={groupSize}
       date={date}
       startingLocation={startingLocation}
+      originTravelGuide={originTravelGuide}
       onCollapse={onToggle}
       cottageState={cottageState}
       editState={editState}

@@ -360,6 +360,7 @@ export function GeneratedItineraryView({
         tripDetails: {
           startDate: itinerary.startDate,
           startingLocation: itinerary.startingLocation,
+          originCity: itinerary.originTravelGuide?.originCity,
           numberOfDays: itinerary.numberOfDays,
           adultCount: itinerary.adultCount,
           childCount: itinerary.childCount,
@@ -757,6 +758,7 @@ export function GeneratedItineraryView({
                     groupSize={itinerary.groupSize}
                     date={itinerary.startDate}
                     startingLocation={day.dayNumber === 1 ? itinerary.startingLocation : undefined}
+                    originTravelGuide={day.dayNumber === 1 ? itinerary.originTravelGuide : undefined}
                     isExpanded={selectedDay === day.dayNumber}
                     onToggle={() => setSelectedDay(selectedDay === day.dayNumber ? (day.dayNumber > 1 ? day.dayNumber - 1 : day.dayNumber + 1) : day.dayNumber)}
                     cottageState={cottageState}

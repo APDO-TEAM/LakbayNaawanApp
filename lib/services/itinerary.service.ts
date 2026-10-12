@@ -4,6 +4,7 @@ import { savedMealSchema, savedAccommodationSchema } from "@/lib/validations/iti
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
 import { resolveEffectiveSchedule } from "@/lib/services/fee-schedule.service"
+import { getTravelGuidesByCity } from "@/lib/services/travel-guides.service"
 import {
   MEAL_TYPES,
   TRAVEL_BUFFER_MINUTES,
@@ -142,6 +143,17 @@ export interface GeneratedDay {
 
 export type ItineraryStatus = "DRAFT" | "FINAL"
 
+// A lean snapshot of the Travel Guide the tourist picked on the Starting
+// Location step (Item 5) — shown as the itinerary's first entry so the
+// journey into Naawan and the trip inside it read as one continuous plan.
+export interface OriginTravelGuide {
+  id: string
+  originCity: string
+  label: string
+  googleMapsUrl: string | null
+  steps: { title: string; transportType: string | null; estimatedDuration: string | null }[]
+}
+
 export interface GeneratedItinerary {
   theme: ItineraryTheme
   startDate: string
@@ -181,6 +193,10 @@ export interface GeneratedItinerary {
   // Candidate pools for the "Change" controls on meal and stay slots.
   diningOptions: Record<MealType, DiningRecommendation[]>
   accommodationOptions: AccommodationRecommendation[]
+  // Set only when the tourist chose "Coming from Outside Naawan" -> "Major
+  // City" and that city has a published Travel Guide — rendered as the
+  // itinerary's first entry, ahead of Day 1.
+  originTravelGuide: OriginTravelGuide | null
 }
 
 // The fixed slug of the seeded "Naawan Bus Terminal" TouristSpot row — kept in
@@ -1233,6 +1249,8 @@ export async function generateItinerary(
     notes.push(`Showing ${selectedCount} of ${candidatePool.length} available destinations based on your pace and days.`)
   }
 
+  const originTravelGuide = await fetchOriginTravelGuide(input.originCity)
+
   return {
     theme: input.theme as ItineraryTheme,
     startDate: input.startDate,
@@ -1254,6 +1272,31 @@ export async function generateItinerary(
     status: "DRAFT",
     diningOptions,
     accommodationOptions,
+    originTravelGuide,
+  }
+}
+
+/**
+ * The tourist's chosen origin city may have more than one Travel Guide
+ * (e.g. "By Air" vs. "By Sea + Land") — picks one to embed rather than
+ * showing every option inline. Prefers whichever has the most steps (the
+ * most fully filled-in guide), falling back to the first active one.
+ */
+async function fetchOriginTravelGuide(originCity: string | undefined): Promise<OriginTravelGuide | null> {
+  if (!originCity) return null
+  const guides = await getTravelGuidesByCity(originCity)
+  if (guides.length === 0) return null
+  const best = [...guides].sort((a, b) => b.steps.length - a.steps.length)[0]
+  return {
+    id: best.id,
+    originCity: best.originCity,
+    label: best.label,
+    googleMapsUrl: best.googleMapsUrl,
+    steps: best.steps.map((s) => ({
+      title: s.title,
+      transportType: s.transportType,
+      estimatedDuration: s.estimatedDuration,
+    })),
   }
 }
 
@@ -1568,6 +1611,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     status: "DRAFT",
     diningOptions,
     accommodationOptions,
+    originTravelGuide: await fetchOriginTravelGuide(tripDetails.originCity),
   }
 }
 
@@ -1584,6 +1628,7 @@ export async function saveItinerary(
       theme: input.tripDetails ? (input.theme as ItineraryTheme) : "COMPLETE_CIRCUIT",
       startDate: new Date(input.tripDetails.startDate),
       startingLocation: input.tripDetails.startingLocation,
+      originCity: input.tripDetails.originCity,
       numberOfDays: input.tripDetails.numberOfDays,
       groupSize:
         input.tripDetails.adultCount + input.tripDetails.childCount + input.tripDetails.seniorCount,
@@ -1641,6 +1686,7 @@ export async function getPublicItinerary(idOrToken: string) {
       theme: true,
       startDate: true,
       startingLocation: true,
+      originCity: true,
       numberOfDays: true,
       groupSize: true,
       adultCount: true,
@@ -1701,9 +1747,15 @@ export async function getPublicItinerary(idOrToken: string) {
     : []
   const activityById = new Map(activities.map((a) => [a.id, a]))
 
+  // Re-fetched fresh rather than snapshotted — this is purely informational
+  // (not a cost), so a shared itinerary should reflect the city's *current*
+  // Travel Guide rather than a frozen copy from when it was saved.
+  const originTravelGuide = await fetchOriginTravelGuide(itinerary.originCity ?? undefined)
+
   const { savedMeals, savedAccommodation, ...rest } = itinerary
   return {
     ...rest,
+    originTravelGuide,
     stops: itinerary.stops.map((s) => ({
       ...s,
       selectedActivities: s.selectedActivityIds.flatMap((id) => {

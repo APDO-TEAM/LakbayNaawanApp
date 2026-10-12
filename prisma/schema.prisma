@@ -463,6 +463,11 @@ model Itinerary {
   startDate            DateTime?
   endDate              DateTime?
   startingLocation     String?
+  // City picked on the Starting Location step's "Coming from Outside Naawan"
+  // -> "Major City" path — used to re-look-up and embed that city's current
+  // Travel Guide when viewing the saved itinerary. Null for "Already in
+  // Naawan" or "Other Location" (no registered guide to embed).
+  originCity           String?
   numberOfDays         Int             @default(1)
   groupSize            Int             @default(1)
   adultCount           Int             @default(1)

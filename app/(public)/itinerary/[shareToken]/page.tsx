@@ -15,6 +15,8 @@ import {
   LogIn,
   LogOut,
   Ticket,
+  Plane,
+  ExternalLink,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getPublicItinerary } from "@/lib/services/itinerary.service"
@@ -223,6 +225,44 @@ export default async function PublicItineraryPage({ params }: PageProps) {
                     </div>
 
                     <div className="space-y-3 pl-5 border-l-2 border-emerald-100">
+                      {dayNum === 1 && itinerary.originTravelGuide && (
+                        <div className="flex items-start gap-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-4 py-3">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+                            <Plane className="h-4 w-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold text-stone-900">
+                              Travel Guide — From {itinerary.originTravelGuide.originCity} to Naawan
+                            </p>
+                            {itinerary.originTravelGuide.steps.length > 0 && (
+                              <p className="text-xs text-stone-500 mt-0.5">
+                                {itinerary.originTravelGuide.steps.map((s) => s.title).join(" → ")}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap gap-3 mt-1.5 print:hidden">
+                              <Link
+                                href={`/travel-guide?city=${encodeURIComponent(itinerary.originTravelGuide.originCity)}`}
+                                target="_blank"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                              >
+                                View Full Travel Guide
+                                <ExternalLink className="h-3 w-3" />
+                              </Link>
+                              {itinerary.originTravelGuide.googleMapsUrl && (
+                                <a
+                                  href={itinerary.originTravelGuide.googleMapsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                                >
+                                  View on Google Maps
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       {items.map((item, itemIdx) => {
                         if (item.type === "MEAL") {
                           const m = item.meal

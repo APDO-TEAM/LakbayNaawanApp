@@ -35,6 +35,11 @@ export const tripDetailsSchema = z.object({
   includeAccommodation: z.boolean().default(false),
   pace: z.enum(PACE_OPTIONS).default("BALANCED"),
   hasOwnVehicle: z.boolean().default(false),
+  // Set when the tourist picked "Coming from Outside Naawan" -> "Major City"
+  // on the Starting Location step — embeds that city's Travel Guide as the
+  // itinerary's first entry. Omitted entirely for "Already in Naawan" or
+  // "Other Location" (free-text city has no registered guide to embed).
+  originCity: z.string().optional(),
 })
 
 export type TripDetailsInput = z.infer<typeof tripDetailsSchema>
