@@ -62,7 +62,7 @@ export function AdminLoginForm() {
 
   return (
     <div className="w-full max-w-md mx-auto">
-      <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-white/40 shadow-xl p-5 sm:p-8">
+      <div className="bg-white/40 backdrop-blur-sm rounded-2xl border border-white/50 shadow-xl p-5 sm:p-8">
         <div className="flex flex-col items-center mb-8">
           <Logo className="mb-5" />
           <div className="flex items-center gap-2 mb-3">
@@ -94,6 +94,7 @@ export function AdminLoginForm() {
               placeholder="admin@naawan.gov.ph"
               autoComplete="email"
               aria-invalid={!!errors.email}
+              className="bg-white/90"
               {...register("email")}
             />
             {errors.email && (
@@ -109,7 +110,7 @@ export function AdminLoginForm() {
                 type={showPassword ? "text" : "password"}
                 placeholder="••••••••"
                 autoComplete="current-password"
-                className="pr-10"
+                className="pr-10 bg-white/90"
                 aria-invalid={!!errors.password}
                 {...register("password")}
               />
