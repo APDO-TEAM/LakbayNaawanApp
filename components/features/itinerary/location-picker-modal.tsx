@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
+import { NAAWAN_PRESET_LOCATIONS, getBarangayAt } from "@/lib/utils/geo"
+import type { ResolvedLocation } from "./location-picker-map"
 
 const LocationPickerMap = dynamic(() => import("./location-picker-map"), {
   ssr: false,
@@ -24,7 +25,8 @@ const LocationPickerMap = dynamic(() => import("./location-picker-map"), {
 interface LocationPickerModalProps {
   open: boolean
   onClose: () => void
-  onConfirm: (label: string, lat: number, lng: number) => void
+  /** `resolved` is only omitted if reverse-geocoding genuinely failed — see location-picker-map.tsx. */
+  onConfirm: (label: string, lat: number, lng: number, resolved?: ResolvedLocation) => void
   initialLat?: number
   initialLng?: number
 }
@@ -36,22 +38,31 @@ export function LocationPickerModal({
   initialLat,
   initialLng,
 }: LocationPickerModalProps) {
-  const [picked, setPicked] = useState<{ lat: number; lng: number; label: string } | null>(null)
+  const [picked, setPicked] = useState<{ lat: number; lng: number; label: string; resolved?: ResolvedLocation } | null>(null)
 
-  function handlePick(lat: number, lng: number, label: string) {
-    setPicked({ lat, lng, label })
+  function handlePick(lat: number, lng: number, label: string, resolved?: ResolvedLocation) {
+    setPicked({ lat, lng, label, resolved })
   }
 
   function handleConfirm() {
     if (!picked) return
-    onConfirm(picked.label, picked.lat, picked.lng)
+    onConfirm(picked.label, picked.lat, picked.lng, picked.resolved)
     onClose()
   }
 
   function handlePreset(presetId: string) {
     const preset = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === presetId)
     if (!preset) return
-    setPicked({ lat: preset.lat, lng: preset.lng, label: preset.label })
+    const barangay = getBarangayAt(preset.lat, preset.lng)
+    const address = [preset.label, barangay ? `Brgy. ${barangay}` : null, "Naawan, Misamis Oriental"]
+      .filter(Boolean)
+      .join(", ")
+    setPicked({
+      lat: preset.lat,
+      lng: preset.lng,
+      label: preset.label,
+      resolved: { street: preset.label, barangay, address },
+    })
   }
 
   return (

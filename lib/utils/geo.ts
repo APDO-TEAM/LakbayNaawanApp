@@ -23,6 +23,7 @@ export const NAAWAN_VIEWBOX = { minLat: 8.37, maxLat: 8.47, minLng: 124.27, maxL
 
 interface BoundaryFeature {
   geometry: { type: "Polygon"; coordinates: number[][][] }
+  properties: { name: string }
 }
 const NAAWAN_BARANGAYS = (naawanBoundaryData as { features: BoundaryFeature[] }).features
 
@@ -80,6 +81,18 @@ function pointInRing(lat: number, lng: number, ring: number[][]): boolean {
 
 export function isWithinNaawan(lat: number, lng: number): boolean {
   return NAAWAN_BARANGAYS.some((feature) => pointInRing(lat, lng, feature.geometry.coordinates[0]))
+}
+
+/**
+ * Which of Naawan's 10 official barangays a point falls within, using the
+ * same PSGC polygon data as isWithinNaawan() — authoritative, and more
+ * reliable for this than an external reverse-geocoder's "village"/"suburb"
+ * tag, which is often missing or inconsistent for rural PH barangays.
+ * Returns null for a point outside Naawan entirely.
+ */
+export function getBarangayAt(lat: number, lng: number): string | null {
+  const match = NAAWAN_BARANGAYS.find((feature) => pointInRing(lat, lng, feature.geometry.coordinates[0]))
+  return match?.properties.name ?? null
 }
 
 export const NAAWAN_BOUNDARY_ERROR =

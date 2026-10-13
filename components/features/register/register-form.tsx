@@ -94,6 +94,12 @@ interface RegisterFormProps {
   amenities: LookupOption[]
   activities: LookupOption[]
   diningTags: LookupOption[]
+  // Set when an already-logged-in manager is adding a new establishment to
+  // their own account (app/manager/establishments/new), rather than a public
+  // visitor applying for the first time. Locks the applicant identity to the
+  // manager's own account — the approval step matches on this exact email,
+  // reusing the existing manager user instead of creating a new one.
+  managerContext?: { name: string; email: string; phone?: string | null }
 }
 
 function Section({
@@ -115,7 +121,7 @@ function Section({
   )
 }
 
-export function RegisterForm({ categories, amenities, activities, diningTags }: RegisterFormProps) {
+export function RegisterForm({ categories, amenities, activities, diningTags, managerContext }: RegisterFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isUploading, setIsUploading] = useState(false)
@@ -141,6 +147,11 @@ export function RegisterForm({ categories, amenities, activities, diningTags }: 
       activityIds: [],
       tagIds: [],
       recommendedMeals: [],
+      ...(managerContext && {
+        applicantName: managerContext.name,
+        applicantEmail: managerContext.email,
+        applicantPhone: managerContext.phone ?? undefined,
+      }),
     },
   })
 
@@ -213,13 +224,19 @@ export function RegisterForm({ categories, amenities, activities, diningTags }: 
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 mb-5">
           <CheckCircle2 className="h-8 w-8 text-emerald-600" />
         </div>
-        <h2 className="text-xl font-bold text-stone-900 mb-2">Application Submitted</h2>
+        <h2 className="text-xl font-bold text-stone-900 mb-2">
+          {managerContext ? "Submitted for Approval" : "Application Submitted"}
+        </h2>
         <p className="text-sm text-stone-500 max-w-md mb-6">
-          Thank you! The Naawan Tourism Office will review your application and business permit, and may
-          schedule an inspection before approving your listing. You&apos;ll receive an email once a decision is made.
+          {managerContext
+            ? "Thank you! The Naawan Tourism Office will review this application and business permit before it's added to your account. You'll see its status under My Establishments."
+            : "Thank you! The Naawan Tourism Office will review your application and business permit, and may schedule an inspection before approving your listing. You'll receive an email once a decision is made."}
         </p>
-        <Button className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => router.push("/")}>
-          Return to Home
+        <Button
+          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+          onClick={() => router.push(managerContext ? "/manager" : "/")}
+        >
+          {managerContext ? "Back to My Establishments" : "Return to Home"}
         </Button>
       </div>
     )
@@ -581,23 +598,27 @@ export function RegisterForm({ categories, amenities, activities, diningTags }: 
       {/* Applicant Details */}
       <Section
         title="Your Details"
-        description="If approved, a manager account will be created using this email so you can manage your listing."
+        description={
+          managerContext
+            ? "This establishment will be added to your existing manager account — no new account or login is created."
+            : "If approved, a manager account will be created using this email so you can manage your listing."
+        }
       >
         <div className="space-y-1.5">
           <Label htmlFor="applicantName">Your Name <span className="text-red-500">*</span></Label>
-          <Input id="applicantName" {...register("applicantName")} />
+          <Input id="applicantName" disabled={!!managerContext} {...register("applicantName")} />
           {err("applicantName") && <p className="text-xs text-red-600">{err("applicantName")}</p>}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="applicantEmail">Email <span className="text-red-500">*</span></Label>
-          <Input id="applicantEmail" type="email" {...register("applicantEmail")} />
+          <Input id="applicantEmail" type="email" disabled={!!managerContext} {...register("applicantEmail")} />
           {err("applicantEmail") && <p className="text-xs text-red-600">{err("applicantEmail")}</p>}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="applicantPhone">Phone</Label>
-          <Input id="applicantPhone" {...register("applicantPhone")} />
+          <Input id="applicantPhone" disabled={!!managerContext} {...register("applicantPhone")} />
         </div>
       </Section>
 
@@ -654,10 +675,19 @@ export function RegisterForm({ categories, amenities, activities, diningTags }: 
         onClose={() => setMapPickerOpen(false)}
         initialLat={lat}
         initialLng={lng}
-        onConfirm={(label, newLat, newLng) => {
+        onConfirm={(label, newLat, newLng, resolved) => {
           setValue("lat", newLat, { shouldValidate: true })
           setValue("lng", newLng, { shouldValidate: true })
           setPickedLabel(label)
+          // Auto-fill Address/Barangay from the pin so the applicant doesn't
+          // have to type what the map pin already determined — they can
+          // still edit either field afterward if it needs a correction.
+          if (resolved?.address) {
+            setValue("address", resolved.address, { shouldValidate: true })
+          }
+          if (resolved?.barangay) {
+            setValue("barangay", resolved.barangay, { shouldValidate: true })
+          }
         }}
       />
 

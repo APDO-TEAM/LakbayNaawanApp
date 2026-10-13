@@ -5,7 +5,7 @@ import { MapContainer, TileLayer, Marker, Polygon, useMapEvents, useMap } from "
 import type { LatLng } from "leaflet"
 import "leaflet/dist/leaflet.css"
 import L from "leaflet"
-import { NAAWAN_CENTER, NAAWAN_BARANGAY_RINGS, isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
+import { NAAWAN_CENTER, NAAWAN_BARANGAY_RINGS, isWithinNaawan, getBarangayAt, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
 L.Icon.Default.mergeOptions({
@@ -16,10 +16,19 @@ L.Icon.Default.mergeOptions({
 
 const NAAWAN_CENTER_TUPLE: [number, number] = [NAAWAN_CENTER.lat, NAAWAN_CENTER.lng]
 
+export interface ResolvedLocation {
+  /** Street/landmark-level detail, if the reverse-geocoder returned one — e.g. "Paulino Ong Street". */
+  street: string | null
+  /** Naawan's official barangay name, from Naawan's own PSGC boundary data — authoritative, not geocoder-dependent. */
+  barangay: string | null
+  /** A ready-to-use full address line, e.g. "Paulino Ong Street, Brgy. Poblacion, Naawan, Misamis Oriental". */
+  address: string
+}
+
 interface LocationPickerMapProps {
   initialLat?: number
   initialLng?: number
-  onPick: (lat: number, lng: number, label: string) => void
+  onPick: (lat: number, lng: number, label: string, resolved?: ResolvedLocation) => void
 }
 
 function PanToPin({ position }: { position: [number, number] }) {
@@ -78,6 +87,9 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
     }
     setOutOfBounds(false)
     setResolving(true)
+    // Naawan's own barangay boundaries are authoritative — don't depend on
+    // the external geocoder having (or correctly tagging) village-level data.
+    const barangay = getBarangayAt(lat, lng)
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
@@ -88,16 +100,21 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
         address?: { village?: string; town?: string; city?: string; county?: string; state?: string; road?: string }
       }
       const addr = data.address
+      const street = addr?.road ?? null
       const parts = addr
-        ? [addr.road ?? addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean)
+        ? [street ?? addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean)
         : []
       const label = parts.join(", ") || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+      const address = [street, barangay ? `Brgy. ${barangay}` : null, "Naawan, Misamis Oriental"]
+        .filter(Boolean)
+        .join(", ")
       setPickedLabel(label)
-      onPick(lat, lng, label)
+      onPick(lat, lng, label, { street, barangay, address })
     } catch {
       const label = `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+      const address = [barangay ? `Brgy. ${barangay}` : null, "Naawan, Misamis Oriental"].filter(Boolean).join(", ")
       setPickedLabel(label)
-      onPick(lat, lng, label)
+      onPick(lat, lng, label, { street: null, barangay, address })
     }
     setResolving(false)
   }
