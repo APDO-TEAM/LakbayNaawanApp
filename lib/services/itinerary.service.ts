@@ -1049,7 +1049,6 @@ export async function generateItinerary(
   const stopDuration = baseStopDurationMinutes(input.pace)
   const includeMeals = input.includeMeals ?? false
   const includeAccommodation = input.includeAccommodation ?? false
-  const lunchAfterSlot = lunchAfterStopIndex(stopsPerDay) + 1 // 1-based slot lunch follows
 
   const preferredTransport = (input.preferredTransport as TransportType | undefined) ?? null
   const remaining = new Map(candidatePool.map((s) => [s.id, s]))
@@ -1081,10 +1080,13 @@ export async function generateItinerary(
   let skippedForHours = 0
   let skippedForBudget = 0
 
-  outer: for (let day = 1; day <= input.numberOfDays; day++) {
+  // Places up to `slotLimit` stops on `day` with lunch after slot
+  // `lunchAfterSlot` (1-based), returning how many were placed.
+  const placeDay = (day: number, slotLimit: number, lunchAfterSlot: number): number => {
+    let placed = 0
     let dayTime = firstStopCursor(includeAccommodation && day > 1, includeMeals)
-    for (let slot = 1; slot <= stopsPerDay; slot++) {
-      if (chosenStops.length >= maxStops || remaining.size === 0) break outer
+    for (let slot = 1; slot <= slotLimit; slot++) {
+      if (chosenStops.length >= maxStops || remaining.size === 0) break
 
       // Find the nearest feasible candidate from the current position.
       let best: ItinerarySpot | null = null
@@ -1162,6 +1164,34 @@ export async function generateItinerary(
       curLng = best.lng
       curSpotId = best.id
       curSpotName = best.name
+      placed++
+    }
+    return placed
+  }
+
+  for (let day = 1; day <= input.numberOfDays; day++) {
+    if (chosenStops.length >= maxStops || remaining.size === 0) break
+    // The timeline slots lunch by the day's *actual* stop count. If the day
+    // ends short and that moves lunch, rebuild it with lunch where the
+    // timeline will put it, so opening hours are checked at the real times.
+    const start: {
+      remaining: typeof remaining; runningCost: number; skippedForHours: number; skippedForBudget: number
+      curLat: number | null; curLng: number | null; curSpotId: string | null; curSpotName: string
+      chosen: number; notes: number
+    } = {
+      remaining: new Map(remaining), runningCost, skippedForHours, skippedForBudget,
+      curLat, curLng, curSpotId, curSpotName, chosen: chosenStops.length, notes: notes.length,
+    }
+    let planned = stopsPerDay
+    for (;;) {
+      const placed = placeDay(day, planned, lunchAfterStopIndex(planned) + 1)
+      if (!includeMeals || placed === 0 || lunchAfterStopIndex(placed) === lunchAfterStopIndex(planned)) break
+      remaining.clear()
+      for (const [k, v] of start.remaining) remaining.set(k, v)
+      ;({ runningCost, skippedForHours, skippedForBudget, curLat, curLng, curSpotId, curSpotName } = start)
+      chosenStops.length = start.chosen
+      notes.length = start.notes
+      planned = placed
     }
   }
 
