@@ -91,6 +91,12 @@ test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page })
   if (await checkin.count()) {
     await checkin.first().scrollIntoViewIfNeeded()
     await shot(page, "02-c-day1-dinner-checkin")
+    // Day 2 opens with the check-out from night 1.
+    await page.getByText(/^Day 2 – /).first().click()
+    const checkout = page.getByText("Check-out", { exact: true }).first()
+    await expect(checkout).toBeVisible()
+    await checkout.scrollIntoViewIfNeeded()
+    await shot(page, "02-d-day2-checkout")
   }
   test.info().annotations.push({ type: "checkin-rows", description: String(await checkin.count()) })
 
