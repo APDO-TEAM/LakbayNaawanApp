@@ -77,6 +77,8 @@ test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page })
   await expect(page.getByRole("button", { name: /^Download$/ })).toHaveCount(0)
   await shot(page, "02-a-draft-full", true)
   await page.getByText(`Travel Guide — From ${city} to Naawan`).first().scrollIntoViewIfNeeded()
+  const guideRow = page.locator("div.flex.gap-3", { hasText: `Travel Guide — From ${city}` }).first()
+  await expect(guideRow.locator("div.w-16 p").first()).toHaveText("")
   await shot(page, "03-a-travel-guide-day1")
 
   await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
@@ -96,7 +98,7 @@ test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page })
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible()
 })
 
-test("#3 bug repro: city survives Back to Trip Details while UI resets", async ({ page }) => {
+test("#3 Back to Trip Details keeps the chosen city visible", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   await pickDateAndDays(page, 1)
   const city = await chooseMajorCity(page)
@@ -106,17 +108,20 @@ test("#3 bug repro: city survives Back to Trip Details while UI resets", async (
   await page.getByRole("button", { name: /Back to Trip Details/ }).click()
   const section = page.locator("div.rounded-2xl", { hasText: "Where will your journey begin?" }).first()
   await section.scrollIntoViewIfNeeded()
+  // The UI must reflect the originCity the form will still submit.
+  await expect(page.getByRole("link", { name: `View Travel Guide from ${city}` })).toBeVisible()
+  await expect(section.locator("select")).toHaveValue(city)
   await section.screenshot({ path: `${OUT}/03-b-after-back-ui-reset.png` })
 
+  // Switching to "Already in Naawan" must drop the guide from the itinerary.
+  await page.getByRole("button", { name: /Already in Naawan/ }).click()
   await page.click('button[type="submit"]')
   await page.getByRole("button", { name: /Complete Tourism Circuit/i }).click()
   await page.getByRole("button", { name: /✦ Generate/ }).click()
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
-  const guide = page.getByText(`Travel Guide — From ${city} to Naawan`).first()
-  const stillThere = await guide.count()
-  if (stillThere) await guide.scrollIntoViewIfNeeded()
+  await expect(page.getByText(/Travel Guide — From/)).toHaveCount(0)
+  await page.getByText("Day-by-Day Timeline", { exact: false }).first().scrollIntoViewIfNeeded()
   await shot(page, "03-c-after-back-generated")
-  test.info().annotations.push({ type: "stale-guide-present", description: String(stillThere > 0) })
 })
 
 test("#4 admin login glass panel", async ({ page }) => {

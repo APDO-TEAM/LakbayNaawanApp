@@ -151,9 +151,12 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
   // "Where are you starting from?" is purely a guidance step — the itinerary
   // itself always starts from an in-Naawan point (startingLocation below),
   // regardless of which path the tourist picks here.
-  const [arrivalMode, setArrivalMode] = useState<"naawan" | "outside">("naawan")
-  const [outsideSubMode, setOutsideSubMode] = useState<"city" | "other" | null>(null)
-  const [outsideCity, setOutsideCity] = useState("")
+  // Seeded from a previously chosen originCity so "Back to Trip Details"
+  // shows the same branch the hidden form value will still generate with.
+  const initialOriginCity = defaultValues?.originCity ?? ""
+  const [arrivalMode, setArrivalMode] = useState<"naawan" | "outside">(initialOriginCity ? "outside" : "naawan")
+  const [outsideSubMode, setOutsideSubMode] = useState<"city" | "other" | null>(initialOriginCity ? "city" : null)
+  const [outsideCity, setOutsideCity] = useState(initialOriginCity)
   const [outsideOtherLocation, setOutsideOtherLocation] = useState("")
 
   const {

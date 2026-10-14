@@ -465,7 +465,7 @@ function StopCottage({ stop, cottageState }: { stop: GeneratedStop; cottageState
 function OriginTravelGuideRow({ guide }: { guide: OriginTravelGuide }) {
   return (
     <TimelineRow
-      time="0"
+      time=""
       subLabel="Journey"
       isLast={false}
       marker={
