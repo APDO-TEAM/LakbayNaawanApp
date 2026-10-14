@@ -32,9 +32,16 @@ export function AddStopDialog({ open, dayNumber, excludeSpotIds, onClose, onSele
   const [spots, setSpots] = useState<AddableSpot[] | null>(null)
   const [search, setSearch] = useState("")
 
+  // Reset to the loading state when the dialog opens, during render rather
+  // than in the effect, so each open refetches the list.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) setSpots(null)
+  }
+
   useEffect(() => {
     if (!open) return
-    setSpots(null)
     getAddableSpotsAction().then((result) => {
       if (result.success) setSpots(result.data)
     })

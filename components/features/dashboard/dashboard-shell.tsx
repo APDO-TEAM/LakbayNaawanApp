@@ -131,9 +131,13 @@ export function DashboardShell({
   const pathname = usePathname()
   const navItems = role === "admin" ? ADMIN_NAV : buildManagerNav(managerNavFlags)
 
-  useEffect(() => {
+  // Re-sync when the server-rendered count changes (adjusting state during
+  // render, not in an effect, avoids an extra render pass).
+  const [prevUnreadCount, setPrevUnreadCount] = useState(unreadCount)
+  if (unreadCount !== prevUnreadCount) {
+    setPrevUnreadCount(unreadCount)
     setLiveUnreadCount(unreadCount)
-  }, [unreadCount])
+  }
 
   useEffect(() => {
     let cancelled = false
