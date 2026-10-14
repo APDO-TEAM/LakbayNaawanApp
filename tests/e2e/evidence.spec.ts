@@ -1,0 +1,145 @@
+import { test, expect, type Page } from "@playwright/test"
+
+/**
+ * Feature walkthroughs that capture screenshots as ticket evidence.
+ * Read-only: nothing is saved or submitted.
+ * Run: EVIDENCE_DIR=/some/dir npx playwright test tests/e2e/evidence.spec.ts
+ */
+
+const BASE = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000"
+const OUT = process.env.EVIDENCE_DIR ?? "test-results/evidence"
+
+test.use({ viewport: { width: 1440, height: 900 } })
+
+const shot = (page: Page, name: string, fullPage = false) =>
+  page.screenshot({ path: `${OUT}/${name}.png`, fullPage })
+
+function switchFor(page: Page, label: string) {
+  return page.locator(
+    `xpath=//p[normalize-space()="${label}"]/ancestor::div[.//*[@role="switch"]][1]//*[@role="switch"]`
+  )
+}
+
+async function pickDateAndDays(page: Page, days: number) {
+  await page.getByRole("button", { name: /select start date/i }).click()
+  await page.locator('[data-slot="calendar"] button[data-day]:not([disabled])').first().click()
+  await page.locator('input[type="range"][min="1"][max="7"]').fill(String(days))
+}
+
+async function chooseMajorCity(page: Page) {
+  await page.getByRole("button", { name: /Coming from Outside Naawan/ }).click()
+  await page.getByRole("button", { name: "Major City", exact: true }).click()
+  const select = page.locator("select").filter({ has: page.locator('option:text("Select a city…")') })
+  const options = await select.locator("option").allTextContents()
+  const city = options.find((o) => /manila/i.test(o)) ?? options.find((o) => o !== "Select a city…")!
+  await select.selectOption(city)
+  return city
+}
+
+async function fillRestAndGenerate(page: Page) {
+  await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
+  await page.fill("#budget", "30000")
+  await switchFor(page, "Include Meal Recommendations").click()
+  await switchFor(page, "Staying Overnight?").click()
+  await page.click('button[type="submit"]')
+  await page.getByRole("button", { name: /Complete Tourism Circuit/i }).click()
+  await page.getByRole("button", { name: /✦ Generate/ }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+}
+
+test.describe.configure({ mode: "serial", timeout: 180_000 })
+
+test("#1 starting location: outside-Naawan branch", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  const section = page.locator("div.rounded-2xl", { hasText: "Where will your journey begin?" }).first()
+  await section.scrollIntoViewIfNeeded()
+  await shot(page, "01-a-default-already-in-naawan")
+
+  const city = await chooseMajorCity(page)
+  await expect(page.getByRole("link", { name: `View Travel Guide from ${city}` })).toBeVisible()
+  await section.screenshot({ path: `${OUT}/01-b-major-city.png` })
+
+  await page.getByRole("button", { name: "Other Location", exact: true }).click()
+  await page.getByPlaceholder(/Type your city or municipality/).fill("Iligan City")
+  const maps = page.getByRole("link", { name: /View Directions on Google Maps/ })
+  await expect(maps).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1.*Naawan/)
+  await section.screenshot({ path: `${OUT}/01-c-other-location.png` })
+})
+
+test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  await pickDateAndDays(page, 2)
+  const city = await chooseMajorCity(page)
+  await fillRestAndGenerate(page)
+
+  await expect(page.getByText(`Travel Guide — From ${city} to Naawan`).first()).toBeVisible()
+  // Draft: no Save/Download until finalized
+  await expect(page.getByRole("button", { name: /^Download$/ })).toHaveCount(0)
+  await shot(page, "02-a-draft-full", true)
+  await page.getByText(`Travel Guide — From ${city} to Naawan`).first().scrollIntoViewIfNeeded()
+  await shot(page, "03-a-travel-guide-day1")
+
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  await expect(page.getByText("Finalized").first()).toBeVisible()
+  await expect(page.getByRole("button", { name: /Download/ }).first()).toBeVisible()
+  await page.getByText("Finalized").first().scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, -200)
+  await shot(page, "02-b-finalized")
+  const checkin = page.getByText("Check-in", { exact: true })
+  if (await checkin.count()) {
+    await checkin.first().scrollIntoViewIfNeeded()
+    await shot(page, "02-c-day1-dinner-checkin")
+  }
+  test.info().annotations.push({ type: "checkin-rows", description: String(await checkin.count()) })
+
+  await page.getByRole("button", { name: /Back to Edit/ }).first().click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible()
+})
+
+test("#3 bug repro: city survives Back to Trip Details while UI resets", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  await pickDateAndDays(page, 1)
+  const city = await chooseMajorCity(page)
+  await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
+  await page.fill("#budget", "5000")
+  await page.click('button[type="submit"]')
+  await page.getByRole("button", { name: /Back to Trip Details/ }).click()
+  const section = page.locator("div.rounded-2xl", { hasText: "Where will your journey begin?" }).first()
+  await section.scrollIntoViewIfNeeded()
+  await section.screenshot({ path: `${OUT}/03-b-after-back-ui-reset.png` })
+
+  await page.click('button[type="submit"]')
+  await page.getByRole("button", { name: /Complete Tourism Circuit/i }).click()
+  await page.getByRole("button", { name: /✦ Generate/ }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  const guide = page.getByText(`Travel Guide — From ${city} to Naawan`).first()
+  const stillThere = await guide.count()
+  if (stillThere) await guide.scrollIntoViewIfNeeded()
+  await shot(page, "03-c-after-back-generated")
+  test.info().annotations.push({ type: "stale-guide-present", description: String(stillThere > 0) })
+})
+
+test("#4 admin login glass panel", async ({ page }) => {
+  await page.goto(`${BASE}/admin/login`)
+  await page.waitForLoadState("networkidle")
+  await page.locator('input[type="email"]').first().fill("tourism.admin@example.com")
+  await shot(page, "04-a-admin-login-desktop")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await shot(page, "04-b-admin-login-mobile")
+})
+
+test("#5 register: pin auto-fills Address and Barangay", async ({ page }) => {
+  await page.goto(`${BASE}/register`)
+  await page.locator("#address").scrollIntoViewIfNeeded()
+  await shot(page, "05-a-before-pin")
+
+  await page.getByRole("button", { name: /Find Location on Map|Change Location on Map/ }).click()
+  await page.getByRole("button", { name: "Naawan Bus Terminal" }).click()
+  await page.getByRole("button", { name: "Use This Location" }).click()
+  await expect(page.getByRole("dialog")).toBeHidden()
+
+  await expect(page.locator("#address")).toHaveValue(/Brgy\. .+, Naawan, Misamis Oriental/)
+  await expect(page.locator("#barangay")).not.toHaveValue("")
+  await page.locator("#address").scrollIntoViewIfNeeded()
+  await shot(page, "05-b-after-pin")
+})
