@@ -29,6 +29,7 @@ import {
 } from "@/lib/validations/establishment-application.schema"
 import { uploadBusinessPermitAction, submitApplicationAction } from "@/app/(public)/register/actions"
 import { PhotoUploader } from "@/components/features/register/photo-uploader"
+import { submitManagerApplicationAction } from "@/app/manager/establishments/actions"
 import type { ApplicationEstablishmentType } from "@prisma/client"
 
 const TYPE_ICONS = {
@@ -104,6 +105,9 @@ interface RegisterFormProps {
   // manager's own account — the approval step matches on this exact email,
   // reusing the existing manager user instead of creating a new one.
   managerContext?: { name: string; email: string; phone?: string | null }
+  // Manager mode only: an already-verified permit from an approved
+  // application that may be reused (Revision Report §7.4).
+  existingPermit?: { fromName: string } | null
 }
 
 function Section({
@@ -125,7 +129,8 @@ function Section({
   )
 }
 
-export function RegisterForm({ categories, amenities, activities, diningTags, managerContext }: RegisterFormProps) {
+export function RegisterForm({ categories, amenities, activities, diningTags, managerContext, existingPermit }: RegisterFormProps) {
+  const [useExistingPermit, setUseExistingPermit] = useState(!!existingPermit)
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isUploading, setIsUploading] = useState(false)
@@ -151,6 +156,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       activityIds: [],
       tagIds: [],
       recommendedMeals: [],
+      ...(existingPermit && { businessPermitKey: "existing-permit" }),
       photoUrls: [],
       menuPhotoUrls: [],
       ...(managerContext && {
@@ -215,7 +221,9 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       // establishmentType — it validates only the branch that matches, and
       // silently strips fields that belong to the other two types, so the
       // full form state can be sent as-is.
-      const result = await submitApplicationAction(data as unknown as EstablishmentApplicationInput)
+      const result = managerContext
+        ? await submitManagerApplicationAction(data, { useExistingPermit })
+        : await submitApplicationAction(data as unknown as EstablishmentApplicationInput)
       if (!result.success) {
         setSubmitError(result.error)
         return
@@ -242,7 +250,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         </p>
         <Button
           className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
-          onClick={() => router.push(managerContext ? "/manager" : "/")}
+          onClick={() => router.push(managerContext ? "/manager/establishments" : "/")}
         >
           {managerContext ? "Back to My Establishments" : "Return to Home"}
         </Button>
@@ -624,19 +632,19 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       >
         <div className="space-y-1.5">
           <Label htmlFor="applicantName">Your Name <span className="text-red-500">*</span></Label>
-          <Input id="applicantName" disabled={!!managerContext} {...register("applicantName")} />
+          <Input id="applicantName" readOnly={!!managerContext} className={managerContext ? "bg-stone-50" : undefined} {...register("applicantName")} />
           {err("applicantName") && <p className="text-xs text-red-600">{err("applicantName")}</p>}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="applicantEmail">Email <span className="text-red-500">*</span></Label>
-          <Input id="applicantEmail" type="email" disabled={!!managerContext} {...register("applicantEmail")} />
+          <Input id="applicantEmail" type="email" readOnly={!!managerContext} className={managerContext ? "bg-stone-50" : undefined} {...register("applicantEmail")} />
           {err("applicantEmail") && <p className="text-xs text-red-600">{err("applicantEmail")}</p>}
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="applicantPhone">Phone</Label>
-          <Input id="applicantPhone" disabled={!!managerContext} {...register("applicantPhone")} />
+          <Input id="applicantPhone" readOnly={!!managerContext} className={managerContext ? "bg-stone-50" : undefined} {...register("applicantPhone")} />
         </div>
       </Section>
 
@@ -662,11 +670,42 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         title="Business Permit *"
         description="Upload a copy of your valid business permit (PDF, JPG, or PNG). This document is only accessible to authorized Tourism Office personnel and is required before your application can be reviewed."
       >
+        {existingPermit && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {[
+              { value: true, title: "Use Existing Business Permit", sub: `Already verified with ${existingPermit.fromName}` },
+              { value: false, title: "Upload Different Business Permit", sub: "If this establishment has its own permit" },
+            ].map((opt) => (
+              <button
+                key={String(opt.value)}
+                type="button"
+                onClick={() => {
+                  setUseExistingPermit(opt.value)
+                  // The server substitutes the verified permit's key; this just satisfies the form check.
+                  setValue("businessPermitKey", opt.value ? "existing-permit" : "", { shouldValidate: false })
+                  if (opt.value) setPermitFileName(null)
+                }}
+                className={cn(
+                  "rounded-xl border-2 px-4 py-3 text-left transition-colors",
+                  useExistingPermit === opt.value ? "border-emerald-500 bg-emerald-50" : "border-stone-200 hover:border-emerald-200"
+                )}
+              >
+                <p className="text-sm font-semibold text-stone-900">{opt.title}</p>
+                <p className="text-xs text-stone-500">{opt.sub}</p>
+              </button>
+            ))}
+          </div>
+        )}
+
         {uploadError && (
           <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{uploadError}</p>
         )}
 
-        {permitFileName ? (
+        {existingPermit && useExistingPermit ? (
+          <p className="text-xs text-stone-500">
+            The Tourism Office will still review this establishment before it&apos;s added to your account.
+          </p>
+        ) : permitFileName ? (
           <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
               <FileText className="h-5 w-5 text-emerald-600 shrink-0" />

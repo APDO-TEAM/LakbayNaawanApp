@@ -1,10 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import Image from "next/image"
 import { redirect } from "next/navigation"
 import {
   Users, Star, QrCode, TrendingUp, Store, ThumbsDown,
-  MapPin, UtensilsCrossed, Hotel, ArrowRight,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -49,62 +47,11 @@ const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
   NEGATIVE: "bg-red-50 text-red-700 border-red-200",
 }
 
-const TYPE_ICONS = { SPOT: MapPin, DINING: UtensilsCrossed, ACCOMMODATION: Hotel } as const
-const TYPE_LABELS = { SPOT: "Tourist Spot", DINING: "Dining", ACCOMMODATION: "Accommodation" } as const
 const TYPE_ROUTES = { SPOT: "/manager/spot", DINING: "/manager/dining", ACCOMMODATION: "/manager/accommodations" } as const
 const TYPE_ID_PARAM = { SPOT: "spotId", DINING: "diningId", ACCOMMODATION: "accommodationId" } as const
 
 function establishmentHref(e: ManagedEstablishmentSummary) {
   return `${TYPE_ROUTES[e.type]}?${TYPE_ID_PARAM[e.type]}=${e.id}`
-}
-
-function EstablishmentPicker({
-  establishments,
-  managerName,
-}: {
-  establishments: ManagedEstablishmentSummary[]
-  managerName?: string | null
-}) {
-  return (
-    <div>
-      <PageHeader
-        title={`Welcome, ${managerName?.split(" ")[0] ?? "Manager"}`}
-        description={`You manage ${establishments.length} establishments. Pick one to continue.`}
-      />
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {establishments.map((e) => {
-          const Icon = TYPE_ICONS[e.type]
-          return (
-            <Link
-              key={`${e.type}-${e.id}`}
-              href={establishmentHref(e)}
-              className="group bg-white rounded-2xl border border-stone-200 overflow-hidden hover:border-emerald-300 hover:shadow-sm transition-all"
-            >
-              <div className="relative aspect-[16/9] bg-stone-100">
-                {e.coverImage ? (
-                  <Image src={e.coverImage} alt={e.name} fill className="object-cover" sizes="(max-width: 640px) 100vw, 33vw" />
-                ) : (
-                  <div className="flex h-full items-center justify-center">
-                    <Icon className="h-10 w-10 text-stone-300" />
-                  </div>
-                )}
-                <Badge variant="outline" className="absolute top-2 left-2 rounded-full text-[10px] bg-white/90 border-stone-200">
-                  {TYPE_LABELS[e.type]}
-                </Badge>
-              </div>
-              <div className="p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-semibold text-stone-900 leading-snug">{e.name}</h3>
-                  <ArrowRight className="h-4 w-4 text-stone-300 group-hover:text-emerald-600 transition-colors shrink-0 mt-1" />
-                </div>
-                <p className="text-xs text-stone-400 mt-1">{e.status.replace("_", " ")}</p>
-              </div>
-            </Link>
-          )
-        })}
-      </div>
-    </div>
-  )
 }
 
 export default async function ManagerDashboardPage() {
@@ -135,9 +82,7 @@ export default async function ManagerDashboardPage() {
     )
   }
 
-  if (establishments.length > 1) {
-    return <EstablishmentPicker establishments={establishments} managerName={session.user.name} />
-  }
+  if (establishments.length > 1) redirect("/manager/establishments")
 
   const only = establishments[0]
 

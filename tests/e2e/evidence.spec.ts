@@ -352,3 +352,48 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await expect(page.getByRole("heading", { name })).toBeVisible()
   await shot(page, "12-d-public-listing-gallery")
 })
+
+// Uses a throwaway manager with one hidden listing + an approved and a
+// rejected application (created/deleted by the evidence run).
+test("#16 My Establishments: categories, statuses, + Add with existing permit", async ({ page }) => {
+  const email = process.env.E2E_MULTI_MANAGER_EMAIL
+  test.skip(!email || !process.env.E2E_FIXTURES, "needs the throwaway multi-establishment manager")
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator("#email").fill(email!)
+  await page.locator("#password").fill(process.env.E2E_MULTI_MANAGER_PASSWORD!)
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+
+  await page.getByRole("link", { name: "My Establishments" }).first().click()
+  await expect(page.getByRole("heading", { name: "My Establishments" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /Tourist Spots \(0\)/ })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /Accommodations \(1\)/ })).toBeVisible()
+  await expect(page.getByText("Approved · Hidden")).toBeVisible()
+  await expect(page.getByText("Rejected", { exact: true })).toBeVisible()
+  await expect(page.getByText(/Business permit is expired/)).toBeVisible()
+  await shot(page, "16-a-my-establishments", true)
+
+  await page.getByRole("link", { name: "Add Establishment" }).click()
+  await page.getByRole("button", { name: "Dining Establishment" }).click()
+  await page.locator("#name").fill("Harbor Test Grill (E2E delete me)")
+  await page.locator("#description").fill("Automated e2e test application — safe to delete.")
+  await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
+  await expect(page.locator("#applicantEmail")).toHaveValue(email!)
+  await page.locator("#photoInput").setInputFiles(`${process.env.E2E_FIXTURES}/photo-1.jpg`)
+  await expect(page.locator('img[alt="Photo 1"]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole("button", { name: /Use Existing Business Permit/ })).toBeVisible()
+  await page.getByText("Business Permit *").scrollIntoViewIfNeeded()
+  await shot(page, "16-b-add-establishment-existing-permit")
+
+  await page.getByRole("button", { name: "Submit Application" }).click()
+  await expect(page.getByRole("heading", { name: "Submitted for Approval" })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole("button", { name: "Back to My Establishments" }).click()
+  const pending = page.locator("div.rounded-2xl", { hasText: "Harbor Test Grill (E2E delete me)" }).last()
+  await expect(pending.getByText("Pending Approval")).toBeVisible()
+  await pending.scrollIntoViewIfNeeded()
+  await shot(page, "16-c-pending-application")
+
+  await pending.getByRole("link", { name: "View Application" }).click()
+  await expect(page.getByText("Pending Approval")).toBeVisible()
+  await shot(page, "16-d-view-application")
+})

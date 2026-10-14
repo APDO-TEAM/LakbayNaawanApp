@@ -11,6 +11,12 @@ export interface ManagedEstablishmentSummary {
   slug: string
   status: string
   coverImage: string | null
+  address: string | null
+  shortDesc: string | null
+  /** Public page path, e.g. /destinations/<slug>. */
+  publicPath: string
+  /** Whether the public page is currently showing it. */
+  isPublic: boolean
 }
 
 // A manager can now own more than one establishment (across any of the
@@ -26,25 +32,36 @@ export async function getManagerEstablishments(): Promise<ManagedEstablishmentSu
   const [spots, dining, accommodations] = await Promise.all([
     prisma.touristSpot.findMany({
       where: { managerId: session.user.id },
-      select: { id: true, name: true, slug: true, status: true, coverImage: true },
+      select: { id: true, name: true, slug: true, status: true, coverImage: true, address: true, shortDesc: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.diningEstablishment.findMany({
       where: { managerId: session.user.id },
-      select: { id: true, name: true, slug: true, availability: true, coverImage: true },
+      select: { id: true, name: true, slug: true, availability: true, coverImage: true, address: true, shortDesc: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.accommodation.findMany({
       where: { managerId: session.user.id },
-      select: { id: true, name: true, slug: true, status: true, coverImage: true },
+      select: { id: true, name: true, slug: true, status: true, coverImage: true, address: true, shortDesc: true },
       orderBy: { createdAt: "asc" },
     }),
   ])
 
   return [
-    ...spots.map((s) => ({ id: s.id, type: "SPOT" as const, name: s.name, slug: s.slug, status: s.status, coverImage: s.coverImage })),
-    ...dining.map((d) => ({ id: d.id, type: "DINING" as const, name: d.name, slug: d.slug, status: d.availability, coverImage: d.coverImage })),
-    ...accommodations.map((a) => ({ id: a.id, type: "ACCOMMODATION" as const, name: a.name, slug: a.slug, status: a.status, coverImage: a.coverImage })),
+    ...spots.map((s) => ({
+      id: s.id, type: "SPOT" as const, name: s.name, slug: s.slug, status: s.status, coverImage: s.coverImage,
+      address: s.address, shortDesc: s.shortDesc, publicPath: `/destinations/${s.slug}`, isPublic: s.status === "PUBLISHED",
+    })),
+    // Dining has no publish status — a listing exists only once approved, and
+    // `availability` is open/closed, so it is always public.
+    ...dining.map((d) => ({
+      id: d.id, type: "DINING" as const, name: d.name, slug: d.slug, status: d.availability, coverImage: d.coverImage,
+      address: d.address, shortDesc: d.shortDesc, publicPath: `/dining/${d.slug}`, isPublic: true,
+    })),
+    ...accommodations.map((a) => ({
+      id: a.id, type: "ACCOMMODATION" as const, name: a.name, slug: a.slug, status: a.status, coverImage: a.coverImage,
+      address: a.address, shortDesc: a.shortDesc, publicPath: `/accommodations/${a.slug}`, isPublic: a.status === "PUBLISHED",
+    })),
   ]
 }
 

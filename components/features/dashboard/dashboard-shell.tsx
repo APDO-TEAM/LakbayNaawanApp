@@ -14,6 +14,7 @@ import {
   Settings,
   Tag,
   Store,
+  Building2,
   Star,
   MessageSquare,
   Bell,
@@ -72,9 +73,10 @@ function buildManagerNav(flags?: ManagerNavFlags): NavItem[] {
 
   return [
     { href: "/manager", label: "Dashboard", icon: LayoutDashboard, exact: true },
+    { href: "/manager/establishments", label: "My Establishments", icon: Building2 },
     ...(hasSpot
       ? [
-          { href: "/manager/spot", label: "My Tourist Spot", icon: Store },
+          { href: "/manager/spot", label: "Tourist Spot", icon: Store },
           { href: "/manager/visitors", label: "Visitors", icon: Users },
           { href: "/manager/feedback", label: "Feedback", icon: Star },
           { href: "/manager/reports", label: "Reports", icon: FileBarChart },

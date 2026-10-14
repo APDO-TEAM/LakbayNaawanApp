@@ -466,3 +466,25 @@ export async function retryManagerCredentialsEmail(applicationId: string): Promi
 
   return result
 }
+
+/** A manager's own applications that haven't become listings yet (pending, under review, rejected). */
+export async function getOpenApplicationsForApplicant(email: string) {
+  return prisma.establishmentApplication.findMany({
+    where: { applicantEmail: { equals: email, mode: "insensitive" }, status: { not: "APPROVED" } },
+    select: { id: true, name: true, establishmentType: true, status: true, rejectionReason: true, createdAt: true, address: true, photoUrls: true },
+    orderBy: { createdAt: "desc" },
+  })
+}
+
+/**
+ * The business permit from this applicant's most recent APPROVED application,
+ * which a manager may reuse when adding another establishment covered by the
+ * same permit (Revision Report §7.4). Still goes through admin approval.
+ */
+export async function getReusablePermit(email: string) {
+  return prisma.establishmentApplication.findFirst({
+    where: { applicantEmail: { equals: email, mode: "insensitive" }, status: "APPROVED" },
+    select: { businessPermitKey: true, name: true },
+    orderBy: { reviewedAt: "desc" },
+  })
+}
