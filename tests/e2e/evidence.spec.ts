@@ -154,3 +154,39 @@ test("#5 register: pin auto-fills Address and Barangay", async ({ page }) => {
   await page.locator("#address").scrollIntoViewIfNeeded()
   await shot(page, "05-b-after-pin")
 })
+
+test("#10 quarterly report: Q1 generates, DTA2M splits the quarter by month", async ({ page }) => {
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator('input[type="email"]').first().fill(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
+  await page.locator('input[type="password"]').first().fill(process.env.E2E_ADMIN_PASSWORD ?? "Admin123!")
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/admin(?!\/login)/, { timeout: 20_000 })
+  await page.goto(`${BASE}/admin/reports`)
+
+  await page.getByRole("combobox").first().click()
+  await page.getByRole("option", { name: "Quarterly" }).click()
+  await page.locator('input[type="number"]').first().fill("2026")
+
+  for (const [q, label] of [["1", "Q1 (Jan–Mar)"], ["2", "Q2 (Apr–Jun)"]] as const) {
+    await page.getByRole("combobox").nth(1).click()
+    await page.getByRole("option", { name: label }).click()
+    await page.getByRole("button", { name: /Generate Report/ }).click()
+    await expect(page.getByText(`Period: ${label} 2026`)).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator(".bg-red-50")).toHaveCount(0)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await shot(page, `10-${q}-report-q${q}`)
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: /Export Tourism Statistics Form \(DTA2M\)/ }).click(),
+    ])
+    const file = `${OUT}/10-q${q}-dta2m.xlsx`
+    await download.saveAs(file)
+    const ExcelJS = (await import("exceljs")).default
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.readFile(file)
+    const months = q === "1" ? ["January", "February", "March"] : ["April", "May", "June"]
+    expect(wb.worksheets.map((w) => w.name)).toEqual([...months.map((m) => `DTA2M ${m} 2026`), "Period Total"])
+    expect(String(wb.getWorksheet("Period Total")!.getCell(5, 2).value)).toBe(`${months[0]} 2026 – ${months[2]} 2026`)
+  }
+})

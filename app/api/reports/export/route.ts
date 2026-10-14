@@ -224,7 +224,7 @@ export async function GET(_req: NextRequest) {
     const logs = await prisma.visitorLog.findMany({
       where: { ...(spotId ? { spotId } : {}), ...(dateFilter ? { visitedAt: dateFilter } : {}) },
       select: {
-        spotId: true, maleCount: true, femaleCount: true, province: true, country: true,
+        spotId: true, maleCount: true, femaleCount: true, province: true, country: true, visitedAt: true,
         spot: { select: { name: true } },
       },
     })
@@ -238,170 +238,207 @@ export async function GET(_req: NextRequest) {
       foreign: Bucket
     }
     const emptyBucket = (): Bucket => ({ male: 0, female: 0 })
-    const rowsBySpot = new Map<string, AttractionRow>()
+    // The official DTA2M is a per-month record, so a multi-month period
+    // (e.g. a quarter) gets one sheet per month plus a period-total sheet,
+    // instead of one sheet mislabeled with the first month's name.
+    function writeDta2mSheet(sheetName: string, monthYearLabel: string, totalLabel: string, sheetLogs: typeof logs) {
+      const rowsBySpot = new Map<string, AttractionRow>()
 
-    for (const log of logs) {
-      const isForeign = !!log.country && log.country !== "Philippines" && log.country !== "PH"
-      const isThisProvince = !isForeign && !!log.province && log.province.trim().toLowerCase() === "misamis oriental"
-      const isOtherProvince = !isForeign && !!log.province && log.province.trim().toLowerCase() !== "misamis oriental"
-      const isThisMunicipality = !isForeign && !log.province
+      for (const log of sheetLogs) {
+        const isForeign = !!log.country && log.country !== "Philippines" && log.country !== "PH"
+        const isThisProvince = !isForeign && !!log.province && log.province.trim().toLowerCase() === "misamis oriental"
+        const isOtherProvince = !isForeign && !!log.province && log.province.trim().toLowerCase() !== "misamis oriental"
+        const isThisMunicipality = !isForeign && !log.province
 
-      const row = rowsBySpot.get(log.spotId) ?? {
-        name: log.spot.name,
-        thisMunicipality: emptyBucket(),
-        thisProvince: emptyBucket(),
-        otherProvince: emptyBucket(),
-        foreign: emptyBucket(),
+        const row = rowsBySpot.get(log.spotId) ?? {
+          name: log.spot.name,
+          thisMunicipality: emptyBucket(),
+          thisProvince: emptyBucket(),
+          otherProvince: emptyBucket(),
+          foreign: emptyBucket(),
+        }
+        const bucket = isForeign ? row.foreign : isThisProvince ? row.thisProvince : isOtherProvince ? row.otherProvince : isThisMunicipality ? row.thisMunicipality : row.thisMunicipality
+        bucket.male += log.maleCount
+        bucket.female += log.femaleCount
+        rowsBySpot.set(log.spotId, row)
       }
-      const bucket = isForeign ? row.foreign : isThisProvince ? row.thisProvince : isOtherProvince ? row.otherProvince : isThisMunicipality ? row.thisMunicipality : row.thisMunicipality
-      bucket.male += log.maleCount
-      bucket.female += log.femaleCount
-      rowsBySpot.set(log.spotId, row)
-    }
 
-    const attractionRows = [...rowsBySpot.values()].sort((a, b) => a.name.localeCompare(b.name))
+      const attractionRows = [...rowsBySpot.values()].sort((a, b) => a.name.localeCompare(b.name))
 
-    const monthYearLabel = dateFrom && dateTo
-      ? new Date(dateFrom).toLocaleDateString("en-PH", { month: "long", year: "numeric" })
-      : "All Time"
+      const ws = workbook.addWorksheet(sheetName)
+      ws.properties.defaultColWidth = 11
 
-    const ws = workbook.addWorksheet("DTA2M")
-    ws.properties.defaultColWidth = 11
+      const GROUPS: { label: string; key: keyof Omit<AttractionRow, "name"> }[] = [
+        { label: "This Municipality", key: "thisMunicipality" },
+        { label: "This Province", key: "thisProvince" },
+        { label: "Other Province", key: "otherProvince" },
+      ]
+      // Column layout: A=Name, B=Attraction Code, then 3 cols each for This
+      // Municipality / This Province / Other Province (C–K), 3 for Foreign
+      // (L–N), 3 for Grand Total (O–Q).
+      const LAST_COL = 17 // Q
 
-    const GROUPS: { label: string; key: keyof Omit<AttractionRow, "name"> }[] = [
-      { label: "This Municipality", key: "thisMunicipality" },
-      { label: "This Province", key: "thisProvince" },
-      { label: "Other Province", key: "otherProvince" },
-    ]
-    // Column layout: A=Name, B=Attraction Code, then 3 cols each for This
-    // Municipality / This Province / Other Province (C–K), 3 for Foreign
-    // (L–N), 3 for Grand Total (O–Q).
-    const LAST_COL = 17 // Q
-
-    function mergeAndSet(row: number, col1: number, col2: number, value: string, bold = true, center = true) {
-      ws.mergeCells(row, col1, row, col2)
-      const cell = ws.getCell(row, col1)
-      cell.value = value
-      cell.font = { bold }
-      if (center) cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
-    }
-
-    mergeAndSet(1, 1, LAST_COL, "DTA2M LGU MONTH REPORT")
-    ws.getRow(1).font = { bold: true, size: 14 }
-    mergeAndSet(2, 1, LAST_COL, "Tourism Attraction Visitor Record")
-    mergeAndSet(3, 1, LAST_COL, "(This recording form can be used instead of just counting the visitors)", false)
-    ws.getRow(3).font = { italic: true, size: 9 }
-
-    ws.getCell(5, 1).value = "Month/Year:"
-    ws.getCell(5, 1).font = { bold: true }
-    mergeAndSet(5, 2, 6, monthYearLabel, false, false)
-    ws.getCell(6, 1).value = "Name of Municipality:"
-    ws.getCell(6, 1).font = { bold: true }
-    mergeAndSet(6, 2, 6, "Naawan", false, false)
-
-    // 4 physical header rows: row0 (top-level groups) / row1 / row2 / row3
-    // (Male/Female/Total). Name and Attraction Code have no sub-grouping, so
-    // they're vertically merged across row1–row3 — NOT row0, which is already
-    // claimed by the "Visitor Attraction" label — merging a range that
-    // overlaps an existing merge throws at runtime.
-    function mergeVerticalAndSet(rowStart: number, rowEnd: number, col: number, value: string) {
-      ws.mergeCells(rowStart, col, rowEnd, col)
-      const cell = ws.getCell(rowStart, col)
-      cell.value = value
-      cell.font = { bold: true }
-      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
-    }
-
-    const row0 = 8
-    const row1 = row0 + 1
-    const row2 = row0 + 2
-    const subHeaderRow = row0 + 3
-
-    mergeAndSet(row0, 1, 2, "Visitor Attraction")
-    mergeAndSet(row0, 3, 14, "*** Place of Residence")
-    ws.mergeCells(row0, 15, row2, LAST_COL)
-    ws.getCell(row0, 15).value = "* Grand Total Number of Visitors"
-    ws.getCell(row0, 15).font = { bold: true }
-    ws.getCell(row0, 15).alignment = { horizontal: "center", vertical: "middle", wrapText: true }
-
-    mergeVerticalAndSet(row1, subHeaderRow, 1, "Name")
-    mergeVerticalAndSet(row1, subHeaderRow, 2, "Attraction Code")
-    mergeAndSet(row1, 3, 11, "Philippines")
-    // 2D block (not mergeVerticalAndSet, which only spans a single column) —
-    // this header needs to cover all 3 of its Male/Female/Total sub-columns.
-    ws.mergeCells(row1, 12, row2, 14)
-    ws.getCell(row1, 12).value = "Foreign Country Residence"
-    ws.getCell(row1, 12).font = { bold: true }
-    ws.getCell(row1, 12).alignment = { horizontal: "center", vertical: "middle", wrapText: true }
-
-    mergeAndSet(row2, 3, 5, "This Municipality")
-    mergeAndSet(row2, 6, 8, "This Province")
-    mergeAndSet(row2, 9, 11, "Other Province")
-
-    const headerStartRow = row0
-    for (let groupStart = 3; groupStart <= LAST_COL; groupStart += 3) {
-      ws.getCell(subHeaderRow, groupStart).value = "Male"
-      ws.getCell(subHeaderRow, groupStart + 1).value = "Female"
-      ws.getCell(subHeaderRow, groupStart + 2).value = "Total"
-    }
-    ws.getRow(subHeaderRow).font = { bold: true }
-    ws.getRow(subHeaderRow).alignment = { horizontal: "center" }
-
-    for (let r = headerStartRow; r <= subHeaderRow; r++) {
-      ws.getRow(r).eachCell({ includeEmpty: true }, (cell) => {
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } }
-        cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
-      })
-    }
-
-    let dataRow = subHeaderRow + 1
-    const grandTotals: Record<string, number> = {}
-    for (const row of attractionRows) {
-      ws.getCell(dataRow, 1).value = row.name
-      let col = 3
-      for (const group of GROUPS) {
-        const bucket = row[group.key]
-        ws.getCell(dataRow, col).value = bucket.male || ""
-        ws.getCell(dataRow, col + 1).value = bucket.female || ""
-        ws.getCell(dataRow, col + 2).value = bucket.male + bucket.female || ""
-        col += 3
+      function mergeAndSet(row: number, col1: number, col2: number, value: string, bold = true, center = true) {
+        ws.mergeCells(row, col1, row, col2)
+        const cell = ws.getCell(row, col1)
+        cell.value = value
+        cell.font = { bold }
+        if (center) cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
       }
-      ws.getCell(dataRow, 12).value = row.foreign.male || ""
-      ws.getCell(dataRow, 13).value = row.foreign.female || ""
-      ws.getCell(dataRow, 14).value = row.foreign.male + row.foreign.female || ""
-      const totalMale = row.thisMunicipality.male + row.thisProvince.male + row.otherProvince.male + row.foreign.male
-      const totalFemale = row.thisMunicipality.female + row.thisProvince.female + row.otherProvince.female + row.foreign.female
-      ws.getCell(dataRow, 15).value = totalMale || ""
-      ws.getCell(dataRow, 16).value = totalFemale || ""
-      ws.getCell(dataRow, 17).value = totalMale + totalFemale || ""
-      ws.getRow(dataRow).eachCell({ includeEmpty: true }, (cell) => {
-        cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
-      })
+
+      mergeAndSet(1, 1, LAST_COL, "DTA2M LGU MONTH REPORT")
+      ws.getRow(1).font = { bold: true, size: 14 }
+      mergeAndSet(2, 1, LAST_COL, "Tourism Attraction Visitor Record")
+      mergeAndSet(3, 1, LAST_COL, "(This recording form can be used instead of just counting the visitors)", false)
+      ws.getRow(3).font = { italic: true, size: 9 }
+
+      ws.getCell(5, 1).value = "Month/Year:"
+      ws.getCell(5, 1).font = { bold: true }
+      mergeAndSet(5, 2, 6, monthYearLabel, false, false)
+      ws.getCell(6, 1).value = "Name of Municipality:"
+      ws.getCell(6, 1).font = { bold: true }
+      mergeAndSet(6, 2, 6, "Naawan", false, false)
+
+      // 4 physical header rows: row0 (top-level groups) / row1 / row2 / row3
+      // (Male/Female/Total). Name and Attraction Code have no sub-grouping, so
+      // they're vertically merged across row1–row3 — NOT row0, which is already
+      // claimed by the "Visitor Attraction" label — merging a range that
+      // overlaps an existing merge throws at runtime.
+      function mergeVerticalAndSet(rowStart: number, rowEnd: number, col: number, value: string) {
+        ws.mergeCells(rowStart, col, rowEnd, col)
+        const cell = ws.getCell(rowStart, col)
+        cell.value = value
+        cell.font = { bold: true }
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
+      }
+
+      const row0 = 8
+      const row1 = row0 + 1
+      const row2 = row0 + 2
+      const subHeaderRow = row0 + 3
+
+      mergeAndSet(row0, 1, 2, "Visitor Attraction")
+      mergeAndSet(row0, 3, 14, "*** Place of Residence")
+      ws.mergeCells(row0, 15, row2, LAST_COL)
+      ws.getCell(row0, 15).value = "* Grand Total Number of Visitors"
+      ws.getCell(row0, 15).font = { bold: true }
+      ws.getCell(row0, 15).alignment = { horizontal: "center", vertical: "middle", wrapText: true }
+
+      mergeVerticalAndSet(row1, subHeaderRow, 1, "Name")
+      mergeVerticalAndSet(row1, subHeaderRow, 2, "Attraction Code")
+      mergeAndSet(row1, 3, 11, "Philippines")
+      // 2D block (not mergeVerticalAndSet, which only spans a single column) —
+      // this header needs to cover all 3 of its Male/Female/Total sub-columns.
+      ws.mergeCells(row1, 12, row2, 14)
+      ws.getCell(row1, 12).value = "Foreign Country Residence"
+      ws.getCell(row1, 12).font = { bold: true }
+      ws.getCell(row1, 12).alignment = { horizontal: "center", vertical: "middle", wrapText: true }
+
+      mergeAndSet(row2, 3, 5, "This Municipality")
+      mergeAndSet(row2, 6, 8, "This Province")
+      mergeAndSet(row2, 9, 11, "Other Province")
+
+      const headerStartRow = row0
+      for (let groupStart = 3; groupStart <= LAST_COL; groupStart += 3) {
+        ws.getCell(subHeaderRow, groupStart).value = "Male"
+        ws.getCell(subHeaderRow, groupStart + 1).value = "Female"
+        ws.getCell(subHeaderRow, groupStart + 2).value = "Total"
+      }
+      ws.getRow(subHeaderRow).font = { bold: true }
+      ws.getRow(subHeaderRow).alignment = { horizontal: "center" }
+
+      for (let r = headerStartRow; r <= subHeaderRow; r++) {
+        ws.getRow(r).eachCell({ includeEmpty: true }, (cell) => {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } }
+          cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
+        })
+      }
+
+      let dataRow = subHeaderRow + 1
+      const grandTotals: Record<string, number> = {}
+      for (const row of attractionRows) {
+        ws.getCell(dataRow, 1).value = row.name
+        let col = 3
+        for (const group of GROUPS) {
+          const bucket = row[group.key]
+          ws.getCell(dataRow, col).value = bucket.male || ""
+          ws.getCell(dataRow, col + 1).value = bucket.female || ""
+          ws.getCell(dataRow, col + 2).value = bucket.male + bucket.female || ""
+          col += 3
+        }
+        ws.getCell(dataRow, 12).value = row.foreign.male || ""
+        ws.getCell(dataRow, 13).value = row.foreign.female || ""
+        ws.getCell(dataRow, 14).value = row.foreign.male + row.foreign.female || ""
+        const totalMale = row.thisMunicipality.male + row.thisProvince.male + row.otherProvince.male + row.foreign.male
+        const totalFemale = row.thisMunicipality.female + row.thisProvince.female + row.otherProvince.female + row.foreign.female
+        ws.getCell(dataRow, 15).value = totalMale || ""
+        ws.getCell(dataRow, 16).value = totalFemale || ""
+        ws.getCell(dataRow, 17).value = totalMale + totalFemale || ""
+        ws.getRow(dataRow).eachCell({ includeEmpty: true }, (cell) => {
+          cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
+        })
+        for (let c = 3; c <= LAST_COL; c++) {
+          grandTotals[c] = (grandTotals[c] ?? 0) + (Number(ws.getCell(dataRow, c).value) || 0)
+        }
+        dataRow++
+      }
+
+      mergeAndSet(dataRow, 1, 2, totalLabel)
       for (let c = 3; c <= LAST_COL; c++) {
-        grandTotals[c] = (grandTotals[c] ?? 0) + (Number(ws.getCell(dataRow, c).value) || 0)
+        ws.getCell(dataRow, c).value = grandTotals[c] || 0
       }
-      dataRow++
+      ws.getRow(dataRow).eachCell({ includeEmpty: true }, (cell) => {
+        cell.font = { bold: true }
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD1FAE5" } }
+        cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
+      })
+
+      mergeAndSet(
+        dataRow + 2, 1, LAST_COL,
+        "Note: *Total number must be recorded, ** Sex & ***Residence entries are optional. Total number of this month must be reported.",
+        false, false
+      )
+      ws.getRow(dataRow + 2).font = { italic: true, size: 8 }
+
+      ws.getColumn(1).width = 26
+      ws.getColumn(2).width = 14
     }
 
-    mergeAndSet(dataRow, 1, 2, "Total of this Month")
-    for (let c = 3; c <= LAST_COL; c++) {
-      ws.getCell(dataRow, c).value = grandTotals[c] || 0
+    // Month a log belongs to, in Philippine time (UTC+8, no DST).
+    const phMonthKey = (d: Date) => {
+      const ph = new Date(d.getTime() + 8 * 60 * 60 * 1000)
+      return `${ph.getUTCFullYear()}-${String(ph.getUTCMonth() + 1).padStart(2, "0")}`
     }
-    ws.getRow(dataRow).eachCell({ includeEmpty: true }, (cell) => {
-      cell.font = { bold: true }
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD1FAE5" } }
-      cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
-    })
+    const monthLabel = (year: number, month: number) =>
+      new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-PH", { month: "long", year: "numeric", timeZone: "UTC" })
 
-    mergeAndSet(
-      dataRow + 2, 1, LAST_COL,
-      "Note: *Total number must be recorded, ** Sex & ***Residence entries are optional. Total number of this month must be reported.",
-      false, false
-    )
-    ws.getRow(dataRow + 2).font = { italic: true, size: 8 }
-
-    ws.getColumn(1).width = 26
-    ws.getColumn(2).width = 14
+    if (!dateFrom || !dateTo) {
+      writeDta2mSheet("DTA2M", "All Time", "Total", logs)
+    } else {
+      const [fromY, fromM] = dateFrom.split("-").map(Number)
+      const [toY, toM] = dateTo.split("-").map(Number)
+      const months: { year: number; month: number }[] = []
+      for (let y = fromY, m = fromM; y < toY || (y === toY && m <= toM); m === 12 ? (y++, m = 1) : m++) {
+        months.push({ year: y, month: m })
+      }
+      if (months.length <= 1) {
+        writeDta2mSheet("DTA2M", monthLabel(fromY, fromM), "Total of this Month", logs)
+      } else {
+        for (const { year, month } of months) {
+          const key = `${year}-${String(month).padStart(2, "0")}`
+          const label = monthLabel(year, month)
+          writeDta2mSheet(`DTA2M ${label}`, label, "Total of this Month", logs.filter((l) => phMonthKey(l.visitedAt) === key))
+        }
+        const first = months[0]
+        const last = months[months.length - 1]
+        writeDta2mSheet(
+          "Period Total",
+          `${monthLabel(first.year, first.month)} – ${monthLabel(last.year, last.month)}`,
+          "Total for the Period",
+          logs
+        )
+      }
+    }
   } else if (type === "report") {
     // Tourism report summary sheet
     const { generateTourismReport } = await import("@/lib/services/reports.service")

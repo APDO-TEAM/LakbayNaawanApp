@@ -53,14 +53,20 @@ export function ReportGenerator() {
   const [report, setReport] = useState<ReportData | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const thisYear = new Date().getFullYear()
+  const now = new Date()
+  const thisYear = now.getFullYear()
+  const thisMonth = now.getMonth() + 1
 
+  // Every period field gets a real default: the Quarter select used to only
+  // *display* Q1 while the form value stayed undefined, so choosing Q1 (no
+  // change event) submitted an invalid, empty payload.
   const { watch, handleSubmit, control, register } = useForm({
     resolver: zodResolver(reportFiltersSchema),
     defaultValues: {
       type: "MONTHLY" as const,
       year: thisYear,
-      month: new Date().getMonth() + 1,
+      month: thisMonth,
+      quarter: Math.ceil(thisMonth / 3) as 1 | 2 | 3 | 4,
     },
   })
 
@@ -79,10 +85,10 @@ export function ReportGenerator() {
   }
 
   const exportUrl = report
-    ? `/api/reports/export?type=report&dateFrom=${report.dateFrom.split("T")[0]}&dateTo=${report.dateTo.split("T")[0]}&format=excel`
+    ? `/api/reports/export?type=report&dateFrom=${report.periodStart}&dateTo=${report.periodEnd}&format=excel`
     : "#"
   const dta2mExportUrl = report
-    ? `/api/reports/export?type=dta2m&dateFrom=${report.dateFrom.split("T")[0]}&dateTo=${report.dateTo.split("T")[0]}&format=excel`
+    ? `/api/reports/export?type=dta2m&dateFrom=${report.periodStart}&dateTo=${report.periodEnd}&format=excel`
     : "#"
 
   return (
@@ -134,7 +140,7 @@ export function ReportGenerator() {
                   control={control}
                   render={({ field }) => (
                     <Select
-                      value={String(field.value ?? 1)}
+                      value={String(field.value)}
                       onValueChange={(v) => field.onChange(Number(v))}
                     >
                       <SelectTrigger><SelectValue /></SelectTrigger>
@@ -157,7 +163,7 @@ export function ReportGenerator() {
                   control={control}
                   render={({ field }) => (
                     <Select
-                      value={String(field.value ?? 1)}
+                      value={String(field.value)}
                       onValueChange={(v) => field.onChange(Number(v) as 1 | 2 | 3 | 4)}
                     >
                       <SelectTrigger><SelectValue /></SelectTrigger>

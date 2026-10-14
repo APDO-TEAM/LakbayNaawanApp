@@ -279,6 +279,10 @@ export interface ReportFilters {
   spotId?: string
 }
 
+function toYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
 export async function generateTourismReport(filters: ReportFilters) {
   let dateFrom: Date
   let dateTo: Date
@@ -331,6 +335,10 @@ export async function generateTourismReport(filters: ReportFilters) {
     generatedAt: new Date().toISOString(),
     dateFrom: dateFrom.toISOString(),
     dateTo: dateTo.toISOString(),
+    // Calendar dates (YYYY-MM-DD) for export links — toISOString() shifts a
+    // local midnight into the previous day when the server isn't on UTC.
+    periodStart: toYmd(dateFrom),
+    periodEnd: toYmd(dateTo),
     visitors: {
       groups: visitors._count.id,
       headcount: visitors._sum.groupSize ?? 0,
