@@ -1,5 +1,7 @@
 "use server"
 
+import type { EmailStatus } from "@/lib/services/email.service"
+
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
@@ -33,7 +35,7 @@ export async function markUnderReviewAction(id: string): Promise<ActionResult<vo
 
 export async function approveApplicationAction(
   id: string
-): Promise<ActionResult<{ entityId: string; managerCredentials: { email: string; tempPassword: string; emailSent: boolean } | null; linkedExistingManager: boolean }>> {
+): Promise<ActionResult<{ entityId: string; managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null; linkedExistingManager: boolean }>> {
   const session = await requireAdmin()
   try {
     const result = await approveApplication(id, session.user.id)

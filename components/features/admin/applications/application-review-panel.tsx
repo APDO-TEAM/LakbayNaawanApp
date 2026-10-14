@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import type { EmailStatus } from "@/lib/services/email.service"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
@@ -40,7 +41,7 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
   const [reason, setReason] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [approveResult, setApproveResult] = useState<{
-    managerCredentials: { email: string; tempPassword: string; emailSent: boolean } | null
+    managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
     linkedExistingManager: boolean
   } | null>(null)
   const [permitError, setPermitError] = useState<string | null>(null)
@@ -139,9 +140,11 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
               </p>
               <p className="flex items-center gap-1.5">
                 <Mail className="h-3.5 w-3.5" />
-                {approveResult.managerCredentials.emailSent
+                {approveResult.managerCredentials.emailStatus === "sent"
                   ? "Credentials email sent successfully."
-                  : "Email could not be sent — use Resend below, or share the temporary password directly."}
+                  : approveResult.managerCredentials.emailStatus === "not-configured"
+                    ? "Email isn't set up on the server (SMTP settings missing) — share the temporary password directly."
+                    : `Email failed to send${approveResult.managerCredentials.emailError ? ` (${approveResult.managerCredentials.emailError})` : ""} — use Resend below, or share the temporary password directly.`}
               </p>
               {!approveResult.managerCredentials.emailSent && (
                 <p className="font-mono bg-emerald-100 rounded px-2 py-1 inline-block">

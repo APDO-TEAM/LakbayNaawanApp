@@ -7,6 +7,8 @@ import {
   sendManagerCredentialsEmail,
   sendApplicationApprovedEmail,
   sendApplicationRejectedEmail,
+  type EmailStatus,
+  type EmailResult,
 } from "@/lib/services/email.service"
 import {
   APPLICATION_DINING_MEAL_LABELS,
@@ -218,7 +220,7 @@ async function generateUniqueSlug(name: string, exists: (slug: string) => Promis
 
 export interface ApproveResult {
   entityId: string
-  managerCredentials: { email: string; tempPassword: string; emailSent: boolean } | null
+  managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
   linkedExistingManager: boolean
 }
 
@@ -355,24 +357,22 @@ export async function approveApplication(
     entityId = accommodation.id
   }
 
-  let emailSent = false
-  if (managerCredentials) {
-    const result = await sendManagerCredentialsEmail({
-      to: managerCredentials.email,
-      name: application.applicantName,
-      tempPassword: managerCredentials.tempPassword,
-      spotName: application.name,
-    })
-    emailSent = result.sent
-  } else {
-    const result = await sendApplicationApprovedEmail({
-      to: application.applicantEmail,
-      name: application.applicantName,
-      establishmentName: application.name,
-      hasExistingAccount: true,
-    })
-    emailSent = result.sent
-  }
+  const emailResult = managerCredentials
+    ? await sendManagerCredentialsEmail({
+        to: managerCredentials.email,
+        name: application.applicantName,
+        tempPassword: managerCredentials.tempPassword,
+        spotName: application.name,
+        establishmentType: application.establishmentType,
+        address: application.address,
+      })
+    : await sendApplicationApprovedEmail({
+        to: application.applicantEmail,
+        name: application.applicantName,
+        establishmentName: application.name,
+        hasExistingAccount: true,
+      })
+  const emailSent = emailResult.sent
 
   await prisma.establishmentApplication.update({
     where: { id: applicationId },
@@ -387,7 +387,9 @@ export async function approveApplication(
 
   return {
     entityId,
-    managerCredentials: managerCredentials ? { ...managerCredentials, emailSent } : null,
+    managerCredentials: managerCredentials
+      ? { ...managerCredentials, emailSent, emailStatus: emailResult.status, emailError: emailResult.error }
+      : null,
     linkedExistingManager,
   }
 }
@@ -420,7 +422,7 @@ export async function rejectApplication(applicationId: string, reviewerId: strin
 // Lets an admin retry delivery after an SMTP outage — only meaningful for
 // applications that created a brand-new manager account (an existing-account
 // approval sends a different, non-credential email that isn't retried here).
-export async function retryManagerCredentialsEmail(applicationId: string): Promise<{ sent: boolean }> {
+export async function retryManagerCredentialsEmail(applicationId: string): Promise<EmailResult> {
   const application = await prisma.establishmentApplication.findUnique({ where: { id: applicationId } })
   if (!application || application.status !== "APPROVED") {
     throw new Error("Only approved applications can have their credentials email retried.")
@@ -438,6 +440,8 @@ export async function retryManagerCredentialsEmail(applicationId: string): Promi
     name: application.applicantName,
     tempPassword,
     spotName: application.name,
+    establishmentType: application.establishmentType,
+    address: application.address,
   })
 
   await prisma.establishmentApplication.update({

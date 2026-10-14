@@ -23,7 +23,7 @@ import { getSpotFareRates, upsertSpotFareRates } from "@/lib/services/fare-rates
 import { replaceFeeSchedules } from "@/lib/services/fee-schedule.service"
 import { feeScheduleSchema } from "@/lib/validations/fee-schedule.schema"
 import { generateTempPassword } from "@/lib/utils/password"
-import { sendManagerCredentialsEmail } from "@/lib/services/email.service"
+import { sendManagerCredentialsEmail, type EmailStatus } from "@/lib/services/email.service"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -34,7 +34,7 @@ export async function createSpotAction(
 ): Promise<ActionResult<{
   id: string
   slug: string
-  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean }
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string }
 }>> {
   const session = await requireAdmin()
   const parsed = touristSpotSchema.safeParse(formData)
@@ -84,16 +84,21 @@ export async function createSpotAction(
     newValues: { name: spot.name, slug: spot.slug, managerId },
   })
 
-  let emailSent = false
+  let emailStatus: EmailStatus = "not-requested"
+  let emailError: string | undefined
   if (newManagerCredentials && sendManagerCredentials) {
     const result = await sendManagerCredentialsEmail({
       to: newManagerCredentials.email,
       name: newManagerName || newManagerCredentials.email,
       tempPassword: newManagerCredentials.tempPassword,
       spotName: spot.name,
+      establishmentType: "DESTINATION",
+      address: spotData.address,
     })
-    emailSent = result.sent
+    emailStatus = result.status
+    emailError = result.error
   }
+  const emailSent = emailStatus === "sent"
 
   revalidatePath("/admin/destinations")
   revalidatePath("/destinations")
@@ -103,7 +108,7 @@ export async function createSpotAction(
       id: spot.id,
       slug: spot.slug,
       managerCredentials: newManagerCredentials
-        ? { ...newManagerCredentials, emailSent }
+        ? { ...newManagerCredentials, emailSent, emailStatus, emailError }
         : undefined,
     },
   }

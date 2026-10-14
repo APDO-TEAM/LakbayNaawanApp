@@ -17,7 +17,7 @@ import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
 import { diningSchema, diningBaseSchema } from "@/lib/validations/dining.schema"
 import { generateTempPassword } from "@/lib/utils/password"
-import { sendManagerCredentialsEmail } from "@/lib/services/email.service"
+import { sendManagerCredentialsEmail, type EmailStatus } from "@/lib/services/email.service"
 import type { DiningAvailability } from "@prisma/client"
 
 type ActionResult<T = void> =
@@ -29,7 +29,7 @@ export async function createDiningAction(
 ): Promise<ActionResult<{
   id: string
   slug: string
-  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean }
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string }
 }>> {
   const session = await requireAdmin()
   const parsed = diningSchema.safeParse(formData)
@@ -79,16 +79,21 @@ export async function createDiningAction(
     newValues: { name: dining.name, slug: dining.slug, managerId },
   })
 
-  let emailSent = false
+  let emailStatus: EmailStatus = "not-requested"
+  let emailError: string | undefined
   if (newManagerCredentials && sendManagerCredentials) {
     const result = await sendManagerCredentialsEmail({
       to: newManagerCredentials.email,
       name: newManagerName || newManagerCredentials.email,
       tempPassword: newManagerCredentials.tempPassword,
       spotName: dining.name,
+      establishmentType: "DINING",
+      address: diningData.address,
     })
-    emailSent = result.sent
+    emailStatus = result.status
+    emailError = result.error
   }
+  const emailSent = emailStatus === "sent"
 
   revalidatePath("/admin/dining")
   revalidatePath("/dining")
@@ -98,7 +103,7 @@ export async function createDiningAction(
       id: dining.id,
       slug: dining.slug,
       managerCredentials: newManagerCredentials
-        ? { ...newManagerCredentials, emailSent }
+        ? { ...newManagerCredentials, emailSent, emailStatus, emailError }
         : undefined,
     },
   }

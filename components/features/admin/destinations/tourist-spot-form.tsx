@@ -8,6 +8,8 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import { Loader2, AlertCircle, CheckCircle2, MapPin } from "lucide-react"
 import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
 import { Button } from "@/components/ui/button"
+import { CredentialsEmailNotice } from "@/components/features/admin/shared/credentials-email-notice"
+import type { EmailStatus } from "@/lib/services/email.service"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -65,7 +67,7 @@ export function TouristSpotForm({
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [managerCredentialsResult, setManagerCredentialsResult] = useState<
-    { email: string; tempPassword: string; emailSent: boolean } | null
+    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
   >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [mapPickerOpen, setMapPickerOpen] = useState(false)
@@ -204,26 +206,12 @@ export function TouristSpotForm({
             ? "bg-emerald-50 border-emerald-200"
             : "bg-amber-50 border-amber-200"
         }`}>
-          {managerCredentialsResult.emailSent ? (
-            <p className="text-sm text-emerald-800 font-medium flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              Login credentials sent to {managerCredentialsResult.email}.
-            </p>
-          ) : (
-            <>
-              <p className="text-sm text-amber-800 font-medium flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                Manager account created, but the credential email could not be sent.
-              </p>
-              <p className="text-xs text-amber-700">
-                Share these login details with the manager yourself:
-              </p>
-              <div className="rounded-lg bg-white border border-amber-200 px-3 py-2 text-xs font-mono text-stone-700">
-                Email: {managerCredentialsResult.email}<br />
-                Temporary password: {managerCredentialsResult.tempPassword}
-              </div>
-            </>
-          )}
+          <CredentialsEmailNotice
+            email={managerCredentialsResult.email}
+            tempPassword={managerCredentialsResult.tempPassword}
+            emailStatus={managerCredentialsResult.emailStatus}
+            emailError={managerCredentialsResult.emailError}
+          />
           <Button
             type="button"
             size="sm"

@@ -16,51 +16,88 @@ function getTransport() {
 
 const FROM_ADDRESS = process.env.SMTP_FROM ?? "LakbayNaawan <noreply@lakbaynaawan.ph>"
 
+/**
+ * Outcome of an email attempt, so the admin UI can say *why* an email didn't
+ * arrive. "not-requested" is never returned here — callers use it when the
+ * admin unticked "send credentials".
+ */
+export type EmailStatus = "sent" | "not-configured" | "failed" | "not-requested"
+export type EmailResult = { sent: boolean; status: EmailStatus; error?: string }
+
+async function deliver(mail: { to: string; subject: string; text: string; html: string }, what: string): Promise<EmailResult> {
+  const transport = getTransport()
+  if (!transport) {
+    // No SMTP configured — a missing mail server mustn't block creating the
+    // account or listing, so report it instead of throwing.
+    console.warn(`[email] SMTP not configured — would have emailed ${what} to ${mail.to}`)
+    return { sent: false, status: "not-configured" }
+  }
+  try {
+    await transport.sendMail({ from: FROM_ADDRESS, ...mail })
+    return { sent: true, status: "sent" }
+  } catch (err) {
+    // The account/listing is already saved at this point, so a delivery
+    // failure is reported back rather than surfacing as an unhandled error.
+    const error = err instanceof Error ? err.message : String(err)
+    console.error(`[email] Failed to send ${what} to ${mail.to}:`, error)
+    return { sent: false, status: "failed", error }
+  }
+}
+
+const ESTABLISHMENT_TYPE_LABELS: Record<string, string> = {
+  DESTINATION: "Tourist Spot",
+  DINING: "Dining Establishment",
+  ACCOMMODATION: "Accommodation",
+}
+
 export async function sendManagerCredentialsEmail(params: {
   to: string
   name: string
   tempPassword: string
   spotName: string
-}) {
-  const transport = getTransport()
-  if (!transport) {
-    // No SMTP configured (e.g. local dev without .env SMTP_HOST) — log instead of
-    // throwing, since a missing mail server shouldn't block tourist spot creation.
-    console.warn(
-      `[email] SMTP not configured — would have emailed credentials for "${params.spotName}" to ${params.to}`
-    )
-    return { sent: false }
-  }
-
+  /** DESTINATION | DINING | ACCOMMODATION — shown so the manager knows what they were assigned. */
+  establishmentType?: string
+  address?: string | null
+}): Promise<EmailResult> {
   const loginUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/admin/login`
+  const typeLabel = params.establishmentType ? ESTABLISHMENT_TYPE_LABELS[params.establishmentType] ?? params.establishmentType : null
+  const assignedLines = [
+    `Establishment: ${params.spotName}`,
+    typeLabel ? `Type: ${typeLabel}` : null,
+    params.address ? `Address: ${params.address}` : null,
+  ].filter(Boolean) as string[]
 
-  await transport.sendMail({
-    from: FROM_ADDRESS,
-    to: params.to,
-    subject: `Your LakbayNaawan manager account for ${params.spotName}`,
-    text: `Hi ${params.name},
+  return deliver(
+    {
+      to: params.to,
+      subject: `Your LakbayNaawan manager account for ${params.spotName}`,
+      text: `Hi ${params.name},
 
 An account has been created for you to manage "${params.spotName}" on LakbayNaawan.
 
+${assignedLines.join("\n")}
+
+Your login details
 Email: ${params.to}
 Temporary password: ${params.tempPassword}
 
 Sign in at ${loginUrl} and change your password after logging in.
 
 — LakbayNaawan Tourism Office`,
-    html: `
+      html: `
       <p>Hi ${params.name},</p>
       <p>An account has been created for you to manage <strong>${params.spotName}</strong> on LakbayNaawan.</p>
-      <p>
+      <p>${assignedLines.map((l) => l.replace(/^([^:]+):/, "<strong>$1:</strong>")).join("<br/>")}</p>
+      <p><strong>Your login details</strong><br/>
         Email: <strong>${params.to}</strong><br/>
         Temporary password: <strong>${params.tempPassword}</strong>
       </p>
       <p>Sign in at <a href="${loginUrl}">${loginUrl}</a> and change your password after logging in.</p>
       <p>— LakbayNaawan Tourism Office</p>
     `,
-  })
-
-  return { sent: true }
+    },
+    `manager credentials for "${params.spotName}"`
+  )
 }
 
 export async function sendApplicationApprovedEmail(params: {
@@ -68,22 +105,13 @@ export async function sendApplicationApprovedEmail(params: {
   name: string
   establishmentName: string
   hasExistingAccount: boolean
-}) {
-  const transport = getTransport()
-  if (!transport) {
-    console.warn(
-      `[email] SMTP not configured — would have emailed approval notice for "${params.establishmentName}" to ${params.to}`
-    )
-    return { sent: false }
-  }
-
+}): Promise<EmailResult> {
   const loginUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/admin/login`
   const accountLine = params.hasExistingAccount
     ? `It's now linked to your existing manager account — sign in at ${loginUrl} to manage it alongside your other listings.`
     : `A separate email with your manager login details is on its way.`
 
-  await transport.sendMail({
-    from: FROM_ADDRESS,
+  return deliver({
     to: params.to,
     subject: `Your application for ${params.establishmentName} was approved`,
     text: `Hi ${params.name},
@@ -99,9 +127,7 @@ ${accountLine}
       <p>${accountLine}</p>
       <p>— LakbayNaawan Tourism Office</p>
     `,
-  })
-
-  return { sent: true }
+  }, `approval notice for "${params.establishmentName}"`)
 }
 
 export async function sendApplicationRejectedEmail(params: {
@@ -109,17 +135,8 @@ export async function sendApplicationRejectedEmail(params: {
   name: string
   establishmentName: string
   reason: string
-}) {
-  const transport = getTransport()
-  if (!transport) {
-    console.warn(
-      `[email] SMTP not configured — would have emailed rejection notice for "${params.establishmentName}" to ${params.to}`
-    )
-    return { sent: false }
-  }
-
-  await transport.sendMail({
-    from: FROM_ADDRESS,
+}): Promise<EmailResult> {
+  return deliver({
     to: params.to,
     subject: `Update on your application for ${params.establishmentName}`,
     text: `Hi ${params.name},
@@ -138,7 +155,5 @@ If you believe this was a mistake or would like to reapply with updated informat
       <p>If you believe this was a mistake or would like to reapply with updated information, please contact the Tourism Office.</p>
       <p>— LakbayNaawan Tourism Office</p>
     `,
-  })
-
-  return { sent: true }
+  }, `rejection notice for "${params.establishmentName}"`)
 }

@@ -21,7 +21,7 @@ import { deleteImage } from "@/lib/services/storage.service"
 import { accommodationBaseSchema } from "@/lib/validations/accommodation.schema"
 import { roomTypeSchema } from "@/lib/validations/accommodation.schema"
 import { generateTempPassword } from "@/lib/utils/password"
-import { sendManagerCredentialsEmail } from "@/lib/services/email.service"
+import { sendManagerCredentialsEmail, type EmailStatus } from "@/lib/services/email.service"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -32,7 +32,7 @@ export async function createAccommodationAction(
 ): Promise<ActionResult<{
   id: string
   slug: string
-  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean }
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string }
 }>> {
   const session = await requireAdmin()
   const parsed = accommodationBaseSchema.safeParse(formData)
@@ -82,16 +82,21 @@ export async function createAccommodationAction(
     newValues: { name: accommodation.name, slug: accommodation.slug, managerId },
   })
 
-  let emailSent = false
+  let emailStatus: EmailStatus = "not-requested"
+  let emailError: string | undefined
   if (newManagerCredentials && sendManagerCredentials) {
     const result = await sendManagerCredentialsEmail({
       to: newManagerCredentials.email,
       name: newManagerName || newManagerCredentials.email,
       tempPassword: newManagerCredentials.tempPassword,
       spotName: accommodation.name,
+      establishmentType: "ACCOMMODATION",
+      address: accommodationData.address,
     })
-    emailSent = result.sent
+    emailStatus = result.status
+    emailError = result.error
   }
+  const emailSent = emailStatus === "sent"
 
   revalidatePath("/admin/accommodations")
   revalidatePath("/accommodations")
@@ -101,7 +106,7 @@ export async function createAccommodationAction(
       id: accommodation.id,
       slug: accommodation.slug,
       managerCredentials: newManagerCredentials
-        ? { ...newManagerCredentials, emailSent }
+        ? { ...newManagerCredentials, emailSent, emailStatus, emailError }
         : undefined,
     },
   }
