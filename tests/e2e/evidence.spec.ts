@@ -47,6 +47,22 @@ async function fillRestAndGenerate(page: Page) {
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
 }
 
+// Logs in once per run and reuses the session cookies: the app allows only
+// 5 login attempts per IP per 15 minutes, successful ones included.
+let adminCookies: Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>> | null = null
+async function adminLogin(page: Page) {
+  if (adminCookies) {
+    await page.context().addCookies(adminCookies)
+    return
+  }
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator('input[type="email"]').first().fill(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
+  await page.locator('input[type="password"]').first().fill(process.env.E2E_ADMIN_PASSWORD ?? "Admin123!")
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/admin(?!\/login)/, { timeout: 20_000 })
+  adminCookies = await page.context().cookies()
+}
+
 test.describe.configure({ mode: "serial", timeout: 180_000 })
 
 test("#1 starting location: outside-Naawan branch", async ({ page }) => {
@@ -156,11 +172,7 @@ test("#5 register: pin auto-fills Address and Barangay", async ({ page }) => {
 })
 
 test("#10 quarterly report: Q1 generates, DTA2M splits the quarter by month", async ({ page }) => {
-  await page.goto(`${BASE}/admin/login`)
-  await page.locator('input[type="email"]').first().fill(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
-  await page.locator('input[type="password"]').first().fill(process.env.E2E_ADMIN_PASSWORD ?? "Admin123!")
-  await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/admin(?!\/login)/, { timeout: 20_000 })
+  await adminLogin(page)
   await page.goto(`${BASE}/admin/reports`)
 
   await page.getByRole("combobox").first().click()
@@ -202,4 +214,30 @@ test("#13 dining details: no public review form, approved reviews only", async (
   await expect(page.getByText(/be the first to share/i)).toHaveCount(0)
   await reviews.scrollIntoViewIfNeeded()
   await shot(page, "13-after-dining-reviews")
+})
+
+test("#15 travel guide: notes, estimate labels, final destination", async ({ page }) => {
+  const notes = [
+    "Fares and schedules change often; confirm with the airline, shipping line or bus company before you travel.",
+    "From the Naawan Bus Terminal, tricycles and habal-habal can take you to your accommodation or first destination.",
+  ]
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/travel-guides`)
+  await page.getByRole("row", { name: /Manila/ }).first().getByRole("link").click()
+  await page.locator("#notes").fill(notes.join("\n"))
+  await page.getByRole("button", { name: "Save Changes" }).click()
+  await expect(page.getByText("Changes saved.")).toBeVisible()
+  await page.locator("#notes").scrollIntoViewIfNeeded()
+  await shot(page, "15-a-admin-notes-field")
+
+  await page.goto(`${BASE}/travel-guide?city=Manila`)
+  await expect(page.getByText("Where are you coming from?")).toBeVisible()
+  await expect(page.getByText(/^Estimated Duration:/).first()).toBeVisible()
+  await expect(page.getByText(/^Estimated Fare:/).first()).toBeVisible()
+  await expect(page.getByText("Final Destination", { exact: true })).toBeVisible()
+  const notesBox = page.locator("div", { has: page.getByText("Important Travel Notes", { exact: true }) }).last()
+  for (const n of notes) await expect(notesBox.getByText(n)).toBeVisible()
+  await shot(page, "15-b-public-top")
+  await page.locator("div.rounded-2xl", { hasText: "From Manila to Naawan" }).last()
+    .screenshot({ path: `${OUT}/15-c-public-final-destination-notes.png` })
 })

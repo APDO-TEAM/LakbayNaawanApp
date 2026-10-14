@@ -7,6 +7,7 @@ const TRAVEL_GUIDE_SELECT = {
   isActive: true,
   mapImageUrl: true,
   googleMapsUrl: true,
+  notes: true,
   steps: { orderBy: { order: "asc" as const } },
   createdAt: true,
   updatedAt: true,
@@ -42,6 +43,7 @@ export async function createTravelGuide(data: {
   isActive?: boolean
   mapImageUrl?: string | null
   googleMapsUrl?: string | null
+  notes?: string | null
 }) {
   return prisma.travelGuide.create({ data, select: TRAVEL_GUIDE_SELECT })
 }
@@ -54,6 +56,7 @@ export async function updateTravelGuide(
     isActive?: boolean
     mapImageUrl?: string | null
     googleMapsUrl?: string | null
+    notes?: string | null
   }
 ) {
   return prisma.travelGuide.update({ where: { id }, data, select: TRAVEL_GUIDE_SELECT })

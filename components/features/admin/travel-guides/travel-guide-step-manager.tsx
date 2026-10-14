@@ -62,6 +62,9 @@ function toDraft(s: Step): DraftStep {
   }
 }
 
+// Suggested values for a step's transport type; any other value can still be typed.
+const TRANSPORT_TYPES = ["Plane", "Bus", "Van", "Ferry / Boat", "Jeepney", "Taxi", "Habal-habal", "Tricycle", "Walking"]
+
 export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGuideStepManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -162,6 +165,9 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
 
   return (
     <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+      <datalist id="travel-guide-transport-types">
+        {TRANSPORT_TYPES.map((t) => <option key={t} value={t} />)}
+      </datalist>
       <div className="px-5 py-4 border-b border-stone-100 flex items-center gap-3">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50">
           <Route className="h-5 w-5 text-sky-600" />
@@ -227,17 +233,18 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <Input
-                  placeholder="Transport type (e.g. Bus)"
+                  list="travel-guide-transport-types"
+                  placeholder="Transport type — pick or type"
                   value={step.transportType}
                   onChange={(e) => updateStep(idx, { transportType: e.target.value })}
                 />
                 <Input
-                  placeholder="Duration (e.g. ~14 hours)"
+                  placeholder="Estimated duration (e.g. ~14 hours)"
                   value={step.estimatedDuration}
                   onChange={(e) => updateStep(idx, { estimatedDuration: e.target.value })}
                 />
                 <Input
-                  placeholder="Fare (e.g. ₱800–1,200)"
+                  placeholder="Estimated fare (e.g. ₱800–1,200)"
                   value={step.estimatedFare}
                   onChange={(e) => updateStep(idx, { estimatedFare: e.target.value })}
                 />

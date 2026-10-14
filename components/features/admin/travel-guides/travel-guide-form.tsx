@@ -7,6 +7,7 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { travelGuideSchema, type TravelGuideInput } from "@/lib/validations/travel-guide.schema"
 import { createTravelGuideAction, updateTravelGuideAction } from "@/app/admin/(protected)/travel-guides/actions"
@@ -99,6 +100,18 @@ export function TravelGuideForm({ mode, travelGuideId, defaultValues }: TravelGu
           <Input id="googleMapsUrl" placeholder="https://maps.google.com/..." {...register("googleMapsUrl")} />
           <p className="text-xs text-stone-400">Shown as a &ldquo;View on Map&rdquo; button on the public page.</p>
           {errors.googleMapsUrl && <p className="text-xs text-red-600">{errors.googleMapsUrl.message as string}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="notes">Important Travel Notes (optional)</Label>
+          <Textarea
+            id="notes"
+            rows={4}
+            placeholder={"e.g. Book flights early during holidays.\nBuses to Naawan leave every 30 minutes until 8 PM."}
+            {...register("notes")}
+          />
+          <p className="text-xs text-stone-400">One note per line — shown as a list below the steps on the public page.</p>
+          {errors.notes && <p className="text-xs text-red-600">{errors.notes.message as string}</p>}
         </div>
 
         <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">

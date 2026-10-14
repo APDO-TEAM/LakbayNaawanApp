@@ -62,6 +62,7 @@ export default async function TravelGuidePage({ searchParams }: TravelGuidePageP
         ) : (
           <>
             {/* City tabs */}
+            <p className="text-sm font-semibold text-stone-700 mb-2">Where are you coming from?</p>
             <div className="flex flex-wrap gap-2 mb-4">
               {cities.map((city) => (
                 <Link
@@ -140,7 +141,7 @@ export default async function TravelGuidePage({ searchParams }: TravelGuidePageP
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sm font-bold text-sky-700">
                               {idx + 1}
                             </span>
-                            {idx < activeGuide.steps.length - 1 && <div className="w-px flex-1 bg-stone-200 mt-2" />}
+                            <div className="w-px flex-1 bg-stone-200 mt-2" />
                           </div>
                           <div className="pb-2">
                             <p className="font-semibold text-stone-900">{step.title}</p>
@@ -165,13 +166,13 @@ export default async function TravelGuidePage({ searchParams }: TravelGuidePageP
                               {step.estimatedDuration && (
                                 <span className="flex items-center gap-1">
                                   <Clock className="h-3.5 w-3.5" />
-                                  {step.estimatedDuration}
+                                  Estimated Duration: {step.estimatedDuration}
                                 </span>
                               )}
                               {step.estimatedFare && (
                                 <span className="flex items-center gap-1">
                                   <Banknote className="h-3.5 w-3.5" />
-                                  {step.estimatedFare}
+                                  Estimated Fare: {step.estimatedFare}
                                 </span>
                               )}
                               {step.bookingUrl && (
@@ -189,7 +190,28 @@ export default async function TravelGuidePage({ searchParams }: TravelGuidePageP
                           </div>
                         </li>
                       ))}
+                      <li className="flex gap-4">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100">
+                          <MapPin className="h-4 w-4 text-emerald-700" />
+                        </span>
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Final Destination</p>
+                          <p className="font-semibold text-stone-900">Naawan Bus Terminal</p>
+                          <p className="text-sm text-stone-500">Naawan, Misamis Oriental</p>
+                        </div>
+                      </li>
                     </ol>
+                  )}
+
+                  {activeGuide.notes?.trim() && (
+                    <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                      <p className="text-sm font-semibold text-amber-800 mb-2">Important Travel Notes</p>
+                      <ul className="list-disc pl-5 space-y-1 text-sm text-amber-900">
+                        {activeGuide.notes.split("\n").map((n) => n.trim()).filter(Boolean).map((n, i) => (
+                          <li key={i}>{n}</li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
 
                   {activeGuide.steps.length > 0 && (

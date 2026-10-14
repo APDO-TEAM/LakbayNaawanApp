@@ -6,6 +6,7 @@ export const travelGuideSchema = z.object({
   isActive: z.boolean().default(true),
   mapImageUrl: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
   googleMapsUrl: z.string().url("Enter a valid URL").optional().nullable().or(z.literal("")),
+  notes: z.string().max(2000).optional().nullable(),
 })
 
 export type TravelGuideInput = z.infer<typeof travelGuideSchema>

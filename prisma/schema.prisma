@@ -821,6 +821,8 @@ model TravelGuide {
   isActive      Boolean           @default(true)
   mapImageUrl   String?
   googleMapsUrl String?
+  // Guide-level "Important travel notes" shown under the steps.
+  notes         String?
   steps         TravelGuideStep[]
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt

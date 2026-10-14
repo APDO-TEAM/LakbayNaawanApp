@@ -43,6 +43,7 @@ export default async function EditTravelGuidePage({ params }: EditTravelGuidePag
           label: guide.label,
           mapImageUrl: guide.mapImageUrl ?? undefined,
           googleMapsUrl: guide.googleMapsUrl ?? undefined,
+          notes: guide.notes ?? undefined,
           isActive: guide.isActive,
         }}
       />
