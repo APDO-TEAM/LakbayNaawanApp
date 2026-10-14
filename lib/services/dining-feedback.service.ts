@@ -22,6 +22,8 @@ export interface GetDiningFeedbackParams {
   sentiment?: FeedbackSentiment | "ALL"
   page?: number
   pageSize?: number
+  /** Public pages show moderated reviews only. */
+  approvedOnly?: boolean
 }
 
 const DINING_FEEDBACK_SELECT = {
@@ -82,10 +84,12 @@ export async function getDiningFeedback({
   sentiment,
   page = 1,
   pageSize = 20,
+  approvedOnly = false,
 }: GetDiningFeedbackParams = {}) {
   const where = {
     AND: [
       diningId ? { diningId } : {},
+      approvedOnly ? { isApproved: true } : {},
       search
         ? {
             OR: [

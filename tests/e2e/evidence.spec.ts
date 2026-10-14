@@ -190,3 +190,16 @@ test("#10 quarterly report: Q1 generates, DTA2M splits the quarter by month", as
     expect(String(wb.getWorksheet("Period Total")!.getCell(5, 2).value)).toBe(`${months[0]} 2026 – ${months[2]} 2026`)
   }
 })
+
+test("#13 dining details: no public review form, approved reviews only", async ({ page }) => {
+  await page.goto(`${BASE}/dining`)
+  const first = page.locator('a[href^="/dining/"]').first()
+  const href = await first.getAttribute("href")
+  await page.goto(`${BASE}${href}`)
+  const reviews = page.locator("#reviews")
+  await expect(reviews.getByRole("heading", { name: "Visitor Reviews" })).toBeVisible()
+  await expect(page.getByText("Write a Review")).toHaveCount(0)
+  await expect(page.getByText(/be the first to share/i)).toHaveCount(0)
+  await reviews.scrollIntoViewIfNeeded()
+  await shot(page, "13-after-dining-reviews")
+})

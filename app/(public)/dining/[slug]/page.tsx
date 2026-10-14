@@ -20,7 +20,6 @@ import { getDiningFeedback } from "@/lib/services/dining-feedback.service"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { ImageGallery } from "@/components/features/destinations/image-gallery"
-import { DiningFeedbackForm } from "@/components/features/dining/dining-feedback-form"
 import { formatCurrency } from "@/lib/utils/format"
 import type { DiningCategory } from "@prisma/client"
 
@@ -38,7 +37,10 @@ const MEAL_LABELS: Record<DiningCategory, string> = {
 
 interface DiningDetailPageProps {
   params: Promise<{ slug: string }>
+  searchParams?: Promise<{ reviewPage?: string }>
 }
+
+const REVIEWS_PER_PAGE = 6
 
 export async function generateMetadata({ params }: DiningDetailPageProps): Promise<Metadata> {
   const { slug } = await params
@@ -57,17 +59,21 @@ export async function generateMetadata({ params }: DiningDetailPageProps): Promi
   }
 }
 
-export default async function DiningDetailPage({ params }: DiningDetailPageProps) {
+export default async function DiningDetailPage({ params, searchParams }: DiningDetailPageProps) {
   const { slug } = await params
   const place = await getDiningBySlug(slug)
   if (!place) notFound()
 
-  const { feedback: rawReviews, total: totalReviews } = await getDiningFeedback({
+  // Only moderated reviews are public; reviews are submitted through the
+  // establishment's QR code, not from this page.
+  const requestedPage = Math.max(1, Number((await searchParams)?.reviewPage) || 1)
+  const { feedback: approvedReviews, total: totalReviews } = await getDiningFeedback({
     diningId: place.id,
-    page: 1,
-    pageSize: 12,
+    approvedOnly: true,
+    page: requestedPage,
+    pageSize: REVIEWS_PER_PAGE,
   })
-  const approvedReviews = rawReviews.filter((r) => r.isApproved).slice(0, 6)
+  const reviewPages = Math.max(1, Math.ceil(totalReviews / REVIEWS_PER_PAGE))
 
   const generalImages = place.images.filter((i: DiningImageItem) => i.imageType === "GENERAL")
   const menuImages = place.images.filter((i: DiningImageItem) => i.imageType === "MENU")
@@ -200,12 +206,12 @@ export default async function DiningDetailPage({ params }: DiningDetailPageProps
             )}
 
             {/* Reviews */}
-            <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+            <div id="reviews" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
               <h2 className="text-base font-bold text-stone-900 mb-4">Visitor Reviews</h2>
               {approvedReviews.length === 0 ? (
-                <p className="text-sm text-stone-400 mb-6">No reviews yet — be the first to share your experience.</p>
+                <p className="text-sm text-stone-400">No reviews yet.</p>
               ) : (
-                <div className="space-y-4 mb-6">
+                <div className="space-y-4">
                   {approvedReviews.map((review: DiningFeedbackItem) => (
                     <div key={review.id} className="border-b border-stone-100 last:border-0 pb-4 last:pb-0">
                       <div className="flex items-center justify-between mb-1">
@@ -231,14 +237,28 @@ export default async function DiningDetailPage({ params }: DiningDetailPageProps
                       )}
                     </div>
                   ))}
-                  {totalReviews > 6 && (
-                    <p className="text-xs text-stone-400">Showing 6 of {totalReviews} reviews</p>
+                  {reviewPages > 1 && (
+                    <div className="flex items-center justify-between pt-2 text-xs text-stone-500">
+                      <span>
+                        Showing {(requestedPage - 1) * REVIEWS_PER_PAGE + 1}–
+                        {Math.min(requestedPage * REVIEWS_PER_PAGE, totalReviews)} of {totalReviews} reviews
+                      </span>
+                      <div className="flex gap-2">
+                        {requestedPage > 1 && (
+                          <Link href={`/dining/${slug}?reviewPage=${requestedPage - 1}#reviews`} scroll={false} className="font-semibold text-emerald-700 hover:underline">
+                            ← Newer
+                          </Link>
+                        )}
+                        {requestedPage < reviewPages && (
+                          <Link href={`/dining/${slug}?reviewPage=${requestedPage + 1}#reviews`} scroll={false} className="font-semibold text-emerald-700 hover:underline">
+                            Older →
+                          </Link>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </div>
               )}
-              <Separator className="mb-6" />
-              <h3 className="text-sm font-semibold text-stone-900 mb-3">Write a Review</h3>
-              <DiningFeedbackForm diningId={place.id} diningName={place.name} />
             </div>
           </div>
 
