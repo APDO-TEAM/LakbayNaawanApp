@@ -56,6 +56,9 @@ const nextConfig: NextConfig = {
   },
   compress: true,
   poweredByHeader: false,
+  // Next dev logs every Server Function call with its arguments — that would
+  // print passwords from the account-settings actions in plain text.
+  logging: { serverFunctions: false },
   experimental: {
     optimizePackageImports: ["recharts", "lucide-react"],
     serverActions: {

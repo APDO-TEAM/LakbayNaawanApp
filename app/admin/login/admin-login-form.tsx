@@ -15,7 +15,7 @@ import type { UserRole } from "@/types/user"
 
 const ALLOWED_ADMIN_ROLES: UserRole[] = ["ADMIN", "MANAGER"]
 
-export function AdminLoginForm() {
+export function AdminLoginForm({ notice }: { notice?: string } = {}) {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
@@ -77,6 +77,13 @@ export function AdminLoginForm() {
             Restricted to Tourism Admin and Manager accounts only
           </p>
         </div>
+
+        {notice && !authError && (
+          <div className="flex items-start gap-3 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 mb-5">
+            <ShieldCheck className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+            <p className="text-sm text-emerald-800">{notice}</p>
+          </div>
+        )}
 
         {authError && (
           <div className="flex items-start gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 mb-5">

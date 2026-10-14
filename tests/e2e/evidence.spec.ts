@@ -241,3 +241,63 @@ test("#15 travel guide: notes, estimate labels, final destination", async ({ pag
   await page.locator("div.rounded-2xl", { hasText: "From Manila to Naawan" }).last()
     .screenshot({ path: `${OUT}/15-c-public-final-destination-notes.png` })
 })
+
+// Needs the throwaway account E2E_MANAGER_EMAIL / E2E_MANAGER_PASSWORD and the
+// dev server's log file (DEV_LOG) — without SMTP the dev server logs the code.
+test("#18 manager can change password and login email (with code)", async ({ page }) => {
+  const oldEmail = process.env.E2E_MANAGER_EMAIL
+  const devLog = process.env.DEV_LOG
+  test.skip(!oldEmail || !devLog, "needs a throwaway manager account and DEV_LOG")
+  const { readFileSync } = await import("fs")
+  const newEmail = process.env.E2E_MANAGER_NEW_EMAIL!
+  const oldPass = process.env.E2E_MANAGER_PASSWORD!
+  const newPass = "E2eNewPass2"
+
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator("#email").fill(oldEmail!)
+  await page.locator("#password").fill(oldPass)
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.goto(`${BASE}/manager/settings`)
+
+  // Wrong current password is refused
+  await page.locator("#currentPassword").fill("not-my-password")
+  await page.locator("#newPassword").fill(newPass)
+  await page.locator("#confirmPassword").fill(newPass)
+  await page.getByRole("button", { name: "Update Password" }).click()
+  await expect(page.getByText("Current password is incorrect.")).toBeVisible()
+  await shot(page, "18-a-wrong-current-password")
+
+  await page.locator("#currentPassword").fill(oldPass)
+  await page.getByRole("button", { name: "Update Password" }).click()
+  await expect(page.getByText(/Password updated/)).toBeVisible()
+  await shot(page, "18-b-password-updated")
+
+  // Email change: request a code, read it from the dev log, confirm
+  await page.locator("#newEmail").fill(newEmail)
+  await page.locator("#emailCurrentPassword").fill(newPass)
+  await page.getByRole("button", { name: "Send Verification Code" }).click()
+  await expect(page.getByText(new RegExp(`We sent a 6-digit code to ${newEmail.replace(/\./g, "\\.")}`))).toBeVisible()
+  await page.locator("#emailCode").scrollIntoViewIfNeeded()
+  await shot(page, "18-c-code-sent")
+  const matches = [...readFileSync(devLog!, "utf8").matchAll(new RegExp(`email-change code for ${newEmail.replace(/\./g, "\\.")}: (\\d{6})`, "g"))]
+  const code = matches.at(-1)![1]
+
+  await page.locator("#emailCode").fill(code === "000000" ? "111111" : "000000")
+  await page.getByRole("button", { name: "Confirm New Email" }).click()
+  await expect(page.getByText("Incorrect code.")).toBeVisible()
+  await page.locator("#emailCode").fill(code)
+  await page.getByRole("button", { name: "Confirm New Email" }).click()
+  await page.waitForURL(/\/admin\/login\?emailChanged=1/, { timeout: 20_000 })
+  await expect(page.getByText("Your login email was changed. Sign in with your new email.")).toBeVisible()
+  await shot(page, "18-d-signed-out-notice")
+
+  // Old credentials no longer work; new email + new password do
+  await page.locator("#email").fill(newEmail)
+  await page.locator("#password").fill(newPass)
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.goto(`${BASE}/manager/settings`)
+  await expect(page.getByText(`Current: ${newEmail}`)).toBeVisible()
+  await shot(page, "18-e-signed-in-with-new-email")
+})

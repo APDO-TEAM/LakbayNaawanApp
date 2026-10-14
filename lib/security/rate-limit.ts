@@ -67,6 +67,10 @@ export const RATE_LIMITS = {
   LOGIN_ATTEMPT: { windowMs: 15 * 60 * 1000, max: 5 },
   /** Export endpoint: 10 per IP per hour */
   EXPORT: { windowMs: 60 * 60 * 1000, max: 10 },
+  /** Password / email changes (current-password checks, code requests): 5 per user per 15 minutes */
+  ACCOUNT_CHANGE: { windowMs: 15 * 60 * 1000, max: 5 },
+  /** Email-change code entry: 5 wrong guesses per user per 15 minutes */
+  EMAIL_CODE_ATTEMPT: { windowMs: 15 * 60 * 1000, max: 5 },
 } as const
 
 /**

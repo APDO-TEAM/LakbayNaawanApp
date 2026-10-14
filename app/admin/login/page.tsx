@@ -10,7 +10,12 @@ export const metadata: Metadata = {
   description: "Sign in to the LakbayNaawan admin panel.",
 }
 
-export default async function AdminLoginPage() {
+export default async function AdminLoginPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ emailChanged?: string }>
+}) {
+  const emailChanged = (await searchParams)?.emailChanged === "1"
   const session = await auth()
   const role = session?.user?.role as UserRole | undefined
   if (role === "ADMIN" || role === "MANAGER") {
@@ -24,7 +29,7 @@ export default async function AdminLoginPage() {
         style={{ backgroundImage: "url('/naawan-cover.jpg')" }}
       />
       <div className="relative z-10 w-full flex flex-col items-center justify-center">
-        <AdminLoginForm />
+        <AdminLoginForm notice={emailChanged ? "Your login email was changed. Sign in with your new email." : undefined} />
       </div>
     </div>
   )

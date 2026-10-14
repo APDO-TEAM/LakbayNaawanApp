@@ -157,3 +157,33 @@ If you believe this was a mistake or would like to reapply with updated informat
     `,
   }, `rejection notice for "${params.establishmentName}"`)
 }
+
+export async function sendEmailChangeCodeEmail(params: {
+  to: string
+  name: string
+  code: string
+}): Promise<EmailResult> {
+  return deliver(
+    {
+      to: params.to,
+      subject: `Your LakbayNaawan verification code: ${params.code}`,
+      text: `Hi ${params.name},
+
+Use this code to confirm ${params.to} as your new LakbayNaawan login email:
+
+${params.code}
+
+The code expires in 10 minutes. If you didn't request this, ignore this email — your account is unchanged.
+
+— LakbayNaawan Tourism Office`,
+      html: `
+      <p>Hi ${params.name},</p>
+      <p>Use this code to confirm <strong>${params.to}</strong> as your new LakbayNaawan login email:</p>
+      <p style="font-size:24px;font-weight:bold;letter-spacing:4px">${params.code}</p>
+      <p>The code expires in 10 minutes. If you didn't request this, ignore this email — your account is unchanged.</p>
+      <p>— LakbayNaawan Tourism Office</p>
+    `,
+    },
+    "email-change verification code"
+  )
+}

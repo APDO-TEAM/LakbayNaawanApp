@@ -3,7 +3,10 @@ import { auth } from "@/lib/auth/auth"
 import { PageHeader } from "@/components/shared/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Separator } from "@/components/ui/separator"
 import { User, ShieldCheck, Bell } from "lucide-react"
+import { ChangePasswordForm } from "@/components/features/manager/settings/change-password-form"
+import { ChangeEmailForm } from "@/components/features/manager/settings/change-email-form"
 
 export const metadata: Metadata = { title: "Settings" }
 
@@ -50,13 +53,10 @@ export default async function ManagerSettingsPage() {
               Security
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-sm text-stone-500 leading-relaxed">
-              To update your password or account details, contact the system administrator at{" "}
-              <a href="mailto:admin@lakbaynaawan.ph" className="text-emerald-700 font-medium hover:underline">
-                admin@lakbaynaawan.ph
-              </a>.
-            </p>
+          <CardContent className="space-y-6">
+            <ChangePasswordForm />
+            <Separator />
+            <ChangeEmailForm currentEmail={user?.email ?? ""} />
           </CardContent>
         </Card>
 
