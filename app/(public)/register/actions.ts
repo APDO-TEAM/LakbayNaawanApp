@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers"
 import { createApplication } from "@/lib/services/establishment-applications.service"
-import { uploadPrivateDocument } from "@/lib/services/storage.service"
+import { uploadPrivateDocument, uploadImage } from "@/lib/services/storage.service"
 import { establishmentApplicationSchema } from "@/lib/validations/establishment-application.schema"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 import { logger } from "@/lib/logger"
@@ -31,6 +31,26 @@ export async function uploadBusinessPermitAction(formData: FormData): Promise<Ac
     const message = err instanceof Error && err.message ? err.message : "Upload failed."
     logger.warn("Business permit upload failed", { error: err instanceof Error ? err.message || err.name : String(err) })
     return { success: false, error: `${message} Please check your connection and try again.` }
+  }
+}
+
+export async function uploadApplicationPhotoAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
+  const headersList = await headers()
+  const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
+  if (!rateLimit(`application-photo:${ip}`, RATE_LIMITS.APPLICATION_PHOTO).allowed) {
+    return { success: false, error: "Too many uploads from your location. Please try again later." }
+  }
+
+  const file = formData.get("file")
+  if (!(file instanceof File)) return { success: false, error: "No file provided." }
+
+  try {
+    // uploadImage validates type (JPG/PNG/WebP) and size before storing.
+    const { url } = await uploadImage(file)
+    return { success: true, data: { url } }
+  } catch (err) {
+    logger.warn("Application photo upload failed", { error: err instanceof Error ? err.message : String(err) })
+    return { success: false, error: err instanceof Error && err.message ? err.message : "Upload failed. Please try again." }
   }
 }
 

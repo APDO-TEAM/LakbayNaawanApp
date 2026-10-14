@@ -30,6 +30,8 @@ const APPLICATION_SELECT = {
   applicantEmail: true,
   applicantPhone: true,
   businessPermitKey: true,
+  photoUrls: true,
+  menuPhotoUrls: true,
   status: true,
   rejectionReason: true,
   reviewedByUserId: true,
@@ -193,6 +195,8 @@ export async function createApplication(data: EstablishmentApplicationInput) {
       applicantEmail: data.applicantEmail,
       applicantPhone: data.applicantPhone,
       businessPermitKey: data.businessPermitKey,
+      photoUrls: data.photoUrls,
+      menuPhotoUrls: data.establishmentType === "DINING" ? data.menuPhotoUrls : [],
       status: "PENDING",
     },
     select: { id: true },
@@ -306,6 +310,8 @@ export async function approveApplication(
         contactPhone: application.contactPhone,
         status: "PUBLISHED",
         managerId,
+        coverImage: application.photoUrls[0] ?? null,
+        images: { create: application.photoUrls.map((url, order) => ({ url, order, isCover: order === 0, alt: application.name })) },
       },
       select: { id: true },
     })
@@ -329,6 +335,13 @@ export async function approveApplication(
         availability: "AVAILABLE",
         recommendedMeals: [],
         managerId,
+        coverImage: application.photoUrls[0] ?? null,
+        images: {
+          create: [
+            ...application.photoUrls.map((url, order) => ({ url, order, isCover: order === 0, alt: application.name, imageType: "GENERAL" as const })),
+            ...application.menuPhotoUrls.map((url, order) => ({ url, order, alt: `${application.name} menu`, imageType: "MENU" as const })),
+          ],
+        },
       },
       select: { id: true },
     })
@@ -351,6 +364,8 @@ export async function approveApplication(
         contactPhone: application.contactPhone,
         status: "PUBLISHED",
         managerId,
+        coverImage: application.photoUrls[0] ?? null,
+        images: { create: application.photoUrls.map((url, order) => ({ url, order, isCover: order === 0, alt: application.name })) },
       },
       select: { id: true },
     })

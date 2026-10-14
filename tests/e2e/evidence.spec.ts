@@ -11,8 +11,14 @@ const OUT = process.env.EVIDENCE_DIR ?? "test-results/evidence"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-const shot = (page: Page, name: string, fullPage = false) =>
-  page.screenshot({ path: `${OUT}/${name}.png`, fullPage })
+// Waits for visible images to finish loading so evidence shots aren't blank.
+async function imagesLoaded(page: Page) {
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 30_000 }).catch(() => {})
+}
+const shot = async (page: Page, name: string, fullPage = false) => {
+  await imagesLoaded(page)
+  return page.screenshot({ path: `${OUT}/${name}.png`, fullPage })
+}
 
 function switchFor(page: Page, label: string) {
   return page.locator(
@@ -300,4 +306,49 @@ test("#18 manager can change password and login email (with code)", async ({ pag
   await page.goto(`${BASE}/manager/settings`)
   await expect(page.getByText(`Current: ${newEmail}`)).toBeVisible()
   await shot(page, "18-e-signed-in-with-new-email")
+})
+
+// Writes a clearly-labeled test application + listing; clean up afterwards
+// (the evidence run deletes it). Needs E2E_FIXTURES (photo-1.jpg, photo-2.png, permit.pdf).
+test("#12 register with photos → admin sees them → approved listing shows them", async ({ page }) => {
+  const fx = process.env.E2E_FIXTURES
+  test.skip(!fx, "needs E2E_FIXTURES")
+  const name = "E2E Test Stay (delete me)"
+
+  await page.goto(`${BASE}/register`)
+  await page.getByRole("button", { name: "Accommodation" }).click()
+  await page.locator("#name").fill(name)
+  await page.locator("#description").fill("Automated end-to-end test application — safe to delete.")
+  await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
+  await page.locator("#applicantName").fill("E2E Tester")
+  await page.locator("#applicantEmail").fill("e2e.applicant@lakbaynaawan.test")
+
+  await page.locator("#photoInput").setInputFiles([`${fx}/photo-1.jpg`, `${fx}/photo-2.png`])
+  await expect(page.locator('img[alt^="Photo "]')).toHaveCount(2, { timeout: 30_000 })
+  await expect(page.getByText("Cover", { exact: true })).toBeVisible()
+  await page.locator("#permitInput").setInputFiles(`${fx}/permit.pdf`)
+  await expect(page.getByText("permit.pdf")).toBeVisible({ timeout: 30_000 })
+  await page.getByText("Photos *").scrollIntoViewIfNeeded()
+  await shot(page, "12-a-register-photos-and-permit")
+
+  await page.getByRole("button", { name: "Submit Application" }).click()
+  await expect(page.getByRole("heading", { name: "Application Submitted" })).toBeVisible({ timeout: 30_000 })
+
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/applications`)
+  await page.getByRole("row", { name: new RegExp(name.replace(/[()]/g, "\\$&")) }).first().getByRole("link").first().click()
+  await expect(page.getByText("Establishment photos (2)")).toBeVisible()
+  await page.getByRole("heading", { name: "Photos" }).scrollIntoViewIfNeeded()
+  await shot(page, "12-b-admin-review-photos")
+
+  await page.getByRole("button", { name: "Approve" }).click()
+  await expect(page.getByText("Application Approved")).toBeVisible({ timeout: 30_000 })
+
+  await page.goto(`${BASE}/accommodations`)
+  const card = page.locator(`a[href="/accommodations/e2e-test-stay-delete-me"]`).first()
+  await expect(card.locator("img")).toHaveCount(1)
+  await shot(page, "12-c-stay-card-cover")
+  await page.goto(`${BASE}/accommodations/e2e-test-stay-delete-me`)
+  await expect(page.getByRole("heading", { name })).toBeVisible()
+  await shot(page, "12-d-public-listing-gallery")
 })

@@ -1,11 +1,16 @@
 import { describe, it, expect } from "vitest"
-import { establishmentApplicationSchema } from "@/lib/validations/establishment-application.schema"
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co"
+const { establishmentApplicationSchema } = await import("@/lib/validations/establishment-application.schema")
+
+const PHOTO = "https://example.supabase.co/storage/v1/object/public/laagnaawan/uploads/a.jpg"
 
 const baseApplicant = {
   applicantName: "Juan dela Cruz",
   applicantEmail: "juan@example.com",
   applicantPhone: "09171234567",
   businessPermitKey: "permits/abc123.pdf",
+  photoUrls: [PHOTO],
 }
 
 const baseEstablishment = {
@@ -156,5 +161,35 @@ describe("establishmentApplicationSchema — shared validation", () => {
       ...baseApplicant,
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe("establishmentApplicationSchema — photos", () => {
+  const app = {
+    establishmentType: "ACCOMMODATION" as const,
+    ...baseApplicant,
+    ...baseEstablishment,
+  }
+
+  it("requires at least one establishment photo", () => {
+    const r = establishmentApplicationSchema.safeParse({ ...app, photoUrls: [] })
+    expect(r.success).toBe(false)
+    if (!r.success) expect(r.error.issues[0].message).toBe("Upload at least one photo of your establishment")
+  })
+
+  it("rejects photo URLs that weren't uploaded to our storage", () => {
+    const r = establishmentApplicationSchema.safeParse({ ...app, photoUrls: ["https://evil.example.com/x.jpg"] })
+    expect(r.success).toBe(false)
+  })
+
+  it("keeps menu photos for dining only", () => {
+    const dining = establishmentApplicationSchema.safeParse({
+      ...app,
+      establishmentType: "DINING",
+      menuPhotoUrls: [PHOTO],
+    })
+    expect(dining.success && "menuPhotoUrls" in dining.data && dining.data.menuPhotoUrls).toEqual([PHOTO])
+    const acc = establishmentApplicationSchema.safeParse({ ...app, menuPhotoUrls: [PHOTO] })
+    expect(acc.success && "menuPhotoUrls" in acc.data).toBe(false)
   })
 })

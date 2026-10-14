@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import Image from "next/image"
 import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
@@ -89,6 +90,29 @@ export default async function ApplicationDetailPage({ params }: ApplicationDetai
               <p className="text-xs text-stone-400">Description</p>
               <p className="text-sm text-stone-700 whitespace-pre-line">{app.description}</p>
             </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Photos</h2>
+            <Separator />
+            {[{ label: "Establishment", urls: app.photoUrls }, { label: "Menu", urls: app.menuPhotoUrls }]
+              .filter((g) => g.urls.length > 0)
+              .map((g) => (
+                <div key={g.label} className="space-y-2">
+                  <p className="text-xs text-stone-400">{g.label} photos ({g.urls.length})</p>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {g.urls.map((url, i) => (
+                      <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="relative aspect-square overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
+                        <Image src={url} alt={`${g.label} photo ${i + 1}`} fill sizes="160px" className="object-cover" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            {app.photoUrls.length === 0 && app.menuPhotoUrls.length === 0 && (
+              <p className="text-sm text-stone-400">No photos were uploaded with this application.</p>
+            )}
+            <p className="text-xs text-stone-400">On approval these become the listing&apos;s gallery; the first establishment photo is the cover.</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">

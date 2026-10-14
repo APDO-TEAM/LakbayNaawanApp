@@ -25,8 +25,10 @@ import {
   APPLICATION_ESTABLISHMENT_TYPE_LABELS,
   APPLICATION_DINING_MEALS,
   APPLICATION_DINING_MEAL_LABELS,
+  MAX_APPLICATION_PHOTOS,
 } from "@/lib/validations/establishment-application.schema"
 import { uploadBusinessPermitAction, submitApplicationAction } from "@/app/(public)/register/actions"
+import { PhotoUploader } from "@/components/features/register/photo-uploader"
 import type { ApplicationEstablishmentType } from "@prisma/client"
 
 const TYPE_ICONS = {
@@ -57,6 +59,7 @@ interface EstablishmentApplicationFormValues {
   applicantEmail: string
   applicantPhone?: string
   businessPermitKey: string
+  photoUrls: string[]
   // Destination-only
   categoryId?: string
   amenityIds: string[]
@@ -75,6 +78,7 @@ interface EstablishmentApplicationFormValues {
   avgWaitMinutes?: number
   specialties?: string
   notes?: string
+  menuPhotoUrls: string[]
   // Shared by Destination + Dining + Accommodation, but not by every type at once
   openingTime?: string
   closingTime?: string
@@ -147,6 +151,8 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       activityIds: [],
       tagIds: [],
       recommendedMeals: [],
+      photoUrls: [],
+      menuPhotoUrls: [],
       ...(managerContext && {
         applicantName: managerContext.name,
         applicantEmail: managerContext.email,
@@ -157,6 +163,8 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
 
   const establishmentType = watch("establishmentType")
   const businessPermitKey = watch("businessPermitKey")
+  const photoUrls = watch("photoUrls") ?? []
+  const menuPhotoUrls = watch("menuPhotoUrls") ?? []
   const selectedAmenityIds = watch("amenityIds") ?? []
   const selectedActivityIds = watch("activityIds") ?? []
   const selectedTagIds = watch("tagIds") ?? []
@@ -550,6 +558,16 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
               <Textarea id="notes" rows={3} placeholder="Any other useful info (seating, parking, etc.)…" {...register("notes")} />
             </div>
           </Section>
+
+          <Section title="Menu Photos" description="Photos of your menu or price list, shown on your dining page.">
+            <PhotoUploader
+              id="menuPhotoInput"
+              label="Menu photo"
+              max={MAX_APPLICATION_PHOTOS}
+              value={menuPhotoUrls}
+              onChange={(urls) => setValue("menuPhotoUrls", urls, { shouldValidate: true })}
+            />
+          </Section>
         </>
       )}
 
@@ -620,6 +638,23 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
           <Label htmlFor="applicantPhone">Phone</Label>
           <Input id="applicantPhone" disabled={!!managerContext} {...register("applicantPhone")} />
         </div>
+      </Section>
+
+      {/* Establishment photos */}
+      <Section
+        title="Photos *"
+        description="Clear photos of your establishment (outside, inside, facilities). They appear on your public listing once approved."
+      >
+        <PhotoUploader
+          id="photoInput"
+          label="Photo"
+          max={MAX_APPLICATION_PHOTOS}
+          value={photoUrls}
+          onChange={(urls) => setValue("photoUrls", urls, { shouldValidate: true })}
+        />
+        {errors.photoUrls && photoUrls.length === 0 && (
+          <p className="text-xs text-red-600">{errors.photoUrls.message as string}</p>
+        )}
       </Section>
 
       {/* Business Permit Upload */}

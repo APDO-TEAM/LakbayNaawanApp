@@ -23,6 +23,14 @@ const urlOrEmpty = z.union([z.literal(""), z.string().url("Enter a valid URL")])
 const emailOrEmpty = z.union([z.literal(""), z.string().email("Enter a valid email address")]).optional()
 const nonNegativeNumber = z.number().min(0, "Must be zero or more").optional()
 
+// Only URLs our own upload action produced (the public image bucket) — an
+// applicant can't point the listing at an arbitrary external image.
+export const MAX_APPLICATION_PHOTOS = 8
+const uploadedImageUrl = z
+  .string()
+  .url()
+  .refine((u) => u.startsWith(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/`), "Invalid photo URL")
+
 // ─── Fields shared by every establishment type ───────────────────────────────
 // These map 1:1 to columns that already exist on EstablishmentApplication
 // (see prisma/schema.prisma) and are carried through to the created
@@ -41,6 +49,10 @@ const baseApplicationFields = {
   applicantPhone: z.string().max(30).optional(),
   // Set server-side after the file upload succeeds — never trusted from the client.
   businessPermitKey: z.string().min(1, "Business permit upload is required"),
+  photoUrls: z
+    .array(uploadedImageUrl)
+    .min(1, "Upload at least one photo of your establishment")
+    .max(MAX_APPLICATION_PHOTOS, `Upload at most ${MAX_APPLICATION_PHOTOS} photos`),
 }
 
 // ─── Type-specific extra fields ──────────────────────────────────────────────
@@ -91,6 +103,7 @@ const diningApplicationBaseSchema = z.object({
   googleMapsUrl: urlOrEmpty,
   specialties: z.string().optional(),
   notes: z.string().optional(),
+  menuPhotoUrls: z.array(uploadedImageUrl).max(MAX_APPLICATION_PHOTOS, `Upload at most ${MAX_APPLICATION_PHOTOS} menu photos`).default([]),
 })
 
 export const accommodationApplicationSchema = z.object({

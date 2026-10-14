@@ -793,6 +793,11 @@ model EstablishmentApplication {
   // Private-storage object key (not a public URL) — only ever served via a
   // short-lived signed URL to an authorized admin/officer.
   businessPermitKey String
+  // Public image-bucket URLs uploaded by the applicant; copied to the
+  // created listing's gallery (first one becomes the cover) on approval.
+  photoUrls         String[]                     @default([])
+  // Dining only — menu photos, copied as MENU-type dining images.
+  menuPhotoUrls     String[]                     @default([])
   status            ApplicationStatus            @default(PENDING)
   rejectionReason   String?
   reviewedByUserId  String?
