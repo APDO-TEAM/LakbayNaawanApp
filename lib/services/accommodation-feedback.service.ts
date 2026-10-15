@@ -22,6 +22,8 @@ export interface GetAccommodationFeedbackParams {
   sentiment?: FeedbackSentiment | "ALL"
   page?: number
   pageSize?: number
+  /** Public pages show moderated reviews only. */
+  approvedOnly?: boolean
 }
 
 const ACCOMMODATION_FEEDBACK_SELECT = {
@@ -82,10 +84,12 @@ export async function getAccommodationFeedback({
   sentiment,
   page = 1,
   pageSize = 20,
+  approvedOnly = false,
 }: GetAccommodationFeedbackParams = {}) {
   const where = {
     AND: [
       accommodationId ? { accommodationId } : {},
+      approvedOnly ? { isApproved: true } : {},
       search
         ? {
             OR: [

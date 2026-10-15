@@ -13,9 +13,11 @@ interface GalleryImage {
 interface ImageGalleryProps {
   images: GalleryImage[]
   spotName: string
+  /** Show only this many thumbnails, with "+N" and a View All Photos button for the rest. */
+  maxVisible?: number
 }
 
-export function ImageGallery({ images, spotName }: ImageGalleryProps) {
+export function ImageGallery({ images, spotName, maxVisible }: ImageGalleryProps) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
 
   if (images.length === 0) return null
@@ -32,11 +34,14 @@ export function ImageGallery({ images, spotName }: ImageGalleryProps) {
     if (e.key === "Escape") setLightboxIdx(null)
   }
 
+  const visible = maxVisible ? images.slice(0, maxVisible) : images
+  const hidden = images.length - visible.length
+
   return (
     <>
       {/* Grid */}
-      <div className={`grid gap-2 ${images.length === 1 ? "grid-cols-1" : images.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
-        {images.map((img: GalleryImage, idx: number) => (
+      <div className={`grid gap-2 ${visible.length === 1 ? "grid-cols-1" : visible.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+        {visible.map((img: GalleryImage, idx: number) => (
           <button
             key={img.id}
             onClick={() => setLightboxIdx(idx)}
@@ -52,9 +57,17 @@ export function ImageGallery({ images, spotName }: ImageGalleryProps) {
             <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200 flex items-center justify-center">
               <ZoomIn className="h-6 w-6 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
+            {hidden > 0 && idx === visible.length - 1 && (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-lg font-bold text-white">+{hidden}</span>
+            )}
           </button>
         ))}
       </div>
+      {hidden > 0 && (
+        <button type="button" onClick={() => setLightboxIdx(0)} className="mt-3 text-sm font-semibold text-emerald-700 hover:underline">
+          View All Photos ({images.length})
+        </button>
+      )}
 
       {/* Lightbox */}
       {lightboxIdx !== null && (

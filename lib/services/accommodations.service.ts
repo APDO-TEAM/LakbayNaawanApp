@@ -18,7 +18,7 @@ const ACCOMMODATION_CARD_SELECT = {
   googleMapsUrl: true,
   accommodationType: true,
   amenities: { select: { id: true, name: true, icon: true } },
-  roomTypes: { select: { id: true, name: true, pricePerNight: true, capacity: true, isAvailable: true } },
+  roomTypes: { select: { id: true, name: true, pricePerNight: true, capacity: true, isAvailable: true, imageUrls: true } },
 } as const
 
 const ACCOMMODATION_DETAIL_SELECT = {
@@ -44,6 +44,10 @@ const ACCOMMODATION_DETAIL_SELECT = {
 
 export interface GetAccommodationsParams {
   search?: string
+  /** Stay page filters (Revision Report §18.3) */
+  accommodationType?: string
+  amenityId?: string
+  maxPrice?: number
   status?: AccommodationStatus | "ALL"
   featuredOnly?: boolean
   page?: number
@@ -52,6 +56,9 @@ export interface GetAccommodationsParams {
 
 export async function getAccommodations({
   search,
+  accommodationType,
+  amenityId,
+  maxPrice,
   status,
   featuredOnly,
   page = 1,
@@ -70,6 +77,9 @@ export async function getAccommodations({
         : {},
       status && status !== "ALL" ? { status } : {},
       featuredOnly ? { featured: true } : {},
+      accommodationType ? { accommodationType } : {},
+      amenityId ? { amenities: { some: { id: amenityId } } } : {},
+      maxPrice != null ? { roomTypes: { some: { isAvailable: true, pricePerNight: { lte: maxPrice } } } } : {},
     ],
   }
 
