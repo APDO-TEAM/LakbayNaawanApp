@@ -171,7 +171,7 @@ export function RoomTypeManager({ accommodationId, initialRoomTypes }: RoomTypeM
                     onChange={(e) => updateRow(idx, { isAvailable: e.target.checked })}
                     className="h-4 w-4 rounded border-stone-300 text-emerald-600"
                   />
-                  <label htmlFor={`avail-${idx}`} className="text-xs text-stone-600">Available</label>
+                  <label htmlFor={`avail-${idx}`} className="text-xs text-stone-600">Active (shown publicly)</label>
                 </div>
               </div>
               <div className="flex justify-end gap-2">

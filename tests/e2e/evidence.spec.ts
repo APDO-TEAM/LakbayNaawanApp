@@ -644,3 +644,54 @@ test("#23 Stay page filters, accommodation details, room details", async ({ page
   await expect(page.getByRole("link", { name: /Accommodation Details/ })).toBeVisible()
   await shot(page, "23-e-room-details")
 })
+
+// Throwaway manager + hidden accommodation (created/deleted by the evidence run).
+test("#24 manager Accommodation Management: tabs, edit info, Edit Room modal", async ({ page }) => {
+  const email = process.env.E2E_STAY_MANAGER_EMAIL
+  test.skip(!email || !process.env.E2E_FIXTURES, "needs the throwaway accommodation manager")
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator("#email").fill(email!)
+  await page.locator("#password").fill(process.env.E2E_STAY_MANAGER_PASSWORD!)
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+
+  await page.goto(`${BASE}/manager/establishments`)
+  await page.locator("div.rounded-2xl", { hasText: "Harbor Test Inn (E2E delete me)" }).getByRole("link", { name: "Manage" }).click()
+  await expect(page.getByRole("heading", { name: "Harbor Test Inn (E2E delete me)", level: 1 })).toBeVisible()
+  for (const t of ["Overview", "Rooms", "Photos", "Amenities", "Contact & Location", "Reviews"]) await expect(page.getByRole("tab", { name: t })).toBeVisible()
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible()
+
+  // Overview: Save is disabled until something changes
+  await expect(page.getByRole("button", { name: "Save Changes" })).toBeDisabled()
+  await page.locator("#m-checkInTime").fill("14:00")
+  await page.locator("#m-checkOutTime").fill("12:00")
+  await page.getByRole("button", { name: "Save Changes" }).click()
+  await expect(page.getByText(/Saved — the public page is updated/)).toBeVisible()
+  await shot(page, "24-a-overview-tab")
+
+  // Rooms → Edit Room modal
+  await page.getByRole("tab", { name: "Rooms" }).click()
+  await page.getByRole("button", { name: "Edit Deluxe Twin" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("button", { name: "Save Changes" })).toBeDisabled()
+  await dialog.locator("#roomPhotos").setInputFiles(`${process.env.E2E_FIXTURES}/photo-1.jpg`)
+  await expect(dialog.getByRole("img", { name: "Room photo 1" })).toBeVisible({ timeout: 30_000 })
+  await dialog.locator("#roomBedCount").fill("2")
+  await dialog.locator("#roomBedType").selectOption("Twin")
+  await dialog.getByRole("button", { name: "Air Conditioning" }).click()
+  await dialog.getByRole("button", { name: "Private Bathroom" }).click()
+  await expect(dialog.getByRole("button", { name: "Save Changes" })).toBeEnabled()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "24-b-edit-room-modal")
+  await dialog.getByRole("button", { name: "Save Changes" }).click()
+  await expect(dialog).toBeHidden({ timeout: 20_000 })
+  await expect(page.getByText(/2 people \| 2 Twin Beds \| ₱1,800/)).toBeVisible()
+  await shot(page, "24-c-rooms-tab")
+
+  await page.getByRole("tab", { name: "Contact & Location" }).click()
+  await expect(page.getByRole("button", { name: /Location on Map/ })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Contact & Location" })).toHaveAttribute("data-state", "active")
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await page.waitForTimeout(300)
+  await shot(page, "24-d-contact-location-tab")
+})

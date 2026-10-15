@@ -49,6 +49,7 @@ export async function updateManagerAccommodationAction(
   })
 
   revalidatePath("/manager/accommodations")
+  revalidatePath("/accommodations")
   return { success: true, data: undefined }
 }
 
@@ -126,6 +127,25 @@ export async function managerCreateRoomTypeAction(
   return { success: true, data: { id: roomType.id } }
 }
 
+// The room must belong to the accommodation whose ownership was checked —
+// otherwise any manager could edit another place's rooms by id.
+async function roomInAccommodation(roomId: string, accommodationId: string) {
+  return prisma.roomType.findFirst({ where: { id: roomId, accommodationId }, select: { id: true, imageUrls: true } })
+}
+
+export async function managerUploadRoomPhotoAction(accommodationId: string, formData: FormData): Promise<ActionResult<{ url: string }>> {
+  await requireManager()
+  if (!(await verifyAccommodationOwnership(accommodationId))) return { success: false, error: "Unauthorized." }
+  const file = formData.get("image")
+  if (!(file instanceof File)) return { success: false, error: "No file provided." }
+  try {
+    const { url } = await uploadImage(file)
+    return { success: true, data: { url } }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Upload failed." }
+  }
+}
+
 export async function managerUpdateRoomTypeAction(
   id: string,
   accommodationId: string,
@@ -134,12 +154,17 @@ export async function managerUpdateRoomTypeAction(
   const session = await requireManager()
   const owned = await verifyAccommodationOwnership(accommodationId)
   if (!owned) return { success: false, error: "Unauthorized." }
+  const room = await roomInAccommodation(id, accommodationId)
+  if (!room) return { success: false, error: "Unauthorized." }
 
   const parsed = roomTypeSchema.partial().safeParse(formData)
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0].message }
   }
   await updateRoomType(id, parsed.data)
+  if (parsed.data.imageUrls) {
+    for (const url of room.imageUrls.filter((u) => !parsed.data.imageUrls!.includes(u))) await deleteImage(url)
+  }
   await writeAuditLog({
     userId: session.user.id,
     action: "UPDATE",
@@ -158,8 +183,11 @@ export async function managerDeleteRoomTypeAction(
   const session = await requireManager()
   const owned = await verifyAccommodationOwnership(accommodationId)
   if (!owned) return { success: false, error: "Unauthorized." }
+  const room = await roomInAccommodation(id, accommodationId)
+  if (!room) return { success: false, error: "Unauthorized." }
 
   await deleteRoomType(id)
+  for (const url of room.imageUrls) await deleteImage(url)
   await writeAuditLog({
     userId: session.user.id,
     action: "DELETE",

@@ -243,8 +243,12 @@ export async function createRoomType(data: {
   capacity?: number
   pricePerNight: number
   isAvailable?: boolean
+  bedCount?: number | null
+  bedType?: string | null
+  amenities?: string[]
+  imageUrls?: string[]
 }) {
-  return prisma.roomType.create({ data })
+  return prisma.roomType.create({ data: { ...data, bedType: data.bedType || null } })
 }
 
 export async function updateRoomType(
@@ -255,9 +259,13 @@ export async function updateRoomType(
     capacity?: number
     pricePerNight?: number
     isAvailable?: boolean
+    bedCount?: number | null
+    bedType?: string | null
+    amenities?: string[]
+    imageUrls?: string[]
   }
 ) {
-  return prisma.roomType.update({ where: { id }, data })
+  return prisma.roomType.update({ where: { id }, data: { ...data, ...(data.bedType !== undefined && { bedType: data.bedType || null }) } })
 }
 
 export async function deleteRoomType(id: string) {
