@@ -129,6 +129,15 @@ export async function getDiningBySlug(slug: string) {
   })
 }
 
+/**
+ * The review-QR secret — fetched separately (admin/manager pages only) so it
+ * never rides along in the public detail select.
+ */
+export async function getDiningReviewToken(id: string) {
+  const d = await prisma.diningEstablishment.findUnique({ where: { id }, select: { reviewToken: true } })
+  return d?.reviewToken ?? null
+}
+
 export async function getDiningById(id: string) {
   return prisma.diningEstablishment.findUnique({
     where: { id },

@@ -590,6 +590,9 @@ model DiningEstablishment {
   priceMax         Int?
   availability     DiningAvailability @default(AVAILABLE)
   featured         Boolean            @default(false)
+  // Secret in this establishment's review QR code (/dining/review/<token>):
+  // only someone at the place can scan it, so only they can leave a review.
+  reviewToken      String             @unique @default(dbgenerated("md5((random())::text || (clock_timestamp())::text)"))
   // Hours
   openingTime      String?
   closingTime      String?

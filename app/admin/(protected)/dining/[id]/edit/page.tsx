@@ -4,7 +4,8 @@ import Link from "next/link"
 import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
-import { getDiningById } from "@/lib/services/dining.service"
+import { getDiningById, getDiningReviewToken } from "@/lib/services/dining.service"
+import { DiningReviewQRCard } from "@/components/features/dining/dining-review-qr-card"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
@@ -25,10 +26,11 @@ export async function generateMetadata({ params }: EditDiningPageProps): Promise
 
 export default async function EditDiningPage({ params }: EditDiningPageProps) {
   const { id } = await params
-  const [dining, tags, managers] = await Promise.all([
+  const [dining, tags, managers, reviewToken] = await Promise.all([
     getDiningById(id),
     getDiningTags(true),
     getAvailableManagers(),
+    getDiningReviewToken(id),
   ])
 
   if (!dining) notFound()
@@ -75,6 +77,8 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
       </PageHeader>
 
       <DiningImageManager diningId={id} images={dining.images} />
+
+      {reviewToken && <DiningReviewQRCard diningId={id} reviewToken={reviewToken} name={dining.name} />}
 
       <DiningForm
         mode="edit"

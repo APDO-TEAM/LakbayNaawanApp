@@ -397,3 +397,50 @@ test("#16 My Establishments: categories, statuses, + Add with existing permit", 
   await expect(page.getByText("Pending Approval")).toBeVisible()
   await shot(page, "16-d-view-application")
 })
+
+// Leaves one review tagged "(E2E delete me)"; the evidence run deletes it.
+test("#14 dining reviews only through the establishment's QR code", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "writes a test review — evidence runs only")
+  const comment = "Great kinilaw and quick service. (E2E delete me)"
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/dining`)
+  await page.getByRole("button", { name: "Actions" }).first().click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  await page.waitForURL(/\/admin\/dining\/[^/]+\/edit/)
+  const card = page.locator("div.rounded-2xl", { has: page.getByRole("heading", { name: "Review QR Code" }) })
+  await expect(card.getByRole("img", { name: /Review QR code for/ })).toBeVisible()
+  const reviewUrl = (await card.locator("p.break-all").textContent())!.trim()
+  expect(reviewUrl).toMatch(/\/dining\/review\/[0-9a-f]{32}$/)
+  const download = await page.request.get(await card.getByRole("link", { name: /Download QR/ }).getAttribute("href").then((h) => `${BASE}${h}`))
+  expect(download.headers()["content-type"]).toBe("image/png")
+  await card.scrollIntoViewIfNeeded()
+  await shot(page, "14-a-admin-review-qr")
+
+  // A guest who scanned the QR code
+  await page.goto(reviewUrl.replace(/^https?:\/\/[^/]+/, BASE))
+  await expect(page.getByText("Verified visit")).toBeVisible()
+  await page.getByRole("button", { name: "Rate 5 out of 5 stars" }).click()
+  await page.locator("#comment").fill(comment)
+  await page.locator("#visitorName").fill("E2E Guest")
+  await shot(page, "14-b-qr-review-page")
+  await page.getByRole("button", { name: /Submit/ }).click()
+  await expect(page.getByText("Thank you for your review!")).toBeVisible()
+  await shot(page, "14-c-review-submitted")
+
+  // A made-up link doesn't work
+  // (the public layout streams, so notFound() renders the 404 page with status 200)
+  await page.goto(`${BASE}/dining/review/${"0".repeat(32)}`)
+  await expect(page.getByText("Page Not Found")).toBeVisible()
+  await expect(page.locator("#comment")).toHaveCount(0)
+
+  // Moderation, then it shows publicly
+  await page.goto(`${BASE}/admin/dining-feedback`)
+  const row = page.getByRole("row", { name: new RegExp("E2E delete me") }).first()
+  await row.getByRole("button", { name: "Approve" }).click()
+  await expect(row.getByRole("button", { name: "Hide" })).toBeVisible()
+  const slug = reviewUrl && (await page.request.get(reviewUrl.replace(/^https?:\/\/[^/]+/, BASE)).then((r) => r.text())).match(/href="\/dining\/([^"]+)"/)![1]
+  await page.goto(`${BASE}/dining/${slug}#reviews`)
+  await expect(page.locator("#reviews").getByText(comment)).toBeVisible()
+  await page.locator("#reviews").scrollIntoViewIfNeeded()
+  await shot(page, "14-d-approved-review-public")
+})

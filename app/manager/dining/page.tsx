@@ -2,7 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { UtensilsCrossed, Star, ExternalLink, MessageSquare } from "lucide-react"
 import { getManagerDining } from "@/lib/auth/ownership"
-import { getDiningById } from "@/lib/services/dining.service"
+import { getDiningById, getDiningReviewToken } from "@/lib/services/dining.service"
+import { DiningReviewQRCard } from "@/components/features/dining/dining-review-qr-card"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -46,9 +47,10 @@ export default async function ManagerDiningPage({ searchParams }: ManagerDiningP
     )
   }
 
-  const [dining, tags] = await Promise.all([
+  const [dining, tags, reviewToken] = await Promise.all([
     getDiningById(diningSummary.id),
     getDiningTags(true),
+    getDiningReviewToken(diningSummary.id),
   ])
   if (!dining) return null
 
@@ -111,6 +113,8 @@ export default async function ManagerDiningPage({ searchParams }: ManagerDiningP
       </div>
 
       <ManagerDiningImageManager diningId={dining.id} images={dining.images} />
+
+      {reviewToken && <DiningReviewQRCard diningId={dining.id} reviewToken={reviewToken} name={dining.name} />}
 
       <div>
         <h2 className="text-xl font-semibold text-stone-900 mb-4">Edit Information</h2>

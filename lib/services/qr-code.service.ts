@@ -61,3 +61,29 @@ export function getPublicReviewUrl(slug: string): string {
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
   return `${base}/review/${slug}`
 }
+
+// ─── Dining review QR (Revision Report §15) ──────────────────────────────────
+
+export function getDiningReviewUrl(reviewToken: string): string {
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
+  return `${base}/dining/review/${reviewToken}`
+}
+
+export async function generateDiningReviewQRDataURL(reviewToken: string): Promise<string> {
+  return QRCode.toDataURL(getDiningReviewUrl(reviewToken), {
+    width: 400,
+    margin: 2,
+    color: { dark: "#1C1917", light: "#FAFAF9" },
+    errorCorrectionLevel: "M",
+  })
+}
+
+export async function generateDiningReviewQRBuffer(reviewToken: string): Promise<Buffer> {
+  return QRCode.toBuffer(getDiningReviewUrl(reviewToken), {
+    width: 600,
+    margin: 3,
+    type: "png",
+    color: { dark: "#1C1917", light: "#FFFFFF" },
+    errorCorrectionLevel: "M",
+  })
+}

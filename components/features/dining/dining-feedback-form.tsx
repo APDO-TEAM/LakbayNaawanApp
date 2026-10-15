@@ -13,11 +13,12 @@ import { diningFeedbackSchema } from "@/lib/validations/dining-feedback.schema"
 import { submitDiningFeedbackAction } from "@/app/(public)/dining/[slug]/actions"
 
 interface DiningFeedbackFormProps {
-  diningId: string
+  /** From the establishment's QR code — the server resolves the establishment from it. */
+  reviewToken: string
   diningName: string
 }
 
-export function DiningFeedbackForm({ diningId, diningName }: DiningFeedbackFormProps) {
+export function DiningFeedbackForm({ reviewToken, diningName }: DiningFeedbackFormProps) {
   const [isPending, startTransition] = useTransition()
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -33,7 +34,7 @@ export function DiningFeedbackForm({ diningId, diningName }: DiningFeedbackFormP
   function onSubmit(data: unknown) {
     setError(null)
     startTransition(async () => {
-      const result = await submitDiningFeedbackAction(diningId, data)
+      const result = await submitDiningFeedbackAction(reviewToken, data)
       if (!result.success) {
         setError(result.error)
       } else {

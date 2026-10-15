@@ -13,29 +13,35 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
+/**
+ * Reviews can only be submitted from the establishment's QR code: the token
+ * in /dining/review/<token> identifies the place, so a review can't be
+ * posted for an establishment the visitor hasn't been to.
+ */
 export async function submitDiningFeedbackAction(
-  diningId: string,
+  reviewToken: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   const rl = rateLimit(`dining-feedback:${ip}`, RATE_LIMITS.FEEDBACK_SUBMISSION)
   if (!rl.allowed) {
-    logger.warn("Rate limit hit for dining feedback submission", { ip, diningId })
+    logger.warn("Rate limit hit for dining feedback submission", { ip })
     return { success: false, error: "Too many submissions from your location. Please try again later." }
   }
 
-  if (!diningId || typeof diningId !== "string" || diningId.length > 50) {
-    return { success: false, error: "Invalid dining establishment." }
+  if (!reviewToken || typeof reviewToken !== "string" || reviewToken.length > 64) {
+    return { success: false, error: "This review link isn't valid. Please scan the QR code at the establishment." }
   }
 
   const dining = await prisma.diningEstablishment.findUnique({
-    where: { id: diningId },
+    where: { reviewToken },
     select: { id: true, name: true, managerId: true },
   })
   if (!dining) {
-    return { success: false, error: "This dining establishment is not available." }
+    return { success: false, error: "This review link isn't valid. Please scan the QR code at the establishment." }
   }
+  const diningId = dining.id
 
   const parsed = diningFeedbackSchema.safeParse(formData)
   if (!parsed.success) {
