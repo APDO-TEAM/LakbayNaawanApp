@@ -487,3 +487,55 @@ test("#19 admin activities: official fields only, Offered At, no spot linking in
   await page.getByText(/Activities are added by the destination/).scrollIntoViewIfNeeded()
   await shot(page, "19-d-destination-form-note")
 })
+
+// Throwaway manager + hidden spot (created/deleted by the evidence run).
+test("#20 manager Activities Offered: pick official activity, own photo, edit, remove", async ({ page }) => {
+  const email = process.env.E2E_SPOT_MANAGER_EMAIL
+  test.skip(!email || !process.env.E2E_FIXTURES, "needs the throwaway spot manager")
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator("#email").fill(email!)
+  await page.locator("#password").fill(process.env.E2E_SPOT_MANAGER_PASSWORD!)
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+
+  await page.getByRole("link", { name: "Activities Offered" }).click()
+  await expect(page.getByRole("heading", { name: "Activities Offered" })).toBeVisible()
+  await page.getByRole("button", { name: "Add Activity Offered" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("radio", { name: "Swimming" })).toBeVisible()
+  await expect(dialog.getByText("Only the Tourism Office can add new activity types.")).toBeVisible()
+  await dialog.getByRole("radio", { name: "Swimming" }).click()
+  await dialog.locator("#offeringPhoto").setInputFiles(`${process.env.E2E_FIXTURES}/photo-1.jpg`)
+  await expect(dialog.getByRole("img", { name: /Swimming at/ })).toBeVisible({ timeout: 30_000 })
+  await dialog.locator("#offeringDescription").fill("Calm cove for swimming, lifeguard on weekends.")
+  await shot(page, "20-a-add-activity-offered")
+  await dialog.getByRole("button", { name: "Add Activity" }).click()
+  await expect(dialog).toBeHidden({ timeout: 20_000 })
+
+  // second one without a photo, then mark it inactive
+  await page.getByRole("button", { name: "Add Activity Offered" }).click()
+  await expect(page.getByRole("dialog").getByRole("radio", { name: "Swimming" })).toHaveCount(0) // already offered
+  await page.getByRole("dialog").getByRole("radio", { name: "Picnic" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Add Activity" }).click()
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 20_000 })
+  const picnic = page.locator("div.rounded-2xl", { has: page.getByRole("heading", { name: "Picnic" }) })
+  await picnic.getByRole("button", { name: "Edit" }).click()
+  await page.getByRole("dialog").locator("#offeringActive").uncheck()
+  await page.getByRole("dialog").getByRole("button", { name: "Save Changes" }).click()
+  await expect(picnic.getByText("Inactive")).toBeVisible({ timeout: 20_000 })
+  await shot(page, "20-b-offerings-list")
+
+  page.once("dialog", (d) => d.accept())
+  await picnic.getByRole("button", { name: "Remove Picnic" }).click()
+  await expect(page.getByRole("heading", { name: "Picnic" })).toHaveCount(0, { timeout: 20_000 })
+
+  // The admin sees it under Swimming → Offered At
+  await page.context().clearCookies()
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/activities`)
+  await page.getByRole("row", { name: /Swimming/ }).first().getByRole("button", { name: "Actions" }).click()
+  await page.getByRole("menuitem", { name: /Edit/ }).click()
+  await expect(page.getByRole("link", { name: "Test Cove (E2E delete me)" })).toBeVisible()
+  await page.getByRole("heading", { name: /Offered At/ }).scrollIntoViewIfNeeded()
+  await shot(page, "20-c-admin-offered-at")
+})

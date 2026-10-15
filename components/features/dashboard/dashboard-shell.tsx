@@ -77,6 +77,7 @@ function buildManagerNav(flags?: ManagerNavFlags): NavItem[] {
     ...(hasSpot
       ? [
           { href: "/manager/spot", label: "Tourist Spot", icon: Store },
+          { href: "/manager/activities", label: "Activities Offered", icon: Sparkles },
           { href: "/manager/visitors", label: "Visitors", icon: Users },
           { href: "/manager/feedback", label: "Feedback", icon: Star },
           { href: "/manager/reports", label: "Reports", icon: FileBarChart },
