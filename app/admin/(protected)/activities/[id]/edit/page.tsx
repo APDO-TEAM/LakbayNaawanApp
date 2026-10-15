@@ -5,7 +5,8 @@ import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { getActivityById } from "@/lib/services/activities.service"
-import { getSpotOptions } from "@/lib/services/tourist-spots.service"
+import { getOfferingsForActivity } from "@/lib/services/activity-offerings.service"
+import { ActivityOfferingsAdmin } from "@/components/features/admin/activities/activity-offerings-admin"
 import { ActivityListingForm } from "@/components/features/admin/activities/activity-listing-form"
 import { ActivityImageManager } from "@/components/features/admin/activities/activity-image-manager"
 
@@ -21,18 +22,14 @@ export async function generateMetadata({ params }: EditActivityPageProps): Promi
 
 export default async function EditActivityPage({ params }: EditActivityPageProps) {
   const { id } = await params
-  const [activity, spots] = await Promise.all([getActivityById(id), getSpotOptions()])
+  const [activity, offerings] = await Promise.all([getActivityById(id), getOfferingsForActivity(id)])
 
   if (!activity) notFound()
 
   const defaultValues = {
     name: activity.name,
-    slug: activity.slug,
-    icon: activity.icon ?? undefined,
+    icon: activity.icon ?? "other",
     description: activity.description ?? undefined,
-    price: activity.price ?? undefined,
-    scheduleInfo: activity.scheduleInfo ?? undefined,
-    associatedSpotId: activity.associatedSpot?.id ?? undefined,
     isActive: activity.isActive,
   }
 
@@ -49,7 +46,9 @@ export default async function EditActivityPage({ params }: EditActivityPageProps
 
       <ActivityImageManager activityId={id} images={activity.images} coverImage={activity.coverImage} />
 
-      <ActivityListingForm mode="edit" activityId={id} defaultValues={defaultValues} spots={spots} />
+      <ActivityListingForm mode="edit" activityId={id} defaultValues={defaultValues} />
+
+      <ActivityOfferingsAdmin activityId={id} offerings={offerings} />
     </div>
   )
 }

@@ -106,6 +106,7 @@ model User {
   managedDining         DiningEstablishment[]       @relation("DiningManager")
   managedAccommodations Accommodation[]             @relation("AccommodationManager")
   reviewedApplications  EstablishmentApplication[]  @relation("ApplicationReviewer")
+  createdActivityOfferings ActivityOffering[]       @relation("ActivityOfferingCreator")
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 }
@@ -188,7 +189,31 @@ model Activity {
   associatedSpot  TouristSpot?             @relation("ActivitySpot", fields: [associatedSpotId], references: [id])
   images          ActivityImage[]
   advertisements  ActivityAdvertisement[]
+  offerings       ActivityOffering[]
   createdAt       DateTime                 @default(now())
+}
+
+// "Swimming at BEAT Naawan Resort": an official activity (created by the
+// Tourism Admin) offered at a specific destination, with that place's own
+// photo and description (Revision Report §17). The plain Activity<->spot
+// relation above is kept in sync with ACTIVE offerings so the itinerary
+// generator and search keep working unchanged.
+model ActivityOffering {
+  id          String      @id @default(cuid())
+  activityId  String
+  activity    Activity    @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  spotId      String
+  spot        TouristSpot @relation("SpotActivityOfferings", fields: [spotId], references: [id], onDelete: Cascade)
+  photoUrl    String?
+  description String?
+  isActive    Boolean     @default(true)
+  createdById String?
+  createdBy   User?       @relation("ActivityOfferingCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([activityId, spotId])
+  @@index([spotId])
 }
 
 model ActivityImage {
@@ -266,6 +291,7 @@ model TouristSpot {
   images          TouristSpotImage[]
   amenities       Amenity[]
   activities      Activity[]
+  activityOfferings ActivityOffering[] @relation("SpotActivityOfferings")
   fareRates       FareRate[]
   feeSchedules    EntranceFeeSchedule[]
   visitorLogs     VisitorLog[]

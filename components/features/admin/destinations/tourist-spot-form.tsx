@@ -48,7 +48,6 @@ interface TouristSpotFormProps {
   defaultValues?: Partial<TouristSpotInput>
   categories: CategoryListItem[]
   amenities: { id: string; name: string; icon: string | null }[]
-  activities: { id: string; name: string; icon: string | null }[]
   diningOptions: { id: string; name: string }[]
   managers: { id: string; name: string | null; email: string }[]
 }
@@ -59,7 +58,6 @@ export function TouristSpotForm({
   defaultValues,
   categories,
   amenities,
-  activities,
   diningOptions,
   managers,
 }: TouristSpotFormProps) {
@@ -91,7 +89,6 @@ export function TouristSpotForm({
       status: mode === "create" ? "PUBLISHED" : "DRAFT",
       featured: false,
       amenityIds: [],
-      activityIds: [],
       diningIds: [],
       themes: [],
       sendManagerCredentials: true,
@@ -101,7 +98,6 @@ export function TouristSpotForm({
 
   const nameValue = watch("name")
   const selectedAmenityIds = watch("amenityIds") ?? []
-  const selectedActivityIds = watch("activityIds") ?? []
   const selectedDiningIds = watch("diningIds") ?? []
   const statusValue = watch("status")
   const newManagerEmailValue = watch("newManagerEmail")
@@ -116,14 +112,6 @@ export function TouristSpotForm({
     const current = watch("amenityIds") ?? []
     setValue(
       "amenityIds",
-      current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
-    )
-  }
-
-  function toggleActivity(id: string) {
-    const current = watch("activityIds") ?? []
-    setValue(
-      "activityIds",
       current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
     )
   }
@@ -513,25 +501,10 @@ export function TouristSpotForm({
 
             <h2 className="font-semibold text-stone-900 pt-2">Activities</h2>
             <Separator />
-            <div className="flex flex-wrap gap-2">
-              {activities.map((a: { id: string; name: string; icon: string | null }) => {
-                const selected = selectedActivityIds.includes(a.id)
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => toggleActivity(a.id)}
-                    className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                      selected
-                        ? "border-sky-500 bg-sky-50 text-sky-700"
-                        : "border-stone-300 bg-white text-stone-600 hover:border-stone-400"
-                    }`}
-                  >
-                    {a.name}
-                  </button>
-                )
-              })}
-            </div>
+            <p className="text-sm text-stone-500">
+              Activities are added by the destination&apos;s manager under <strong>Activities Offered</strong>, using the
+              official list in Admin → Activities. You can review where each activity is offered on its edit page.
+            </p>
 
             <h2 className="font-semibold text-stone-900 pt-2">Dining Options</h2>
             <p className="text-xs text-stone-500 -mt-2">
@@ -818,10 +791,6 @@ export function TouristSpotForm({
 
             <ReviewRow label="Amenities">
               <p>{selectedAmenityIds.length > 0 ? amenities.filter((a) => selectedAmenityIds.includes(a.id)).map((a) => a.name).join(", ") : "None selected"}</p>
-            </ReviewRow>
-
-            <ReviewRow label="Activities">
-              <p>{selectedActivityIds.length > 0 ? activities.filter((a) => selectedActivityIds.includes(a.id)).map((a) => a.name).join(", ") : "None selected"}</p>
             </ReviewRow>
 
             <ReviewRow label="Links & Contact">

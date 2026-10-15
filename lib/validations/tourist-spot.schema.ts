@@ -24,7 +24,6 @@ export const touristSpotSchema = z.object({
     .max(180),
   categoryId: z.string().min(1, "Category is required"),
   amenityIds: z.array(z.string()).default([]),
-  activityIds: z.array(z.string()).default([]),
   // Links existing DiningEstablishment records to this destination rather
   // than creating new ones per spot, so the same restaurant can appear on
   // multiple destination pages without duplication.

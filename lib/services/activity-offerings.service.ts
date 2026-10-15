@@ -1,0 +1,83 @@
+import { prisma } from "@/lib/db/prisma"
+
+const OFFERING_SELECT = {
+  id: true,
+  activityId: true,
+  spotId: true,
+  photoUrl: true,
+  description: true,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+  activity: { select: { id: true, name: true, slug: true, icon: true, coverImage: true, isActive: true } },
+  spot: { select: { id: true, name: true, slug: true, coverImage: true, address: true, barangay: true, shortDesc: true, status: true } },
+} as const
+
+/**
+ * Keeps the plain TouristSpot.activities relation equal to the spot's ACTIVE
+ * offerings of active activities — the itinerary generator, search and
+ * category filters read that relation.
+ */
+export async function syncSpotActivities(spotId: string) {
+  const active = await prisma.activityOffering.findMany({
+    where: { spotId, isActive: true, activity: { isActive: true } },
+    select: { activityId: true },
+  })
+  await prisma.touristSpot.update({
+    where: { id: spotId },
+    data: { activities: { set: active.map((o) => ({ id: o.activityId })) } },
+  })
+}
+
+export async function getOfferingsForActivity(activityId: string) {
+  return prisma.activityOffering.findMany({ where: { activityId }, select: OFFERING_SELECT, orderBy: { createdAt: "asc" } })
+}
+
+export async function getOfferingsForSpot(spotId: string, { activeOnly = false } = {}) {
+  return prisma.activityOffering.findMany({
+    where: { spotId, ...(activeOnly && { isActive: true, activity: { isActive: true } }) },
+    select: OFFERING_SELECT,
+    orderBy: { activity: { name: "asc" } },
+  })
+}
+
+export async function getOfferingById(id: string) {
+  return prisma.activityOffering.findUnique({ where: { id }, select: OFFERING_SELECT })
+}
+
+export async function upsertOffering(data: {
+  activityId: string
+  spotId: string
+  photoUrl?: string | null
+  description?: string | null
+  isActive?: boolean
+  createdById?: string | null
+}) {
+  const { activityId, spotId, createdById, ...fields } = data
+  const offering = await prisma.activityOffering.upsert({
+    where: { activityId_spotId: { activityId, spotId } },
+    create: { activityId, spotId, createdById, ...fields },
+    update: fields,
+    select: OFFERING_SELECT,
+  })
+  await syncSpotActivities(spotId)
+  return offering
+}
+
+export async function updateOffering(id: string, data: { photoUrl?: string | null; description?: string | null; isActive?: boolean }) {
+  const offering = await prisma.activityOffering.update({ where: { id }, data, select: OFFERING_SELECT })
+  await syncSpotActivities(offering.spotId)
+  return offering
+}
+
+export async function deleteOffering(id: string) {
+  const offering = await prisma.activityOffering.delete({ where: { id }, select: { spotId: true, photoUrl: true } })
+  await syncSpotActivities(offering.spotId)
+  return offering
+}
+
+/** After an activity is activated/deactivated, re-sync every spot offering it. */
+export async function syncActivitySpots(activityId: string) {
+  const spots = await prisma.activityOffering.findMany({ where: { activityId }, select: { spotId: true } })
+  for (const { spotId } of spots) await syncSpotActivities(spotId)
+}

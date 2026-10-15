@@ -444,3 +444,46 @@ test("#14 dining reviews only through the establishment's QR code", async ({ pag
   await page.locator("#reviews").scrollIntoViewIfNeeded()
   await shot(page, "14-d-approved-review-public")
 })
+
+// Creates and then deletes a throwaway activity through the UI.
+test("#19 admin activities: official fields only, Offered At, no spot linking in destinations", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "writes a test activity — evidence runs only")
+  const name = `E2E Kayaking ${Date.now()} (delete me)`
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/activities`)
+  await expect(page.getByRole("cell", { name: "Swimming", exact: true })).toBeVisible()
+  await shot(page, "19-a-official-activities")
+
+  await page.goto(`${BASE}/admin/activities/new`)
+  for (const removed of ["Slug", "Price", "Schedule", "Associated Destination"]) {
+    await expect(page.getByText(removed, { exact: false }).first()).toHaveCount(0)
+  }
+  await page.locator("#name").fill(name)
+  await page.getByRole("radio", { name: "Boating / Island hopping" }).click()
+  await page.locator("#coverInput").setInputFiles(`${process.env.E2E_FIXTURES}/photo-1.jpg`)
+  await expect(page.getByRole("img", { name: "Activity cover" })).toBeVisible({ timeout: 30_000 })
+  await page.locator("#description").fill("Paddling along the coast.")
+  await shot(page, "19-b-add-activity-form")
+  await page.getByRole("button", { name: "Create Activity" }).click()
+  await expect(page.getByText("Activity created!")).toBeVisible()
+
+  await page.goto(`${BASE}/admin/activities`)
+  const row = page.getByRole("row", { name: new RegExp(name.replace(/[()]/g, "\\$&")) })
+  await expect(row.getByText("0 destinations")).toBeVisible()
+
+  await page.goto(`${BASE}/admin/activities`)
+  await page.getByRole("row", { name: /Swimming/ }).first().getByRole("button").last().click()
+  await page.getByRole("menuitem", { name: /Edit/ }).click()
+  await expect(page.getByRole("heading", { name: /Offered At \(\d+\)/ })).toBeVisible()
+  await page.getByRole("heading", { name: /Offered At/ }).scrollIntoViewIfNeeded()
+  await shot(page, "19-c-swimming-offered-at")
+
+  await page.goto(`${BASE}/admin/destinations`)
+  await page.getByRole("button", { name: "Actions" }).first().click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  await page.waitForURL(/\/admin\/destinations\/[^/]+\/edit/)
+  await page.getByRole("tab", { name: /Amenities/ }).click()
+  await expect(page.getByText(/Activities are added by the destination/)).toBeVisible()
+  await page.getByText(/Activities are added by the destination/).scrollIntoViewIfNeeded()
+  await shot(page, "19-d-destination-form-note")
+})

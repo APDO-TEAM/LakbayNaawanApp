@@ -36,6 +36,7 @@ const ACTIVITY_CARD_SELECT = {
   scheduleInfo: true,
   isActive: true,
   associatedSpot: { select: { id: true, name: true, slug: true } },
+  _count: { select: { offerings: true } },
 } as const
 
 const ACTIVITY_DETAIL_SELECT = {
@@ -99,20 +100,20 @@ export async function getActivityById(id: string) {
 
 export async function createActivityListing(data: {
   name: string
-  slug: string
   icon?: string | null
   description?: string | null
-  price?: number | null
-  scheduleInfo?: string | null
-  associatedSpotId?: string | null
+  coverImage?: string | null
   isActive?: boolean
 }) {
-  return prisma.activity.create({ data, select: ACTIVITY_DETAIL_SELECT })
+  const base = data.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "activity"
+  let slug = base
+  for (let n = 2; await prisma.activity.findUnique({ where: { slug }, select: { id: true } }); n++) slug = `${base}-${n}`
+  return prisma.activity.create({ data: { ...data, slug }, select: ACTIVITY_DETAIL_SELECT })
 }
 
 export async function updateActivityListing(
   id: string,
-  data: Partial<Parameters<typeof createActivityListing>[0]> & { coverImage?: string | null }
+  data: Partial<Parameters<typeof createActivityListing>[0]>
 ) {
   return prisma.activity.update({ where: { id }, data, select: ACTIVITY_DETAIL_SELECT })
 }

@@ -186,20 +186,18 @@ export async function createSpot(data: {
   safetyNotes?: string
   travelTips?: string
   amenityIds?: string[]
-  activityIds?: string[]
   diningIds?: string[]
   themes?: ItineraryTheme[]
   status?: SpotStatus
   featured?: boolean
   managerId?: string | null
 }) {
-  const { amenityIds = [], activityIds = [], diningIds = [], managerId, ...rest } = data
+  const { amenityIds = [], diningIds = [], managerId, ...rest } = data
   return prisma.touristSpot.create({
     data: {
       ...rest,
       managerId: managerId ?? undefined,
       amenities: { connect: amenityIds.map((id) => ({ id })) },
-      activities: { connect: activityIds.map((id) => ({ id })) },
       diningOptions: { connect: diningIds.map((id) => ({ id })) },
     },
     select: SPOT_DETAIL_SELECT,
@@ -233,7 +231,6 @@ export async function updateSpot(
     travelTips?: string | null
     rulesAndRegulations?: string | null
     amenityIds?: string[]
-    activityIds?: string[]
     diningIds?: string[]
     themes?: ItineraryTheme[]
     status?: SpotStatus
@@ -242,16 +239,13 @@ export async function updateSpot(
     coverImage?: string | null
   }
 ) {
-  const { amenityIds, activityIds, diningIds, ...rest } = data
+  const { amenityIds, diningIds, ...rest } = data
   return prisma.touristSpot.update({
     where: { id },
     data: {
       ...rest,
       ...(amenityIds !== undefined && {
         amenities: { set: amenityIds.map((aid) => ({ id: aid })) },
-      }),
-      ...(activityIds !== undefined && {
-        activities: { set: activityIds.map((aid) => ({ id: aid })) },
       }),
       ...(diningIds !== undefined && {
         diningOptions: { set: diningIds.map((did) => ({ id: did })) },

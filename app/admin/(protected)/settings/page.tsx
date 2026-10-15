@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Tag, Sparkles, Activity, ArrowRight, UtensilsCrossed } from "lucide-react"
+import { Tag, Sparkles, ArrowRight, UtensilsCrossed } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 
 export const metadata: Metadata = { title: "Settings" }
@@ -17,12 +17,6 @@ const SETTINGS_LINKS = [
     icon: Sparkles,
     label: "Amenities",
     desc: "Manage amenity options (Parking, Restroom, Food Stalls…)",
-  },
-  {
-    href: "/admin/settings/activities",
-    icon: Activity,
-    label: "Activities",
-    desc: "Manage activity options (Swimming, Hiking, Photography…)",
   },
   {
     href: "/admin/settings/dining-tags",

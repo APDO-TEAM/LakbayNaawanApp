@@ -63,8 +63,7 @@ export default async function AdminActivitiesPage({ searchParams }: ActivitiesPa
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600 w-16" />
                 <TableHead className="text-stone-600">Name</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Price</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Destination</TableHead>
+                <TableHead className="text-stone-600 hidden lg:table-cell">Offered At</TableHead>
                 <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
@@ -85,13 +84,10 @@ export default async function AdminActivitiesPage({ searchParams }: ActivitiesPa
                   </TableCell>
                   <TableCell>
                     <p className="text-sm font-medium text-stone-900">{item.name}</p>
-                    {item.scheduleInfo && <p className="text-xs text-stone-500 truncate max-w-[220px]">{item.scheduleInfo}</p>}
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-stone-600">
-                    {item.price != null ? `₱${item.price}` : <span className="text-xs text-stone-400">—</span>}
+                    {item.description && <p className="text-xs text-stone-500 truncate max-w-[260px]">{item.description}</p>}
                   </TableCell>
                   <TableCell className="hidden lg:table-cell text-sm text-stone-600">
-                    {item.associatedSpot?.name ?? <span className="text-xs text-stone-400">—</span>}
+                    {item._count.offerings} destination{item._count.offerings === 1 ? "" : "s"}
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
                     <Badge
