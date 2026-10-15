@@ -16,6 +16,7 @@ const ACCOMMODATION_CARD_SELECT = {
   contactPhone: true,
   facebookUrl: true,
   googleMapsUrl: true,
+  accommodationType: true,
   amenities: { select: { id: true, name: true, icon: true } },
   roomTypes: { select: { id: true, name: true, pricePerNight: true, capacity: true, isAvailable: true } },
 } as const
@@ -27,10 +28,15 @@ const ACCOMMODATION_DETAIL_SELECT = {
   lng: true,
   contactEmail: true,
   website: true,
+  checkInTime: true,
+  checkOutTime: true,
   managerId: true,
   images: { orderBy: { order: "asc" as const } },
   roomTypes: {
-    select: { id: true, name: true, description: true, pricePerNight: true, capacity: true, isAvailable: true },
+    select: {
+      id: true, name: true, description: true, pricePerNight: true, capacity: true, isAvailable: true,
+      bedCount: true, bedType: true, amenities: true, imageUrls: true,
+    },
   },
   createdAt: true,
   updatedAt: true,
@@ -106,9 +112,23 @@ export async function getAccommodationById(id: string) {
   })
 }
 
+// Optional select/time inputs arrive as "" when cleared — store null.
+const blankToNull = <T extends Record<string, unknown>>(d: T) => {
+  const out: Record<string, unknown> = { ...d }
+  for (const k of ["accommodationType", "checkInTime", "checkOutTime"]) if (out[k] === "") out[k] = null
+  return out as T
+}
+
+async function uniqueAccommodationSlug(name: string) {
+  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "accommodation"
+  let slug = base
+  for (let n = 2; await prisma.accommodation.findUnique({ where: { slug }, select: { id: true } }); n++) slug = `${base}-${n}`
+  return slug
+}
+
 export async function createAccommodation(data: {
   name: string
-  slug: string
+  slug?: string
   description: string
   shortDesc: string
   address: string
@@ -124,11 +144,15 @@ export async function createAccommodation(data: {
   featured?: boolean
   managerId?: string | null
   amenityIds?: string[]
+  accommodationType?: string | null
+  checkInTime?: string | null
+  checkOutTime?: string | null
 }) {
-  const { amenityIds = [], managerId, ...rest } = data
+  const { amenityIds = [], managerId, slug, ...rest } = blankToNull(data)
   return prisma.accommodation.create({
     data: {
       ...rest,
+      slug: slug || (await uniqueAccommodationSlug(rest.name)),
       managerId: managerId ?? undefined,
       amenities: { connect: amenityIds.map((id) => ({ id })) },
     },
@@ -140,7 +164,7 @@ export async function updateAccommodation(
   id: string,
   data: Partial<Parameters<typeof createAccommodation>[0]> & { coverImage?: string | null }
 ) {
-  const { amenityIds, ...rest } = data
+  const { amenityIds, ...rest } = blankToNull(data)
   return prisma.accommodation.update({
     where: { id },
     data: {

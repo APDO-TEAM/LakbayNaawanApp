@@ -29,6 +29,8 @@ interface LocationPickerModalProps {
   onConfirm: (label: string, lat: number, lng: number, resolved?: ResolvedLocation) => void
   initialLat?: number
   initialLng?: number
+  /** Dialog heading; the itinerary uses the default. */
+  title?: string
 }
 
 export function LocationPickerModal({
@@ -37,6 +39,7 @@ export function LocationPickerModal({
   onConfirm,
   initialLat,
   initialLng,
+  title = "Pin Your Starting Location",
 }: LocationPickerModalProps) {
   const [picked, setPicked] = useState<{ lat: number; lng: number; label: string; resolved?: ResolvedLocation } | null>(null)
 
@@ -71,7 +74,7 @@ export function LocationPickerModal({
         <DialogHeader className="px-5 pt-5 pb-3">
           <DialogTitle className="flex items-center gap-2 text-base">
             <MapPin className="h-4 w-4 text-emerald-600" />
-            Pin Your Starting Location
+            {title}
           </DialogTitle>
         </DialogHeader>
 

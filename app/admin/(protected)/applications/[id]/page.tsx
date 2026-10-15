@@ -39,7 +39,7 @@ export default async function ApplicationDetailPage({ params }: ApplicationDetai
 
   return (
     <div className="space-y-6">
-      <PageHeader title={app.name} description={APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]}>
+      <PageHeader title={app.name} description={`${APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]}${app.accommodationType ? ` · ${app.accommodationType}` : ""}`}>
         <Button asChild variant="outline" className="rounded-xl">
           <Link href="/admin/applications">
             <ChevronLeft className="mr-1 h-4 w-4" />

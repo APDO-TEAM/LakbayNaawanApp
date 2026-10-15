@@ -26,8 +26,9 @@ import {
   type AccommodationInput,
   ACCOMMODATION_STATUSES,
   ACCOMMODATION_STATUS_LABELS,
+  ACCOMMODATION_TYPES,
 } from "@/lib/validations/accommodation.schema"
-import { slugify } from "@/lib/utils/format"
+import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
 import {
   createAccommodationAction,
   updateAccommodationAction,
@@ -96,11 +97,9 @@ export function AccommodationForm({
   const googleMapsUrlValue = watch("googleMapsUrl")
   const newManagerEmailValue = watch("newManagerEmail")
 
-  function handleNameBlur() {
-    if (!defaultValues?.slug) {
-      setValue("slug", slugify(nameValue ?? ""))
-    }
-  }
+  const [mapPickerOpen, setMapPickerOpen] = useState(false)
+  const latValue = watch("lat")
+  const lngValue = watch("lng")
 
   function toggleAmenity(id: string) {
     const current = watch("amenityIds") ?? []
@@ -238,15 +237,21 @@ export function AccommodationForm({
             <Input
               id="name"
               placeholder="e.g. Naawan Seaside Inn"
-              {...register("name", { onBlur: handleNameBlur })}
+              {...register("name")}
             />
             {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="slug">Slug <span className="text-red-500">*</span></Label>
-            <Input id="slug" placeholder="naawan-seaside-inn" {...register("slug")} />
-            {err("slug") && <p className="text-xs text-red-600">{err("slug")}</p>}
+            <Label htmlFor="accommodationType">Accommodation Type</Label>
+            <select
+              id="accommodationType"
+              className="w-full h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm"
+              {...register("accommodationType", { setValueAs: (v) => (v === "" ? null : v) })}
+            >
+              <option value="">Select a type…</option>
+              {ACCOMMODATION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
           </div>
         </div>
 
@@ -364,28 +369,50 @@ export function AccommodationForm({
           <Input id="barangay" placeholder="e.g. Poblacion" {...register("barangay")} />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-1.5">
+          <Label>Map Location</Label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" className="gap-2 rounded-xl" onClick={() => setMapPickerOpen(true)}>
+              <MapPin className="h-4 w-4" />
+              {latValue != null ? "Change Location on Map" : "Find Location on Map"}
+            </Button>
+            {latValue != null && lngValue != null && (
+              <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1">
+                📍 {Number(latValue).toFixed(5)}, {Number(lngValue).toFixed(5)}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-stone-400">Pin the exact spot — the coordinates, address and barangay are filled in automatically.</p>
+        </div>
+        <LocationPickerModal
+          title="Pin the Exact Location"
+          open={mapPickerOpen}
+          onClose={() => setMapPickerOpen(false)}
+          initialLat={latValue ?? undefined}
+          initialLng={lngValue ?? undefined}
+          onConfirm={(_label, lat, lng, resolved) => {
+            setValue("lat", lat, { shouldValidate: true })
+            setValue("lng", lng, { shouldValidate: true })
+            if (resolved?.address) setValue("address", resolved.address, { shouldValidate: true })
+            if (resolved?.barangay) setValue("barangay", resolved.barangay, { shouldValidate: true })
+            setMapPickerOpen(false)
+          }}
+        />
+      </div>
+
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Accommodation Information</h2>
+        <Separator />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label htmlFor="lat">Latitude (optional)</Label>
-            <Input
-              id="lat"
-              type="number"
-              step="any"
-              placeholder="8.470"
-              {...register("lat", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
-            />
-            {err("lat") && <p className="text-xs text-red-600">{err("lat")}</p>}
+            <Label htmlFor="checkInTime">Check-in Time</Label>
+            <Input id="checkInTime" type="time" {...register("checkInTime")} />
+            {err("checkInTime") && <p className="text-xs text-red-600">{err("checkInTime")}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="lng">Longitude (optional)</Label>
-            <Input
-              id="lng"
-              type="number"
-              step="any"
-              placeholder="124.350"
-              {...register("lng", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
-            />
-            {err("lng") && <p className="text-xs text-red-600">{err("lng")}</p>}
+            <Label htmlFor="checkOutTime">Check-out Time</Label>
+            <Input id="checkOutTime" type="time" {...register("checkOutTime")} />
+            {err("checkOutTime") && <p className="text-xs text-red-600">{err("checkOutTime")}</p>}
           </div>
         </div>
       </div>

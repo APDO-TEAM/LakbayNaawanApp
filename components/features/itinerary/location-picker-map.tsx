@@ -158,7 +158,7 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
             📍 {pickedLabel}
           </span>
         ) : (
-          <span className="text-xs text-stone-400">Tap within the green boundary to set your starting point</span>
+          <span className="text-xs text-stone-400">Tap within the green boundary (Naawan) to drop the pin</span>
         )}
       </div>
     </div>

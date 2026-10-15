@@ -114,6 +114,7 @@ describe("establishmentApplicationSchema — ACCOMMODATION", () => {
       establishmentType: "ACCOMMODATION",
       ...baseEstablishment,
       ...baseApplicant,
+      accommodationType: "Resort",
       amenityIds: ["am_1"],
       contactEmail: "stay@example.com",
       facebookUrl: "https://facebook.com/example",
@@ -127,9 +128,20 @@ describe("establishmentApplicationSchema — ACCOMMODATION", () => {
       establishmentType: "ACCOMMODATION",
       ...baseEstablishment,
       ...baseApplicant,
+      accommodationType: "Resort",
       website: "not-a-url",
     })
     expect(result.success).toBe(false)
+  })
+
+  it("requires the accommodation type (Revision Report §18.2)", () => {
+    const result = establishmentApplicationSchema.safeParse({
+      establishmentType: "ACCOMMODATION",
+      ...baseEstablishment,
+      ...baseApplicant,
+    })
+    expect(result.success).toBe(false)
+    if (!result.success) expect(result.error.issues[0].message).toBe("Choose the accommodation type")
   })
 })
 
@@ -167,6 +179,7 @@ describe("establishmentApplicationSchema — shared validation", () => {
 describe("establishmentApplicationSchema — photos", () => {
   const app = {
     establishmentType: "ACCOMMODATION" as const,
+    accommodationType: "Inn",
     ...baseApplicant,
     ...baseEstablishment,
   }

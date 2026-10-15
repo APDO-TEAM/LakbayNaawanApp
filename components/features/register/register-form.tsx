@@ -29,6 +29,7 @@ import {
 } from "@/lib/validations/establishment-application.schema"
 import { uploadBusinessPermitAction, submitApplicationAction } from "@/app/(public)/register/actions"
 import { PhotoUploader } from "@/components/features/register/photo-uploader"
+import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 import { submitManagerApplicationAction } from "@/app/manager/establishments/actions"
 import type { ApplicationEstablishmentType } from "@prisma/client"
 
@@ -80,6 +81,8 @@ interface EstablishmentApplicationFormValues {
   specialties?: string
   notes?: string
   menuPhotoUrls: string[]
+  // Accommodation-only
+  accommodationType?: string
   // Shared by Destination + Dining + Accommodation, but not by every type at once
   openingTime?: string
   closingTime?: string
@@ -582,6 +585,16 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       {/* Type-specific: Accommodation */}
       {establishmentType === "ACCOMMODATION" && (
         <>
+          <Section title="Accommodation Type">
+            <div className="space-y-1.5">
+              <Label htmlFor="accommodationType">Type <span className="text-red-500">*</span></Label>
+              <select id="accommodationType" className="w-full h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm" {...register("accommodationType")}>
+                <option value="">Select a type…</option>
+                {ACCOMMODATION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+              {err("accommodationType") && <p className="text-xs text-red-600">{err("accommodationType")}</p>}
+            </div>
+          </Section>
           <Section title="Amenities">
             <ChipMultiSelect
               options={amenities}
@@ -745,6 +758,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       </Section>
 
       <LocationPickerModal
+        title="Pin the Exact Location"
         open={mapPickerOpen}
         onClose={() => setMapPickerOpen(false)}
         initialLat={lat}

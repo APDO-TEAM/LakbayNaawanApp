@@ -2,22 +2,45 @@ import { z } from "zod"
 
 export const ACCOMMODATION_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const
 
+// Stored values are unchanged; the labels follow Revision Report §18.1
+// (Draft / Active / Inactive). Only "Active" (PUBLISHED) is public.
 export const ACCOMMODATION_STATUS_LABELS: Record<typeof ACCOMMODATION_STATUSES[number], string> = {
   DRAFT: "Draft",
-  PUBLISHED: "Published",
-  ARCHIVED: "Archived",
+  PUBLISHED: "Active",
+  ARCHIVED: "Inactive",
 }
+
+export const ACCOMMODATION_TYPES = [
+  "Resort",
+  "Beach Resort",
+  "Hotel",
+  "Inn",
+  "Lodge",
+  "Guesthouse",
+  "Pension House",
+  "Homestay",
+  "Transient House",
+] as const
+
+export const ROOM_BED_TYPES = ["Single", "Double", "Queen", "King", "Twin", "Bunk", "Mixed"] as const
+
+const timeOrEmpty = z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a valid time")]).optional().nullable()
 
 // Plain object (not refined) so `.partial()` can be used on it for update
 // payloads — see the dining schema for why this split matters with Zod v4.
 export const accommodationBaseSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(120, "Name is too long"),
+  // Generated from the name when omitted (Revision Report §18.1).
   slug: z
     .string()
     .min(2, "Slug must be at least 2 characters")
     .max(120)
-    .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens"),
+    .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens")
+    .optional(),
   shortDesc: z.string().min(2, "Short description is required").max(280, "Short description is too long (max 280 characters)"),
+  accommodationType: z.union([z.literal(""), z.enum(ACCOMMODATION_TYPES)]).optional().nullable(),
+  checkInTime: timeOrEmpty,
+  checkOutTime: timeOrEmpty,
   description: z.string().min(2, "Description is required"),
   address: z.string().min(2, "Address is required"),
   barangay: z.string().optional().nullable(),
@@ -55,6 +78,10 @@ export const roomTypeSchema = z.object({
   capacity: z.number().int().min(1, "Capacity must be at least 1").default(2),
   pricePerNight: z.number().min(0, "Price can't be negative"),
   isAvailable: z.boolean().default(true),
+  bedCount: z.number().int().min(1, "At least 1 bed").max(20).optional().nullable(),
+  bedType: z.union([z.literal(""), z.enum(ROOM_BED_TYPES)]).optional().nullable(),
+  amenities: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  imageUrls: z.array(z.string().url()).max(12).default([]),
 })
 
 export type RoomTypeInput = z.infer<typeof roomTypeSchema>

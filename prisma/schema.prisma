@@ -722,6 +722,11 @@ model Accommodation {
   coverImage    String?
   status        AccommodationStatus  @default(DRAFT)
   featured      Boolean              @default(false)
+  // Resort / Inn / Lodge / Guesthouse … (see ACCOMMODATION_TYPES)
+  accommodationType String?
+  // "HH:mm", 24-hour
+  checkInTime   String?
+  checkOutTime  String?
   contactPhone  String?
   contactEmail  String?
   website       String?
@@ -785,7 +790,14 @@ model RoomType {
   description     String?
   capacity        Int           @default(2)
   pricePerNight   Float
+  // Shown as Active/Inactive in the UI (Revision Report §18.10).
   isAvailable     Boolean       @default(true)
+  bedCount        Int?
+  // e.g. "Queen", "Double", "Twin" (see ROOM_BED_TYPES)
+  bedType         String?
+  // Room-level amenities, e.g. "Air Conditioning", "Private Bathroom"
+  amenities       String[]      @default([])
+  imageUrls       String[]      @default([])
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 }
@@ -825,6 +837,8 @@ model EstablishmentApplication {
   // Public image-bucket URLs uploaded by the applicant; copied to the
   // created listing's gallery (first one becomes the cover) on approval.
   photoUrls         String[]                     @default([])
+  // Accommodation applications only.
+  accommodationType String?
   // Dining only — menu photos, copied as MENU-type dining images.
   menuPhotoUrls     String[]                     @default([])
   status            ApplicationStatus            @default(PENDING)

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 
 export const APPLICATION_ESTABLISHMENT_TYPES = ["DESTINATION", "DINING", "ACCOMMODATION"] as const
 
@@ -109,6 +110,7 @@ const diningApplicationBaseSchema = z.object({
 export const accommodationApplicationSchema = z.object({
   establishmentType: z.literal("ACCOMMODATION"),
   ...baseApplicationFields,
+  accommodationType: z.enum(ACCOMMODATION_TYPES, { message: "Choose the accommodation type" }),
   amenityIds: z.array(z.string()).default([]),
   contactEmail: emailOrEmpty,
   website: urlOrEmpty,

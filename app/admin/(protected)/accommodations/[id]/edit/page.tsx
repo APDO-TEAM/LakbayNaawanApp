@@ -10,6 +10,7 @@ import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
 import { AccommodationForm } from "@/components/features/admin/accommodations/accommodation-form"
 import { AccommodationImageManager } from "@/components/features/admin/accommodations/accommodation-image-manager"
 import { RoomTypeManager } from "@/components/features/admin/accommodations/room-type-manager"
+import type { AccommodationInput } from "@/lib/validations/accommodation.schema"
 import type { AccommodationStatus } from "@prisma/client"
 
 type AccommodationAmenityItem = NonNullable<Awaited<ReturnType<typeof getAccommodationById>>>["amenities"][number]
@@ -52,6 +53,9 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
     googleMapsUrl: accommodation.googleMapsUrl ?? undefined,
     amenityIds: accommodation.amenities.map((a: AccommodationAmenityItem) => a.id),
     managerId: accommodation.managerId ?? undefined,
+    accommodationType: (accommodation.accommodationType ?? "") as AccommodationInput["accommodationType"],
+    checkInTime: accommodation.checkInTime ?? "",
+    checkOutTime: accommodation.checkOutTime ?? "",
   }
 
   return (
