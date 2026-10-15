@@ -24,6 +24,8 @@ import {
   UtensilsCrossed,
 } from "lucide-react"
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
+import { getOfferingsForSpot } from "@/lib/services/activity-offerings.service"
+import { ActivitiesOffered } from "@/components/features/destinations/activities-offered"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-schedule.service"
 import { Badge } from "@/components/ui/badge"
@@ -37,7 +39,6 @@ import type { TouristSpotCard } from "@/types"
 
 type SpotDetail = NonNullable<Awaited<ReturnType<typeof getSpotBySlug>>>
 type SpotAmenityItem = SpotDetail["amenities"][number]
-type SpotActivityItem = SpotDetail["activities"][number]
 type SpotFareRateItem = SpotDetail["fareRates"][number]
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
 type SpotImageItem = SpotDetail["images"][number]
@@ -99,7 +100,10 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
-  const feeSchedules = await getActiveFeeSchedules(spot.id)
+  const [feeSchedules, offerings] = await Promise.all([
+    getActiveFeeSchedules(spot.id),
+    getOfferingsForSpot(spot.id, { activeOnly: true }),
+  ])
 
   // Get approved reviews for this specific spot
   const rawReviews = await getFeedback({ spotId: spot.id, page: 1, pageSize: 12 })
@@ -271,9 +275,9 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </div>
             )}
 
-            {/* Amenities + Activities side by side */}
-            {(spot.amenities.length > 0 || spot.activities.length > 0) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Amenities */}
+            {spot.amenities.length > 0 && (
+              <div className="grid grid-cols-1 gap-4">
                 {spot.amenities.length > 0 && (
                   <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                     <h2 className="text-base font-semibold text-stone-900 mb-4">Amenities</h2>
@@ -290,24 +294,19 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                     </div>
                   </div>
                 )}
-                {spot.activities.length > 0 && (
-                  <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                    <h2 className="text-base font-semibold text-stone-900 mb-4">Activities</h2>
-                    <div className="flex flex-wrap gap-2">
-                      {spot.activities.map((a: SpotActivityItem) => (
-                        <Badge
-                          key={a.id}
-                          variant="outline"
-                          className="rounded-full px-3 py-1.5 text-sm bg-emerald-50 text-emerald-700 border-emerald-200"
-                        >
-                          {a.name}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
+
+            {/* Activities Offered — each opens an Activity Details panel */}
+            <ActivitiesOffered
+              spotName={spot.name}
+              offerings={offerings.map((o) => ({
+                id: o.id,
+                photoUrl: o.photoUrl,
+                description: o.description,
+                activity: { name: o.activity.name, slug: o.activity.slug, icon: o.activity.icon, coverImage: o.activity.coverImage, description: null },
+              }))}
+            />
 
             {/* Where to Eat */}
             {spot.diningOptions.filter((d: SpotDiningItem) => d.availability === "AVAILABLE").length > 0 && (

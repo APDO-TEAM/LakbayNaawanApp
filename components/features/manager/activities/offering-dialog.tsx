@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { activityIcon } from "@/lib/constants/activity-icons"
+import { ActivityIcon } from "@/components/shared/activity-icon"
 import { addOfferingAction, updateOfferingAction, uploadOfferingPhotoAction } from "@/app/manager/activities/actions"
 
 export interface OfficialActivity {
@@ -92,12 +92,11 @@ export function OfferingDialog({ open, onClose, spotId, spotName, available, edi
               ) : (
                 <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Official activity">
                   {available.map((a) => {
-                    const Icon = activityIcon(a.icon)
                     return (
                       <button key={a.id} type="button" role="radio" aria-checked={activityId === a.id} onClick={() => setActivityId(a.id)}
                         className={cn("flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-sm transition-colors",
                           activityId === a.id ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-stone-200 hover:border-emerald-200")}>
-                        <Icon className="h-4 w-4 shrink-0" />{a.name}
+                        <ActivityIcon icon={a.icon} className="h-4 w-4 shrink-0" />{a.name}
                       </button>
                     )
                   })}

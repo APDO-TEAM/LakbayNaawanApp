@@ -539,3 +539,33 @@ test("#20 manager Activities Offered: pick official activity, own photo, edit, r
   await page.getByRole("heading", { name: /Offered At/ }).scrollIntoViewIfNeeded()
   await shot(page, "20-c-admin-offered-at")
 })
+
+test("#21 public activities: spot counts, spots per activity, destination activity details", async ({ page }) => {
+  await page.goto(`${BASE}/activities`)
+  const swimming = page.locator("div.rounded-2xl", { has: page.getByRole("heading", { name: "Swimming", exact: true }) })
+  await expect(swimming.getByText(/\d+ tourist spots?/)).toBeVisible()
+  await expect(swimming.getByText(/BEAT Naawan Resort/)).toBeVisible()
+  // Activities no destination offers yet aren't listed
+  await expect(page.getByRole("heading", { name: "Trekking", exact: true })).toHaveCount(0)
+  await expect(page.getByText(/\d+ activit(y|ies) to try while you're in Naawan/)).toBeVisible()
+  await shot(page, "21-a-activities-page")
+
+  await swimming.getByRole("link", { name: "View Tourist Spots" }).click()
+  await expect(page.getByRole("heading", { name: /Where to go swimming in Naawan/ })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "BEAT Naawan Resort" })).toBeVisible()
+  await shot(page, "21-b-spots-offering-swimming")
+
+  const beat = page.locator("div.rounded-2xl", { has: page.getByRole("heading", { name: "BEAT Naawan Resort" }) })
+  await beat.getByRole("link", { name: "View Destination" }).click()
+  await expect(page.getByRole("heading", { name: "Activities Offered" })).toBeVisible()
+  await page.getByRole("heading", { name: "Activities Offered" }).scrollIntoViewIfNeeded()
+  await shot(page, "21-c-destination-activities-offered")
+
+  await page.getByRole("button", { name: "Swimming details" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("Enjoy the resort's swimming pools and water attractions.")).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "21-d-activity-details-modal")
+  await dialog.getByRole("link", { name: /View other tourist spots offering Swimming/ }).click()
+  await expect(page).toHaveURL(/\/activities\/swimming$/)
+})

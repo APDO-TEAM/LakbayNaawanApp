@@ -81,3 +81,37 @@ export async function syncActivitySpots(activityId: string) {
   const spots = await prisma.activityOffering.findMany({ where: { activityId }, select: { spotId: true } })
   for (const { spotId } of spots) await syncSpotActivities(spotId)
 }
+
+// ─── Public (Revision Report §17.5–17.7) ─────────────────────────────────────
+
+const PUBLIC_OFFERING_WHERE = { isActive: true, spot: { status: "PUBLISHED" as const } }
+
+/** Active activities that at least one published destination currently offers. */
+export async function getPublicActivitiesWithSpots() {
+  const activities = await prisma.activity.findMany({
+    where: { isActive: true, offerings: { some: PUBLIC_OFFERING_WHERE } },
+    select: {
+      id: true, name: true, slug: true, icon: true, description: true, coverImage: true,
+      offerings: {
+        where: PUBLIC_OFFERING_WHERE,
+        select: { spot: { select: { name: true } } },
+        orderBy: { spot: { name: "asc" } },
+      },
+    },
+    orderBy: { name: "asc" },
+  })
+  return activities.map(({ offerings, ...a }) => ({
+    ...a,
+    spotCount: offerings.length,
+    spotNames: offerings.map((o) => o.spot.name),
+  }))
+}
+
+/** Every published destination offering this activity, with that place's own photo/description. */
+export async function getPublicOfferingsForActivity(activityId: string) {
+  return prisma.activityOffering.findMany({
+    where: { activityId, ...PUBLIC_OFFERING_WHERE },
+    select: OFFERING_SELECT,
+    orderBy: { spot: { name: "asc" } },
+  })
+}
