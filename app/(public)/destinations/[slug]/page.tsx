@@ -303,6 +303,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
             {/* Activities Offered — each opens an Activity Details panel */}
             <ActivitiesOffered
               spotName={spot.name}
+              spotSlug={spot.slug}
               offerings={offerings.map((o) => ({
                 id: o.id,
                 photoUrl: o.photoUrls[0] ?? o.photoUrl,

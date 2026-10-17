@@ -136,3 +136,21 @@ export async function getPublicOfferingsForActivity(activityId: string) {
     orderBy: { spot: { name: "asc" } },
   })
 }
+
+/** One activity at one published destination — the "Swimming at BEAT Naawan Resort" page (Revision Report v2 §5.3). */
+export async function getPublicOfferingDetail(activitySlug: string, spotSlug: string) {
+  return prisma.activityOffering.findFirst({
+    where: { activity: { slug: activitySlug, isActive: true }, spot: { slug: spotSlug, status: "PUBLISHED" }, isActive: true },
+    select: {
+      id: true, photoUrl: true, photoUrls: true, description: true, whatToExpect: true, suitableFor: true,
+      bestTimeToVisit: true, whatToBring: true, accessInfo: true, safetyReminders: true,
+      activity: { select: { id: true, name: true, slug: true, icon: true, description: true, coverImage: true } },
+      spot: {
+        select: {
+          id: true, name: true, slug: true, address: true, barangay: true, lat: true, lng: true, shortDesc: true,
+          coverImage: true, contactPhone: true, facebookUrl: true, googleMapsUrl: true,
+        },
+      },
+    },
+  })
+}
