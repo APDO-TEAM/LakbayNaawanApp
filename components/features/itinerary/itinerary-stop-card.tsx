@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { MapPin, Clock } from "lucide-react"
@@ -14,9 +15,11 @@ interface ItineraryStopCardProps {
   stop: GeneratedStop
   stopNumber: number
   departureTime: string
+  /** Draft edit controls (Change Destination, more options), shown under the fee. */
+  actions?: ReactNode
 }
 
-export function ItineraryStopCard({ stop, departureTime }: ItineraryStopCardProps) {
+export function ItineraryStopCard({ stop, departureTime, actions }: ItineraryStopCardProps) {
   const { spot } = stop
 
   return (
@@ -53,7 +56,7 @@ export function ItineraryStopCard({ stop, departureTime }: ItineraryStopCardProp
             </span>
           )}
           <h4 className="font-bold text-stone-900 text-sm leading-tight">
-            <Link href={`/destinations/${spot.slug}`} className="hover:text-violet-700 transition-colors">
+            <Link href={`/destinations/${spot.slug}`} className="hover:text-emerald-700 transition-colors">
               {spot.name}
             </Link>
           </h4>
@@ -76,11 +79,14 @@ export function ItineraryStopCard({ stop, departureTime }: ItineraryStopCardProp
         </div>
 
         {/* Entrance fee */}
-        <div className="shrink-0 text-right pt-0.5">
-          <p className="text-[10px] text-stone-400 font-medium uppercase tracking-wide">Entrance Fee</p>
-          <p className={`text-sm font-bold mt-0.5 ${stop.entranceCost === 0 ? "text-emerald-600" : "text-orange-600"}`}>
-            {stop.entranceCost === 0 ? "FREE" : formatCurrency(stop.entranceCost)}
-          </p>
+        <div className="shrink-0 flex flex-col items-end gap-2 pt-0.5">
+          <div className="text-right">
+            <p className="text-[10px] text-stone-400 font-medium uppercase tracking-wide">Entrance Fee</p>
+            <p className={`text-sm font-bold mt-0.5 ${stop.entranceCost === 0 ? "text-emerald-600" : "text-orange-600"}`}>
+              {stop.entranceCost === 0 ? "FREE" : formatCurrency(stop.entranceCost)}
+            </p>
+          </div>
+          {actions && <div className="flex items-center gap-1">{actions}</div>}
         </div>
       </div>
     </div>

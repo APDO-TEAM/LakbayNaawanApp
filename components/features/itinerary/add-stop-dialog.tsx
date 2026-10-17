@@ -26,9 +26,11 @@ interface AddStopDialogProps {
   excludeSpotIds: string[]
   onClose: () => void
   onSelect: (spotId: string) => void
+  /** Set when swapping out an existing stop ("Change Destination") instead of adding one. */
+  replacing?: string
 }
 
-export function AddStopDialog({ open, dayNumber, excludeSpotIds, onClose, onSelect }: AddStopDialogProps) {
+export function AddStopDialog({ open, dayNumber, excludeSpotIds, onClose, onSelect, replacing }: AddStopDialogProps) {
   const [spots, setSpots] = useState<AddableSpot[] | null>(null)
   const [search, setSearch] = useState("")
 
@@ -56,7 +58,8 @@ export function AddStopDialog({ open, dayNumber, excludeSpotIds, onClose, onSele
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
       <DialogContent className="sm:max-w-md max-h-[80vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>Add a Destination — Day {dayNumber}</DialogTitle>
+          <DialogTitle>{replacing ? `Change Destination — Day ${dayNumber}` : `Add a Destination — Day ${dayNumber}`}</DialogTitle>
+          {replacing && <p className="text-sm text-stone-500">Pick a place to visit instead of <span className="font-semibold text-stone-700">{replacing}</span>. Times and costs update automatically.</p>}
         </DialogHeader>
 
         <div className="relative shrink-0">
@@ -84,7 +87,7 @@ export function AddStopDialog({ open, dayNumber, excludeSpotIds, onClose, onSele
                 key={spot.id}
                 type="button"
                 onClick={() => onSelect(spot.id)}
-                className="w-full flex items-center gap-3 rounded-xl border border-stone-200 p-2.5 text-left hover:border-violet-300 hover:bg-violet-50/50 transition-colors"
+                className="w-full flex items-center gap-3 rounded-xl border border-stone-200 p-2.5 text-left hover:border-emerald-300 hover:bg-emerald-50/50 transition-colors"
               >
                 <div className="relative h-12 w-12 shrink-0 rounded-lg overflow-hidden bg-stone-100">
                   {spot.coverImage ? (

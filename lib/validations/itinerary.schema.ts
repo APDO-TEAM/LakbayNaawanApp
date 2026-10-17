@@ -73,6 +73,8 @@ export const recalculateItinerarySchema = z.object({
         selectedActivityIds: z.array(z.string().min(1)).max(50).default([]),
         // The tip already shown for this stop, kept across edits.
         notes: z.string().max(2000).optional(),
+        // Arrival time the tourist set with "Edit Time" (24h "HH:MM"); later entries cascade from it.
+        arrivalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a valid time").optional(),
       })
     )
     .min(1, "At least one destination is required"),

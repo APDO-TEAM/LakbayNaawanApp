@@ -134,7 +134,8 @@ export interface DayPlanInput {
  * Lays one day out in order — [checkout] [breakfast] stop… [lunch after the
  * mid-day stop] …stop [dinner] [check-in] — and cascades estimated times
  * through every entry, so a longer stop (e.g. more activities) pushes back
- * everything after it.
+ * everything after it. A stop whose time the tourist set ("Edit Time") keeps
+ * that time, and the entries after it cascade from there.
  */
 export function buildDayTimeline(plan: DayPlanInput): GeneratedDay {
   const timeline: TimelineEntry[] = []
@@ -166,7 +167,8 @@ export function buildDayTimeline(plan: DayPlanInput): GeneratedDay {
 
   const lunchIdx = lunchAfterStopIndex(plan.stops.length)
   plan.stops.forEach((stop, idx) => {
-    if (idx === 0) cursor = laterOf(cursor, FIRST_STOP_EARLIEST_TIME)
+    if (stop.fixedArrivalTime) cursor = stop.fixedArrivalTime
+    else if (idx === 0) cursor = laterOf(cursor, FIRST_STOP_EARLIEST_TIME)
     push({
       type: "STOP",
       stop: {

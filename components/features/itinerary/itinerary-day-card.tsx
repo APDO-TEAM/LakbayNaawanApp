@@ -1,11 +1,11 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import Link from "next/link"
+import type { LucideIcon } from "lucide-react"
 import {
   MapPin, Clock, Navigation, Car, CheckCircle2, ChevronDown, Home, Plus, X,
-  ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogIn, LogOut, RefreshCw,
-  Plane, ExternalLink,
+  ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogIn, LogOut,   Plane, ExternalLink, MoreVertical, CalendarDays, Hotel,
 } from "lucide-react"
 import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type {
@@ -28,6 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
@@ -45,6 +46,9 @@ export interface CottageState {
 export interface EditState {
   onRemoveStop: (spotId: string) => void
   onMoveStop: (spotId: string, direction: -1 | 1) => void
+  onChangeDestinationClick: (stop: GeneratedStop) => void
+  /** "HH:MM" (24h) sets the arrival time; null goes back to the estimate. */
+  onChangeTime: (spotId: string, arrivalTime: string | null) => void
   onAddStopClick: (dayNumber: number) => void
   onToggleActivity: (spotId: string, activityId: string, checked: boolean) => void
   onChangeMeal: (dayNumber: number, meal: MealType, diningId: string) => void
@@ -78,14 +82,18 @@ function addMinutesToTime12(time12: string, minutes: number): string {
   return `${h12}:${String(nm).padStart(2, "0")} ${suffix}`
 }
 
-function getDayThemeLabel(stops: GeneratedStop[]): string {
-  if (stops.length === 0) return ""
-  const counts: Record<string, number> = {}
-  for (const s of stops) {
-    const name = s.spot.category?.name
-    if (name) counts[name] = (counts[name] ?? 0) + 1
-  }
-  return Object.entries(counts).sort(([, a], [, b]) => b - a)[0]?.[0] ?? ""
+/** The trip's selected theme — every day carries it (no per-day category label, Revision Report v2 §2). */
+export interface DayTheme {
+  label: string
+  icon: LucideIcon
+}
+
+function to24h(time12: string): string {
+  const m = time12.match(/(\d+):(\d+)\s*(AM|PM)/i)
+  if (!m) return "08:00"
+  let h = parseInt(m[1]) % 12
+  if (m[3].toUpperCase() === "PM") h += 12
+  return `${String(h).padStart(2, "0")}:${m[2]}`
 }
 
 function getDayDate(date: string | null, dayNumber: number): string {
@@ -134,16 +142,16 @@ const MEAL_STYLES: Record<MealType, { circle: string; badge: string; card: strin
 
 interface DayTabsProps {
   totalDays: number
-  stopsByDay: Record<number, GeneratedStop[]>
+  date: string | null
   selectedDay: number
   onSelect: (day: number) => void
 }
 
-export function DayTabs({ totalDays, stopsByDay, selectedDay, onSelect }: DayTabsProps) {
+export function DayTabs({ totalDays, date, selectedDay, onSelect }: DayTabsProps) {
   return (
     <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
       {Array.from({ length: totalDays }, (_, i) => i + 1).map((day) => {
-        const themeLabel = getDayThemeLabel(stopsByDay[day] ?? [])
+        const dateLabel = date ? getDayDate(date, day) : ""
         const active = day === selectedDay
         return (
           <button
@@ -153,16 +161,16 @@ export function DayTabs({ totalDays, stopsByDay, selectedDay, onSelect }: DayTab
             className={cn(
               "flex flex-col items-start gap-0 rounded-xl px-4 py-2.5 whitespace-nowrap transition-all shrink-0",
               active
-                ? "bg-violet-600 text-white shadow-sm"
-                : "border border-stone-200 bg-white text-stone-600 hover:border-violet-300 hover:text-violet-700"
+                ? "bg-emerald-700 text-white shadow-sm"
+                : "border border-stone-200 bg-white text-stone-600 hover:border-emerald-300 hover:text-emerald-700"
             )}
           >
             <span className={cn("text-xs font-bold", active ? "text-white" : "text-stone-800")}>
               Day {day}
             </span>
-            {themeLabel && (
-              <span className={cn("text-[10px] leading-tight", active ? "text-violet-200" : "text-stone-400")}>
-                {themeLabel}
+            {dateLabel && (
+              <span className={cn("text-[10px] leading-tight", active ? "text-emerald-100" : "text-stone-400")}>
+                {dateLabel}
               </span>
             )}
           </button>
@@ -178,12 +186,12 @@ interface CollapsedDayRowProps {
   day: GeneratedDay
   groupSize: number
   date: string | null
+  theme?: DayTheme
   onClick: () => void
 }
 
-function CollapsedDayRow({ day, groupSize, date, onClick }: CollapsedDayRowProps) {
+function CollapsedDayRow({ day, groupSize, date, theme, onClick }: CollapsedDayRowProps) {
   const { stops, totalDist, totalTravel } = dayStats(day)
-  const themeLabel = getDayThemeLabel(stops)
   const dateStr = getDayDate(date, day.dayNumber)
   const total = dayCost(day, groupSize)
 
@@ -191,16 +199,14 @@ function CollapsedDayRow({ day, groupSize, date, onClick }: CollapsedDayRowProps
     <button
       type="button"
       onClick={onClick}
-      className="w-full flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-5 py-4 hover:border-violet-300 hover:bg-violet-50/50 transition-all text-left group"
+      className="w-full flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-5 py-4 hover:border-emerald-300 hover:bg-emerald-50/50 transition-all text-left group"
     >
       <div className="flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-stone-100 text-stone-700 text-sm font-bold shrink-0 group-hover:bg-violet-100 group-hover:text-violet-700 transition-colors">
-          {day.dayNumber}
-        </div>
+        <span className="rounded-xl bg-stone-100 px-3 py-1.5 text-sm font-bold text-stone-700 shrink-0 group-hover:bg-emerald-100 group-hover:text-emerald-800 transition-colors">
+          Day {day.dayNumber}
+        </span>
         <div>
-          <p className="font-semibold text-stone-900 text-sm">
-            Day {day.dayNumber}{themeLabel ? ` – ${themeLabel}` : ""}
-          </p>
+          {theme && <p className="font-semibold text-stone-900 text-sm">{theme.label}</p>}
           <p className="text-xs text-stone-400">{dateStr}</p>
         </div>
       </div>
@@ -218,7 +224,7 @@ function CollapsedDayRow({ day, groupSize, date, onClick }: CollapsedDayRowProps
           ~{totalTravel} min
         </span>
         <span className="font-bold text-stone-700">{formatCurrency(total)}</span>
-        <ChevronDown className="h-4 w-4 text-stone-400 group-hover:text-violet-500 transition-colors" />
+        <ChevronDown className="h-4 w-4 text-stone-400 group-hover:text-emerald-600 transition-colors" />
       </div>
     </button>
   )
@@ -229,21 +235,25 @@ function CollapsedDayRow({ day, groupSize, date, onClick }: CollapsedDayRowProps
 function TimelineRow({
   time,
   subLabel,
+  timeControl,
   marker,
   isLast,
   children,
 }: {
   time: string
   subLabel?: ReactNode
+  /** Draft-only "Edit Time" control shown under the time. */
+  timeControl?: ReactNode
   marker: ReactNode
   isLast: boolean
   children: ReactNode
 }) {
   return (
     <div className="flex gap-3">
-      <div className="w-16 shrink-0 text-right pt-1">
+      <div className="w-[5.5rem] shrink-0 text-right pt-1">
         <p className="text-xs font-bold text-stone-700">{time}</p>
         {subLabel && <div className="text-[10px] text-stone-400 leading-tight mt-0.5">{subLabel}</div>}
+        {timeControl && <div className="mt-1.5 flex justify-end">{timeControl}</div>}
       </div>
       <div className="flex flex-col items-center shrink-0 w-9">
         {marker}
@@ -254,10 +264,65 @@ function TimelineRow({
   )
 }
 
+// ─── Edit controls (draft only) ───────────────────────────────────────────────
+
+const CHANGE_BUTTON =
+  "print-hidden inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-40 disabled:pointer-events-none transition-colors shrink-0"
+
+function EditTimeButton({ stop, disabled, onSave }: { stop: GeneratedStop; disabled: boolean; onSave: (time: string | null) => void }) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(() => to24h(stop.estimatedArrivalTime))
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setValue(to24h(stop.estimatedArrivalTime)) }}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`Edit time for ${stop.spot.name}`}
+          className="print-hidden inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 disabled:pointer-events-none"
+        >
+          <Clock className="h-3 w-3" />
+          Edit Time
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 space-y-3">
+        <div>
+          <label htmlFor={`time-${stop.spot.id}`} className="text-xs font-semibold text-stone-700">Arrival time at {stop.spot.name}</label>
+          <input
+            id={`time-${stop.spot.id}`}
+            type="time"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          />
+          <p className="mt-1 text-[11px] text-stone-500">Everything after this stop moves with it.</p>
+        </div>
+        <div className="flex gap-2">
+          {stop.fixedArrivalTime && (
+            <button type="button" onClick={() => { setOpen(false); onSave(null) }} className="flex-1 rounded-lg border border-stone-200 px-2 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-50">
+              Use suggested
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!/^\d{2}:\d{2}$/.test(value)}
+            onClick={() => { setOpen(false); onSave(value) }}
+            className="flex-1 rounded-lg bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
+          >
+            Save Time
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 // ─── "Change" picker shared by meal and stay rows ─────────────────────────────
 
 function ChangePicker<T>({
   label,
+  buttonLabel,
+  icon: Icon,
   options,
   currentKey,
   getKey,
@@ -266,6 +331,8 @@ function ChangePicker<T>({
   disabled,
 }: {
   label: string
+  buttonLabel: string
+  icon: LucideIcon
   options: T[]
   currentKey: string | null
   getKey: (o: T) => string | null
@@ -284,10 +351,10 @@ function ChangePicker<T>({
         <button
           type="button"
           disabled={disabled}
-          className="print-hidden inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 hover:border-violet-300 hover:text-violet-700 disabled:opacity-40 disabled:pointer-events-none transition-colors shrink-0"
+          className={CHANGE_BUTTON}
         >
-          <RefreshCw className="h-3 w-3" />
-          Change
+          <Icon className="h-3.5 w-3.5" />
+          {buttonLabel}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto w-72">
@@ -513,43 +580,45 @@ interface ExpandedDayProps {
   date: string | null
   startingLocation?: string
   originTravelGuide?: OriginTravelGuide | null
+  theme?: DayTheme
   onCollapse: () => void
   cottageState?: CottageState
   editState?: EditState
 }
 
-function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide, onCollapse, cottageState, editState }: ExpandedDayProps) {
+function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide, theme, onCollapse, cottageState, editState }: ExpandedDayProps) {
   const { dayNumber, timeline } = day
   const { stops, totalDist, totalTravel, totalEntrance, totalActivities } = dayStats(day)
-  const themeLabel = getDayThemeLabel(stops)
   const dateStr = getDayDate(date, dayNumber)
   const total = dayCost(day, groupSize)
   const disabled = editState?.isRecalculating ?? false
 
   return (
-    <div className="rounded-2xl border border-violet-200 bg-white overflow-hidden shadow-sm">
+    <div className="rounded-2xl border border-emerald-200 bg-white overflow-hidden shadow-sm">
       {/* Day header — click to collapse */}
       <button
         type="button"
         onClick={onCollapse}
-        className="w-full flex items-center justify-between px-5 py-4 border-b border-stone-100 hover:bg-stone-50 transition-colors text-left"
+        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-emerald-100 bg-emerald-50/60 hover:bg-emerald-50 transition-colors text-left flex-wrap"
       >
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white text-sm font-bold shrink-0">
-            {dayNumber}
-          </div>
-          <div>
-            <p className="font-bold text-stone-900">
-              DAY {dayNumber}{themeLabel ? ` – ${themeLabel}` : ""}
-            </p>
-            <p className="text-xs text-stone-500">{dateStr}</p>
-          </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="rounded-xl bg-emerald-800 px-4 py-2 text-base font-bold text-white shrink-0">Day {dayNumber}</span>
+          {date && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-emerald-100 px-2.5 py-1.5 text-xs font-medium text-stone-700">
+              <CalendarDays className="h-3.5 w-3.5 text-emerald-700" />{dateStr}
+            </span>
+          )}
+          {theme && (
+            <span className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+              <theme.icon className="h-5 w-5 text-emerald-700" />{theme.label}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-4 text-xs text-stone-500 flex-wrap justify-end">
-          <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{stops.length} Places</span>
+          <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{stops.length} Place{stops.length !== 1 ? "s" : ""}</span>
           <span className="hidden sm:flex items-center gap-1"><Navigation className="h-3 w-3" />{totalDist.toFixed(1)} km</span>
           <span className="hidden sm:flex items-center gap-1"><Clock className="h-3 w-3" />~{totalTravel} min</span>
-          <span className="font-semibold text-violet-700">{formatCurrency(total)}</span>
+          <span className="text-sm font-bold text-emerald-800">{formatCurrency(total)}</span>
           <ChevronDown className="h-4 w-4 text-stone-400 rotate-180" />
         </div>
       </button>
@@ -591,7 +660,7 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
               <div key={`stop-${stop.spot.id}`}>
                 {/* Travel leg into this stop */}
                 <div className="flex gap-3 mb-3">
-                  <div className="w-16 shrink-0" />
+                  <div className="w-[5.5rem] shrink-0" />
                   <div className="w-9 shrink-0 flex items-center justify-center">
                     <Car className="h-3.5 w-3.5 text-stone-400" />
                   </div>
@@ -614,7 +683,15 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
 
                 <TimelineRow
                   time={stop.estimatedArrivalTime}
-                  subLabel={formatDurationHrs(stop.estimatedDurationMinutes)}
+                  subLabel={stop.fixedArrivalTime ? "Your time" : formatDurationHrs(stop.estimatedDurationMinutes)}
+                  timeControl={editState && (
+                    <EditTimeButton
+                      key={stop.estimatedArrivalTime}
+                      stop={stop}
+                      disabled={disabled}
+                      onSave={(t) => editState.onChangeTime(stop.spot.id, t)}
+                    />
+                  )}
                   isLast={isLast}
                   marker={
                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-white text-sm font-bold shadow-md z-10">
@@ -623,42 +700,43 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
                   }
                 >
                   <div className="space-y-2">
-                    <div className="flex items-start gap-2">
-                      <div className="flex-1 min-w-0">
-                        <ItineraryStopCard stop={stop} stopNumber={stop.order} departureTime={departureTime} />
-                      </div>
-                      {editState && (
-                        <div className="flex flex-col gap-1 shrink-0 print-hidden">
-                          <button
-                            type="button"
-                            onClick={() => editState.onMoveStop(stop.spot.id, -1)}
-                            disabled={disabled || stopIdx === 0}
-                            className="flex h-6 w-6 items-center justify-center rounded-lg border border-stone-200 text-stone-500 hover:border-violet-300 hover:text-violet-600 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                            aria-label="Move earlier"
-                          >
-                            <ArrowUp className="h-3 w-3" />
+                    <ItineraryStopCard
+                      stop={stop}
+                      stopNumber={stop.order}
+                      departureTime={departureTime}
+                      actions={editState && (
+                        <>
+                          <button type="button" onClick={() => editState.onChangeDestinationClick(stop)} disabled={disabled} className={CHANGE_BUTTON}>
+                            <MapPin className="h-3.5 w-3.5" />
+                            Change Destination
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => editState.onMoveStop(stop.spot.id, 1)}
-                            disabled={disabled || stopIdx === stops.length - 1}
-                            className="flex h-6 w-6 items-center justify-center rounded-lg border border-stone-200 text-stone-500 hover:border-violet-300 hover:text-violet-600 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                            aria-label="Move later"
-                          >
-                            <ArrowDown className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => editState.onRemoveStop(stop.spot.id)}
-                            disabled={disabled}
-                            className="flex h-6 w-6 items-center justify-center rounded-lg border border-red-200 text-red-500 hover:bg-red-50 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                            aria-label="Remove destination"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                aria-label={`More options for ${stop.spot.name}`}
+                                className="print-hidden flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-40"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem disabled={stopIdx === 0} onClick={() => editState.onMoveStop(stop.spot.id, -1)}>
+                                <ArrowUp className="mr-2 h-4 w-4" />Move earlier
+                              </DropdownMenuItem>
+                              <DropdownMenuItem disabled={stopIdx === stops.length - 1} onClick={() => editState.onMoveStop(stop.spot.id, 1)}>
+                                <ArrowDown className="mr-2 h-4 w-4" />Move later
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => editState.onRemoveStop(stop.spot.id)}>
+                                <Trash2 className="mr-2 h-4 w-4" />Remove destination
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </>
                       )}
-                    </div>
+                    />
                     <StopActivities stop={stop} groupSize={groupSize} editState={editState} />
                     {cottageState && <StopCottage stop={stop} cottageState={cottageState} />}
                   </div>
@@ -709,6 +787,8 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
                     {editState && (
                       <ChangePicker
                         label={`Other ${entry.meal.toLowerCase()} options`}
+                        buttonLabel="Change Dining"
+                        icon={UtensilsCrossed}
                         options={editState.diningOptions[entry.meal] ?? []}
                         currentKey={d.diningId ?? null}
                         getKey={(o) => o.diningId ?? null}
@@ -775,6 +855,8 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
                   {editState && (
                     <ChangePicker
                       label={`Other places to stay (night ${night})`}
+                      buttonLabel="Change Accommodation"
+                      icon={Hotel}
                       options={editState.accommodationOptions}
                       currentKey={acc.id}
                       getKey={(o) => o.id}
@@ -799,7 +881,7 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
             type="button"
             onClick={() => editState.onAddStopClick(dayNumber)}
             disabled={disabled}
-            className="print-hidden w-full flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-stone-200 py-3 text-sm font-medium text-stone-500 hover:border-violet-300 hover:text-violet-600 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+            className="print-hidden w-full flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 py-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 disabled:pointer-events-none transition-colors"
           >
             <Plus className="h-4 w-4" />
             Add Destination to Day {dayNumber}
@@ -832,7 +914,7 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
           </div>
           <div className="mt-3 pt-3 border-t border-stone-200 flex items-center justify-between">
             <p className="text-xs text-stone-500">Est. Day Cost <span className="text-stone-400">(incl. fares, meals &amp; stay)</span></p>
-            <p className="text-sm font-bold text-violet-700">{formatCurrency(total)}</p>
+            <p className="text-sm font-bold text-emerald-800">{formatCurrency(total)}</p>
           </div>
         </div>
       </div>
@@ -848,6 +930,7 @@ interface ItineraryDayCardProps {
   date: string | null
   startingLocation?: string
   originTravelGuide?: OriginTravelGuide | null
+  theme?: DayTheme
   isExpanded: boolean
   onToggle: () => void
   cottageState?: CottageState
@@ -860,13 +943,14 @@ export function ItineraryDayCard({
   date,
   startingLocation,
   originTravelGuide,
+  theme,
   isExpanded,
   onToggle,
   cottageState,
   editState,
 }: ItineraryDayCardProps) {
   if (!isExpanded) {
-    return <CollapsedDayRow day={day} groupSize={groupSize} date={date} onClick={onToggle} />
+    return <CollapsedDayRow day={day} groupSize={groupSize} date={date} theme={theme} onClick={onToggle} />
   }
 
   return (
@@ -876,6 +960,7 @@ export function ItineraryDayCard({
       date={date}
       startingLocation={startingLocation}
       originTravelGuide={originTravelGuide}
+      theme={theme}
       onCollapse={onToggle}
       cottageState={cottageState}
       editState={editState}

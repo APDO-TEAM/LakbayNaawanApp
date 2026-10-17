@@ -58,6 +58,8 @@ interface GeneratedItineraryViewProps {
   onStartOver: () => void
   /** Lets the page around this view reflect the draft/finalized state. */
   onStatusChange?: (status: ItineraryStatus) => void
+  /** Back to the theme step to pick another theme (it asks to confirm before regenerating). */
+  onChangeTheme?: () => void
 }
 
 type ArrangementItem = {
@@ -66,6 +68,7 @@ type ArrangementItem = {
   order: number
   selectedActivityIds: string[]
   notes?: string
+  arrivalTime?: string
 }
 type MealSelection = { dayNumber: number; meal: MealType; diningId: string }
 type AccommodationSelection = { afterDayNumber: number; accommodationId: string }
@@ -82,12 +85,15 @@ export function GeneratedItineraryView({
   tripDetails,
   onStartOver,
   onStatusChange,
+  onChangeTheme,
 }: GeneratedItineraryViewProps) {
   const [isPending, startTransition] = useTransition()
   const [itinerary, setItinerary] = useState<GeneratedItinerary>({ ...initialItinerary, status: "DRAFT" })
   const [isRecalculating, startRecalculate] = useTransition()
   const [recalcError, setRecalcError] = useState<string | null>(null)
   const [addStopDay, setAddStopDay] = useState<number | null>(null)
+  const [changeStop, setChangeStop] = useState<GeneratedStop | null>(null)
+  const [finalizeOpen, setFinalizeOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const [itineraryName, setItineraryName] = useState("My Naawan Trip")
   const [saved, setSaved] = useState<{ id: string; shareToken: string } | null>(null)
@@ -136,6 +142,7 @@ export function GeneratedItineraryView({
       order: s.order,
       selectedActivityIds: s.selectedActivityIds,
       notes: s.notes ?? undefined,
+      arrivalTime: s.fixedArrivalTime ?? undefined,
     }))
   }
   function currentMealSelections(): MealSelection[] {
@@ -191,8 +198,27 @@ export function GeneratedItineraryView({
     ;[sameDay[idx], sameDay[targetIdx]] = [sameDay[targetIdx], sameDay[idx]]
 
     const reordered = arrangement.filter((s) => s.dayNumber !== dayNumber)
-    sameDay.forEach((s, i) => reordered.push({ ...s, order: i + 1 }))
+    // A set time belongs to a slot in the day, so the two swapped stops go back to estimated times.
+    const moved = new Set([sameDay[idx].spotId, sameDay[targetIdx].spotId])
+    sameDay.forEach((s, i) => reordered.push({ ...s, order: i + 1, arrivalTime: moved.has(s.spotId) ? undefined : s.arrivalTime }))
     recalculate({ arrangement: reordered })
+  }
+
+  // "Change Destination": the new place takes the old one's slot (day, order, set time).
+  function handleChangeDestination(oldSpotId: string, newSpotId: string) {
+    setChangeStop(null)
+    recalculate({
+      arrangement: currentArrangement().map((s) =>
+        s.spotId === oldSpotId ? { ...s, spotId: newSpotId, selectedActivityIds: [], notes: undefined } : s
+      ),
+    })
+  }
+
+  // "Edit Time": null goes back to the estimated time.
+  function handleChangeTime(spotId: string, arrivalTime: string | null) {
+    recalculate({
+      arrangement: currentArrangement().map((s) => (s.spotId === spotId ? { ...s, arrivalTime: arrivalTime ?? undefined } : s)),
+    })
   }
 
   function handleAddStop(spotId: string) {
@@ -244,6 +270,8 @@ export function GeneratedItineraryView({
     ? {
         onRemoveStop: handleRemoveStop,
         onMoveStop: handleMoveStop,
+        onChangeDestinationClick: (stop) => setChangeStop(stop),
+        onChangeTime: handleChangeTime,
         onAddStopClick: (day) => setAddStopDay(day),
         onToggleActivity: handleToggleActivity,
         onChangeMeal: handleChangeMeal,
@@ -261,6 +289,7 @@ export function GeneratedItineraryView({
     onStatusChange?.(status)
   }
   function handleFinalize() {
+    setFinalizeOpen(false)
     setShowAdjustHint(false)
     setStatus("FINAL")
     window.scrollTo({ top: 0, behavior: "smooth" })
@@ -488,7 +517,7 @@ export function GeneratedItineraryView({
   const finalizeButton = (
     <Button
       size="sm"
-      onClick={handleFinalize}
+      onClick={() => setFinalizeOpen(true)}
       disabled={isRecalculating}
       className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2 font-semibold"
     >
@@ -575,15 +604,24 @@ export function GeneratedItineraryView({
         </div>
       </div>
 
-      {/* ── Draft explainer ─────────────────────────────────────── */}
-      {isDraft && (
-        <div className="print-hidden mb-6 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <Pencil className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
-          <p className="text-xs text-amber-800 leading-relaxed">
-            <span className="font-bold">This is a draft.</span> Tick the activities you want at each destination, change a
-            restaurant or place to stay, and add, remove, or reorder destinations — times and costs update as you go.
-            When it looks right, click <span className="font-semibold">Finalize Itinerary</span> to save, print, or download it.
-          </p>
+      {/* ── Selected theme — the one theme every day follows ───── */}
+      {themeConfig && (
+        <div className="print-hidden mb-5 flex items-center gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 flex-wrap">
+          <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", themeConfig.iconBg)}>
+            <themeConfig.icon className="h-6 w-6" style={{ color: themeConfig.color }} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-bold text-stone-900">
+              Selected Theme: <span className="text-emerald-700">{themeConfig.label}</span>
+            </p>
+            <p className="text-xs text-stone-500">{themeConfig.desc}</p>
+          </div>
+          {isDraft && onChangeTheme && (
+            <Button variant="outline" size="sm" className="rounded-xl gap-1.5 bg-white" onClick={onChangeTheme}>
+              <Pencil className="h-3.5 w-3.5" />
+              Change Theme
+            </Button>
+          )}
         </div>
       )}
 
@@ -744,7 +782,7 @@ export function GeneratedItineraryView({
               {itinerary.numberOfDays > 1 && (
                 <DayTabs
                   totalDays={itinerary.numberOfDays}
-                  stopsByDay={stopsByDay}
+                  date={itinerary.startDate}
                   selectedDay={selectedDay}
                   onSelect={setSelectedDay}
                 />
@@ -759,6 +797,7 @@ export function GeneratedItineraryView({
                     date={itinerary.startDate}
                     startingLocation={day.dayNumber === 1 ? itinerary.startingLocation : undefined}
                     originTravelGuide={day.dayNumber === 1 ? itinerary.originTravelGuide : undefined}
+                    theme={themeConfig ? { label: themeConfig.label, icon: themeConfig.icon } : undefined}
                     isExpanded={selectedDay === day.dayNumber}
                     onToggle={() => setSelectedDay(selectedDay === day.dayNumber ? (day.dayNumber > 1 ? day.dayNumber - 1 : day.dayNumber + 1) : day.dayNumber)}
                     cottageState={cottageState}
@@ -800,7 +839,7 @@ export function GeneratedItineraryView({
             </Button>
             {isDraft && (
               <Button
-                onClick={handleFinalize}
+                onClick={() => setFinalizeOpen(true)}
                 disabled={isRecalculating}
                 className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
               >
@@ -821,6 +860,18 @@ export function GeneratedItineraryView({
 
         {/* ── RIGHT: Sticky sidebar ─────────────────────────────── */}
         <div className="space-y-4 lg:sticky lg:top-6 print-hidden">
+          {isDraft && (
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <Lightbulb className="h-5 w-5 text-amber-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-sm font-bold text-amber-900">You can edit your itinerary!</p>
+                <p className="text-xs text-amber-800 leading-relaxed mt-0.5">
+                  Change the time, destination, dining, accommodation, or activities. The total cost and schedule update
+                  automatically. When it looks right, click <span className="font-semibold">Finalize Itinerary</span>.
+                </p>
+              </div>
+            </div>
+          )}
           {/* 4. Final Cost Breakdown */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
@@ -1351,6 +1402,39 @@ export function GeneratedItineraryView({
           onSelect={handleAddStop}
         />
       )}
+      {isDraft && (
+        <AddStopDialog
+          open={changeStop !== null}
+          dayNumber={changeStop?.dayNumber ?? selectedDay}
+          replacing={changeStop?.spot.name ?? ""}
+          excludeSpotIds={stops.map((s) => s.spot.id)}
+          onClose={() => setChangeStop(null)}
+          onSelect={(spotId) => changeStop && handleChangeDestination(changeStop.spot.id, spotId)}
+        />
+      )}
+
+      {/* "Are you sure?" before the draft becomes final (Revision Report v2 §2) */}
+      <Dialog open={finalizeOpen} onOpenChange={setFinalizeOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Finalize your itinerary?</DialogTitle>
+            <p className="text-sm text-stone-500 pt-1">
+              Are you sure? You can still go back to edit it, but make sure your destinations, times, dining, and stay look right first.
+            </p>
+          </DialogHeader>
+          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 space-y-2 text-sm">
+            <div className="flex justify-between"><span className="text-stone-600">Destinations</span><span className="font-semibold text-stone-900">{totalDestinations}</span></div>
+            <div className="flex justify-between"><span className="text-stone-600">Duration</span><span className="font-semibold text-stone-900">{itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""}</span></div>
+            <div className="flex justify-between"><span className="text-stone-600">Estimated total</span><span className="font-semibold text-emerald-700">{formatCurrency(uiGrandTotal)}</span></div>
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setFinalizeOpen(false)}>Keep Editing</Button>
+            <Button className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" onClick={handleFinalize}>
+              Yes, Finalize
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

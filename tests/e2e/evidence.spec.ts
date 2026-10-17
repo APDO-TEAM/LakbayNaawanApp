@@ -42,13 +42,13 @@ async function chooseMajorCity(page: Page) {
   return city
 }
 
-async function fillRestAndGenerate(page: Page) {
+async function fillRestAndGenerate(page: Page, theme: RegExp = /Complete Tourism Circuit/i) {
   await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
   await page.fill("#budget", "30000")
   await switchFor(page, "Include Meal Recommendations").click()
   await switchFor(page, "Staying Overnight?").click()
   await page.click('button[type="submit"]')
-  await page.getByRole("button", { name: /Complete Tourism Circuit/i }).click()
+  await page.getByRole("button", { name: theme }).click()
   await page.getByRole("button", { name: /✦ Generate/ }).click()
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
 }
@@ -100,10 +100,11 @@ test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page })
   await shot(page, "02-a-draft-full", true)
   await page.getByText(`Travel Guide — From ${city} to Naawan`).first().scrollIntoViewIfNeeded()
   const guideRow = page.locator("div.flex.gap-3", { hasText: `Travel Guide — From ${city}` }).first()
-  await expect(guideRow.locator("div.w-16 p").first()).toHaveText("")
+  await expect(guideRow.locator("div.text-right p").first()).toHaveText("")
   await shot(page, "03-a-travel-guide-day1")
 
   await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
   await expect(page.getByText("Finalized").first()).toBeVisible()
   await expect(page.getByRole("button", { name: /Download/ }).first()).toBeVisible()
   await page.getByText("Finalized").first().scrollIntoViewIfNeeded()
@@ -114,7 +115,7 @@ test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page })
     await checkin.first().scrollIntoViewIfNeeded()
     await shot(page, "02-c-day1-dinner-checkin")
     // Day 2 opens with the check-out from night 1.
-    await page.getByText(/^Day 2 – /).first().click()
+    await page.getByRole("button", { name: /^Day 2/ }).first().click()
     const checkout = page.getByText("Check-out", { exact: true }).first()
     await expect(checkout).toBeVisible()
     await checkout.scrollIntoViewIfNeeded()
@@ -124,6 +125,81 @@ test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page })
 
   await page.getByRole("button", { name: /Back to Edit/ }).first().click()
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible()
+})
+
+test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, confirm finalize", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  await pickDateAndDays(page, 2)
+  await fillRestAndGenerate(page, /Nature & Waterfalls/i)
+
+  // One theme for the whole trip — no per-day category label
+  await expect(page.getByText("Selected Theme:")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Change Theme" })).toBeVisible()
+  await expect(page.getByText(/Day \d – /)).toHaveCount(0)
+  const day1 = page.locator("div.rounded-2xl.border-emerald-200").first()
+  await expect(day1.getByText("Nature & Waterfalls")).toBeVisible()
+  await expect(day1.getByRole("button", { name: "Change Destination" }).first()).toBeVisible()
+  await expect(day1.getByRole("button", { name: /^Edit time for / }).first()).toBeVisible()
+  await expect(day1.getByRole("button", { name: "Change Dining" }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Move earlier" })).toHaveCount(0) // arrows moved into the ⋮ menu
+  await expect(page.getByText("You can edit your itinerary!")).toBeVisible()
+  await page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }).scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, -120)
+  await page.waitForTimeout(500)
+  await shot(page, "42-a-draft-top")
+  await day1.scrollIntoViewIfNeeded()
+  await shot(page, "42-b-day1-controls")
+
+  // Edit Time → 9:30 AM, later entries cascade
+  const editTime = day1.getByRole("button", { name: /^Edit time for / }).first()
+  const firstName = (await editTime.getAttribute("aria-label"))!.replace("Edit time for ", "")
+  await editTime.click()
+  await page.locator('input[type="time"]').fill("09:30")
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "42-c-edit-time-popover")
+  await page.getByRole("button", { name: "Save Time" }).click()
+  await expect(day1.getByText("Your time")).toBeVisible({ timeout: 60_000 })
+  await expect(day1.getByText("9:30 AM").first()).toBeVisible()
+  await shot(page, "42-d-time-changed")
+
+  // Change Destination swaps the first stop for another place
+  await day1.getByRole("button", { name: "Change Destination" }).first().click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText(/Change Destination — Day 1/)).toBeVisible()
+  const option = dialog.locator("button p.font-semibold").first()
+  await expect(option).toBeVisible({ timeout: 30_000 })
+  const newName = (await option.textContent())!
+  await shot(page, "42-e-change-destination-dialog")
+  await option.click()
+  await expect(day1.getByRole("button", { name: `Edit time for ${newName}` })).toBeVisible({ timeout: 60_000 })
+  await expect(day1.getByRole("button", { name: `Edit time for ${firstName}` })).toHaveCount(0)
+  await expect(day1.getByText("9:30 AM").first()).toBeVisible() // the slot keeps the time the tourist set
+  await shot(page, "42-f-destination-changed")
+
+  // Finalize asks first
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  const confirm = page.getByRole("dialog")
+  await expect(confirm.getByText("Finalize your itinerary?")).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "42-g-finalize-confirm")
+  await confirm.getByRole("button", { name: "Keep Editing" }).click()
+  await expect(page.getByText("Finalized")).toHaveCount(0)
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.getByText("Finalized").first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Change Destination" })).toHaveCount(0)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.getByText("Finalized").first().scrollIntoViewIfNeeded()
+  await shot(page, "42-h-finalized")
+
+  // Change Theme goes back to the theme step, which confirms before regenerating
+  await page.getByRole("button", { name: /Back to Edit/ }).first().click()
+  await page.getByRole("button", { name: "Change Theme" }).click()
+  await expect(page.getByText("Step 2: Choose Your Theme")).toBeVisible()
+  await page.getByRole("button", { name: /Mountain Adventure/i }).click()
+  await expect(page.getByRole("dialog").getByText("Confirm Your Theme")).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "42-i-theme-confirm")
 })
 
 test("#3 Back to Trip Details keeps the chosen city visible", async ({ page }) => {

@@ -223,7 +223,14 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
               itineraryStatus === "FINAL" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
             )}>
-              <span className="font-bold">2</span> Finalize, then save / print / download
+              <span className="font-bold">2</span> Finalize
+            </span>
+            <span className="text-stone-300">→</span>
+            <span className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
+              itineraryStatus === "FINAL" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
+            )}>
+              <span className="font-bold">3</span> Save / Print / Download
             </span>
           </div>
           <GeneratedItineraryView
@@ -231,6 +238,7 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
             tripDetails={tripDetails}
             onStartOver={handleStartOver}
             onStatusChange={setItineraryStatus}
+            onChangeTheme={() => { setPendingTheme(null); setStep("theme"); window.scrollTo({ top: 0, behavior: "smooth" }) }}
           />
         </>
       )}

@@ -58,6 +58,8 @@ export interface GeneratedStop {
   dayNumber: number
   order: number
   estimatedArrivalTime: string
+  /** Set when the tourist picked this stop's arrival time ("HH:MM", 24h) — the timeline keeps it instead of estimating. */
+  fixedArrivalTime?: string | null
   estimatedDurationMinutes: number
   entranceCost: number
   // The per-traveler-type rates actually applied (from the spot's active
@@ -1563,6 +1565,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
             dayNumber: day,
             order: idx + 1,
             estimatedArrivalTime: "", // set by the timeline builder
+            fixedArrivalTime: item.arrivalTime ?? null,
             estimatedDurationMinutes: stopDuration,
             entranceCost: entrance,
             adultFeeApplied: fees.adultFeeVal,

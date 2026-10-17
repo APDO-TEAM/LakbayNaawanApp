@@ -161,6 +161,19 @@ describe("buildDayTimeline", () => {
     // Two activities (+90 min) push lunch and everything after it back.
     expect(times(busy)).toEqual(["7:00 AM", "8:00 AM", "12:00 PM", "1:00 PM", "6:00 PM"])
   })
+
+  it("keeps a time the tourist set on a stop and cascades the rest from it", () => {
+    const day = buildDayTimeline({
+      dayNumber: 1,
+      stops: [{ ...stop("s1"), fixedArrivalTime: "09:30" }, stop("s2")],
+      meals: allMeals(),
+      checkout: null,
+      checkin: null,
+    })
+    const times = day.timeline.map((e) => (e.type === "STOP" ? e.stop.estimatedArrivalTime : e.estimatedTime))
+    // [breakfast, stop1 @ 9:30, lunch after leaving at 12:00, stop2, dinner]
+    expect(times).toEqual(["7:00 AM", "9:30 AM", "12:00 PM", "1:00 PM", "6:00 PM"])
+  })
 })
 
 describe("buildTimeline (multi-day)", () => {
