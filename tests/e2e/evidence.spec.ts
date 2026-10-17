@@ -949,7 +949,7 @@ test("#48 admin Add Accommodation sections A–G with photos on create; registra
   await shot(page, "48-d-registration-accommodation", true)
 })
 
-test("#23/#49 Stay page (chips, sort, grid/list, map), accommodation details, room details", async ({ page }) => {
+test("#23/#49/#57 Stay page (hero, chips, sort, grid/list, map), accommodation details, room details", async ({ page }) => {
   await page.goto(`${BASE}/accommodations`)
   const beat = page.getByRole("article", { name: "BEAT Naawan Resort" })
   await expect(beat.getByText("Resort", { exact: true })).toBeVisible()
@@ -957,7 +957,12 @@ test("#23/#49 Stay page (chips, sort, grid/list, map), accommodation details, ro
   await expect(beat.getByText("Rooms start at")).toBeVisible()
   await expect(beat.getByRole("link", { name: /View Details/ })).toHaveClass(/bg-emerald-600/) // emphasized (v2 §6.4 feedback)
   const chips = page.getByRole("navigation", { name: "Accommodation types" })
-  await expect(chips.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page")
+  await expect(chips.getByRole("link", { name: "All types" })).toHaveAttribute("aria-current", "page")
+  const hero = page.getByRole("region", { name: "Where to Stay in Naawan" })
+  await expect(hero.getByText("Relax · Unwind · Stay a Little Longer")).toBeVisible()
+  await expect(hero.getByLabel("Search accommodations")).toBeVisible()
+  await expect(beat.getByText(/\d\.\d/).first()).toBeVisible() // rating
+  await expect(page.getByText(/Check Availability/i)).toHaveCount(0) // tourists contact the place directly (v2 §9.3)
   await expect(page.getByRole("region", { name: "Map of accommodations" })).toBeVisible()
   await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
   await shot(page, "23-a-stay-page")
