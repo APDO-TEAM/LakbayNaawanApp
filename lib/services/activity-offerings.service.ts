@@ -115,7 +115,7 @@ export async function getPublicActivitiesWithSpots() {
       id: true, name: true, slug: true, icon: true, description: true, coverImage: true,
       offerings: {
         where: PUBLIC_OFFERING_WHERE,
-        select: { spot: { select: { name: true } } },
+        select: { photoUrl: true, spot: { select: { name: true, coverImage: true } } },
         orderBy: { spot: { name: "asc" } },
       },
     },
@@ -125,6 +125,8 @@ export async function getPublicActivitiesWithSpots() {
     ...a,
     spotCount: offerings.length,
     spotNames: offerings.map((o) => o.spot.name),
+    // No admin cover yet → borrow a destination's own photo rather than an empty placeholder (v2 §5.1)
+    cardImage: a.coverImage ?? offerings.map((o) => o.photoUrl ?? o.spot.coverImage).find(Boolean) ?? null,
   }))
 }
 

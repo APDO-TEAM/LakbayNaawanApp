@@ -660,6 +660,34 @@ test("#47 activity details page: Swimming at BEAT Naawan Resort", async ({ page 
   await expect(page.getByRole("heading", { level: 1, name: "Swimming" })).toBeVisible({ timeout: 60_000 })
 })
 
+test("#45 Activities page: hero, activity filters, cover fallback", async ({ page }) => {
+  await page.goto(`${BASE}/activities`)
+  const filters = page.getByRole("navigation", { name: "Filter activities" })
+  await expect(filters.getByRole("link", { name: "All Activities" })).toHaveAttribute("aria-current", "page")
+  const cards = page.getByRole("link", { name: "View Tourist Spots" })
+  const total = await cards.count()
+  expect(total).toBeGreaterThan(1)
+  await expect(filters.getByRole("link")).toHaveCount(total + 1)
+  // Every card shows a photo (admin cover, or a destination's own photo)
+  await expect(page.locator("div.h-44 img")).toHaveCount(total)
+  await imagesLoaded(page)
+  await shot(page, "45-a-all-activities")
+
+  await filters.getByRole("link", { name: "Swimming" }).click()
+  await expect(page).toHaveURL(/\/activities\?type=swimming$/, { timeout: 60_000 })
+  await expect(filters.getByRole("link", { name: "Swimming" })).toHaveAttribute("aria-current", "page")
+  await expect(cards).toHaveCount(1)
+  await expect(page.getByRole("heading", { name: "Swimming", exact: true })).toBeVisible()
+  await imagesLoaded(page)
+  await shot(page, "45-b-filter-swimming")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await filters.getByRole("link", { name: "All Activities" }).click()
+  await expect(cards).toHaveCount(total, { timeout: 60_000 })
+  await imagesLoaded(page)
+  await shot(page, "45-c-mobile")
+})
+
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "edits BEAT's accommodation type — evidence runs only")
   await adminLogin(page)
