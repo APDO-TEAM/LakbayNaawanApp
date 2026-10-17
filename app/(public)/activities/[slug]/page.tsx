@@ -65,7 +65,7 @@ export default async function ActivityDetailPage({ params }: ActivityDetailPageP
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {offerings.map((o) => {
-              const photo = o.photoUrl ?? o.spot.coverImage
+              const photo = o.photoUrls[0] ?? o.photoUrl ?? o.spot.coverImage
               return (
                 <div key={o.id} className="flex flex-col bg-white rounded-2xl border border-stone-100 overflow-hidden">
                   <div className="relative h-44 bg-stone-100">

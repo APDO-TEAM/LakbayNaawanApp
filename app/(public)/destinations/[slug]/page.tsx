@@ -305,7 +305,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               spotName={spot.name}
               offerings={offerings.map((o) => ({
                 id: o.id,
-                photoUrl: o.photoUrl,
+                photoUrl: o.photoUrls[0] ?? o.photoUrl,
                 description: o.description,
                 activity: { name: o.activity.name, slug: o.activity.slug, icon: o.activity.icon, coverImage: o.activity.coverImage, description: null },
               }))}

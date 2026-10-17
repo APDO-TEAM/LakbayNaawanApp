@@ -8,13 +8,10 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ActivityIcon } from "@/components/shared/activity-icon"
 import { removeOfferingAction } from "@/app/manager/activities/actions"
-import { OfferingDialog, type OfficialActivity } from "./offering-dialog"
+import { OfferingDialog, type OfficialActivity, type OfferingDetailsValues } from "./offering-dialog"
 
-export interface ManagerOffering {
+export interface ManagerOffering extends OfferingDetailsValues {
   id: string
-  photoUrl: string | null
-  description: string | null
-  isActive: boolean
   activity: OfficialActivity & { coverImage: string | null }
 }
 
@@ -45,13 +42,14 @@ export function OfferingsManager({ spotId, spotName, offerings, official }: {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {offerings.map((o) => {
-            const photo = o.photoUrl ?? o.activity.coverImage
+            const photo = o.photoUrls[0] ?? o.activity.coverImage
             return (
               <div key={o.id} className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white">
                 <div className="relative aspect-[16/9] bg-stone-100">
                   {photo ? <Image src={photo} alt={`${o.activity.name} at ${spotName}`} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover" />
                     : <div className="flex h-full items-center justify-center"><ActivityIcon icon={o.activity.icon} className="h-10 w-10 text-stone-300" /></div>}
-                  {!o.photoUrl && <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">General photo — add your own</span>}
+                  {o.photoUrls.length > 1 && <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">{o.photoUrls.length} photos</span>}
+                  {o.photoUrls.length === 0 && <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">General photo — add your own</span>}
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-4">
                   <div className="flex items-center justify-between gap-2">
@@ -85,7 +83,7 @@ export function OfferingsManager({ spotId, spotName, offerings, official }: {
           spotId={spotId}
           spotName={spotName}
           available={available}
-          editing={dialog.mode === "edit" ? { id: dialog.offering.id, activity: dialog.offering.activity, photoUrl: dialog.offering.photoUrl, description: dialog.offering.description, isActive: dialog.offering.isActive } : null}
+          editing={dialog.mode === "edit" ? dialog.offering : null}
         />
       )}
     </div>

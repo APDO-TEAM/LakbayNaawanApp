@@ -30,3 +30,15 @@ describe("activity offerings keep TouristSpot.activities in sync", () => {
     expect(db.activityOffering.upsert.mock.calls[0][0].where).toEqual({ activityId_spotId: { activityId: "swim", spotId: "beat" } })
   })
 })
+
+describe("offering photos (Revision Report v2 §5.2)", () => {
+  it("keeps the old single photoUrl equal to the first of photoUrls", async () => {
+    const { updateOffering } = await import("@/lib/services/activity-offerings.service")
+    db.activityOffering.update.mockResolvedValue({ id: "o1", spotId: "beat" })
+    db.activityOffering.findMany.mockResolvedValue([])
+    await updateOffering("o1", { photoUrls: ["https://x/a.jpg", "https://x/b.jpg"], whatToBring: "Towel" })
+    expect(db.activityOffering.update.mock.calls[0][0].data).toEqual({ photoUrls: ["https://x/a.jpg", "https://x/b.jpg"], whatToBring: "Towel", photoUrl: "https://x/a.jpg" })
+    await updateOffering("o1", { photoUrls: [] })
+    expect(db.activityOffering.update.mock.calls[1][0].data.photoUrl).toBeNull()
+  })
+})

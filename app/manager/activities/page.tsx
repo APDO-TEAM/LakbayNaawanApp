@@ -51,8 +51,14 @@ export default async function ManagerActivitiesPage({ searchParams }: { searchPa
         official={official}
         offerings={offerings.map((o) => ({
           id: o.id,
-          photoUrl: o.photoUrl,
+          photoUrls: o.photoUrls.length ? o.photoUrls : o.photoUrl ? [o.photoUrl] : [],
           description: o.description,
+          whatToExpect: o.whatToExpect,
+          suitableFor: o.suitableFor,
+          bestTimeToVisit: o.bestTimeToVisit,
+          whatToBring: o.whatToBring,
+          accessInfo: o.accessInfo,
+          safetyReminders: o.safetyReminders,
           isActive: o.isActive,
           activity: { id: o.activity.id, name: o.activity.name, icon: o.activity.icon, description: null, coverImage: o.activity.coverImage },
         }))}

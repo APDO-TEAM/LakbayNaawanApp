@@ -204,8 +204,17 @@ model ActivityOffering {
   activity    Activity    @relation(fields: [activityId], references: [id], onDelete: Cascade)
   spotId      String
   spot        TouristSpot @relation("SpotActivityOfferings", fields: [spotId], references: [id], onDelete: Cascade)
+  // Deprecated: kept equal to photoUrls[0] for older code.
   photoUrl    String?
+  // Actual photos of this activity at this place (Revision Report v2 §5.2).
+  photoUrls   String[]    @default([])
   description String?
+  whatToExpect    String?
+  suitableFor     String?
+  bestTimeToVisit String?
+  whatToBring     String?
+  accessInfo      String?
+  safetyReminders String?
   isActive    Boolean     @default(true)
   createdById String?
   createdBy   User?       @relation("ActivityOfferingCreator", fields: [createdById], references: [id], onDelete: SetNull)

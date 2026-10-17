@@ -48,7 +48,7 @@ export default async function EditActivityPage({ params }: EditActivityPageProps
 
       <ActivityListingForm mode="edit" activityId={id} defaultValues={defaultValues} />
 
-      <ActivityOfferingsAdmin activityId={id} offerings={offerings} />
+      <ActivityOfferingsAdmin activityId={id} offerings={offerings.map((o) => ({ ...o, photoUrl: o.photoUrls[0] ?? o.photoUrl }))} />
     </div>
   )
 }

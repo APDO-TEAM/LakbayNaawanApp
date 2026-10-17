@@ -60,7 +60,9 @@ export async function updateOfferingAction(offeringId: string, formData: unknown
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
 
   await updateOffering(offeringId, parsed.data)
-  if (current.photoUrl && current.photoUrl !== parsed.data.photoUrl) await deleteImage(current.photoUrl)
+  // Delete photos the manager removed from storage.
+  const before = new Set([...current.photoUrls, ...(current.photoUrl ? [current.photoUrl] : [])])
+  for (const url of before) if (!parsed.data.photoUrls.includes(url)) await deleteImage(url)
   await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "ActivityOffering", entityId: offeringId, newValues: parsed.data as Record<string, unknown> })
   revalidate(current.spot.slug)
   return { success: true, data: undefined }
@@ -71,7 +73,7 @@ export async function removeOfferingAction(offeringId: string): Promise<ActionRe
   const current = await getOfferingById(offeringId)
   if (!current || !(await verifySpotOwnership(current.spotId))) return { success: false, error: NOT_YOURS }
   const removed = await deleteOffering(offeringId)
-  if (removed.photoUrl) await deleteImage(removed.photoUrl)
+  for (const url of new Set([...removed.photoUrls, ...(removed.photoUrl ? [removed.photoUrl] : [])])) await deleteImage(url)
   await writeAuditLog({ userId: session.user.id, action: "DELETE", entity: "ActivityOffering", entityId: offeringId, oldValues: { activity: current.activity.name } })
   revalidate(current.spot.slug)
   return { success: true, data: undefined }

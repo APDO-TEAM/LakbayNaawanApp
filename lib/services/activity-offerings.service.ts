@@ -5,7 +5,14 @@ const OFFERING_SELECT = {
   activityId: true,
   spotId: true,
   photoUrl: true,
+  photoUrls: true,
   description: true,
+  whatToExpect: true,
+  suitableFor: true,
+  bestTimeToVisit: true,
+  whatToBring: true,
+  accessInfo: true,
+  safetyReminders: true,
   isActive: true,
   createdAt: true,
   updatedAt: true,
@@ -45,15 +52,29 @@ export async function getOfferingById(id: string) {
   return prisma.activityOffering.findUnique({ where: { id }, select: OFFERING_SELECT })
 }
 
-export async function upsertOffering(data: {
+export interface OfferingDetails {
+  photoUrls?: string[]
+  description?: string | null
+  whatToExpect?: string | null
+  suitableFor?: string | null
+  bestTimeToVisit?: string | null
+  whatToBring?: string | null
+  accessInfo?: string | null
+  safetyReminders?: string | null
+  isActive?: boolean
+}
+
+// Keep the deprecated single photoUrl equal to the first photo.
+const withLegacyPhoto = <T extends OfferingDetails>(d: T) =>
+  d.photoUrls === undefined ? d : { ...d, photoUrl: d.photoUrls[0] ?? null }
+
+export async function upsertOffering(data: OfferingDetails & {
   activityId: string
   spotId: string
-  photoUrl?: string | null
-  description?: string | null
-  isActive?: boolean
   createdById?: string | null
 }) {
-  const { activityId, spotId, createdById, ...fields } = data
+  const { activityId, spotId, createdById, ...rest } = data
+  const fields = withLegacyPhoto(rest)
   const offering = await prisma.activityOffering.upsert({
     where: { activityId_spotId: { activityId, spotId } },
     create: { activityId, spotId, createdById, ...fields },
@@ -64,14 +85,14 @@ export async function upsertOffering(data: {
   return offering
 }
 
-export async function updateOffering(id: string, data: { photoUrl?: string | null; description?: string | null; isActive?: boolean }) {
-  const offering = await prisma.activityOffering.update({ where: { id }, data, select: OFFERING_SELECT })
+export async function updateOffering(id: string, data: OfferingDetails) {
+  const offering = await prisma.activityOffering.update({ where: { id }, data: withLegacyPhoto(data), select: OFFERING_SELECT })
   await syncSpotActivities(offering.spotId)
   return offering
 }
 
 export async function deleteOffering(id: string) {
-  const offering = await prisma.activityOffering.delete({ where: { id }, select: { spotId: true, photoUrl: true } })
+  const offering = await prisma.activityOffering.delete({ where: { id }, select: { spotId: true, photoUrl: true, photoUrls: true } })
   await syncSpotActivities(offering.spotId)
   return offering
 }
