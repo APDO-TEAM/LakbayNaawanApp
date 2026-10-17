@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { AccommodationForm } from "@/components/features/admin/accommodations/accommodation-form"
 import { getAmenities } from "@/lib/services/amenities.service"
-import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
+import { getAvailableManagers, getSpotOptions } from "@/lib/services/tourist-spots.service"
 
 export const metadata: Metadata = {
   title: "Add Accommodation",
@@ -13,9 +13,10 @@ export const metadata: Metadata = {
 }
 
 export default async function NewAccommodationPage() {
-  const [amenities, managers] = await Promise.all([
+  const [amenities, managers, spots] = await Promise.all([
     getAmenities(true),
     getAvailableManagers(),
+    getSpotOptions(),
   ])
 
   return (
@@ -29,7 +30,7 @@ export default async function NewAccommodationPage() {
         </Button>
       </PageHeader>
 
-      <AccommodationForm mode="create" amenities={amenities} managers={managers} />
+      <AccommodationForm mode="create" amenities={amenities} managers={managers} spots={spots} />
     </div>
   )
 }

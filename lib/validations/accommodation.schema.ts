@@ -57,6 +57,8 @@ export const accommodationBaseSchema = z.object({
   // Reassigns to a different existing manager — available in both create and
   // edit modes alongside the new-manager-creation fields below.
   managerId: z.string().nullable().optional(),
+  // The tourist spot this accommodation belongs to (same place), if any.
+  spotId: z.string().nullable().optional(),
   // New-manager account creation (mirrors the Tourist Spot "Add" form's
   // Manager Account section), offered alongside the "assign existing
   // manager" dropdown above rather than replacing it — an accommodation can

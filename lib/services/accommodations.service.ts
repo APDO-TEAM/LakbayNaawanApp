@@ -28,6 +28,7 @@ const ACCOMMODATION_DETAIL_SELECT = {
   lng: true,
   contactEmail: true,
   website: true,
+  spotId: true,
   checkInTime: true,
   checkOutTime: true,
   managerId: true,
@@ -154,6 +155,7 @@ export async function createAccommodation(data: {
   featured?: boolean
   managerId?: string | null
   amenityIds?: string[]
+  spotId?: string | null
   accommodationType?: string | null
   checkInTime?: string | null
   checkOutTime?: string | null
@@ -276,4 +278,19 @@ export async function deleteRoomType(id: string) {
 export async function getAccommodationReviewToken(id: string) {
   const a = await prisma.accommodation.findUnique({ where: { id }, select: { reviewToken: true } })
   return a?.reviewToken ?? null
+}
+
+/** Published accommodation(s) at a tourist spot with their active rooms, for the destination page. */
+export async function getAccommodationsForSpot(spotId: string) {
+  return prisma.accommodation.findMany({
+    where: { spotId, status: "PUBLISHED" },
+    select: {
+      id: true, name: true, slug: true,
+      roomTypes: {
+        where: { isAvailable: true },
+        select: { id: true, name: true, capacity: true, pricePerNight: true, bedCount: true, bedType: true, imageUrls: true },
+        orderBy: { pricePerNight: "asc" },
+      },
+    },
+  })
 }

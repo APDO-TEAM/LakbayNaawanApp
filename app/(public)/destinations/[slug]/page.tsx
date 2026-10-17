@@ -26,6 +26,8 @@ import {
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getOfferingsForSpot } from "@/lib/services/activity-offerings.service"
 import { ActivitiesOffered } from "@/components/features/destinations/activities-offered"
+import { SpotAccommodationSection } from "@/components/features/destinations/spot-accommodation-section"
+import { getAccommodationsForSpot } from "@/lib/services/accommodations.service"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-schedule.service"
 import { Badge } from "@/components/ui/badge"
@@ -100,9 +102,10 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
-  const [feeSchedules, offerings] = await Promise.all([
+  const [feeSchedules, offerings, spotAccommodations] = await Promise.all([
     getActiveFeeSchedules(spot.id),
     getOfferingsForSpot(spot.id, { activeOnly: true }),
+    getAccommodationsForSpot(spot.id),
   ])
 
   // Get approved reviews for this specific spot
@@ -307,6 +310,9 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                 activity: { name: o.activity.name, slug: o.activity.slug, icon: o.activity.icon, coverImage: o.activity.coverImage, description: null },
               }))}
             />
+
+            {/* Rooms of the accommodation at this same place (no copied data) */}
+            <SpotAccommodationSection spotName={spot.name} accommodations={spotAccommodations} />
 
             {/* Where to Eat */}
             {spot.diningOptions.filter((d: SpotDiningItem) => d.availability === "AVAILABLE").length > 0 && (

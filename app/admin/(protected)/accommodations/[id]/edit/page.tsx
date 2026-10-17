@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { getAccommodationById, getAccommodationReviewToken } from "@/lib/services/accommodations.service"
 import { AccommodationReviewQRCard } from "@/components/features/accommodations/accommodation-review-qr-card"
 import { getAmenities } from "@/lib/services/amenities.service"
-import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
+import { getAvailableManagers, getSpotOptions } from "@/lib/services/tourist-spots.service"
 import { AccommodationForm } from "@/components/features/admin/accommodations/accommodation-form"
 import { AccommodationImageManager } from "@/components/features/admin/accommodations/accommodation-image-manager"
 import { RoomTypeManager } from "@/components/features/admin/accommodations/room-type-manager"
@@ -28,11 +28,12 @@ export async function generateMetadata({ params }: EditAccommodationPageProps): 
 
 export default async function EditAccommodationPage({ params }: EditAccommodationPageProps) {
   const { id } = await params
-  const [accommodation, amenities, managers, reviewToken] = await Promise.all([
+  const [accommodation, amenities, managers, reviewToken, spots] = await Promise.all([
     getAccommodationById(id),
     getAmenities(true),
     getAvailableManagers(),
     getAccommodationReviewToken(id),
+    getSpotOptions(),
   ])
 
   if (!accommodation) notFound()
@@ -55,6 +56,7 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
     googleMapsUrl: accommodation.googleMapsUrl ?? undefined,
     amenityIds: accommodation.amenities.map((a: AccommodationAmenityItem) => a.id),
     managerId: accommodation.managerId ?? undefined,
+    spotId: accommodation.spotId ?? undefined,
     accommodationType: (accommodation.accommodationType ?? "") as AccommodationInput["accommodationType"],
     checkInTime: accommodation.checkInTime ?? "",
     checkOutTime: accommodation.checkOutTime ?? "",
@@ -86,6 +88,7 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
         coverImage={accommodation.coverImage}
         amenities={amenities}
         managers={managers}
+        spots={spots}
       />
     </div>
   )

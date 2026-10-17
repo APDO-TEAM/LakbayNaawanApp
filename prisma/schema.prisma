@@ -292,6 +292,7 @@ model TouristSpot {
   amenities       Amenity[]
   activities      Activity[]
   activityOfferings ActivityOffering[] @relation("SpotActivityOfferings")
+  accommodations    Accommodation[]    @relation("SpotAccommodations")
   fareRates       FareRate[]
   feeSchedules    EntranceFeeSchedule[]
   visitorLogs     VisitorLog[]
@@ -741,6 +742,10 @@ model Accommodation {
   feedbacks     AccommodationFeedback[]
   managerId     String?
   manager       User?                @relation("AccommodationManager", fields: [managerId], references: [id])
+  // Same physical place as a tourist spot (e.g. BEAT Naawan Resort is both),
+  // so the destination page can show its rooms without copying data.
+  spotId        String?
+  spot          TouristSpot?         @relation("SpotAccommodations", fields: [spotId], references: [id], onDelete: SetNull)
   rating        Float                @default(0)
   reviewCount   Int                  @default(0)
   createdAt     DateTime             @default(now())
@@ -748,6 +753,7 @@ model Accommodation {
 
   @@index([status])
   @@index([featured])
+  @@index([spotId])
 }
 
 // Mirrors DiningFeedback's shape (rating/comment/sentiment/moderation) for

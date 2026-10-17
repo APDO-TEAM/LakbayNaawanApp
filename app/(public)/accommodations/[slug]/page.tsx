@@ -156,7 +156,7 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
 
             {/* Room Types */}
             {sortedRoomTypes.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+              <div id="rooms" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6 scroll-mt-20">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4 flex items-center gap-2">
                   <BedDouble className="h-5 w-5 text-sky-600" />
                   Rooms

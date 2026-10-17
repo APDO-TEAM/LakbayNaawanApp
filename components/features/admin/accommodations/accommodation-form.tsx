@@ -43,6 +43,8 @@ interface AccommodationFormProps {
   coverImage?: string | null
   amenities: { id: string; name: string; icon: string | null }[]
   managers: { id: string; name: string | null; email: string }[]
+  /** Tourist spots, for "same place as" linking (Revision Report v2 §6.6). */
+  spots?: { id: string; name: string }[]
 }
 
 export function AccommodationForm({
@@ -52,6 +54,7 @@ export function AccommodationForm({
   coverImage,
   amenities,
   managers,
+  spots = [],
 }: AccommodationFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -454,6 +457,28 @@ export function AccommodationForm({
             />
             {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
           </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+        <h2 className="font-semibold text-stone-900">Connected Tourist Spot</h2>
+        <p className="text-xs text-stone-500 -mt-2">
+          If this accommodation is part of a tourist spot (e.g. a resort that is also a destination), link it so its rooms
+          appear on that destination&apos;s page.
+        </p>
+        <Separator />
+        <div className="space-y-1.5">
+          <Label>Same place as tourist spot</Label>
+          <Select
+            defaultValue={defaultValues?.spotId ?? "none"}
+            onValueChange={(v) => setValue("spotId", v === "none" ? null : v)}
+          >
+            <SelectTrigger aria-label="Connected tourist spot"><SelectValue placeholder="Not linked" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not linked</SelectItem>
+              {spots.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
