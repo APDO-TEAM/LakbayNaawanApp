@@ -910,7 +910,7 @@ test("#23/#49 Stay page (chips, sort, grid/list, map), accommodation details, ro
 })
 
 // Throwaway manager + hidden accommodation (created/deleted by the evidence run).
-test("#24 manager Accommodation Management: tabs, edit info, Edit Room modal", async ({ page }) => {
+test("#24/#51 manager Accommodation Management: hero, tabs, overview cards, rooms table, Edit Room modal", async ({ page }) => {
   const email = process.env.E2E_STAY_MANAGER_EMAIL
   test.skip(!email || !process.env.E2E_FIXTURES, "needs the throwaway accommodation manager")
   await page.goto(`${BASE}/admin/login`)
@@ -920,12 +920,19 @@ test("#24 manager Accommodation Management: tabs, edit info, Edit Room modal", a
   await page.waitForURL(/\/manager/, { timeout: 20_000 })
 
   await page.goto(`${BASE}/manager/establishments`)
-  await page.locator("div.rounded-2xl", { hasText: "Harbor Test Inn (E2E delete me)" }).getByRole("link", { name: "Manage" }).click()
-  await expect(page.getByRole("heading", { name: "Harbor Test Inn (E2E delete me)", level: 1 })).toBeVisible()
+  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Harbor Test Inn (E2E delete me)" }) }).getByRole("link", { name: "Manage" }).click()
+  await expect(page.getByRole("heading", { name: "Harbor Test Inn (E2E delete me)", level: 1 })).toBeVisible({ timeout: 60_000 })
   for (const t of ["Overview", "Rooms", "Photos", "Amenities", "Contact & Location", "Reviews"]) await expect(page.getByRole("tab", { name: t })).toBeVisible()
-  await expect(page.getByText("Draft", { exact: true })).toBeVisible()
+  await expect(page.getByText("Draft", { exact: true }).first()).toBeVisible()
+  for (const r of ["Basic Information", "Room Accommodations", "Accommodation Photos", "Amenities", "Contact & Location"])
+    await expect(page.getByRole("region", { name: r, exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Room Accommodations" }).getByRole("columnheader", { name: "Price (per night)" })).toBeVisible()
+  await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
+  await shot(page, "51-a-overview")
+  await shot(page, "51-b-overview-full", true)
 
-  // Overview: Save is disabled until something changes
+  // Overview → Basic Information → Edit: Save is disabled until something changes
+  await page.getByRole("region", { name: "Basic Information" }).getByRole("button", { name: "Edit" }).click()
   await expect(page.getByRole("button", { name: "Save Changes" })).toBeDisabled()
   await page.locator("#m-checkInTime").fill("14:00")
   await page.locator("#m-checkOutTime").fill("12:00")
@@ -944,12 +951,19 @@ test("#24 manager Accommodation Management: tabs, edit info, Edit Room modal", a
   await dialog.locator("#roomBedType").selectOption("Twin")
   await dialog.getByRole("button", { name: "Air Conditioning" }).click()
   await dialog.getByRole("button", { name: "Private Bathroom" }).click()
+  for (const r of ["Room Photos", "Basic Information", "Room Capacity & Beds", "Price", "Room Amenities", "Display Status"])
+    await expect(dialog.getByRole("region", { name: r, exact: true })).toBeVisible()
+  await expect(dialog.getByText("Main Photo", { exact: true })).toBeVisible()
+  await expect(dialog.getByRole("radio", { name: /Active/ })).toBeChecked()
   await expect(dialog.getByRole("button", { name: "Save Changes" })).toBeEnabled()
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
   await shot(page, "24-b-edit-room-modal")
   await dialog.getByRole("button", { name: "Save Changes" }).click()
   await expect(dialog).toBeHidden({ timeout: 20_000 })
-  await expect(page.getByText(/2 people \| 2 Twin Beds \| ₱1,800/)).toBeVisible()
+  const row = page.getByRole("region", { name: "Room Accommodations" }).getByRole("row", { name: /Deluxe Twin/ })
+  await expect(row.getByRole("cell", { name: "2 people" })).toBeVisible()
+  await expect(row.getByRole("cell", { name: "2 Twin Beds" })).toBeVisible()
+  await expect(row.getByRole("cell", { name: "₱1,800.00" })).toBeVisible()
   await shot(page, "24-c-rooms-tab")
 
   await page.getByRole("tab", { name: "Contact & Location" }).click()
