@@ -4,7 +4,8 @@ import Link from "next/link"
 import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
-import { getAccommodationById } from "@/lib/services/accommodations.service"
+import { getAccommodationById, getAccommodationReviewToken } from "@/lib/services/accommodations.service"
+import { AccommodationReviewQRCard } from "@/components/features/accommodations/accommodation-review-qr-card"
 import { getAmenities } from "@/lib/services/amenities.service"
 import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
 import { AccommodationForm } from "@/components/features/admin/accommodations/accommodation-form"
@@ -27,10 +28,11 @@ export async function generateMetadata({ params }: EditAccommodationPageProps): 
 
 export default async function EditAccommodationPage({ params }: EditAccommodationPageProps) {
   const { id } = await params
-  const [accommodation, amenities, managers] = await Promise.all([
+  const [accommodation, amenities, managers, reviewToken] = await Promise.all([
     getAccommodationById(id),
     getAmenities(true),
     getAvailableManagers(),
+    getAccommodationReviewToken(id),
   ])
 
   if (!accommodation) notFound()
@@ -73,6 +75,8 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
       </PageHeader>
 
       <AccommodationImageManager accommodationId={id} images={accommodation.images} />
+
+      {reviewToken && <AccommodationReviewQRCard accommodationId={id} reviewToken={reviewToken} name={accommodation.name} />}
       <RoomTypeManager accommodationId={id} initialRoomTypes={accommodation.roomTypes} />
 
       <AccommodationForm

@@ -722,6 +722,9 @@ model Accommodation {
   coverImage    String?
   status        AccommodationStatus  @default(DRAFT)
   featured      Boolean              @default(false)
+  // Secret in this accommodation's review QR (/accommodations/review/<token>)
+  // so only guests who are actually there can leave a review.
+  reviewToken   String               @unique @default(dbgenerated("md5((random())::text || (clock_timestamp())::text)"))
   // Resort / Inn / Lodge / Guesthouse … (see ACCOMMODATION_TYPES)
   accommodationType String?
   // "HH:mm", 24-hour

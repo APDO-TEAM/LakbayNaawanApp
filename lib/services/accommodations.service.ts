@@ -271,3 +271,9 @@ export async function updateRoomType(
 export async function deleteRoomType(id: string) {
   return prisma.roomType.delete({ where: { id } })
 }
+
+/** Review-QR secret — fetched separately (admin/manager only), never in public selects. */
+export async function getAccommodationReviewToken(id: string) {
+  const a = await prisma.accommodation.findUnique({ where: { id }, select: { reviewToken: true } })
+  return a?.reviewToken ?? null
+}

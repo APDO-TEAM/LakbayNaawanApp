@@ -3,7 +3,8 @@ import Link from "next/link"
 import Image from "next/image"
 import { Hotel, Star, ExternalLink, MapPin } from "lucide-react"
 import { getManagerAccommodation } from "@/lib/auth/ownership"
-import { getAccommodationById } from "@/lib/services/accommodations.service"
+import { getAccommodationById, getAccommodationReviewToken } from "@/lib/services/accommodations.service"
+import { AccommodationReviewQRCard } from "@/components/features/accommodations/accommodation-review-qr-card"
 import { getAmenities } from "@/lib/services/amenities.service"
 import { getAccommodationFeedback } from "@/lib/services/accommodation-feedback.service"
 import { ACCOMMODATION_STATUS_LABELS } from "@/lib/validations/accommodation.schema"
@@ -55,10 +56,11 @@ export default async function ManagerAccommodationPage({ searchParams }: Manager
     )
   }
 
-  const [accommodation, amenities, reviews] = await Promise.all([
+  const [accommodation, amenities, reviews, reviewToken] = await Promise.all([
     getAccommodationById(accommodationSummary.id),
     getAmenities(true),
     getAccommodationFeedback({ accommodationId: accommodationSummary.id, page: 1, pageSize: 10 }),
+    getAccommodationReviewToken(accommodationSummary.id),
   ])
   if (!accommodation) return null
 
@@ -131,7 +133,8 @@ export default async function ManagerAccommodationPage({ searchParams }: Manager
         <TabsContent value="contact" className="mt-4">
           <ManagerAccommodationSectionForm accommodationId={accommodation.id} section="contact" initial={initial} />
         </TabsContent>
-        <TabsContent value="reviews" className="mt-4">
+        <TabsContent value="reviews" className="mt-4 space-y-4">
+          {reviewToken && <AccommodationReviewQRCard accommodationId={accommodation.id} reviewToken={reviewToken} name={accommodation.name} />}
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-semibold text-stone-900">Reviews ({reviews.total})</h2>

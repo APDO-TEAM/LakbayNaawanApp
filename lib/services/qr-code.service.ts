@@ -87,3 +87,18 @@ export async function generateDiningReviewQRBuffer(reviewToken: string): Promise
     errorCorrectionLevel: "M",
   })
 }
+
+// ─── Accommodation review QR (Revision Report v2 §4) ─────────────────────────
+
+export function getAccommodationReviewUrl(reviewToken: string): string {
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
+  return `${base}/accommodations/review/${reviewToken}`
+}
+
+export async function generateReviewQRDataURL(url: string): Promise<string> {
+  return QRCode.toDataURL(url, { width: 400, margin: 2, color: { dark: "#1C1917", light: "#FAFAF9" }, errorCorrectionLevel: "M" })
+}
+
+export async function generateReviewQRBuffer(url: string): Promise<Buffer> {
+  return QRCode.toBuffer(url, { width: 600, margin: 3, type: "png", color: { dark: "#1C1917", light: "#FFFFFF" }, errorCorrectionLevel: "M" })
+}

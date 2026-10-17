@@ -21,7 +21,6 @@ import { getAccommodationFeedback } from "@/lib/services/accommodation-feedback.
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { ImageGallery } from "@/components/features/destinations/image-gallery"
-import { AccommodationFeedbackForm } from "@/components/features/accommodations/accommodation-feedback-form"
 import { formatCurrency } from "@/lib/utils/format"
 import { formatTime12h } from "@/lib/utils/time"
 import { ShareButton } from "@/components/shared/share-button"
@@ -213,9 +212,9 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
                 </p>
               )}
               {approvedReviews.length === 0 ? (
-                <p className="text-sm text-stone-400 mb-6">No reviews yet — be the first to share your experience.</p>
+                <p className="text-sm text-stone-400">No reviews yet.</p>
               ) : (
-                <div className="space-y-4 mb-6">
+                <div className="space-y-4">
                   {approvedReviews.map((review: AccommodationFeedbackItem) => (
                     <div key={review.id} className="border-b border-stone-100 last:border-0 pb-4 last:pb-0">
                       <div className="flex items-center justify-between mb-1">
@@ -246,9 +245,6 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
                   )}
                 </div>
               )}
-              <Separator className="mb-6" />
-              <h3 className="text-sm font-semibold text-stone-900 mb-3">Write a Review</h3>
-              <AccommodationFeedbackForm accommodationId={place.id} accommodationName={place.name} />
             </div>
           </div>
 

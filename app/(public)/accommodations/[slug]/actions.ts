@@ -13,29 +13,36 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
+/**
+ * Reviews come only from the accommodation's QR code: the token in
+ * /accommodations/review/<token> identifies the place, so a review can't be
+ * posted for somewhere the guest hasn't stayed.
+ */
 export async function submitAccommodationFeedbackAction(
-  accommodationId: string,
+  reviewToken: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   const rl = rateLimit(`accommodation-feedback:${ip}`, RATE_LIMITS.FEEDBACK_SUBMISSION)
   if (!rl.allowed) {
-    logger.warn("Rate limit hit for accommodation feedback submission", { ip, accommodationId })
+    logger.warn("Rate limit hit for accommodation feedback submission", { ip })
     return { success: false, error: "Too many submissions from your location. Please try again later." }
   }
 
-  if (!accommodationId || typeof accommodationId !== "string" || accommodationId.length > 50) {
-    return { success: false, error: "Invalid accommodation." }
+  const invalid = "This review link isn't valid. Please scan the QR code at the accommodation."
+  if (!reviewToken || typeof reviewToken !== "string" || reviewToken.length > 64) {
+    return { success: false, error: invalid }
   }
 
   const accommodation = await prisma.accommodation.findUnique({
-    where: { id: accommodationId },
+    where: { reviewToken },
     select: { id: true, name: true, managerId: true },
   })
   if (!accommodation) {
-    return { success: false, error: "This accommodation is not available." }
+    return { success: false, error: invalid }
   }
+  const accommodationId = accommodation.id
 
   const parsed = accommodationFeedbackSchema.safeParse(formData)
   if (!parsed.success) {

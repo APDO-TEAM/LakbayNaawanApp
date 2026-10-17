@@ -13,11 +13,12 @@ import { accommodationFeedbackSchema } from "@/lib/validations/accommodation-fee
 import { submitAccommodationFeedbackAction } from "@/app/(public)/accommodations/[slug]/actions"
 
 interface AccommodationFeedbackFormProps {
-  accommodationId: string
+  /** From the accommodation's QR code — the server resolves the place from it. */
+  reviewToken: string
   accommodationName: string
 }
 
-export function AccommodationFeedbackForm({ accommodationId, accommodationName }: AccommodationFeedbackFormProps) {
+export function AccommodationFeedbackForm({ reviewToken, accommodationName }: AccommodationFeedbackFormProps) {
   const [isPending, startTransition] = useTransition()
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -33,7 +34,7 @@ export function AccommodationFeedbackForm({ accommodationId, accommodationName }
   function onSubmit(data: unknown) {
     setError(null)
     startTransition(async () => {
-      const result = await submitAccommodationFeedbackAction(accommodationId, data)
+      const result = await submitAccommodationFeedbackAction(reviewToken, data)
       if (!result.success) {
         setError(result.error)
       } else {
