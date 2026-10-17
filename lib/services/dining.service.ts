@@ -66,6 +66,9 @@ export interface GetDiningParams {
   meal?: DiningCategory
   tagId?: string
   featuredOnly?: boolean
+  /** Places whose cheapest dish is within this per-person budget. */
+  maxPrice?: number
+  barangay?: string
   page?: number
   pageSize?: number
 }
@@ -76,6 +79,8 @@ export async function getDiningEstablishments({
   meal,
   tagId,
   featuredOnly,
+  maxPrice,
+  barangay,
   page = 1,
   pageSize = 20,
 }: GetDiningParams = {}) {
@@ -94,6 +99,8 @@ export async function getDiningEstablishments({
       meal ? { recommendedMeals: { has: meal } } : {},
       tagId ? { tags: { some: { id: tagId } } } : {},
       featuredOnly ? { featured: true } : {},
+      maxPrice != null ? { priceMin: { lte: maxPrice } } : {},
+      barangay ? { barangay } : {},
     ],
   }
 
@@ -109,6 +116,17 @@ export async function getDiningEstablishments({
   ])
 
   return { establishments, total, totalPages: Math.ceil(total / pageSize) }
+}
+
+/** Barangays that have an available dining place — the Dining page's Barangay filter. */
+export async function getDiningBarangays() {
+  const rows = await prisma.diningEstablishment.findMany({
+    where: { availability: "AVAILABLE", barangay: { not: null } },
+    select: { barangay: true },
+    distinct: ["barangay"],
+    orderBy: { barangay: "asc" },
+  })
+  return rows.map((r) => r.barangay!)
 }
 
 export async function getAvailableDiningEstablishments(params: Omit<GetDiningParams, "availability"> = {}) {
