@@ -71,6 +71,18 @@ async function adminLogin(page: Page) {
 
 test.describe.configure({ mode: "serial", timeout: 180_000 })
 
+// React 19 streams Suspense content into hidden <div hidden id="S:…"> nodes and
+// reveals them in a batch shortly after load, so for a moment a page's text can
+// exist twice (one copy hidden). Wait for those reveals after every navigation.
+test.beforeEach(({ page }) => {
+  const goto = page.goto.bind(page)
+  page.goto = async (...args: Parameters<Page["goto"]>) => {
+    const res = await goto(...args)
+    await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'), null, { timeout: 15_000 }).catch(() => {})
+    return res
+  }
+})
+
 test("#1 starting location: outside-Naawan branch", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   const section = page.locator("div.rounded-2xl", { hasText: "Where will your journey begin?" }).first()
@@ -765,6 +777,47 @@ test("#45 Activities page: hero, activity filters, cover fallback", async ({ pag
   await expect(cards).toHaveCount(total, { timeout: 60_000 })
   await imagesLoaded(page)
   await shot(page, "45-c-mobile")
+})
+
+test("#54 Destinations page: hero with search, category chips, sort, grid/list, View Details cards", async ({ page }) => {
+  await page.goto(`${BASE}/destinations`)
+  const hero = page.getByRole("region", { name: "Explore Naawan's Destinations" })
+  await expect(hero.getByText("Discover · Explore · Experience")).toBeVisible()
+  await expect(hero.getByRole("searchbox", { name: "Search destinations" }).or(hero.getByLabel("Search destinations"))).toBeVisible()
+  await expect(hero.getByLabel("Minimum rating")).toBeVisible()
+  const chips = page.getByRole("navigation", { name: "Destination categories" })
+  await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText(/\d+ destinations? across Naawan/)).toBeVisible()
+  const cards = page.getByRole("article")
+  await expect(cards.first().getByText("View Details")).toBeVisible()
+  const total = await cards.count()
+  await imagesLoaded(page)
+  await shot(page, "54-a-destinations")
+
+  // Category chip filters, search works from the hero
+  await chips.getByRole("button").nth(1).click()
+  await expect(page).toHaveURL(/categoryId=/)
+  await expect(chips.getByRole("button").nth(1)).toHaveAttribute("aria-pressed", "true")
+  await page.goto(`${BASE}/destinations`)
+  await page.getByLabel("Search destinations").fill("BEAT")
+  await page.getByRole("button", { name: "Search", exact: true }).click()
+  await expect(page).toHaveURL(/search=BEAT/)
+  await expect(page.getByRole("article", { name: "BEAT Naawan Resort" })).toBeVisible()
+  await page.goto(`${BASE}/destinations`)
+  await page.getByLabel("Sort by").selectOption("rating")
+  await expect(page).toHaveURL(/sort=rating/)
+  await page.getByRole("link", { name: "List view" }).click()
+  await expect(page).toHaveURL(/view=list/)
+  await expect(page.getByRole("article")).toHaveCount(Math.min(total, 12))
+  await imagesLoaded(page)
+  await shot(page, "54-b-list-view")
+  await page.getByRole("article").first().getByText("View Details").click()
+  await expect(page).toHaveURL(/\/destinations\/[a-z0-9-]+$/, { timeout: 60_000 })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/destinations`)
+  await imagesLoaded(page)
+  await shot(page, "54-c-mobile")
 })
 
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {

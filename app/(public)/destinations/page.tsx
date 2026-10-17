@@ -1,12 +1,14 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { MapPin } from "lucide-react"
+import { MapPin, LayoutGrid, List } from "lucide-react"
 import { getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getCategories } from "@/lib/services/categories.service"
 import { DestinationCard } from "@/components/shared/destination-card"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
-import { PublicDestinationsFilter } from "./destinations-filter"
+import { DestinationsSearch, CategoryChips, SortSelect } from "./destinations-filter"
+import { PageHero, ResultsBar } from "@/components/shared/page-hero"
+import { cn } from "@/lib/utils"
 import type { TouristSpotCard } from "@/types"
 
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
@@ -28,6 +30,7 @@ interface DestinationsPageProps {
     minRating?: string
     freeOnly?: string
     page?: string
+    view?: string
   }>
 }
 
@@ -40,7 +43,8 @@ export default async function DestinationsPage({
   const freeOnly = params.freeOnly === "1"
   const sort = (params.sort ?? "featured") as SortOption
 
-  const [{ spots, total, totalPages }, categories] = await Promise.all([
+  const view = params.view === "list" ? "list" : "grid"
+  const [{ spots, total, totalPages }, categories, featured] = await Promise.all([
     getPublishedSpots({
       search: params.search,
       categoryId: params.categoryId,
@@ -52,7 +56,15 @@ export default async function DestinationsPage({
       pageSize: 12,
     }),
     getCategories(),
+    // Banner photo: the top featured destination, whatever the filters are
+    getPublishedSpots({ sort: "featured", page: 1, pageSize: 3 }),
   ])
+  const heroImage = featured.spots.find((s) => s.coverImage)?.coverImage ?? null
+  const viewHref = (v: "grid" | "list") => {
+    const q = new URLSearchParams(Object.entries(params).filter(([k, val]) => k !== "view" && val) as [string, string][])
+    if (v === "list") q.set("view", "list")
+    return q.size ? `/destinations?${q}` : "/destinations"
+  }
 
   const cards: TouristSpotCard[] = spots.map((s: SpotListItem) => ({
     id: s.id,
@@ -75,31 +87,32 @@ export default async function DestinationsPage({
 
   return (
     <div className="min-h-screen bg-stone-50">
-      {/* Header */}
-      <div className="bg-white border-b border-stone-100">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-            <div>
-              <h1 className="text-4xl sm:text-5xl font-bold text-stone-900 tracking-tight">
-                Explore Naawan&apos;s Destinations
-              </h1>
-              <p className="mt-2 text-base sm:text-lg text-stone-600">
-                {total} destination{total !== 1 ? "s" : ""} across Naawan, Misamis Oriental
-              </p>
-            </div>
-          </div>
+      <PageHero
+        image={heroImage}
+        eyebrow="Discover · Explore · Experience"
+        title="Explore Naawan's Destinations"
+        subtitle="Beaches, mountains, waterfalls, and cultural gems waiting for you in Naawan, Misamis Oriental."
+      >
+        <DestinationsSearch activeMinRating={minRating} />
+      </PageHero>
 
-          <PublicDestinationsFilter
-            categories={categories}
-            activeSort={sort}
-            activeMinRating={minRating}
-            activeFreeOnly={freeOnly}
-          />
-        </div>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
+        <CategoryChips categories={categories} activeFreeOnly={freeOnly} />
+        <ResultsBar count={`${total} destination${total !== 1 ? "s" : ""} across Naawan, Misamis Oriental`}>
+          <SortSelect activeSort={sort} />
+          <div className="flex rounded-xl border border-stone-200 bg-white p-1" role="group" aria-label="View">
+            {(["grid", "list"] as const).map((v) => (
+              <Link key={v} href={viewHref(v)} aria-label={v === "grid" ? "Grid view" : "List view"} aria-current={view === v ? "true" : undefined}
+                className={cn("flex h-8 w-8 items-center justify-center rounded-lg", view === v ? "bg-emerald-700 text-white" : "text-stone-500 hover:bg-stone-50")}>
+                {v === "grid" ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
+              </Link>
+            ))}
+          </div>
+        </ResultsBar>
       </div>
 
       {/* Grid */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-12">
         {cards.length === 0 ? (
           <EmptyState
             icon={MapPin}
@@ -108,9 +121,9 @@ export default async function DestinationsPage({
           />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className={view === "list" ? "space-y-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"}>
               {cards.map((spot: TouristSpotCard) => (
-                <DestinationCard key={spot.id} spot={spot} />
+                <DestinationCard key={spot.id} spot={spot} layout={view} />
               ))}
             </div>
 
