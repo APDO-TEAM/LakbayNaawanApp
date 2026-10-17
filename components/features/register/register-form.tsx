@@ -110,7 +110,10 @@ interface RegisterFormProps {
   managerContext?: { name: string; email: string; phone?: string | null }
   // Manager mode only: an already-verified permit from an approved
   // application that may be reused (Revision Report §7.4).
-  existingPermit?: { fromName: string } | null
+  /** Manager mode: verified permits from approved applications (Revision Report v2 §3.4). */
+  verifiedPermits?: { applicationId: string; label: string; detail: string }[]
+  /** Preselect the establishment type (e.g. from "+ Add Establishment ▾"). */
+  initialType?: ApplicationEstablishmentType
 }
 
 function Section({
@@ -132,8 +135,10 @@ function Section({
   )
 }
 
-export function RegisterForm({ categories, amenities, activities, diningTags, managerContext, existingPermit }: RegisterFormProps) {
-  const [useExistingPermit, setUseExistingPermit] = useState(!!existingPermit)
+export function RegisterForm({ categories, amenities, activities, diningTags, managerContext, verifiedPermits = [], initialType }: RegisterFormProps) {
+  const hasVerifiedPermits = verifiedPermits.length > 0
+  const [useExistingPermit, setUseExistingPermit] = useState(hasVerifiedPermits)
+  const [permitApplicationId, setPermitApplicationId] = useState(verifiedPermits[0]?.applicationId ?? "")
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isUploading, setIsUploading] = useState(false)
@@ -154,12 +159,12 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   } = useForm<EstablishmentApplicationFormValues>({
     resolver: zodResolver(establishmentApplicationSchema) as unknown as Resolver<EstablishmentApplicationFormValues>,
     defaultValues: {
-      establishmentType: "DESTINATION",
+      establishmentType: initialType ?? "DESTINATION",
       amenityIds: [],
       activityIds: [],
       tagIds: [],
       recommendedMeals: [],
-      ...(existingPermit && { businessPermitKey: "existing-permit" }),
+      ...(hasVerifiedPermits && { businessPermitKey: "existing-permit" }),
       photoUrls: [],
       menuPhotoUrls: [],
       ...(managerContext && {
@@ -225,7 +230,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       // silently strips fields that belong to the other two types, so the
       // full form state can be sent as-is.
       const result = managerContext
-        ? await submitManagerApplicationAction(data, { useExistingPermit })
+        ? await submitManagerApplicationAction(data, { existingPermitApplicationId: useExistingPermit ? permitApplicationId : null })
         : await submitApplicationAction(data as unknown as EstablishmentApplicationInput)
       if (!result.success) {
         setSubmitError(result.error)
@@ -683,10 +688,10 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         title="Business Permit *"
         description="Upload a copy of your valid business permit (PDF, JPG, or PNG). This document is only accessible to authorized Tourism Office personnel and is required before your application can be reviewed."
       >
-        {existingPermit && (
+        {hasVerifiedPermits && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {[
-              { value: true, title: "Use Existing Business Permit", sub: `Already verified with ${existingPermit.fromName}` },
+              { value: true, title: "Use Existing Business Permit", sub: "Select from your verified business permit(s)" },
               { value: false, title: "Upload Different Business Permit", sub: "If this establishment has its own permit" },
             ].map((opt) => (
               <button
@@ -714,10 +719,20 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
           <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{uploadError}</p>
         )}
 
-        {existingPermit && useExistingPermit ? (
-          <p className="text-xs text-stone-500">
-            The Tourism Office will still review this establishment before it&apos;s added to your account.
-          </p>
+        {hasVerifiedPermits && useExistingPermit ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="verifiedPermit">Verified business permit</Label>
+            <select
+              id="verifiedPermit"
+              value={permitApplicationId}
+              onChange={(e) => setPermitApplicationId(e.target.value)}
+              className="w-full h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm"
+            >
+              {verifiedPermits.map((p) => <option key={p.applicationId} value={p.applicationId}>{p.label}</option>)}
+            </select>
+            <p className="text-xs text-stone-500">{verifiedPermits.find((p) => p.applicationId === permitApplicationId)?.detail}</p>
+            <p className="text-xs text-stone-500">The Tourism Office will still review this establishment (Pending Approval) before it&apos;s added to your account.</p>
+          </div>
         ) : permitFileName ? (
           <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">

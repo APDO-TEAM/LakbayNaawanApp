@@ -13,7 +13,6 @@ import {
   UserCog,
   Settings,
   Tag,
-  Store,
   Building2,
   Star,
   MessageSquare,
@@ -41,12 +40,16 @@ export interface NavItem {
   label: string
   icon: LucideIcon
   exact?: boolean
+  /** Other pages (exact paths) that also count as this item, e.g. its Manage page. */
+  alsoActive?: string[]
 }
 
 export interface NavGroup {
   group: string
   icon: LucideIcon
   items: NavItem[]
+  /** When set, the group header is itself a page (e.g. "all establishments"). */
+  href?: string
 }
 
 export type NavEntry = NavItem | NavGroup
@@ -111,12 +114,22 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
   const hasDining = flags?.hasDining ?? false
   const hasAccommodation = flags?.hasAccommodation ?? false
 
+  // Revision Report v2 §3: the establishment types are nested under
+  // My Establishments; each type's Manage page highlights its sub-item.
   return [
     { href: "/manager", label: "Dashboard", icon: LayoutDashboard, exact: true },
-    { href: "/manager/establishments", label: "My Establishments", icon: Building2 },
+    {
+      group: "My Establishments",
+      href: "/manager/establishments",
+      icon: Building2,
+      items: [
+        { href: "/manager/establishments/tourist-spots", label: "Tourist Spots", icon: MapPin, exact: true, alsoActive: ["/manager/spot"] },
+        { href: "/manager/establishments/dining", label: "Dining Establishments", icon: UtensilsCrossed, exact: true, alsoActive: ["/manager/dining"] },
+        { href: "/manager/establishments/accommodations", label: "Accommodations", icon: Hotel, exact: true, alsoActive: ["/manager/accommodations"] },
+      ],
+    },
     ...(hasSpot
       ? [
-          { href: "/manager/spot", label: "Tourist Spot", icon: Store },
           { href: "/manager/activities", label: "Activities Offered", icon: Sparkles },
           { href: "/manager/visitors", label: "Visitors", icon: Users },
           { href: "/manager/feedback", label: "Feedback", icon: Star },
@@ -124,18 +137,8 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
           { href: "/manager/qr-codes", label: "QR Codes", icon: QrCode },
         ]
       : []),
-    ...(hasDining
-      ? [
-          { href: "/manager/dining", label: "Dining", icon: UtensilsCrossed },
-          { href: "/manager/dining/feedback", label: "Dining Reviews", icon: MessageSquare },
-        ]
-      : []),
-    ...(hasAccommodation
-      ? [
-          { href: "/manager/accommodations", label: "Accommodations", icon: Hotel },
-          { href: "/manager/accommodations/feedback", label: "Accommodation Reviews", icon: MessageSquare },
-        ]
-      : []),
+    ...(hasDining ? [{ href: "/manager/dining/feedback", label: "Dining Reviews", icon: MessageSquare }] : []),
+    ...(hasAccommodation ? [{ href: "/manager/accommodations/feedback", label: "Accommodation Reviews", icon: MessageSquare }] : []),
     { href: "/manager/notifications", label: "Notifications", icon: Bell },
     { href: "/manager/settings", label: "Settings", icon: Settings },
   ]
@@ -179,10 +182,12 @@ export function DashboardShell({
 
   // "/admin/dining" must not light up on "/admin/dining-feedback".
   const isItemActive = (item: NavItem) =>
-    item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)
+    (item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)) ||
+    (item.alsoActive ?? []).includes(pathname)
   // Accordion: the current page's group opens by itself; opening another
   // group closes the previous one (Revision Report v2 §8).
-  const activeGroup = navItems.find((e): e is NavGroup => isGroup(e) && e.items.some(isItemActive))?.group ?? null
+  const activeGroup =
+    navItems.find((e): e is NavGroup => isGroup(e) && (e.href === pathname || e.items.some(isItemActive)))?.group ?? null
   // Pages outside any group (e.g. Dashboard) open the first group, so the
   // Applications count stays visible like in the design concept.
   const firstGroup = navItems.find(isGroup)?.group ?? null
@@ -308,6 +313,23 @@ export function DashboardShell({
               const panelId = `nav-${entry.group.replace(/\W+/g, "-").toLowerCase()}`
               return (
                 <li key={entry.group} className="pt-1">
+                  {entry.href ? (
+                    // Header is a page (all establishments) + a separate toggle.
+                    <div className={cn("flex items-center rounded-xl", pathname === entry.href ? "bg-emerald-50" : "hover:bg-stone-50")}>
+                      <Link
+                        href={entry.href}
+                        onClick={() => { setSidebarOpen(false); setOpenGroup(entry.group) }}
+                        aria-current={pathname === entry.href ? "page" : undefined}
+                        className={cn("flex flex-1 items-center gap-3 px-3 py-2.5 text-sm font-semibold", pathname === entry.href || entry.items.some(isItemActive) ? "text-emerald-700" : "text-stone-800")}
+                      >
+                        <entry.icon className="h-4 w-4 shrink-0" />
+                        {entry.group}
+                      </Link>
+                      <button type="button" onClick={() => setOpenGroup(open ? null : entry.group)} aria-expanded={open} aria-controls={panelId} aria-label={`${open ? "Collapse" : "Expand"} ${entry.group}`} className="px-3 py-2.5">
+                        <ChevronDown className={cn("h-4 w-4 text-stone-400 transition-transform", open && "rotate-180")} />
+                      </button>
+                    </div>
+                  ) : (
                   <button
                     type="button"
                     onClick={() => setOpenGroup(open ? null : entry.group)}
@@ -323,6 +345,7 @@ export function DashboardShell({
                     {!open && groupBadge > 0 && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="has new items" />}
                     <ChevronDown className={cn("h-4 w-4 text-stone-400 transition-transform", open && "rotate-180")} />
                   </button>
+                  )}
                   {open && (
                     <ul id={panelId} className="mt-0.5 space-y-0.5 pl-3" role="list">
                       {entry.items.map((item) => <li key={item.href}>{renderLink(item, true)}</li>)}

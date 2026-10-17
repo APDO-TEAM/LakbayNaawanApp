@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { prisma } from "@/lib/db/prisma"
-import { createApplication, getReusablePermit } from "@/lib/services/establishment-applications.service"
+import { createApplication, getVerifiedPermitForApplicant } from "@/lib/services/establishment-applications.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { establishmentApplicationSchema } from "@/lib/validations/establishment-application.schema"
 
@@ -16,7 +16,8 @@ type ActionResult<T = void> = { success: true; data: T } | { success: false; err
  */
 export async function submitManagerApplicationAction(
   formData: unknown,
-  options: { useExistingPermit: boolean }
+  /** Approved application whose verified permit to reuse; omit to use the uploaded one. */
+  options: { existingPermitApplicationId?: string | null }
 ): Promise<ActionResult<{ id: string }>> {
   const session = await requireManager()
   const user = await prisma.user.findUniqueOrThrow({
@@ -25,9 +26,9 @@ export async function submitManagerApplicationAction(
   })
 
   let businessPermitKey = (formData as { businessPermitKey?: string })?.businessPermitKey
-  if (options.useExistingPermit) {
-    const permit = await getReusablePermit(user.email)
-    if (!permit) return { success: false, error: "No verified business permit is on file — please upload one." }
+  if (options.existingPermitApplicationId) {
+    const permit = await getVerifiedPermitForApplicant(user.email, options.existingPermitApplicationId)
+    if (!permit) return { success: false, error: "That business permit isn't one of your verified permits — choose another or upload one." }
     businessPermitKey = permit.businessPermitKey
   }
 
@@ -46,7 +47,7 @@ export async function submitManagerApplicationAction(
     action: "CREATE",
     entity: "EstablishmentApplication",
     entityId: application.id,
-    newValues: { name: parsed.data.name, type: parsed.data.establishmentType, reusedPermit: options.useExistingPermit },
+    newValues: { name: parsed.data.name, type: parsed.data.establishmentType, reusedPermit: !!options.existingPermitApplicationId },
   })
   revalidatePath("/manager/establishments")
   return { success: true, data: { id: application.id } }

@@ -10,22 +10,27 @@ import { getCategories } from "@/lib/services/categories.service"
 import { getAmenities } from "@/lib/services/amenities.service"
 import { getActivities } from "@/lib/services/activities.service"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
-import { getReusablePermit } from "@/lib/services/establishment-applications.service"
+import { getVerifiedPermits } from "@/lib/services/establishment-applications.service"
+import { formatDate } from "@/lib/utils/format"
+import type { ApplicationEstablishmentType } from "@prisma/client"
 
 export const metadata: Metadata = { title: "Add Establishment" }
 
-export default async function AddEstablishmentPage() {
+const TYPES: Record<string, ApplicationEstablishmentType> = { "tourist-spot": "DESTINATION", dining: "DINING", accommodation: "ACCOMMODATION" }
+
+export default async function AddEstablishmentPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const { type } = await searchParams
   const session = await requireManager()
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: session.user.id },
     select: { name: true, email: true, phone: true },
   })
-  const [categories, amenities, activities, diningTags, permit] = await Promise.all([
+  const [categories, amenities, activities, diningTags, permits] = await Promise.all([
     getCategories(),
     getAmenities(),
     getActivities(),
     getDiningTags(),
-    getReusablePermit(user.email),
+    getVerifiedPermits(user.email),
   ])
 
   return (
@@ -41,7 +46,12 @@ export default async function AddEstablishmentPage() {
         activities={activities.map((a) => ({ id: a.id, name: a.name }))}
         diningTags={diningTags.map((t) => ({ id: t.id, name: t.name }))}
         managerContext={{ name: user.name ?? user.email, email: user.email, phone: user.phone }}
-        existingPermit={permit ? { fromName: permit.name } : null}
+        initialType={type ? TYPES[type] : undefined}
+        verifiedPermits={permits.map((p, i) => ({
+          applicationId: p.id,
+          label: `Business permit ${i + 1} — verified with ${p.name}`,
+          detail: p.reviewedAt ? `Verified ${formatDate(p.reviewedAt)} by the Tourism Office` : "Verified by the Tourism Office",
+        }))}
       />
     </div>
   )

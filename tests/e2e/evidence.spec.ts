@@ -376,7 +376,7 @@ test("#12 register with photos → admin sees them → approved listing shows th
 
 // Uses a throwaway manager with one hidden listing + an approved and a
 // rejected application (created/deleted by the evidence run).
-test("#16 My Establishments: categories, statuses, + Add with existing permit", async ({ page }) => {
+test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, choose a verified permit", async ({ page }) => {
   const email = process.env.E2E_MULTI_MANAGER_EMAIL
   test.skip(!email || !process.env.E2E_FIXTURES, "needs the throwaway multi-establishment manager")
   await page.goto(`${BASE}/admin/login`)
@@ -385,41 +385,60 @@ test("#16 My Establishments: categories, statuses, + Add with existing permit", 
   await page.locator('button[type="submit"]').first().click()
   await page.waitForURL(/\/manager/, { timeout: 20_000 })
 
-  await page.getByRole("link", { name: "My Establishments" }).first().click()
-  await expect(page.getByRole("heading", { name: "My Establishments" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: /Tourist Spots \(0\)/ })).toBeVisible()
-  await expect(page.getByRole("heading", { name: /Accommodations \(1\)/ })).toBeVisible()
-  await expect(page.getByText("Approved · Hidden")).toBeVisible()
-  await expect(page.getByText("Rejected", { exact: true })).toBeVisible()
-  await expect(page.getByText(/Business permit is expired/)).toBeVisible()
-  await shot(page, "16-a-my-establishments", true)
+  const nav = page.locator("aside nav")
+  await nav.getByRole("link", { name: "My Establishments" }).click()
+  await expect(page.getByRole("heading", { name: "My Establishments", level: 1 })).toBeVisible({ timeout: 60_000 })
+  // Nested sidebar sub-items, no counts beside categories
+  for (const t of ["Tourist Spots", "Dining Establishments", "Accommodations"]) await expect(nav.getByRole("link", { name: t, exact: true })).toBeVisible()
+  await expect(page.getByText(/\(\d+\)/)).toHaveCount(0)
+  // Approved (hidden) listing with Manage; rejected application with reason + View Application only
+  const acc = page.getByRole("region", { name: "Accommodations" })
+  await expect(acc.getByText("Approved · Hidden")).toBeVisible()
+  await expect(acc.getByRole("link", { name: "Manage" })).toBeVisible()
+  const spots = page.getByRole("region", { name: "Tourist Spots" })
+  await expect(spots.getByText("Rejected")).toBeVisible()
+  await expect(spots.getByText(/Business permit is expired/)).toBeVisible()
+  await expect(spots.getByRole("link", { name: "View Application" })).toBeVisible()
+  await expect(spots.getByRole("link", { name: "Manage" })).toHaveCount(0)
+  await shot(page, "43-a-my-establishments", true)
 
-  await page.getByRole("link", { name: "Add Establishment" }).click()
-  await page.getByRole("button", { name: "Dining Establishment" }).click()
+  // Sub-item filters to one type
+  await nav.getByRole("link", { name: "Accommodations", exact: true }).click()
+  await expect(page).toHaveURL(/\/manager\/establishments\/accommodations$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { name: "Accommodations", level: 1 })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("region", { name: "Tourist Spots" })).toHaveCount(0)
+  await expect(nav.getByRole("link", { name: "Accommodations", exact: true })).toHaveAttribute("aria-current", "page")
+  await shot(page, "43-b-filtered-accommodations")
+
+  // + Add Establishment ▾ → Dining → form preselected, choose from verified permits
+  await page.getByRole("button", { name: /Add Establishment/ }).click()
+  await expect(page.getByRole("menuitem", { name: "Tourist Spot" })).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "43-c-add-establishment-menu")
+  await page.getByRole("menuitem", { name: "Dining Establishment" }).click()
+  await page.waitForURL(/type=dining/)
+  await expect(page.getByRole("heading", { name: "Menu Photos" })).toBeVisible({ timeout: 60_000 })
   await page.locator("#name").fill("Harbor Test Grill (E2E delete me)")
   await page.locator("#description").fill("Automated e2e test application — safe to delete.")
   await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
-  await expect(page.locator("#applicantEmail")).toHaveValue(email!)
   await page.locator("#photoInput").setInputFiles(`${process.env.E2E_FIXTURES}/photo-1.jpg`)
   await expect(page.locator('img[alt="Photo 1"]')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole("button", { name: /Use Existing Business Permit/ })).toBeVisible()
+  const permitSelect = page.locator("#verifiedPermit")
+  await expect(permitSelect.locator("option")).toHaveCount(2)
+  const secondPermit = await permitSelect.locator("option", { hasText: "Second Permit Cafe" }).getAttribute("value")
+  await permitSelect.selectOption(secondPermit!)
   await page.getByText("Business Permit *").scrollIntoViewIfNeeded()
-  await shot(page, "16-b-add-establishment-existing-permit")
-
+  await shot(page, "43-d-choose-verified-permit")
   await page.getByRole("button", { name: "Submit Application" }).click()
   await expect(page.getByRole("heading", { name: "Submitted for Approval" })).toBeVisible({ timeout: 30_000 })
   await page.getByRole("button", { name: "Back to My Establishments" }).click()
-  const pending = page.locator("div.rounded-2xl", { hasText: "Harbor Test Grill (E2E delete me)" }).last()
-  await expect(pending.getByText("Pending Approval")).toBeVisible()
-  await pending.scrollIntoViewIfNeeded()
-  await shot(page, "16-c-pending-application")
-
-  await pending.getByRole("link", { name: "View Application" }).click()
-  await expect(page.getByText("Pending Approval")).toBeVisible()
-  await shot(page, "16-d-view-application")
+  const dining = page.getByRole("region", { name: "Dining Establishments" })
+  await expect(dining.getByText("Pending Approval")).toBeVisible()
+  await expect(dining.getByRole("link", { name: "View Application" })).toBeVisible()
+  await dining.scrollIntoViewIfNeeded()
+  await shot(page, "43-e-pending-application")
 })
 
-// Leaves one review tagged "(E2E delete me)"; the evidence run deletes it.
 test("#14 dining reviews only through the establishment's QR code", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "writes a test review — evidence runs only")
   const comment = "Great kinilaw and quick service. (E2E delete me)"

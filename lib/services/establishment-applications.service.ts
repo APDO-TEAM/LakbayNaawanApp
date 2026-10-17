@@ -513,14 +513,24 @@ export async function getOpenApplicationsForApplicant(email: string) {
 }
 
 /**
- * The business permit from this applicant's most recent APPROVED application,
- * which a manager may reuse when adding another establishment covered by the
- * same permit (Revision Report §7.4). Still goes through admin approval.
+ * The applicant's already-verified business permits — one per distinct
+ * permit file, from APPROVED applications — to reuse when adding another
+ * establishment covered by the same permit (Revision Report v2 §3.4).
  */
-export async function getReusablePermit(email: string) {
-  return prisma.establishmentApplication.findFirst({
+export async function getVerifiedPermits(email: string) {
+  const apps = await prisma.establishmentApplication.findMany({
     where: { applicantEmail: { equals: email, mode: "insensitive" }, status: "APPROVED" },
-    select: { businessPermitKey: true, name: true },
+    select: { id: true, name: true, businessPermitKey: true, reviewedAt: true },
     orderBy: { reviewedAt: "desc" },
+  })
+  const seen = new Set<string>()
+  return apps.filter((a) => !seen.has(a.businessPermitKey) && seen.add(a.businessPermitKey))
+}
+
+/** A verified permit, only if that approved application belongs to this applicant. */
+export async function getVerifiedPermitForApplicant(email: string, applicationId: string) {
+  return prisma.establishmentApplication.findFirst({
+    where: { id: applicationId, applicantEmail: { equals: email, mode: "insensitive" }, status: "APPROVED" },
+    select: { businessPermitKey: true },
   })
 }
