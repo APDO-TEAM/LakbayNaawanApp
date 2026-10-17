@@ -109,7 +109,14 @@ export default async function AdminApplicationsPage({ searchParams }: Applicatio
             <TableBody>
               {applications.map((app: ApplicationItem) => (
                 <TableRow key={app.id} className="hover:bg-stone-50">
-                  <TableCell className="text-sm font-medium text-stone-900">{app.name}</TableCell>
+                  <TableCell className="text-sm font-medium text-stone-900">
+                    <span className="flex items-center gap-2">
+                      {app.name}
+                      {!app.seenByAdminAt && (
+                        <Badge className="rounded-full bg-red-500 text-white text-[10px] px-2 py-0 hover:bg-red-500">New</Badge>
+                      )}
+                    </span>
+                  </TableCell>
                   <TableCell className="hidden md:table-cell text-sm text-stone-600">
                     {APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]}
                   </TableCell>
@@ -120,7 +127,7 @@ export default async function AdminApplicationsPage({ searchParams }: Applicatio
                   <TableCell className="hidden lg:table-cell text-sm text-stone-500">{formatDate(app.createdAt)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-xs rounded-full ${STATUS_COLORS[app.status]}`}>
-                      {app.status.replace("_", " ")}
+                      {app.status === "PENDING" ? "Pending Review" : app.status.replace("_", " ")}
                     </Badge>
                   </TableCell>
                   <TableCell>

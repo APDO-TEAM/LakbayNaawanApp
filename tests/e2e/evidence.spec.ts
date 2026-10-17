@@ -695,3 +695,55 @@ test("#24 manager Accommodation Management: tabs, edit info, Edit Room modal", a
   await page.waitForTimeout(300)
   await shot(page, "24-d-contact-location-tab")
 })
+
+// Submits a clearly-labeled application; the evidence run deletes it.
+test("#52 admin is notified of a new application (bell, Applications badge, New)", async ({ page }) => {
+  const fx = process.env.E2E_FIXTURES
+  test.skip(!fx, "writes a test application — evidence runs only")
+  const name = "E2E Notify Inn (delete me)"
+  await page.goto(`${BASE}/register`)
+  await page.getByRole("button", { name: "Accommodation" }).click()
+  await page.locator("#accommodationType").selectOption("Inn")
+  await page.locator("#name").fill(name)
+  await page.locator("#description").fill("Automated e2e test application — safe to delete.")
+  await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
+  await page.locator("#applicantName").fill("E2E Tester")
+  await page.locator("#applicantEmail").fill("e2e.notify@lakbaynaawan.test")
+  await page.locator("#photoInput").setInputFiles(`${fx}/photo-1.jpg`)
+  await expect(page.locator('img[alt="Photo 1"]')).toBeVisible({ timeout: 30_000 })
+  await page.locator("#permitInput").setInputFiles(`${fx}/permit.pdf`)
+  await expect(page.getByText("permit.pdf")).toBeVisible({ timeout: 30_000 })
+  await page.getByRole("button", { name: "Submit Application" }).click()
+  await expect(page.getByRole("heading", { name: "Application Submitted" })).toBeVisible({ timeout: 30_000 })
+
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  const appsLink = page.getByRole("link", { name: /^Applications/ })
+  await expect(appsLink.getByLabel(/\d+ new/)).toBeVisible()
+  await shot(page, "52-a-sidebar-and-bell-badges")
+
+  await page.goto(`${BASE}/admin/notifications`)
+  const notif = page.locator("div.rounded-2xl", { hasText: name }).filter({ hasText: "New Accommodation Application" }).first()
+  await expect(notif).toBeVisible()
+  await shot(page, "52-b-notification")
+
+  await page.goto(`${BASE}/admin/applications`)
+  const row = page.getByRole("row", { name: new RegExp(name.replace(/[()]/g, "\\$&")) })
+  await expect(row.getByText("New", { exact: true })).toBeVisible()
+  await expect(row.getByText("Pending Review")).toBeVisible()
+  await shot(page, "52-c-applications-new")
+
+  const before = Number((await appsLink.getByLabel(/\d+ new/).getAttribute("aria-label"))!.split(" ")[0])
+  await page.goto(`${BASE}/admin/notifications`)
+  await notif.getByRole("link", { name: "New Accommodation Application" }).click()
+  await page.waitForURL(/\/admin\/applications\/[^/]+$/)
+  // Wait for the server render (which marks it seen) before going back.
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible({ timeout: 60_000 })
+  await page.goto(`${BASE}/admin/applications`)
+  await expect(row.getByText("New", { exact: true })).toHaveCount(0)
+  await expect(row.getByText("Pending Review")).toBeVisible()
+  const badge = appsLink.getByLabel(/\d+ new/)
+  if (before > 1) await expect(badge).toHaveAttribute("aria-label", `${before - 1} new`)
+  else await expect(badge).toHaveCount(0)
+  await shot(page, "52-d-after-opening")
+})

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import { hash } from "bcryptjs"
 import type { ApplicationEstablishmentType, ApplicationStatus } from "@prisma/client"
 import { slugify } from "@/lib/utils/format"
@@ -40,6 +41,7 @@ const APPLICATION_SELECT = {
   reviewedAt: true,
   createdEntityId: true,
   managerCredentialsEmailSent: true,
+  seenByAdminAt: true,
   createdAt: true,
   updatedAt: true,
 } as const
@@ -181,7 +183,7 @@ async function composeDescription(data: EstablishmentApplicationInput): Promise<
 
 export async function createApplication(data: EstablishmentApplicationInput) {
   const description = await composeDescription(data)
-  return prisma.establishmentApplication.create({
+  const application = await prisma.establishmentApplication.create({
     data: {
       establishmentType: data.establishmentType,
       name: data.name,
@@ -203,6 +205,37 @@ export async function createApplication(data: EstablishmentApplicationInput) {
     },
     select: { id: true },
   })
+
+  // Tell every admin right away (bell badge + link to the application).
+  // A notification failure must not lose the applicant's submission.
+  const typeLabel = { DESTINATION: "Tourist Spot", DINING: "Dining Establishment", ACCOMMODATION: "Accommodation" }[data.establishmentType]
+  await notifyAdminsAndManager(null, {
+    title: `New ${typeLabel} Application`,
+    message: `${data.name} — submitted by ${data.applicantName} for admin review. Pending review.`,
+    type: "INFO",
+    link: applicationLink(application.id),
+  }).catch((err) => console.error("[applications] failed to notify admins", err))
+
+  return application
+}
+
+export const applicationLink = (id: string) => `/admin/applications/${id}`
+
+/** Applications no admin has opened yet ("New"). */
+export async function countNewApplications() {
+  return prisma.establishmentApplication.count({ where: { seenByAdminAt: null, status: { in: ["PENDING", "UNDER_REVIEW"] } } })
+}
+
+/**
+ * First time an admin opens an application: clear its "New" marker and mark
+ * that admin's notifications for it as read. The status itself stays
+ * Pending Review until approved or rejected.
+ */
+export async function markApplicationSeen(id: string, adminUserId: string) {
+  await prisma.$transaction([
+    prisma.establishmentApplication.updateMany({ where: { id, seenByAdminAt: null }, data: { seenByAdminAt: new Date() } }),
+    prisma.notification.updateMany({ where: { userId: adminUserId, link: applicationLink(id), isRead: false }, data: { isRead: true } }),
+  ])
 }
 
 export async function markUnderReview(id: string) {

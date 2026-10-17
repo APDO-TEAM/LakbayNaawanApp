@@ -91,7 +91,11 @@ export function NotificationsList({
               <div className={cn("mt-0.5 h-2.5 w-2.5 rounded-full shrink-0 mt-1.5", notif.isRead ? "bg-transparent" : "bg-sky-500")} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
-                  <p className="text-sm font-semibold text-stone-900">{notif.title}</p>
+                  {notif.link ? (
+                    <Link href={notif.link} className="text-sm font-semibold text-stone-900 hover:text-emerald-700 hover:underline">{notif.title}</Link>
+                  ) : (
+                    <p className="text-sm font-semibold text-stone-900">{notif.title}</p>
+                  )}
                   <Badge variant="outline" className={`text-[10px] rounded-full ${TYPE_COLORS[notif.type] ?? ""}`}>
                     {notif.type}
                   </Badge>

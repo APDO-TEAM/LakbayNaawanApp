@@ -850,6 +850,8 @@ model EstablishmentApplication {
   // approved, so the application record stays linked to what it became.
   createdEntityId   String?
   managerCredentialsEmailSent Boolean             @default(false)
+  // Set the first time an admin opens the application; null = "New" badge.
+  seenByAdminAt     DateTime?
   createdAt         DateTime                      @default(now())
   updatedAt         DateTime                       @updatedAt
 

@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { getApplicationById } from "@/lib/services/establishment-applications.service"
+import { getApplicationById, markApplicationSeen } from "@/lib/services/establishment-applications.service"
+import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   APPLICATION_ESTABLISHMENT_TYPE_LABELS,
 } from "@/lib/validations/establishment-application.schema"
@@ -34,8 +35,9 @@ export async function generateMetadata({ params }: ApplicationDetailPageProps): 
 
 export default async function ApplicationDetailPage({ params }: ApplicationDetailPageProps) {
   const { id } = await params
-  const app = await getApplicationById(id)
+  const [session, app] = await Promise.all([requireAdmin(), getApplicationById(id)])
   if (!app) notFound()
+  if (!app.seenByAdminAt) await markApplicationSeen(app.id, session.user.id)
 
   return (
     <div className="space-y-6">

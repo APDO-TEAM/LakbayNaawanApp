@@ -112,6 +112,8 @@ interface DashboardShellProps {
   panelLabel: string
   role: "admin" | "manager"
   unreadCount?: number
+  /** Admin only: applications no admin has opened yet. */
+  newApplicationsCount?: number
   managerNavFlags?: ManagerNavFlags
   user: {
     name?: string | null
@@ -126,6 +128,7 @@ export function DashboardShell({
   panelLabel,
   role,
   unreadCount = 0,
+  newApplicationsCount = 0,
   managerNavFlags,
   user,
 }: DashboardShellProps) {
@@ -141,6 +144,18 @@ export function DashboardShell({
     setPrevUnreadCount(unreadCount)
     setLiveUnreadCount(unreadCount)
   }
+  const [liveNewApplications, setLiveNewApplications] = useState(newApplicationsCount)
+  const [prevNewApplications, setPrevNewApplications] = useState(newApplicationsCount)
+  if (newApplicationsCount !== prevNewApplications) {
+    setPrevNewApplications(newApplicationsCount)
+    setLiveNewApplications(newApplicationsCount)
+  }
+  // Red counts beside nav items (Revision Report v2 §7/§8).
+  const navBadges: Record<string, number> = {
+    "/admin/applications": liveNewApplications,
+    "/admin/notifications": liveUnreadCount,
+    "/manager/notifications": liveUnreadCount,
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -149,8 +164,11 @@ export function DashboardShell({
       try {
         const res = await fetch("/api/notifications/unread-count")
         if (!res.ok) return
-        const data: { count: number } = await res.json()
-        if (!cancelled) setLiveUnreadCount(data.count)
+        const data: { count: number; newApplications?: number } = await res.json()
+        if (!cancelled) {
+          setLiveUnreadCount(data.count)
+          if (data.newApplications !== undefined) setLiveNewApplications(data.newApplications)
+        }
       } catch {
         // Network hiccup — the next poll will retry.
       }
@@ -220,7 +238,12 @@ export function DashboardShell({
                     aria-current={isActive ? "page" : undefined}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    {label}
+                    <span className="flex-1">{label}</span>
+                    {(navBadges[href] ?? 0) > 0 && (
+                      <span className="ml-auto min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white" aria-label={`${navBadges[href]} new`}>
+                        {navBadges[href] > 99 ? "99+" : navBadges[href]}
+                      </span>
+                    )}
                   </Link>
                 </li>
               )
