@@ -845,3 +845,40 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
   await section.getByRole("link", { name: /View All Rooms/ }).click()
   await expect(page).toHaveURL(/\/accommodations\/beat-naawan-resort#rooms/)
 })
+
+test("#53 admin sidebar: collapsible groups, accordion, active highlight", async ({ page }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  const nav = page.locator("aside nav")
+  for (const g of ["Establishments", "Activities & Itinerary", "Visitors & Reviews", "Reports", "System"]) {
+    await expect(nav.getByRole("button", { name: new RegExp(`^${g.replace("&", "\\&")}`) })).toBeVisible()
+  }
+  // Dashboard: Establishments open by default (Applications count visible), others closed
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
+  await expect(nav.getByRole("link", { name: "Activities", exact: true })).toHaveCount(0)
+  await shot(page, "53-a-dashboard-sidebar")
+
+  // Accordion: opening another group closes the previous one
+  await nav.getByRole("button", { name: /^Activities & Itinerary/ }).click()
+  await expect(nav.getByRole("link", { name: "Travel Guides" })).toBeVisible()
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toHaveCount(0)
+
+  // Navigating opens the page's group and highlights only that page
+  await page.goto(`${BASE}/admin/dining-feedback`)
+  await expect(nav.getByRole("button", { name: /^Visitors & Reviews/ })).toHaveAttribute("aria-expanded", "true")
+  await expect(nav.getByRole("link", { name: "Dining Reviews" })).toHaveAttribute("aria-current", "page")
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
+  await shot(page, "53-b-visitors-reviews-active")
+
+  await page.goto(`${BASE}/admin/settings`)
+  await expect(nav.getByRole("button", { name: /^System/ })).toHaveAttribute("aria-expanded", "true")
+  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page")
+  await shot(page, "53-c-system-group")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/admin/applications`)
+  await page.getByRole("button", { name: "Open navigation" }).click()
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toHaveAttribute("aria-current", "page")
+  await page.waitForTimeout(400)
+  await shot(page, "53-d-mobile-drawer")
+})
