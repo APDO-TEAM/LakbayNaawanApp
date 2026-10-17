@@ -25,7 +25,7 @@ export default async function RegisterPage() {
   return (
     <div className="min-h-screen bg-stone-50">
       <div className="bg-white border-b border-stone-100">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-12">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex items-center gap-3 mb-2">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100">
               <Building2 className="h-5 w-5 text-emerald-600" />
@@ -41,7 +41,7 @@ export default async function RegisterPage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10">
         <RegisterForm
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}
           amenities={amenities.map((a) => ({ id: a.id, name: a.name }))}

@@ -116,22 +116,40 @@ interface RegisterFormProps {
   initialType?: ApplicationEstablishmentType
 }
 
+// Section order per establishment type — drives the numbered headers and the
+// "Application Progress" list (Revision Report v2 §6.2).
+const SECTION_ORDER: Record<ApplicationEstablishmentType, string[]> = {
+  DESTINATION: ["Establishment Details", "Location", "Category & Amenities", "Entrance Fees & Operating Hours", "Contact & External Links", "Safety, Tips & Rules", "Your Details", "Photos", "Business Permit"],
+  DINING: ["Establishment Details", "Location", "Recommended Meals & Dietary Tags", "Price Range, Hours & Wait Time", "Contact & Links", "Additional Details", "Menu Photos", "Your Details", "Photos", "Business Permit"],
+  ACCOMMODATION: ["Establishment Details", "Location", "Contact & Links", "Your Details", "Business Permit"],
+}
+
+const sectionId = (title: string) => `section-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`
+
 function Section({
+  n,
   title,
+  required,
   description,
   children,
 }: {
+  n: number
   title: string
+  required?: boolean
   description?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-      <h2 className="font-semibold text-stone-900">{title}</h2>
-      {description && <p className="text-xs text-stone-500 -mt-2">{description}</p>}
-      <Separator />
+    <section id={sectionId(title)} aria-label={title} className="scroll-mt-24 bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">{n}</span>
+        <div>
+          <h2 className="font-semibold text-stone-900">{title}{required && <span className="text-red-500"> *</span>}</h2>
+          {description && <p className="text-xs text-stone-500 mt-0.5">{description}</p>}
+        </div>
+      </div>
       {children}
-    </div>
+    </section>
   )
 }
 
@@ -185,6 +203,20 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   const selectedMeals = watch("recommendedMeals") ?? []
   const lat = watch("lat")
   const lng = watch("lng")
+  const isAccommodation = establishmentType === "ACCOMMODATION"
+  const order = SECTION_ORDER[establishmentType]
+  const n = (title: string) => order.indexOf(title) + 1
+  const [nameValue, shortDescValue, descriptionValue, addressValue, barangayValue, applicantNameValue, applicantEmailValue] =
+    watch(["name", "shortDesc", "description", "address", "barangay", "applicantName", "applicantEmail"])
+  const contactValues = watch(["contactPhone", "contactEmail", "website", "facebookUrl", "googleMapsUrl"])
+  const doneSections = new Set<string>([
+    ...(nameValue && descriptionValue ? ["Establishment Details"] : []),
+    ...(addressValue ? ["Location"] : []),
+    ...(contactValues.some(Boolean) ? ["Contact & Links", "Contact & External Links"] : []),
+    ...(applicantNameValue && applicantEmailValue ? ["Your Details"] : []),
+    ...(photoUrls.length > 0 ? ["Photos"] : []),
+    ...(businessPermitKey ? ["Business Permit"] : []),
+  ])
 
   function toggleInArray(field: "amenityIds" | "activityIds" | "tagIds", id: string) {
     const current = watch(field) ?? []
@@ -267,7 +299,8 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit as unknown as Parameters<typeof handleSubmit>[0])} className="space-y-6" noValidate>
+    <form onSubmit={handleSubmit(onSubmit as unknown as Parameters<typeof handleSubmit>[0])} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-6 items-start" noValidate>
+      <div className="space-y-6 min-w-0">
       {submitError && (
         <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -308,11 +341,27 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       </div>
 
       {/* Establishment Details (shared basics) */}
-      <Section title="Establishment Details">
-        <div className="space-y-1.5">
-          <Label htmlFor="name">Name <span className="text-red-500">*</span></Label>
-          <Input id="name" placeholder="e.g. Naawan Seaside Resort" {...register("name")} />
-          {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
+      <Section
+        n={n("Establishment Details")}
+        title="Establishment Details"
+        description={isAccommodation ? "Tell us about your accommodation." : undefined}
+      >
+        <div className={cn("grid gap-4", isAccommodation && "sm:grid-cols-2")}>
+          <div className="space-y-1.5">
+            <Label htmlFor="name">Name <span className="text-red-500">*</span></Label>
+            <Input id="name" placeholder={isAccommodation ? "e.g. Naawan Seaside Inn" : "e.g. Naawan Seaside Resort"} {...register("name")} />
+            {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
+          </div>
+          {isAccommodation && (
+            <div className="space-y-1.5">
+              <Label htmlFor="accommodationType">Accommodation Type <span className="text-red-500">*</span></Label>
+              <select id="accommodationType" className="w-full h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm" {...register("accommodationType")}>
+                <option value="">Select a type…</option>
+                {ACCOMMODATION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+              {err("accommodationType") && <p className="text-xs text-red-600">{err("accommodationType")}</p>}
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -322,13 +371,37 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
 
         <div className="space-y-1.5">
           <Label htmlFor="description">Description <span className="text-red-500">*</span></Label>
-          <Textarea id="description" rows={4} placeholder="Describe what you offer, amenities, specialties, etc." {...register("description")} />
+          <Textarea id="description" rows={4} placeholder={isAccommodation ? "Describe your accommodation, room types, amenities, and what makes it special." : "Describe what you offer, amenities, specialties, etc."} {...register("description")} />
           {err("description") && <p className="text-xs text-red-600">{err("description")}</p>}
         </div>
+
+        {isAccommodation && (
+          <>
+            <div className="space-y-1.5">
+              <Label>Featured Image &amp; Photos <span className="text-red-500">*</span></Label>
+              <p className="text-xs text-stone-500">The first photo is your featured image. Add the exterior, rooms, pool, and other facilities.</p>
+              <PhotoUploader
+                id="photoInput"
+                label="Photo"
+                max={MAX_APPLICATION_PHOTOS}
+                value={photoUrls}
+                onChange={(urls) => setValue("photoUrls", urls, { shouldValidate: true })}
+              />
+              {errors.photoUrls && photoUrls.length === 0 && (
+                <p className="text-xs text-red-600">{errors.photoUrls.message as string}</p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Amenities</Label>
+              <p className="text-xs text-stone-500">Select the amenities available at your accommodation.</p>
+              <ChipMultiSelect options={amenities} selectedIds={selectedAmenityIds} onToggle={(id) => toggleInArray("amenityIds", id)} />
+            </div>
+          </>
+        )}
       </Section>
 
       {/* Location (shared) */}
-      <Section title="Location" description="Address is required; pinning the exact spot on the map helps the Tourism Office verify and later list you accurately.">
+      <Section n={n("Location")} title="Location" description="Address is required; pinning the exact spot on the map helps the Tourism Office verify and later list you accurately.">
         <div className="space-y-1.5">
           <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
           <Input id="address" placeholder="Full address" {...register("address")} />
@@ -360,7 +433,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       {/* Type-specific: Destination */}
       {establishmentType === "DESTINATION" && (
         <>
-          <Section title="Category & Amenities">
+          <Section n={n("Category & Amenities")} title="Category & Amenities">
             {categories.length > 0 && (
               <div className="space-y-1.5">
                 <Label>Category</Label>
@@ -395,7 +468,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </Section>
 
-          <Section title="Entrance Fees & Operating Hours">
+          <Section n={n("Entrance Fees & Operating Hours")} title="Entrance Fees & Operating Hours">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="adultFee">Adult Fee (₱)</Label>
@@ -429,7 +502,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </Section>
 
-          <Section title="Contact & External Links">
+          <Section n={n("Contact & External Links")} title="Contact & External Links">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="contactPhone">Phone Number</Label>
@@ -458,7 +531,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </Section>
 
-          <Section title="Safety, Tips & Rules">
+          <Section n={n("Safety, Tips & Rules")} title="Safety, Tips & Rules">
             <div className="space-y-1.5">
               <Label htmlFor="safetyNotes">Safety Notes</Label>
               <Textarea id="safetyNotes" rows={3} placeholder="Important safety information for visitors…" {...register("safetyNotes")} />
@@ -478,7 +551,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       {/* Type-specific: Dining */}
       {establishmentType === "DINING" && (
         <>
-          <Section title="Recommended Meals & Dietary Tags">
+          <Section n={n("Recommended Meals & Dietary Tags")} title="Recommended Meals & Dietary Tags">
             <div className="space-y-1.5">
               <Label>Recommended For</Label>
               <div className="flex flex-wrap gap-2">
@@ -512,7 +585,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </Section>
 
-          <Section title="Price Range, Hours & Wait Time">
+          <Section n={n("Price Range, Hours & Wait Time")} title="Price Range, Hours & Wait Time">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="priceMin">Min Price (₱, per person)</Label>
@@ -547,7 +620,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </Section>
 
-          <Section title="Contact & Links">
+          <Section n={n("Contact & Links")} title="Contact & Links">
             <div className="space-y-1.5">
               <Label htmlFor="contactPhone">Phone Number</Label>
               <Input id="contactPhone" placeholder="+63 9XX XXX XXXX" {...register("contactPhone")} />
@@ -564,7 +637,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </Section>
 
-          <Section title="Additional Details">
+          <Section n={n("Additional Details")} title="Additional Details">
             <div className="space-y-1.5">
               <Label htmlFor="specialties">Specialties / Popular Dishes</Label>
               <Textarea id="specialties" rows={3} placeholder="e.g. Grilled Tuna, Kinilaw, Inato…" {...register("specialties")} />
@@ -575,7 +648,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </Section>
 
-          <Section title="Menu Photos" description="Photos of your menu or price list, shown on your dining page.">
+          <Section n={n("Menu Photos")} title="Menu Photos" description="Photos of your menu or price list, shown on your dining page.">
             <PhotoUploader
               id="menuPhotoInput"
               label="Menu photo"
@@ -590,41 +663,24 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       {/* Type-specific: Accommodation */}
       {establishmentType === "ACCOMMODATION" && (
         <>
-          <Section title="Accommodation Type">
-            <div className="space-y-1.5">
-              <Label htmlFor="accommodationType">Type <span className="text-red-500">*</span></Label>
-              <select id="accommodationType" className="w-full h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm" {...register("accommodationType")}>
-                <option value="">Select a type…</option>
-                {ACCOMMODATION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-              {err("accommodationType") && <p className="text-xs text-red-600">{err("accommodationType")}</p>}
-            </div>
-          </Section>
-          <Section title="Amenities">
-            <ChipMultiSelect
-              options={amenities}
-              selectedIds={selectedAmenityIds}
-              onToggle={(id) => toggleInArray("amenityIds", id)}
-            />
-          </Section>
-
-          <Section title="Contact & Links">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Section n={n("Contact & Links")} title="Contact & Links" description="Provide contact information and online links.">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="contactPhone">Phone Number</Label>
-                <Input id="contactPhone" placeholder="+63 9XX XXX XXXX" {...register("contactPhone")} />
+                <Input id="contactPhone" placeholder="e.g. 0927-699-3634" {...register("contactPhone")} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="contactEmail">Email</Label>
                 <Input id="contactEmail" type="email" placeholder="info@example.com" {...register("contactEmail")} />
                 {err("contactEmail") && <p className="text-xs text-red-600">{err("contactEmail")}</p>}
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="website">Website</Label>
+                <Input id="website" placeholder="https://..." {...register("website")} />
+                {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="website">Website</Label>
-              <Input id="website" placeholder="https://..." {...register("website")} />
-              {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="facebookUrl">Facebook Page URL</Label>
               <Input id="facebookUrl" placeholder="https://facebook.com/..." {...register("facebookUrl")} />
@@ -635,12 +691,14 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
               <Input id="googleMapsUrl" placeholder="https://maps.google.com/..." {...register("googleMapsUrl")} />
               {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
             </div>
+            </div>
           </Section>
         </>
       )}
 
       {/* Applicant Details */}
       <Section
+        n={n("Your Details")}
         title="Your Details"
         description={
           managerContext
@@ -648,6 +706,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             : "If approved, a manager account will be created using this email so you can manage your listing."
         }
       >
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="space-y-1.5">
           <Label htmlFor="applicantName">Your Name <span className="text-red-500">*</span></Label>
           <Input id="applicantName" readOnly={!!managerContext} className={managerContext ? "bg-stone-50" : undefined} {...register("applicantName")} />
@@ -664,11 +723,14 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
           <Label htmlFor="applicantPhone">Phone</Label>
           <Input id="applicantPhone" readOnly={!!managerContext} className={managerContext ? "bg-stone-50" : undefined} {...register("applicantPhone")} />
         </div>
+        </div>
       </Section>
 
-      {/* Establishment photos */}
-      <Section
-        title="Photos *"
+      {/* Establishment photos (accommodation: inside Establishment Details) */}
+      {!isAccommodation && <Section
+        n={n("Photos")}
+        title="Photos"
+        required
         description="Clear photos of your establishment (outside, inside, facilities). They appear on your public listing once approved."
       >
         <PhotoUploader
@@ -681,11 +743,13 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         {errors.photoUrls && photoUrls.length === 0 && (
           <p className="text-xs text-red-600">{errors.photoUrls.message as string}</p>
         )}
-      </Section>
+      </Section>}
 
       {/* Business Permit Upload */}
       <Section
-        title="Business Permit *"
+        n={n("Business Permit")}
+        title="Business Permit"
+        required
         description="Upload a copy of your valid business permit (PDF, JPG, or PNG). This document is only accessible to authorized Tourism Office personnel and is required before your application can be reviewed."
       >
         {hasVerifiedPermits && (
@@ -808,6 +872,59 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
           "Submit Application"
         )}
       </Button>
+      </div>
+
+      {/* Application Progress + Preview (Revision Report v2 §6.2) */}
+      <aside className="hidden lg:block space-y-4 lg:sticky lg:top-24">
+        <nav aria-label="Application progress" className="bg-white rounded-2xl border border-stone-200 p-4">
+          <p className="text-sm font-semibold text-stone-900 mb-3">Application Progress</p>
+          <ol className="space-y-1">
+            {order.map((title, i) => {
+              const done = doneSections.has(title)
+              return (
+                <li key={title}>
+                  <a href={`#${sectionId(title)}`} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-stone-50">
+                    <span className={cn(
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold",
+                      done ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 text-stone-500"
+                    )}>
+                      {done ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+                    </span>
+                    <span className={cn("text-sm", done ? "font-semibold text-stone-900" : "text-stone-600")}>{title}</span>
+                  </a>
+                </li>
+              )
+            })}
+          </ol>
+        </nav>
+
+        <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden" aria-label="Preview">
+          <p className="px-4 pt-3 text-sm font-semibold text-stone-900">Preview</p>
+          <p className="px-4 pb-3 text-[11px] text-stone-400">How your listing will appear to tourists.</p>
+          <div className="relative h-36 bg-stone-100">
+            {photoUrls[0] ? (
+              // eslint-disable-next-line @next/next/no-img-element -- uploaded photo URL from storage
+              <img src={photoUrls[0]} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full items-center justify-center text-[11px] text-stone-400">No image uploaded yet</div>
+            )}
+          </div>
+          <div className="p-4 space-y-2">
+            <p className="font-bold text-stone-900 leading-tight">{nameValue || `${APPLICATION_ESTABLISHMENT_TYPE_LABELS[establishmentType]} Name`}</p>
+            <p className="flex items-center gap-1 text-xs text-stone-500">
+              <MapPin className="h-3 w-3 text-emerald-600" />{barangayValue ? `${barangayValue}, ` : "Barangay, "}Naawan, Misamis Oriental
+            </p>
+            <p className="text-xs text-stone-500 line-clamp-3">{shortDescValue || "A short description will appear here once you fill in the details."}</p>
+            {selectedAmenityIds.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {amenities.filter((a) => selectedAmenityIds.includes(a.id)).map((a) => (
+                  <span key={a.id} className="rounded-md border border-stone-200 px-1.5 py-0.5 text-[10px] text-stone-600">{a.name}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </aside>
     </form>
   )
 }

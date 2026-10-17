@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation"
 import Image from "next/image"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
-import { Loader2, AlertCircle, CheckCircle2, Hotel, Globe, MapPin, Upload } from "lucide-react"
+import {
+  Loader2, AlertCircle, CheckCircle2, Hotel, Globe, MapPin, Upload, Images, Sparkles, Phone, Mail,
+  Clock, UserCog, Building2, X, Star, Eye, Share2, Map as MapIcon,
+} from "lucide-react"
+import { FormSection } from "@/components/features/shared/form-section"
 import { Button } from "@/components/ui/button"
 import { CredentialsEmailNotice } from "@/components/features/admin/shared/credentials-email-notice"
 import type { EmailStatus } from "@/lib/services/email.service"
@@ -19,7 +23,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
 import {
   accommodationSchema,
   accommodationBaseSchema,
@@ -35,6 +38,8 @@ import {
   uploadAccommodationImageAction,
   setAccommodationCoverImageAction,
 } from "@/app/admin/(protected)/accommodations/actions"
+
+const MAX_EXTRA_PHOTOS = 10
 
 interface AccommodationFormProps {
   mode: "create" | "edit"
@@ -65,6 +70,20 @@ export function AccommodationForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
+
+  // Additional photos picked on create — uploaded right after the listing is saved (v2 §6.1 B).
+  const [extraPhotos, setExtraPhotos] = useState<{ file: File; url: string }[]>([])
+  function addExtraPhotos(files: FileList | null) {
+    if (!files) return
+    const picked = Array.from(files).slice(0, Math.max(0, MAX_EXTRA_PHOTOS - extraPhotos.length))
+    setExtraPhotos((prev) => [...prev, ...picked.map((file) => ({ file, url: URL.createObjectURL(file) }))])
+  }
+  function removeExtraPhoto(idx: number) {
+    setExtraPhotos((prev) => {
+      URL.revokeObjectURL(prev[idx].url)
+      return prev.filter((_, i) => i !== idx)
+    })
+  }
 
   function handleImageSelect(file: File | null) {
     setImageFile(file)
@@ -99,6 +118,11 @@ export function AccommodationForm({
   const facebookUrlValue = watch("facebookUrl")
   const googleMapsUrlValue = watch("googleMapsUrl")
   const newManagerEmailValue = watch("newManagerEmail")
+  const descriptionValue = watch("description")
+  const barangayValue = watch("barangay")
+  const contactPhoneValue = watch("contactPhone")
+  const contactEmailValue = watch("contactEmail")
+  const websiteValue = watch("website")
 
   const [mapPickerOpen, setMapPickerOpen] = useState(false)
   const latValue = watch("lat")
@@ -132,6 +156,13 @@ export function AccommodationForm({
         const uploadResult = await uploadAccommodationImageAction(result.data.id, fd)
         if (uploadResult.success) {
           await setAccommodationCoverImageAction(result.data.id, uploadResult.data.id)
+        }
+      }
+      if (mode === "create" && result.data) {
+        for (const photo of extraPhotos) {
+          const fd = new FormData()
+          fd.append("image", photo.file)
+          await uploadAccommodationImageAction(result.data.id, fd)
         }
       }
 
@@ -198,53 +229,14 @@ export function AccommodationForm({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
       <div className="lg:col-span-2 space-y-6">
 
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Basic Information</h2>
-        <Separator />
-
-        {mode === "create" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="coverImageInput">Featured Image</Label>
-            <label
-              htmlFor="coverImageInput"
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 hover:border-emerald-400 transition-colors cursor-pointer overflow-hidden"
-            >
-              {imagePreviewUrl ? (
-                <div className="relative w-full h-40">
-                  <Image src={imagePreviewUrl} alt="Selected preview" fill className="object-cover" sizes="400px" />
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-1 py-8 text-stone-400">
-                  <Upload className="h-6 w-6" />
-                  <span className="text-sm font-medium">Click to upload or drag and drop</span>
-                  <span className="text-xs">JPEG, PNG, WebP</span>
-                </div>
-              )}
-              <input
-                id="coverImageInput"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(e) => handleImageSelect(e.target.files?.[0] ?? null)}
-              />
-            </label>
-            <p className="text-xs text-stone-500">
-              You can add more photos after creating this listing.
-            </p>
-          </div>
-        )}
-
+      <FormSection badge="A" icon={Building2} title="Basic Information" description="Provide the general information about the accommodation.">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="name">Name <span className="text-red-500">*</span></Label>
-            <Input
-              id="name"
-              placeholder="e.g. Naawan Seaside Inn"
-              {...register("name")}
-            />
+            <Input id="name" placeholder="e.g. Naawan Seaside Inn" {...register("name")} />
             {err("name") && <p className="text-xs text-red-600">{err("name")}</p>}
+            <p className="text-[11px] text-stone-400">The page link (slug) is made from the name automatically.</p>
           </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="accommodationType">Accommodation Type</Label>
             <select
@@ -260,29 +252,21 @@ export function AccommodationForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="shortDesc">Short Description <span className="text-red-500">*</span></Label>
-          <Input
-            id="shortDesc"
-            placeholder='e.g. "cozy beachfront rooms with a view"'
-            {...register("shortDesc")}
-          />
-          {err("shortDesc") && <p className="text-xs text-red-600">{err("shortDesc")}</p>}
+          <Input id="shortDesc" maxLength={280} placeholder="e.g. Cozy beachfront rooms with a view" {...register("shortDesc")} />
+          <div className="flex justify-between">
+            <span className="text-xs text-red-600">{err("shortDesc")}</span>
+            <span className="text-[11px] text-stone-400">{(shortDescValue ?? "").length}/280</span>
+          </div>
         </div>
 
         <div className="space-y-1.5">
           <Label htmlFor="description">Description <span className="text-red-500">*</span></Label>
-          <Textarea
-            id="description"
-            rows={4}
-            placeholder="Describe this accommodation in detail…"
-            {...register("description")}
-          />
-          {err("description") && <p className="text-xs text-red-600">{err("description")}</p>}
+          <Textarea id="description" rows={4} placeholder="Describe this accommodation in detail…" {...register("description")} />
+          <div className="flex justify-between">
+            <span className="text-xs text-red-600">{err("description")}</span>
+            <span className="text-[11px] text-stone-400">{(descriptionValue ?? "").length} characters</span>
+          </div>
         </div>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Status & Amenities</h2>
-        <Separator />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
@@ -292,100 +276,141 @@ export function AccommodationForm({
               control={control}
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select status" />
-                  </SelectTrigger>
+                  <SelectTrigger aria-label="Status"><SelectValue placeholder="Select status" /></SelectTrigger>
                   <SelectContent>
                     {ACCOMMODATION_STATUSES.map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {ACCOMMODATION_STATUS_LABELS[status]}
-                      </SelectItem>
+                      <SelectItem key={status} value={status}>{ACCOMMODATION_STATUS_LABELS[status]}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               )}
             />
+            <p className="text-[11px] text-stone-400">Active listings appear on Stay → Accommodation List.</p>
           </div>
-
-          <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
-            <input
-              id="featured"
-              type="checkbox"
-              className="h-4 w-4 rounded border-stone-300 text-emerald-600"
-              {...register("featured")}
-            />
+          <div className="flex items-center gap-3 p-4 rounded-xl bg-amber-50/60 border border-amber-100">
+            <input id="featured" type="checkbox" className="h-4 w-4 rounded border-stone-300 text-emerald-600" {...register("featured")} />
+            <Star className="h-4 w-4 text-amber-500 shrink-0" />
             <div>
-              <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">
-                Feature this accommodation
-              </label>
-              <p className="text-xs text-stone-500">
-                Featured places appear in AI itinerary recommendations.
-              </p>
+              <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">Feature this accommodation</label>
+              <p className="text-xs text-stone-500">Featured places appear in accommodation recommendations.</p>
             </div>
           </div>
         </div>
+      </FormSection>
 
-        <div className="space-y-1.5">
-          <Label>Amenities</Label>
-          <div className="flex flex-wrap gap-2 pt-1">
-            {amenities.length === 0 ? (
-              <p className="text-sm text-stone-400">No amenities set up yet.</p>
-            ) : (
-              amenities.map((a) => {
-                const selected = selectedAmenityIds.includes(a.id)
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => toggleAmenity(a.id)}
-                    className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
-                      selected
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                        : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
-                    }`}
-                  >
-                    {a.name}
-                  </button>
-                )
-              })
-            )}
+      <FormSection
+        badge="B"
+        icon={Images}
+        title="Accommodation Photos"
+        description="Featured/cover photo plus exterior, lobby, rooms, pool, dining area and other facilities."
+      >
+        {mode === "create" ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="coverImageInput">Featured / Cover Photo</Label>
+              <label
+                htmlFor="coverImageInput"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 hover:border-emerald-400 transition-colors cursor-pointer overflow-hidden"
+              >
+                {imagePreviewUrl ? (
+                  <div className="relative w-full h-40">
+                    <Image src={imagePreviewUrl} alt="Selected preview" fill className="object-cover" sizes="400px" />
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-1 py-10 text-stone-400">
+                    <Upload className="h-6 w-6" />
+                    <span className="text-sm font-medium">Click to upload</span>
+                    <span className="text-xs">JPG, PNG, WebP</span>
+                  </div>
+                )}
+                <input id="coverImageInput" type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                  onChange={(e) => handleImageSelect(e.target.files?.[0] ?? null)} />
+              </label>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="extraPhotosInput">Additional Photos <span className="font-normal text-stone-400">({extraPhotos.length}/{MAX_EXTRA_PHOTOS})</span></Label>
+              <div className="grid grid-cols-3 gap-2">
+                {extraPhotos.map((p, i) => (
+                  <div key={p.url} className="relative aspect-square overflow-hidden rounded-lg bg-stone-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- local blob: preview */}
+                    <img src={p.url} alt={`Additional photo ${i + 1}`} className="h-full w-full object-cover" />
+                    <button type="button" onClick={() => removeExtraPhoto(i)} aria-label={`Remove additional photo ${i + 1}`}
+                      className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white">
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+                {extraPhotos.length < MAX_EXTRA_PHOTOS && (
+                  <label htmlFor="extraPhotosInput"
+                    className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-stone-200 text-stone-400 hover:border-emerald-400">
+                    <Upload className="h-4 w-4" />
+                    <span className="text-[11px] font-medium">Add photos</span>
+                    <input id="extraPhotosInput" type="file" multiple accept="image/jpeg,image/png,image/webp" className="hidden"
+                      onChange={(e) => { addExtraPhotos(e.target.files); e.target.value = "" }} />
+                  </label>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-stone-500">Manage the cover and additional photos in <span className="font-semibold">Photos</span> at the top of this page.</p>
+        )}
+      </FormSection>
+
+      <FormSection badge="C" icon={Sparkles} title="Amenities" description="Selected amenities appear on the public Accommodation Details page.">
+        <div className="flex flex-wrap gap-2">
+          {amenities.length === 0 ? (
+            <p className="text-sm text-stone-400">No amenities set up yet.</p>
+          ) : (
+            amenities.map((a) => {
+              const selected = selectedAmenityIds.includes(a.id)
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => toggleAmenity(a.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                    selected ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
+                  }`}
+                >
+                  {selected && <CheckCircle2 className="h-3.5 w-3.5" />}
+                  {a.name}
+                </button>
+              )
+            })
+          )}
+        </div>
+      </FormSection>
+
+      <FormSection badge="D" icon={MapPin} title="Location" description="Set the exact location of the accommodation.">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
+            <Input id="address" placeholder="e.g. Purok-4, Maputi, Naawan, Misamis Oriental" {...register("address")} />
+            {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="barangay">Barangay</Label>
+            <Input id="barangay" placeholder="e.g. Maputi" {...register("barangay")} />
           </div>
         </div>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Location</h2>
-        <Separator />
-
-        <div className="space-y-1.5">
-          <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
-          <Input
-            id="address"
-            placeholder="e.g. Barangay Poblacion, Naawan, Misamis Oriental"
-            {...register("address")}
-          />
-          {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="barangay">Barangay</Label>
-          <Input id="barangay" placeholder="e.g. Poblacion" {...register("barangay")} />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label>Map Location</Label>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="outline" className="gap-2 rounded-xl" onClick={() => setMapPickerOpen(true)}>
-              <MapPin className="h-4 w-4" />
-              {latValue != null ? "Change Location on Map" : "Find Location on Map"}
-            </Button>
-            {latValue != null && lngValue != null && (
-              <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1">
-                📍 {Number(latValue).toFixed(5)}, {Number(lngValue).toFixed(5)}
-              </span>
-            )}
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="latView">Latitude <span className="font-normal text-stone-400">(auto-filled)</span></Label>
+            <Input id="latView" readOnly tabIndex={-1} className="bg-stone-50" value={latValue != null ? Number(latValue).toFixed(6) : ""} placeholder="—" />
           </div>
-          <p className="text-xs text-stone-400">Pin the exact spot — the coordinates, address and barangay are filled in automatically.</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="lngView">Longitude <span className="font-normal text-stone-400">(auto-filled)</span></Label>
+            <Input id="lngView" readOnly tabIndex={-1} className="bg-stone-50" value={lngValue != null ? Number(lngValue).toFixed(6) : ""} placeholder="—" />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-emerald-50/60 border border-emerald-100 px-4 py-3">
+          <Button type="button" variant="outline" className="gap-2 rounded-xl bg-white" onClick={() => setMapPickerOpen(true)}>
+            <MapPin className="h-4 w-4" />
+            {latValue != null ? "Change Location on Map" : "Find Location on Map"}
+          </Button>
+          <p className="flex-1 min-w-[12rem] text-xs text-emerald-800">Pin the exact spot on the map — latitude, longitude, address and barangay are filled in automatically.</p>
         </div>
         <LocationPickerModal
           title="Pin the Exact Location"
@@ -401,11 +426,40 @@ export function AccommodationForm({
             setMapPickerOpen(false)
           }}
         />
-      </div>
+      </FormSection>
 
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Accommodation Information</h2>
-        <Separator />
+      <FormSection badge="E" icon={Phone} title="Contact & Links" description="Provide contact information and online links.">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="contactPhone">Phone Number</Label>
+            <Input id="contactPhone" placeholder="e.g. 0927-699-3634" {...register("contactPhone")} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="contactEmail">Email</Label>
+            <Input id="contactEmail" placeholder="info@example.com" {...register("contactEmail")} />
+            {err("contactEmail") && <p className="text-xs text-red-600">{err("contactEmail")}</p>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="website">Website</Label>
+            <Input id="website" placeholder="https://..." {...register("website")} />
+            {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="facebookUrl">Facebook Page URL</Label>
+            <Input id="facebookUrl" placeholder="https://facebook.com/..." {...register("facebookUrl")} />
+            {err("facebookUrl") && <p className="text-xs text-red-600">{err("facebookUrl")}</p>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
+            <Input id="googleMapsUrl" placeholder="https://maps.google.com/..." {...register("googleMapsUrl")} />
+            {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
+          </div>
+        </div>
+      </FormSection>
+
+      <FormSection badge="F" icon={Clock} title="Accommodation Information" description="Check-in and check-out times shown to tourists.">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="checkInTime">Check-in Time</Label>
@@ -418,55 +472,6 @@ export function AccommodationForm({
             {err("checkOutTime") && <p className="text-xs text-red-600">{err("checkOutTime")}</p>}
           </div>
         </div>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Contact & Links</h2>
-        <Separator />
-
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="contactPhone">Phone Number</Label>
-            <Input id="contactPhone" placeholder="+63 88 856-1234" {...register("contactPhone")} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="contactEmail">Email</Label>
-            <Input id="contactEmail" placeholder="info@example.com" {...register("contactEmail")} />
-            {err("contactEmail") && <p className="text-xs text-red-600">{err("contactEmail")}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="website">Website</Label>
-            <Input id="website" placeholder="https://..." {...register("website")} />
-            {err("website") && <p className="text-xs text-red-600">{err("website")}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="facebookUrl">Facebook Page URL</Label>
-            <Input
-              id="facebookUrl"
-              placeholder="https://facebook.com/..."
-              {...register("facebookUrl")}
-            />
-            {err("facebookUrl") && <p className="text-xs text-red-600">{err("facebookUrl")}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="googleMapsUrl">Google Maps URL</Label>
-            <Input
-              id="googleMapsUrl"
-              placeholder="https://maps.google.com/..."
-              {...register("googleMapsUrl")}
-            />
-            {err("googleMapsUrl") && <p className="text-xs text-red-600">{err("googleMapsUrl")}</p>}
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Connected Tourist Spot</h2>
-        <p className="text-xs text-stone-500 -mt-2">
-          If this accommodation is part of a tourist spot (e.g. a resort that is also a destination), link it so its rooms
-          appear on that destination&apos;s page.
-        </p>
-        <Separator />
         <div className="space-y-1.5">
           <Label>Same place as tourist spot</Label>
           <Select
@@ -476,46 +481,32 @@ export function AccommodationForm({
             <SelectTrigger aria-label="Connected tourist spot"><SelectValue placeholder="Not linked" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Not linked</SelectItem>
-              {spots.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+              {spots.map((sp) => <SelectItem key={sp.id} value={sp.id}>{sp.name}</SelectItem>)}
             </SelectContent>
           </Select>
+          <p className="text-[11px] text-stone-400">If this accommodation is part of a tourist spot (e.g. a resort), its rooms show on that destination&apos;s page.</p>
         </div>
-      </div>
+      </FormSection>
 
-      <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Manager</h2>
-        <p className="text-xs text-stone-500 -mt-2">
-          A manager account can oversee multiple establishments across destinations, dining, and accommodations.
-        </p>
-        <Separator />
-
+      <FormSection badge="G" icon={UserCog} title="Manager Assignment" description="One manager can oversee multiple establishments.">
         <div className="space-y-1.5">
           <Label>Assign Existing Manager</Label>
           <Select
             defaultValue={defaultValues?.managerId ?? "none"}
             onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
           >
-            <SelectTrigger>
-              <SelectValue placeholder="No manager assigned" />
-            </SelectTrigger>
+            <SelectTrigger aria-label="Assign existing manager"><SelectValue placeholder="No manager assigned" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">No manager</SelectItem>
-              {managers.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.name ?? m.email}
-                </SelectItem>
-              ))}
+              {managers.map((m) => <SelectItem key={m.id} value={m.id}>{m.name ?? m.email}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
 
         {mode === "create" && (
-          <>
-            <Separator />
-            <p className="text-xs text-stone-500">
-              Or create a brand-new manager account for this accommodation instead of assigning an existing one.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-4 border-t border-stone-100 pt-4">
+            <p className="text-xs text-stone-500">Or create a brand-new manager account for this accommodation instead of assigning an existing one.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="newManagerName">Manager Name</Label>
                 <Input id="newManagerName" placeholder="Enter full name" {...register("newManagerName")} />
@@ -525,29 +516,18 @@ export function AccommodationForm({
                 <Input id="newManagerEmail" type="email" placeholder="Enter email address" {...register("newManagerEmail")} />
                 {err("newManagerEmail") && <p className="text-xs text-red-600">{err("newManagerEmail")}</p>}
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="newManagerPhone">Phone Number</Label>
-              <Input id="newManagerPhone" placeholder="Enter phone number" {...register("newManagerPhone")} />
-            </div>
-
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
-              <input
-                id="sendManagerCredentials"
-                type="checkbox"
-                className="h-4 w-4 rounded border-stone-300 text-emerald-600"
-                {...register("sendManagerCredentials")}
-              />
-              <div>
-                <label htmlFor="sendManagerCredentials" className="text-sm font-medium text-stone-900 cursor-pointer">
-                  Send account credentials automatically
-                </label>
-                <p className="text-xs text-stone-500">
-                  The system will generate a temporary password and email it to the manager.
-                </p>
+              <div className="space-y-1.5">
+                <Label htmlFor="newManagerPhone">Phone Number</Label>
+                <Input id="newManagerPhone" placeholder="Enter phone number" {...register("newManagerPhone")} />
               </div>
             </div>
-
+            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+              <input id="sendManagerCredentials" type="checkbox" className="h-4 w-4 rounded border-stone-300 text-emerald-600" {...register("sendManagerCredentials")} />
+              <div>
+                <label htmlFor="sendManagerCredentials" className="text-sm font-medium text-stone-900 cursor-pointer">Send account credentials automatically</label>
+                <p className="text-xs text-stone-500">The system will generate a temporary password and email it to the manager.</p>
+              </div>
+            </div>
             {newManagerEmailValue && (
               <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 space-y-1">
                 <p className="text-xs font-semibold text-emerald-800">When this accommodation is created, the system will:</p>
@@ -558,48 +538,64 @@ export function AccommodationForm({
                 </ul>
               </div>
             )}
-          </>
+          </div>
         )}
-      </div>
+      </FormSection>
 
       </div>
 
       {/* Live preview */}
       <div className="lg:col-span-1 lg:sticky lg:top-6">
-        <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-          <div className="relative h-36 bg-stone-100">
+        <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden" aria-label="Live preview">
+          <div className="flex items-center gap-2 px-4 py-3 border-b border-stone-100">
+            <Eye className="h-4 w-4 text-emerald-700" />
+            <div>
+              <p className="text-sm font-semibold text-stone-900">Live Preview</p>
+              <p className="text-[11px] text-stone-400">This is how it will appear to tourists</p>
+            </div>
+          </div>
+          <div className="relative h-40 bg-stone-100">
             {imagePreviewUrl || coverImage ? (
               // eslint-disable-next-line @next/next/no-img-element -- local blob: preview URLs aren't supported by next/image
               <img src={imagePreviewUrl ?? coverImage ?? ""} alt={nameValue || "Preview"} className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-stone-300">
                 <Hotel className="h-8 w-8" />
-                <span className="text-[11px] text-stone-400">
-                  {mode === "create" ? "No photo selected yet" : "No photo yet"}
-                </span>
+                <span className="text-[11px] text-stone-400">No image uploaded yet</span>
               </div>
             )}
           </div>
-          <div className="p-4">
-            <p className="text-xs font-medium text-stone-400 mb-1">PREVIEW — how it appears in suggestions</p>
-            <h3 className="font-bold text-stone-900 leading-tight">{nameValue || "Accommodation Name"}</h3>
-            <p className="text-sm text-stone-500 mt-1 line-clamp-2">
-              {shortDescValue || "A short description will appear here."}
-            </p>
-            <div className="flex items-center gap-2 mt-3">
-              {facebookUrlValue && (
-                <span className="flex items-center gap-1 rounded-lg bg-sky-50 border border-sky-200 px-2 py-1 text-[11px] font-semibold text-sky-700">
-                  <Globe className="h-3 w-3" /> Facebook
-                </span>
-              )}
-              {googleMapsUrlValue && (
-                <span className="flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-700">
-                  <MapPin className="h-3 w-3" /> Maps
-                </span>
-              )}
+          <div className="p-4 space-y-3">
+            <div>
+              <h3 className="font-bold text-stone-900 leading-tight">{nameValue || "Accommodation Name"}</h3>
+              <p className="flex items-center gap-1 text-xs text-stone-500 mt-1">
+                <MapPin className="h-3 w-3 text-emerald-600" />{barangayValue ? `${barangayValue}, ` : "Barangay, "}Naawan, Misamis Oriental
+              </p>
+              <p className="text-sm text-stone-500 mt-1 line-clamp-2">{shortDescValue || "A short description will appear here once you fill in the details."}</p>
             </div>
+            {selectedAmenityIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {amenities.filter((a) => selectedAmenityIds.includes(a.id)).map((a) => (
+                  <span key={a.id} className="rounded-md border border-stone-200 px-2 py-0.5 text-[11px] text-stone-600">{a.name}</span>
+                ))}
+              </div>
+            )}
+            <ul className="space-y-1.5 border-t border-stone-100 pt-3 text-xs">
+              {([
+                [Phone, contactPhoneValue],
+                [Mail, contactEmailValue],
+                [Globe, websiteValue],
+                [Share2, facebookUrlValue],
+                [MapIcon, googleMapsUrlValue],
+              ] as const).map(([Icon, value], i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span className={value ? "truncate text-stone-700" : "text-stone-400"}>{value || "Not provided yet"}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
+        </section>
       </div>
 
       </div>

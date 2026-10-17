@@ -34,7 +34,7 @@ export default async function AddEstablishmentPage({ searchParams }: { searchPar
   ])
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-6xl">
       <PageHeader title="Add Establishment" description="Register another tourist spot, dining place, or accommodation under your account. The Tourism Office reviews it before it goes live.">
         <Button variant="outline" size="sm" className="rounded-xl" asChild>
           <Link href="/manager/establishments"><ChevronLeft className="mr-1 h-4 w-4" />My Establishments</Link>
