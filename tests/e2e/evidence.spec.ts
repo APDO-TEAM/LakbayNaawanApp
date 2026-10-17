@@ -892,6 +892,33 @@ test("#56 Itinerary page: compact hero, builder first, summary sidebar, themes w
   await shot(page, "56-e-mobile")
 })
 
+test("#58 Home page: stats card, featured destinations, 3 steps, Explore Naawan, closing banner", async ({ page }) => {
+  await page.goto(`${BASE}/`)
+  // The hero/cover is unchanged
+  await expect(page.getByPlaceholder("Where do you want to go?")).toBeVisible()
+  const stats = page.getByRole("region", { name: "Naawan in numbers" })
+  for (const l of ["Destinations", "Total Visitors", "Itineraries Made", "Avg. Rating"]) await expect(stats.getByText(l, { exact: true })).toBeVisible()
+  const featured = page.getByRole("region", { name: "Featured Destinations" })
+  await expect(featured.getByRole("article")).toHaveCount(4)
+  await expect(featured.getByRole("link", { name: /View All Destinations/ })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Plan Your Visit in 3 Simple Steps" }).getByRole("listitem")).toHaveCount(3)
+  const explore = page.getByRole("region", { name: "Explore Naawan" })
+  for (const l of ["Dining", "Stay", "Activities", "Map", "Itinerary"]) await expect(explore.getByRole("link", { name: new RegExp(`^${l}`) })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Discover the Beauty of Naawan" }).getByRole("link", { name: /Start Exploring/ })).toBeVisible()
+  await imagesLoaded(page)
+  await stats.scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, -120)
+  await page.waitForTimeout(300)
+  await shot(page, "58-a-stats-featured")
+  await shot(page, "58-b-home-full", true)
+  await explore.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  await shot(page, "58-c-explore-and-banner")
+
+  await explore.getByRole("link", { name: /^Activities/ }).click()
+  await expect(page).toHaveURL(/\/activities$/, { timeout: 60_000 })
+})
+
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "edits BEAT's accommodation type — evidence runs only")
   await adminLogin(page)

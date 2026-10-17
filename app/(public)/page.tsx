@@ -1,4 +1,5 @@
 import Link from "next/link"
+import Image from "next/image"
 import {
   ChevronDown,
   MapPin,
@@ -12,12 +13,19 @@ import {
   Hotel,
   Compass,
   ArrowRight,
+  Sparkles,
+  Map as MapIcon,
+  Heart,
+  type LucideIcon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { DestinationCard } from "@/components/shared/destination-card"
 import { getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getAdminDashboardMetrics } from "@/lib/services/reports.service"
+import { getDiningEstablishments } from "@/lib/services/dining.service"
+import { getPublishedAccommodations } from "@/lib/services/accommodations.service"
+import { getPublicActivitiesWithSpots } from "@/lib/services/activity-offerings.service"
 import type { TouristSpotCard } from "@/types"
 
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
@@ -53,10 +61,14 @@ function formatStat(n: number): string {
 
 export default async function HomePage() {
   // Fetch real data in parallel — gracefully degrade on error
-  const [spotsResult, metricsResult] = await Promise.allSettled([
-    getPublishedSpots({ pageSize: 6, page: 1 }),
+  const [spotsResult, metricsResult, diningResult, stayResult, activitiesResult] = await Promise.allSettled([
+    getPublishedSpots({ pageSize: 12, page: 1, sort: "featured" }),
     getAdminDashboardMetrics(),
+    getDiningEstablishments({ availability: "AVAILABLE", pageSize: 3 }),
+    getPublishedAccommodations({ pageSize: 3 }),
+    getPublicActivitiesWithSpots(),
   ])
+  const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null)
 
   const rawSpots =
     spotsResult.status === "fulfilled" ? spotsResult.value.spots : []
@@ -65,7 +77,7 @@ export default async function HomePage() {
     metricsResult.status === "fulfilled" ? metricsResult.value : null
 
   // Map DB spots to TouristSpotCard type
-  const featuredSpots: TouristSpotCard[] = rawSpots.slice(0, 3).map((s: SpotListItem) => ({
+  const featuredSpots: TouristSpotCard[] = rawSpots.slice(0, 4).map((s: SpotListItem) => ({
     id: s.id,
     name: s.name,
     slug: s.slug,
@@ -112,6 +124,27 @@ export default async function HomePage() {
       icon: Star,
     },
   ]
+
+  const firstCover = (items: { coverImage?: string | null }[] | undefined) => items?.find((i) => i.coverImage)?.coverImage ?? null
+  const EXPLORE: { href: string; label: string; text: string; icon: LucideIcon; image: string | null }[] = [
+    { href: "/dining", label: "Dining", text: "Local flavors & great food", icon: UtensilsCrossed, image: firstCover(ok(diningResult)?.establishments) },
+    { href: "/accommodations", label: "Stay", text: "Relaxing stays for every traveler", icon: Hotel, image: firstCover(ok(stayResult)?.accommodations) },
+    { href: "/activities", label: "Activities", text: "Fun activities & experiences", icon: Sparkles, image: ok(activitiesResult)?.find((a) => a.cardImage)?.cardImage ?? null },
+    { href: "/map", label: "Map", text: "Explore with the interactive map", icon: MapIcon, image: rawSpots.find((sp) => sp.coverImage && sp !== rawSpots[0])?.coverImage ?? null },
+    { href: "/itinerary", label: "Itinerary", text: "Plan your perfect trip", icon: Compass, image: "/naawan-cover.jpg" },
+  ]
+  // No two Explore cards share a photo: a repeat falls back to another destination's cover.
+  const used = new Set<string>()
+  const spare = rawSpots.map((sp) => sp.coverImage).filter((u): u is string => !!u)
+  for (const e of EXPLORE) {
+    if (!e.image || used.has(e.image)) e.image = spare.find((u) => !used.has(u)) ?? e.image
+    if (e.image) used.add(e.image)
+  }
+  // Closing-banner photos: one destination per kind of place, when available
+  const polaroids = [["Beaches", /beach/i], ["Waterfalls", /nature|water/i], ["Mountains", /mountain/i]].flatMap(([label, re]) => {
+    const spot = rawSpots.find((sp) => sp.coverImage && (re as RegExp).test(sp.category?.name ?? ""))
+    return spot ? [{ label: label as string, image: spot.coverImage! }] : []
+  })
 
   const HERO_QUICK_LINKS = [
     { href: "/destinations", label: "Destinations", icon: MapPin },
@@ -184,179 +217,132 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Stats Strip — translucent so the fixed cover photo shows through */}
-      <section className="relative bg-white/85 backdrop-blur-sm border-y border-stone-100">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8">
-            {STATS.map(({ value, label, icon: Icon }) => (
-              <div key={label} className="flex flex-col items-center text-center">
-                <Icon className="h-6 w-6 sm:h-7 sm:w-7 text-emerald-600 mb-2" />
-                <span className="text-3xl sm:text-5xl font-bold text-emerald-600">{value}</span>
-                <span className="mt-1.5 text-sm sm:text-base text-stone-600 font-medium">{label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Featured Destinations — translucent so the fixed cover photo shows through */}
-      <section className="relative bg-white/80 backdrop-blur-sm py-12 sm:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-8 sm:mb-12">
-            <Badge variant="outline" className="mb-3 rounded-full border-emerald-200 text-emerald-700 bg-emerald-50">
-              Featured
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-stone-900 tracking-tight">
-              Featured Destinations
-            </h2>
-            <p className="mt-3 text-stone-600 max-w-xl mx-auto text-base sm:text-lg">
-              From hidden coves to cultural landmarks — Naawan has something for every kind of traveler.
-            </p>
-          </div>
-
-          {featuredSpots.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-              {featuredSpots.map((spot: TouristSpotCard) => (
-                <DestinationCard key={spot.id} spot={spot} />
+      <div className="relative bg-stone-50">
+        {/* Statistics — one floating card over the hero's bottom edge (Revision Report v2 §9.5) */}
+        <section aria-label="Naawan in numbers" className="relative -mt-16 sm:-mt-20 px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-5xl rounded-3xl border border-stone-100 bg-white px-4 py-6 sm:py-8 shadow-xl">
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:divide-x sm:divide-stone-100">
+              {STATS.map(({ value, label, icon: Icon }) => (
+                <div key={label} className="flex flex-col items-center text-center">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50"><Icon className="h-5 w-5 text-emerald-600" /></span>
+                  <dd className="mt-2 text-3xl sm:text-4xl font-bold text-emerald-700">{value}</dd>
+                  <dt className="mt-1 text-sm text-stone-500 font-medium">{label}</dt>
+                </div>
               ))}
-            </div>
-          ) : (
-            <div className="text-center py-16 text-stone-400">
-              <MapPin className="h-12 w-12 mx-auto mb-4 opacity-30" />
-              <p className="text-lg font-medium">Destinations coming soon</p>
-              <p className="text-sm mt-1">Check back after destinations are published.</p>
-            </div>
-          )}
-
-          <div className="mt-8 sm:mt-10 text-center">
-            <Button asChild variant="outline" className="rounded-xl border-stone-300 hover:border-emerald-500 hover:text-emerald-600 w-full sm:w-auto">
-              <Link href="/destinations">
-                View All Destinations
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
+            </dl>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* How It Works */}
-      <section id="how-it-works" className="bg-white py-12 sm:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-8 sm:mb-12">
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-stone-900 tracking-tight">
-              Plan Your Visit in 3 Simple Steps
-            </h2>
-            <p className="mt-3 text-stone-600 max-w-xl mx-auto text-base sm:text-lg">
-              LakbayNaawan makes trip planning effortless — from discovery to check-in.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
-            {HOW_IT_WORKS.map(({ step, icon: Icon, title, desc }) => (
-              <div key={step} className="flex flex-col items-center text-center">
-                <div className="relative mb-5">
-                  <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-stone-100">
-                    <Icon className="h-7 w-7 sm:h-8 sm:w-8 text-emerald-600" />
-                  </div>
-                  <span className="absolute -top-2 -right-2 flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-                    {step}
-                  </span>
-                </div>
-                <h3 className="text-base sm:text-lg font-semibold text-stone-900 mb-2">{title}</h3>
-                <p className="text-sm text-stone-500 leading-relaxed max-w-xs">{desc}</p>
+        {/* Featured Destinations */}
+        <section aria-label="Featured Destinations" className="py-12 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mb-6 sm:mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <Badge variant="outline" className="mb-2 rounded-full border-emerald-200 text-emerald-700 bg-emerald-50">Featured</Badge>
+                <h2 className="text-3xl sm:text-4xl font-bold text-stone-900 tracking-tight">Featured <span className="text-emerald-600">Destinations</span></h2>
+                <p className="mt-2 text-stone-600 max-w-xl">From hidden coves to cultural landmarks — Naawan has something for every kind of traveler.</p>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Itinerary CTA */}
-      <section className="bg-emerald-950 py-12 sm:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 items-center">
-            <div>
-              <Badge className="mb-4 sm:mb-6 rounded-full bg-emerald-800 text-emerald-200 border-0">
-                Itinerary Builder
-              </Badge>
-              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight leading-tight">
-                Plan Your Perfect Naawan Adventure
-              </h2>
-              <p className="mt-4 text-emerald-200/80 leading-relaxed text-base sm:text-lg">
-                Use our smart itinerary builder to craft a day-by-day travel plan tailored to
-                your interests. Add destinations, set time slots, and share your plan with friends.
-              </p>
-              <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row gap-3">
-                <Button
-                  asChild
-                  size="lg"
-                  className="rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 w-full sm:w-auto"
-                >
-                  <Link href="/itinerary">
-                    Start Planning
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                  </Link>
-                </Button>
-                <Button
-                  asChild
-                  size="lg"
-                  variant="outline"
-                  className="rounded-xl border-white/30 text-white hover:bg-white/10 w-full sm:w-auto"
-                >
-                  <Link href="/destinations">Browse Destinations</Link>
-                </Button>
-              </div>
-            </div>
-
-            <div className="bg-white/10 rounded-2xl p-4 sm:p-6 border border-white/10 backdrop-blur-sm">
-              <div className="flex items-center justify-between mb-4 sm:mb-5">
-                <h3 className="text-white font-semibold text-sm sm:text-base">My Naawan 2-Day Trip</h3>
-                <Badge className="bg-emerald-700 text-emerald-100 border-0 text-xs">Draft</Badge>
-              </div>
-
-              <div className="space-y-3 sm:space-y-4">
-                <div>
-                  <p className="text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
-                    Day 1 — Coastal &amp; Heritage
-                  </p>
-                  <div className="space-y-2">
-                    {[
-                      { time: "9:00 AM", name: "Naawan White Beach", tag: "Beach" },
-                      { time: "2:00 PM", name: "Naawan Heritage Church", tag: "Heritage" },
-                    ].map(({ time, name, tag }: { time: string; name: string; tag: string }) => (
-                      <div
-                        key={name}
-                        className="flex items-center gap-2 sm:gap-3 rounded-xl bg-white/5 px-3 sm:px-4 py-2.5 sm:py-3 border border-white/10"
-                      >
-                        <span className="text-xs text-emerald-400 w-14 sm:w-16 shrink-0">{time}</span>
-                        <span className="text-xs sm:text-sm text-white flex-1 truncate">{name}</span>
-                        <span className="text-xs text-white/50 shrink-0 hidden sm:inline">{tag}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
-                    Day 2 — Nature &amp; Adventure
-                  </p>
-                  <div className="flex items-center gap-2 sm:gap-3 rounded-xl bg-white/5 px-3 sm:px-4 py-2.5 sm:py-3 border border-white/10">
-                    <span className="text-xs text-emerald-400 w-14 sm:w-16 shrink-0">7:00 AM</span>
-                    <span className="text-xs sm:text-sm text-white flex-1 truncate">Mount Naawan Trail</span>
-                    <span className="text-xs text-white/50 shrink-0 hidden sm:inline">Mountain</span>
-                  </div>
-                </div>
-              </div>
-
-              <Button
-                asChild
-                className="w-full mt-4 sm:mt-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                <Link href="/itinerary">Build Your Itinerary</Link>
+              <Button asChild variant="outline" className="rounded-full border-stone-300 bg-white hover:border-emerald-500 hover:text-emerald-700">
+                <Link href="/destinations">View All Destinations<ArrowRight className="ml-2 h-4 w-4" /></Link>
               </Button>
             </div>
+
+            {featuredSpots.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {featuredSpots.map((spot: TouristSpotCard) => <DestinationCard key={spot.id} spot={spot} />)}
+              </div>
+            ) : (
+              <div className="text-center py-16 text-stone-400">
+                <MapPin className="h-12 w-12 mx-auto mb-4 opacity-30" />
+                <p className="text-lg font-medium">Destinations coming soon</p>
+                <p className="text-sm mt-1">Check back after destinations are published.</p>
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+
+        {/* Plan Your Visit in 3 Simple Steps */}
+        <section id="how-it-works" aria-label="Plan Your Visit in 3 Simple Steps" className="pb-12 sm:pb-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="text-center mb-10">
+              <h2 className="text-3xl sm:text-4xl font-bold text-stone-900 tracking-tight">Plan Your Visit in <span className="text-emerald-600">3 Simple Steps</span></h2>
+              <p className="mt-2 text-stone-600">LakbayNaawan makes trip planning effortless — from discovery to check-in.</p>
+            </div>
+            <ol className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-6">
+              {HOW_IT_WORKS.map(({ step, icon: Icon, title, desc }, i) => (
+                <li key={step} className="relative rounded-2xl border border-stone-100 bg-white px-6 pb-6 pt-10 text-center shadow-sm">
+                  <span className="absolute -top-4 left-1/2 -translate-x-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white ring-4 ring-stone-50">{step}</span>
+                  {i < HOW_IT_WORKS.length - 1 && <span aria-hidden className="absolute top-1/2 -right-5 hidden sm:block w-4 border-t-2 border-dashed border-emerald-300" />}
+                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50"><Icon className="h-7 w-7 text-emerald-600" /></span>
+                  <h3 className="mt-4 text-lg font-semibold text-stone-900">{title}</h3>
+                  <p className="mt-1.5 text-sm text-stone-500 leading-relaxed">{desc}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Explore Naawan */}
+        <section aria-label="Explore Naawan" className="pb-12 sm:pb-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-3xl sm:text-4xl font-bold text-stone-900 tracking-tight">Explore <span className="text-emerald-600">Naawan</span></h2>
+            <p className="mt-2 mb-6 text-stone-600">Discover more of what Naawan has to offer.</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+              {EXPLORE.map(({ href, label, text, icon: Icon, image }) => (
+                <Link key={href} href={href} className="group overflow-hidden rounded-2xl border border-stone-100 bg-white shadow-sm hover:shadow-md transition-all">
+                  <div className="relative h-28 bg-emerald-50">
+                    {image && <Image src={image} alt="" fill sizes="(max-width: 640px) 50vw, 20vw" className="object-cover group-hover:scale-105 transition-transform duration-300" />}
+                  </div>
+                  <div className="flex items-center gap-3 p-3">
+                    <Icon className="h-6 w-6 shrink-0 text-emerald-600" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-stone-900">{label}</span>
+                      <span className="block text-xs text-stone-500 truncate">{text}</span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-emerald-600 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Closing banner */}
+        <section aria-label="Discover the Beauty of Naawan" className="pb-12 sm:pb-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="relative overflow-hidden rounded-3xl bg-emerald-950">
+              <Image src="/naawan-cover.jpg" alt="" fill sizes="100vw" className="object-cover opacity-40" />
+              <div className="absolute inset-0 bg-gradient-to-r from-emerald-950 via-emerald-950/80 to-transparent" />
+              <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-8 items-center p-6 sm:p-10">
+                <div>
+                  <p className="text-lg text-emerald-200">Discover the Beauty of</p>
+                  <h2 className="text-3xl sm:text-4xl font-bold text-white">Naawan, Misamis Oriental</h2>
+                  <p className="mt-3 text-white/80 max-w-md">From pristine beaches and majestic mountains to rich culture and warm local communities — Naawan is home to unforgettable experiences.</p>
+                  <Button asChild size="lg" className="mt-6 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white">
+                    <Link href="/destinations">Start Exploring<ArrowRight className="ml-2 h-4 w-4" /></Link>
+                  </Button>
+                </div>
+                {polaroids.length > 0 && (
+                  <div className="hidden sm:flex justify-center gap-3 lg:justify-end">
+                    {polaroids.map((p, i) => (
+                      <figure key={p.label} className={`w-40 rounded-md bg-white p-2 pb-3 shadow-xl ${["-rotate-6", "rotate-2", "rotate-6"][i]}`}>
+                        <div className="relative h-32 w-full overflow-hidden rounded-sm bg-stone-100">
+                          <Image src={p.image} alt={p.label} fill sizes="160px" className="object-cover" />
+                        </div>
+                        <figcaption className="mt-2 text-center text-sm font-semibold italic text-stone-700">{p.label}</figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <p className="mt-8 flex flex-col items-center gap-2 text-center text-lg text-stone-700">
+              &ldquo;A Simple Town with Extraordinary Destinations&rdquo;
+              <Heart className="h-5 w-5 text-emerald-600" />
+            </p>
+          </div>
+        </section>
+      </div>
     </>
   )
 }
