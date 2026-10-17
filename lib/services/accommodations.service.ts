@@ -17,6 +17,8 @@ const ACCOMMODATION_CARD_SELECT = {
   facebookUrl: true,
   googleMapsUrl: true,
   accommodationType: true,
+  lat: true,
+  lng: true,
   amenities: { select: { id: true, name: true, icon: true } },
   roomTypes: { select: { id: true, name: true, pricePerNight: true, capacity: true, isAvailable: true, imageUrls: true } },
 } as const
@@ -100,6 +102,16 @@ export async function getAccommodations({
 
 export async function getPublishedAccommodations(params: Omit<GetAccommodationsParams, "status"> = {}) {
   return getAccommodations({ ...params, status: "PUBLISHED" })
+}
+
+/** Accommodation types that at least one published listing uses — the Stay page's filter chips. */
+export async function getPublishedAccommodationTypes() {
+  const rows = await prisma.accommodation.groupBy({
+    by: ["accommodationType"],
+    where: { status: "PUBLISHED", accommodationType: { not: null } },
+    _count: { _all: true },
+  })
+  return rows.map((r) => r.accommodationType!).sort()
 }
 
 export async function getAccommodationOptions() {
