@@ -241,7 +241,7 @@ export async function GET(_req: NextRequest) {
     // The official DTA2M is a per-month record, so a multi-month period
     // (e.g. a quarter) gets one sheet per month plus a period-total sheet,
     // instead of one sheet mislabeled with the first month's name.
-    function writeDta2mSheet(sheetName: string, monthYearLabel: string, totalLabel: string, sheetLogs: typeof logs) {
+    function writeDta2mSheet(sheetName: string, monthYearLabel: string, totalLabel: string, sheetLogs: typeof logs, title = "DTA2M LGU MONTH REPORT") {
       const rowsBySpot = new Map<string, AttractionRow>()
 
       for (const log of sheetLogs) {
@@ -286,7 +286,7 @@ export async function GET(_req: NextRequest) {
         if (center) cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
       }
 
-      mergeAndSet(1, 1, LAST_COL, "DTA2M LGU MONTH REPORT")
+      mergeAndSet(1, 1, LAST_COL, title)
       ws.getRow(1).font = { bold: true, size: 14 }
       mergeAndSet(2, 1, LAST_COL, "Tourism Attraction Visitor Record")
       mergeAndSet(3, 1, LAST_COL, "(This recording form can be used instead of just counting the visitors)", false)
@@ -402,6 +402,7 @@ export async function GET(_req: NextRequest) {
 
       ws.getColumn(1).width = 26
       ws.getColumn(2).width = 14
+      return { ws, nextRow: dataRow + 4 }
     }
 
     // Month a log belongs to, in Philippine time (UTC+8, no DST).
@@ -424,19 +425,53 @@ export async function GET(_req: NextRequest) {
       if (months.length <= 1) {
         writeDta2mSheet("DTA2M", monthLabel(fromY, fromM), "Total of this Month", logs)
       } else {
+        // The whole period comes FIRST — Excel opens on the first sheet, and
+        // with the months first a quarter looked like "April only" (#41).
+        const first = months[0]
+        const last = months[months.length - 1]
+        const monthKeys = months.map(({ year, month }) => `${year}-${String(month).padStart(2, "0")}`)
+        const isQuarter = months.length === 3 && first.year === last.year && (first.month - 1) % 3 === 0
+        const periodName = isQuarter ? `Q${(first.month + 2) / 3} ${first.year}` : "Period Total"
+        const { ws, nextRow } = writeDta2mSheet(
+          periodName,
+          `${monthLabel(first.year, first.month)} – ${monthLabel(last.year, last.month)}`,
+          isQuarter ? "Total for the Quarter" : "Total for the Period",
+          logs,
+          isQuarter ? "DTA2M LGU QUARTER REPORT" : "DTA2M LGU PERIOD REPORT"
+        )
+
+        // Monthly breakdown on the same sheet: attraction × month totals.
+        const short = (y: number, m: number) => new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-PH", { month: "short", timeZone: "UTC" })
+        const header = ["Monthly Breakdown (total visitors)", ...months.map(({ year, month }) => short(year, month)), "Total"]
+        ws.getRow(nextRow).values = header
+        ws.getRow(nextRow).font = { bold: true }
+        const perSpot = new Map<string, { name: string; counts: number[] }>()
+        for (const l of logs) {
+          const idx = monthKeys.indexOf(phMonthKey(l.visitedAt))
+          if (idx < 0) continue
+          const e = perSpot.get(l.spotId) ?? { name: l.spot.name, counts: months.map(() => 0) }
+          e.counts[idx] += l.maleCount + l.femaleCount
+          perSpot.set(l.spotId, e)
+        }
+        let r = nextRow + 1
+        const colTotals = months.map(() => 0)
+        for (const { name, counts } of [...perSpot.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+          counts.forEach((c, i) => (colTotals[i] += c))
+          ws.getRow(r++).values = [name, ...counts, counts.reduce((a, b) => a + b, 0)]
+        }
+        ws.getRow(r).values = ["Total", ...colTotals, colTotals.reduce((a, b) => a + b, 0)]
+        ws.getRow(r).font = { bold: true }
+        for (let row = nextRow; row <= r; row++) {
+          ws.getRow(row).eachCell({ includeEmpty: true }, (cell) => {
+            cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }
+          })
+        }
+
         for (const { year, month } of months) {
           const key = `${year}-${String(month).padStart(2, "0")}`
           const label = monthLabel(year, month)
           writeDta2mSheet(`DTA2M ${label}`, label, "Total of this Month", logs.filter((l) => phMonthKey(l.visitedAt) === key))
         }
-        const first = months[0]
-        const last = months[months.length - 1]
-        writeDta2mSheet(
-          "Period Total",
-          `${monthLabel(first.year, first.month)} – ${monthLabel(last.year, last.month)}`,
-          "Total for the Period",
-          logs
-        )
       }
     }
   } else if (type === "report") {

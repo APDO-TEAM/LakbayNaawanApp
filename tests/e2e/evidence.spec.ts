@@ -204,8 +204,29 @@ test("#10 quarterly report: Q1 generates, DTA2M splits the quarter by month", as
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.readFile(file)
     const months = q === "1" ? ["January", "February", "March"] : ["April", "May", "June"]
-    expect(wb.worksheets.map((w) => w.name)).toEqual([...months.map((m) => `DTA2M ${m} 2026`), "Period Total"])
-    expect(String(wb.getWorksheet("Period Total")!.getCell(5, 2).value)).toBe(`${months[0]} 2026 – ${months[2]} 2026`)
+    // #41: the whole quarter is the FIRST sheet (Excel opens on it), months follow.
+    expect(wb.worksheets.map((w) => w.name)).toEqual([`Q${q} 2026`, ...months.map((m) => `DTA2M ${m} 2026`)])
+    const summary = wb.worksheets[0]
+    expect(String(summary.getCell(1, 1).value)).toBe("DTA2M LGU QUARTER REPORT")
+    expect(String(summary.getCell(5, 2).value)).toBe(`${months[0]} 2026 – ${months[2]} 2026`)
+    // Monthly breakdown: the "Total" row's months add up to the quarter total,
+    // and each month equals that month sheet's "Total of this Month".
+    let quarterTotal = 0, breakdown: number[] = []
+    summary.eachRow((row) => {
+      const a = String(row.getCell(1).value ?? "")
+      if (a === "Total for the Quarter") quarterTotal = Number(row.getCell(17).value) || 0
+      if (a === "Total") breakdown = [2, 3, 4, 5].map((c) => Number(row.getCell(c).value) || 0)
+    })
+    expect(breakdown[3]).toBe(quarterTotal)
+    expect(breakdown[0] + breakdown[1] + breakdown[2]).toBe(quarterTotal)
+    months.forEach((m, i) => {
+      let monthTotal = 0
+      wb.getWorksheet(`DTA2M ${m} 2026`)!.eachRow((row) => {
+        if (String(row.getCell(1).value) === "Total of this Month") monthTotal = Number(row.getCell(17).value) || 0
+      })
+      expect(breakdown[i]).toBe(monthTotal)
+    })
+    console.log(`Q${q}: ${months.map((m, i) => `${m} ${breakdown[i]}`).join(", ")} = ${quarterTotal}`)
   }
 })
 
