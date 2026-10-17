@@ -85,7 +85,7 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
   const selectedThemeConfig = THEMES.find((t) => t.value === (pendingTheme ?? theme))
 
   return (
-    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" ? "max-w-7xl" : "max-w-3xl")}>
+    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" ? "max-w-7xl" : step === "details" ? "max-w-6xl" : "max-w-4xl")}>
       {/* Purple pill badge */}
       {step !== "result" && (
         <div className="flex flex-col items-center gap-3">

@@ -316,7 +316,7 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
       onSubmit={handleSubmit(onSubmit as Parameters<typeof handleSubmit>[0])}
       noValidate
     >
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
 
         {/* ── LEFT: Form sections ──────────────────────────── */}
         <div className="space-y-4">

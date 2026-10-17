@@ -859,6 +859,39 @@ test("#55 Dining page: hero search with price/barangay, meal and cuisine chips, 
   await shot(page, "55-c-mobile")
 })
 
+test("#56 Itinerary page: compact hero, builder first, summary sidebar, themes with confirm", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  await expect(page.getByText("Explore · Plan · Experience")).toBeVisible()
+  for (const f of ["Automated Itinerary", "Cost Transparency", "Personalized Trip"]) await expect(page.getByText(f, { exact: true })).toBeVisible()
+  await expect(page.getByText(/Automate My Itinerary/)).toHaveCount(0) // oversized hero CTA removed
+  await expect(page.getByRole("heading", { name: "Automated Itinerary Builder" })).toBeVisible()
+  for (const t of ["Trip Schedule", "Starting Location", "Group & Budget"]) await expect(page.getByText(t, { exact: true }).first()).toBeVisible()
+  await expect(page.getByText("Trip Summary", { exact: true })).toBeVisible()
+  await expect(page.getByText("Est. Total Budget", { exact: true })).toBeVisible()
+  await shot(page, "56-a-itinerary-top")
+  await shot(page, "56-b-itinerary-full", true)
+
+  // Theme step: the available themes, then the confirmation before generating
+  await pickDateAndDays(page, 2)
+  await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
+  await page.fill("#budget", "5000")
+  await page.click('button[type="submit"]')
+  await expect(page.getByText("Step 2: Choose Your Theme")).toBeVisible()
+  await page.getByText("Step 2: Choose Your Theme").scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, -250)
+  await page.waitForTimeout(300)
+  await shot(page, "56-c-choose-theme")
+  await page.getByRole("button", { name: /Mountain Adventure/i }).click()
+  await expect(page.getByRole("dialog").getByText("Confirm Your Theme")).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "56-d-theme-confirm")
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/itinerary`)
+  await shot(page, "56-e-mobile")
+})
+
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "edits BEAT's accommodation type — evidence runs only")
   await adminLogin(page)
