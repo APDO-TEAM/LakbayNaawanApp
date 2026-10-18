@@ -7,7 +7,8 @@ import Link from "next/link"
 import {
   CalendarDays, MapPin, Users, Wallet,
   LocateFixed, ChevronRight, UtensilsCrossed, Car, CheckCircle2,
-  Minus, Plus, Lightbulb, Home, Plane, ExternalLink,
+  Minus, Plus, Lightbulb, Home, Plane, ExternalLink, MapPinned, Sparkles,
+  type LucideIcon,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -80,8 +81,9 @@ function TripSummarySidebar({
       {/* Trip Summary card */}
       <div className="rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
         <div className="flex items-center gap-2 px-5 py-3 border-b border-stone-100 bg-violet-50">
-          <CalendarDays className="h-4 w-4 text-violet-600" />
-          <p className="text-sm font-bold text-violet-800 uppercase tracking-wide">Trip Summary</p>
+          <Sparkles className="h-4 w-4 text-violet-600" />
+          <p className="flex-1 text-sm font-bold text-violet-800 uppercase tracking-wide">Trip Summary</p>
+          <MapPinned aria-hidden className="h-8 w-8 text-rose-500" strokeWidth={1.8} />
         </div>
         <div className="px-5 py-4 space-y-3">
           {[
@@ -117,7 +119,8 @@ function TripSummarySidebar({
       )}
 
       {/* Estimated Total Budget */}
-      <div className="rounded-2xl border border-violet-200 bg-violet-50 p-5">
+      <div className="relative rounded-2xl border border-violet-200 bg-violet-50 p-5 overflow-hidden">
+        <Wallet aria-hidden className="absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-violet-300" strokeWidth={1.5} />
         <p className="text-xs font-bold text-violet-600 uppercase tracking-wide mb-2">Est. Total Budget</p>
         <p className="text-3xl font-extrabold text-violet-700">{estimatedTotal > 0 ? formatCurrency(estimatedTotal) : "—"}</p>
         <p className="text-xs text-violet-500 mt-0.5">(Estimated)</p>
@@ -299,15 +302,21 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
   }
 
   // ─── Section header ──────────────────────────────────────
-  const SectionHeader = ({ num, label, sub, color }: { num: string; label: string; sub: string; color: string }) => (
+  // Numbered header with a small illustration on the right (Revision Report v2 §9.4 concept)
+  const SectionHeader = ({ num, label, sub, color, art: Art }: { num: string; label: string; sub: string; color: string; art?: LucideIcon }) => (
     <div className={`flex items-center gap-3 px-5 py-4 border-b border-stone-100`}>
-      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-bold text-sm text-white`} style={{ backgroundColor: color }}>
+      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-bold text-sm text-white shadow-sm`} style={{ backgroundColor: color }}>
         {num}
       </div>
-      <div>
-        <p className={`text-xs font-extrabold uppercase tracking-wider`} style={{ color }}>{label}</p>
-        <p className="text-xs text-stone-400">{sub}</p>
+      <div className="flex-1">
+        <p className={`text-sm font-extrabold uppercase tracking-wide`} style={{ color }}>{label}</p>
+        <p className="text-xs text-stone-500">{sub}</p>
       </div>
+      {Art && (
+        <span aria-hidden className="hidden sm:flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl" style={{ backgroundColor: `${color}1a` }}>
+          <Art className="h-7 w-7" style={{ color }} strokeWidth={1.8} />
+        </span>
+      )}
     </div>
   )
 
@@ -323,7 +332,7 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
 
           {/* 1. Trip Schedule */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <SectionHeader num="1" label="Trip Schedule" sub="When will you be visiting Naawan?" color="#3b82f6" />
+            <SectionHeader num="1" label="Trip Schedule" sub="When will you be visiting Naawan?" color="#059669" art={CalendarDays} />
             <div className="p-5 space-y-5">
               {/* Date + Days row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -408,7 +417,7 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
 
           {/* 2. Starting Location */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <SectionHeader num="2" label="Starting Location" sub="Where will your journey begin?" color="#10b981" />
+            <SectionHeader num="2" label="Starting Location" sub="Where will your journey begin?" color="#2563eb" art={MapPinned} />
             <div className="p-5 space-y-5">
               {/* Branch: already in Naawan vs. coming from elsewhere. Pure
                   guidance — either path ends at the same in-Naawan picker
@@ -620,7 +629,7 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
 
           {/* 3. Group & Budget */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <SectionHeader num="3" label="Group & Budget" sub="Tell us about your group and budget" color="#f59e0b" />
+            <SectionHeader num="3" label="Group & Budget" sub="Tell us about your group and budget" color="#ea580c" art={Users} />
             <div className="p-5 space-y-5">
               {/* Travel Group */}
               <div className="space-y-2">
@@ -751,7 +760,7 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
 
           {/* 4. Accommodation / Cottage Preference */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <SectionHeader num="4" label="Accommodation / Cottage Preference" sub="Would you like cottage rental recommendations for destinations that offer cottages?" color="#f59e0b" />
+            <SectionHeader num="4" label="Accommodation / Cottage Preference" sub="Would you like cottage rental recommendations for destinations that offer cottages?" color="#d97706" art={Home} />
             <div className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <button
@@ -833,7 +842,7 @@ export function TripDetailsForm({ defaultValues, onNext, travelGuideCities = [] 
 
           {/* 5. Transportation */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <SectionHeader num="5" label="Vehicle & Transport" sub="How would you like to travel around Naawan?" color="#8b5cf6" />
+            <SectionHeader num="5" label="Vehicle & Transport" sub="How would you like to travel around Naawan?" color="#7c3aed" art={Car} />
             <div className="p-5 space-y-4">
               {/* Yes/No cards */}
               <div className="grid grid-cols-2 gap-3">

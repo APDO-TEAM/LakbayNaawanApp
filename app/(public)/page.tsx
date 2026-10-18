@@ -2,6 +2,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { Dancing_Script } from "next/font/google"
 import { PalmFrond, BroadLeaf, SoftWaves, TornEdge } from "@/components/features/home/decor"
+import { pickPolaroids } from "@/lib/utils/polaroids"
 import {
   ChevronDown,
   MapPin,
@@ -157,12 +158,7 @@ export default async function HomePage() {
     if (e.image) used.add(e.image)
   }
   // Closing-banner photos: one destination per kind of place, when available
-  // Waterfalls go by name (e.g. "… Falls", "… Spring"); the others by category.
-  const polaroids = ([["Beaches", /beach/i, null], ["Waterfalls", /nature/i, /falls|spring/i], ["Mountains", /mountain/i, null]] as const).flatMap(([label, cat, name]) => {
-    const byName = name ? rawSpots.find((sp) => sp.coverImage && name.test(sp.name)) : undefined
-    const spot = byName ?? rawSpots.find((sp) => sp.coverImage && cat.test(sp.category?.name ?? ""))
-    return spot ? [{ label, image: spot.coverImage! }] : []
-  })
+  const polaroids = pickPolaroids(rawSpots)
 
   const HERO_QUICK_LINKS = [
     { href: "/destinations", label: "Destinations", icon: MapPin },

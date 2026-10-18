@@ -106,7 +106,7 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
           <div className="relative flex items-center justify-between max-w-xs mx-auto">
             {/* Dashed connector lines */}
             <div className="absolute top-4 left-[calc(16.666%+8px)] right-[calc(16.666%+8px)] flex gap-0">
-              <div className="flex-1 border-t-2 border-dashed border-stone-300" />
+              <div className="flex-1 border-t-2 border-stone-300" />
             </div>
 
             {STEPS.map((s: { key: Step; label: string }, idx: number) => {
@@ -118,9 +118,9 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
                     className={cn(
                       "flex h-8 w-8 items-center justify-center rounded-full border-2 transition-all duration-300",
                       done
-                        ? "border-violet-600 bg-violet-600 text-white"
+                        ? "border-emerald-600 bg-emerald-600 text-white"
                         : active
-                        ? "border-violet-600 bg-violet-600 text-white ring-4 ring-violet-100"
+                        ? "border-emerald-600 bg-emerald-600 text-white ring-4 ring-emerald-100"
                         : "border-stone-300 bg-white text-stone-400"
                     )}
                   >
@@ -132,7 +132,7 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
                   </div>
                   <p className={cn(
                     "text-xs font-medium text-center",
-                    active ? "text-violet-700 font-semibold" : done ? "text-violet-500" : "text-stone-400"
+                    active ? "text-emerald-700 font-semibold" : done ? "text-emerald-600" : "text-stone-400"
                   )}>
                     {s.label}
                   </p>
