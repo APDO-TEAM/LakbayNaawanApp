@@ -1251,6 +1251,17 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
   await expect(page.getByText("Changes saved.")).toBeVisible({ timeout: 20_000 })
 
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+  // Page layout per the 6.6 concept: breadcrumb + Share in the hero, section tabs, sidebar cards
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Destinations" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Share" })).toBeVisible()
+  const tabs = page.getByRole("navigation", { name: "Destination sections" })
+  for (const t of ["Overview", "Activities Offered", "Accommodations", "Photo Gallery", "Amenities", "Location & Contact"]) await expect(tabs.getByRole("link", { name: t })).toBeVisible()
+  for (const r of ["About BEAT Naawan Resort", "Location & Contact", "Amenities", "More Photos"]) await expect(page.getByRole("region", { name: r })).toBeVisible()
+  await expect(page.getByRole("link", { name: /View All Activities/ })).toBeVisible()
+  await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
+  await imagesLoaded(page)
+  await shot(page, "50-0-destination-top")
+  await shot(page, "50-0-destination-full", true)
   const section = page.getByRole("region", { name: "Accommodation at BEAT Naawan Resort" })
   await expect(section.getByRole("heading", { name: "Accommodation at BEAT Naawan Resort" })).toBeVisible()
   await expect(section.getByRole("link", { name: "View Details" })).toHaveCount(3)

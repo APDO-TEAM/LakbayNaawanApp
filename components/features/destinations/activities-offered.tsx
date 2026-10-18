@@ -1,6 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Sparkles } from "lucide-react"
 import { ActivityIcon } from "@/components/shared/activity-icon"
 
 export interface PublicOffering {
@@ -18,7 +18,12 @@ export function ActivitiesOffered({ spotName, spotSlug, offerings }: { spotName:
   if (offerings.length === 0) return null
   return (
     <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-      <h2 className="text-base font-semibold text-stone-900 mb-4">Activities Offered</h2>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-3 text-lg font-bold text-stone-900">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white"><Sparkles className="h-5 w-5" /></span>Activities Offered
+        </h2>
+        <Link href="/activities" className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline">View All Activities <ArrowRight className="h-4 w-4" /></Link>
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {offerings.map((o) => {
           const photo = o.photoUrl ?? o.activity.coverImage

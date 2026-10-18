@@ -23,7 +23,7 @@ export function SpotAccommodationSection({ spotName, accommodations }: { spotNam
   return (
     <>
       {withRooms.map((acc) => (
-        <section key={acc.slug} id="accommodation" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6" aria-label={`Accommodation at ${spotName}`}>
+        <section key={acc.slug} id="accommodation" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6" aria-label={`Accommodation at ${spotName}`}>
           <div className="flex items-center justify-between gap-3 mb-4">
             <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><BedDouble className="h-4 w-4" /></span>
