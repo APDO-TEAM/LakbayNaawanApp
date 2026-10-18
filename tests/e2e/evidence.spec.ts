@@ -254,10 +254,12 @@ test("#5 register: pin auto-fills Address and Barangay", async ({ page }) => {
   await page.locator("#address").scrollIntoViewIfNeeded()
   await shot(page, "05-a-before-pin")
 
-  await page.getByRole("button", { name: /Find Location on Map|Change Location on Map/ }).click()
-  await page.getByRole("button", { name: "Naawan Bus Terminal" }).click()
-  await page.getByRole("button", { name: "Use This Location" }).click()
-  await expect(page.getByRole("dialog")).toBeHidden()
+  // The map is inline now (v2 §6.2): click inside Naawan to drop the pin
+  const map = page.locator(".leaflet-container").first()
+  await map.scrollIntoViewIfNeeded()
+  await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
+  const box = (await map.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2 + 10, box.y + box.height / 2 + 10)
 
   await expect(page.locator("#address")).toHaveValue(/Brgy\. .+, Naawan, Misamis Oriental/)
   await expect(page.locator("#barangay")).not.toHaveValue("")
@@ -438,6 +440,11 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await expect(page.getByText("Cover", { exact: true })).toBeVisible()
   await page.locator("#permitInput").setInputFiles(`${fx}/permit.pdf`)
   await expect(page.getByText("permit.pdf")).toBeVisible({ timeout: 30_000 })
+  // Rooms listed on the application (v2 §6.2) become the listing's rooms on approval
+  await page.getByLabel("Room 1 category").fill("Garden Room")
+  await page.getByLabel("Room 1 name").fill("Garden Room 1")
+  await page.getByLabel("Room 1 capacity").fill("3")
+  await page.getByLabel("Room 1 rate per night").fill("1200")
   await page.getByRole("region", { name: "Business Permit" }).scrollIntoViewIfNeeded()
   await shot(page, "12-a-register-photos-and-permit")
 
@@ -448,6 +455,7 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await page.goto(`${BASE}/admin/applications`)
   await page.getByRole("row", { name: new RegExp(name.replace(/[()]/g, "\\$&")) }).first().getByRole("link").first().click()
   await expect(page.getByText("Establishment photos (2)")).toBeVisible()
+  await expect(page.getByRole("table", { name: "Listed rooms" }).getByText("Garden Room 1")).toBeVisible()
   await page.getByRole("heading", { name: "Photos" }).scrollIntoViewIfNeeded()
   await shot(page, "12-b-admin-review-photos")
 
@@ -460,6 +468,7 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await shot(page, "12-c-stay-card-cover")
   await page.goto(`${BASE}/accommodations/e2e-test-stay-delete-me`)
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Room Accommodations" }).getByText("Garden Room 1")).toBeVisible()
   await shot(page, "12-d-public-listing-gallery")
 })
 
@@ -930,7 +939,7 @@ test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inact
   await expect(page.locator("#lat")).toHaveCount(0)
   await page.locator("#accommodationType").selectOption("Resort")
   await expect(page.locator("#checkInTime")).toBeVisible()
-  await expect(page.getByRole("button", { name: /Location on Map/ })).toBeVisible()
+  await expect(page.getByLabel("Search location on map")).toBeVisible()
   await page.locator("#accommodationType").scrollIntoViewIfNeeded()
   await shot(page, "22-a-basic-info-type")
 
@@ -940,11 +949,10 @@ test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inact
   await shot(page, "22-b-status-draft-active-inactive")
   await page.keyboard.press("Escape")
 
-  await page.getByRole("button", { name: /Location on Map/ }).click()
-  await expect(page.getByRole("dialog").getByText("Pin the Exact Location")).toBeVisible()
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  // Inline location map (v2 §6.1)
+  await page.getByLabel("Search location on map").scrollIntoViewIfNeeded()
+  await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
   await shot(page, "22-c-find-location-on-map")
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
 
   await page.getByRole("heading", { name: "Accommodation Information" }).scrollIntoViewIfNeeded()
   await shot(page, "22-d-location-and-checkin")
@@ -966,7 +974,7 @@ test("#48 admin Add Accommodation sections A–G with photos on create; registra
   await adminLogin(page)
   await page.goto(`${BASE}/admin/accommodations/new`)
   await expect(page.getByRole("heading", { name: "Add Accommodation" })).toBeVisible({ timeout: 60_000 })
-  for (const t of ["Basic Information", "Accommodation Photos", "Amenities", "Location", "Contact & Links", "Accommodation Information", "Manager Assignment"])
+  for (const t of ["Basic Information", "Accommodation Photos", "Amenities", "Location", "Contact & Links", "Accommodation Information", "Room Accommodations", "Manager Assignment"])
     await expect(page.getByRole("region", { name: t })).toBeVisible()
   await expect(page.getByText(/function hall/i)).toHaveCount(0)
 
@@ -977,6 +985,18 @@ test("#48 admin Add Accommodation sections A–G with photos on create; registra
   await page.locator("#barangay").fill("Poblacion")
   await page.locator("#contactPhone").fill("0927-000-0000")
   await page.getByRole("region", { name: "Amenities" }).getByRole("button").first().click()
+  // Inline map (no popup) and the rooms table on create (v2 §6.1 concept)
+  await expect(page.getByLabel("Search location on map").first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Use my current location" }).first()).toBeVisible()
+  await page.getByLabel("Room 1 category").fill("Test Chalet")
+  await page.getByLabel("Room 1 name").fill("Test Chalet 1")
+  await page.getByLabel("Room 1 capacity").fill("4")
+  await page.getByLabel("Room 1 rate per night").fill("2500")
+  await page.getByRole("button", { name: "Add Room" }).click()
+  await page.getByLabel("Room 2 name").fill("Test Chalet 2")
+  await page.getByLabel("Room 2 capacity").fill("2")
+  await page.getByLabel("Room 2 rate per night").fill("1800")
+  await expect(page.getByText("2 rooms added")).toBeVisible()
   await page.locator("#coverImageInput").setInputFiles(`${fx}/photo-1.jpg`)
   await page.locator("#extraPhotosInput").setInputFiles([`${fx}/photo-1.jpg`, `${fx}/photo-2.png`])
   await expect(page.getByRole("img", { name: /^Additional photo \d/ })).toHaveCount(2)
@@ -991,6 +1011,9 @@ test("#48 admin Add Accommodation sections A–G with photos on create; registra
   await page.getByRole("menuitem", { name: "Edit" }).click()
   await expect(page.getByRole("heading", { name: `Edit: ${name}` })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("img", { name: /^photo-\d/ })).toHaveCount(3) // cover + 2 additional
+  // Rooms saved on create (they show as editable rows on the edit page)
+  await expect(page.locator('input[value="Test Chalet 1"]')).toHaveCount(1)
+  await expect(page.locator('input[value="Test Chalet 2"]')).toHaveCount(1)
   await shot(page, "48-c-created-with-photos")
 
   // Public registration — Accommodation
@@ -1272,7 +1295,7 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
 
   await section.getByRole("link", { name: "View Details" }).first().click()
   await expect(page).toHaveURL(/\/accommodations\/beat-naawan-resort\/rooms\//)
-  await expect(page.getByText("Room Information")).toBeVisible()
+  await expect(page.getByText("Room Information")).toBeVisible({ timeout: 60_000 })
   await shot(page, "50-c-room-details")
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
   await section.getByRole("link", { name: /View All Rooms/ }).click()

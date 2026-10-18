@@ -805,6 +805,8 @@ model RoomType {
   accommodationId String
   accommodation   Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
   name            String
+  // Room category / type the room belongs to, e.g. "Pacific Chalet" for "Pacific Chalet 1" (Revision Report v2 §6.1)
+  category        String?
   description     String?
   capacity        Int           @default(2)
   pricePerNight   Float
@@ -857,6 +859,8 @@ model EstablishmentApplication {
   photoUrls         String[]                     @default([])
   // Accommodation applications only.
   accommodationType String?
+  // Accommodation applications: rooms the applicant lists ({ category, name, capacity, pricePerNight }[]); created on approval
+  rooms             Json                         @default("[]")
   // Dining only — menu photos, copied as MENU-type dining images.
   menuPhotoUrls     String[]                     @default([])
   status            ApplicationStatus            @default(PENDING)

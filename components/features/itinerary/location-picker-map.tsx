@@ -5,7 +5,8 @@ import { MapContainer, TileLayer, Marker, Polygon, useMapEvents, useMap } from "
 import type { LatLng } from "leaflet"
 import "leaflet/dist/leaflet.css"
 import L from "leaflet"
-import { NAAWAN_CENTER, NAAWAN_BARANGAY_RINGS, isWithinNaawan, getBarangayAt, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
+import { NAAWAN_CENTER, NAAWAN_BARANGAY_RINGS, isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
+import { resolveLocation, type ResolvedLocation } from "@/lib/utils/geo-resolve"
 
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
 L.Icon.Default.mergeOptions({
@@ -16,19 +17,14 @@ L.Icon.Default.mergeOptions({
 
 const NAAWAN_CENTER_TUPLE: [number, number] = [NAAWAN_CENTER.lat, NAAWAN_CENTER.lng]
 
-export interface ResolvedLocation {
-  /** Street/landmark-level detail, if the reverse-geocoder returned one — e.g. "Paulino Ong Street". */
-  street: string | null
-  /** Naawan's official barangay name, from Naawan's own PSGC boundary data — authoritative, not geocoder-dependent. */
-  barangay: string | null
-  /** A ready-to-use full address line, e.g. "Paulino Ong Street, Brgy. Poblacion, Naawan, Misamis Oriental". */
-  address: string
-}
+export type { ResolvedLocation } from "@/lib/utils/geo-resolve"
 
 interface LocationPickerMapProps {
   initialLat?: number
   initialLng?: number
   onPick: (lat: number, lng: number, label: string, resolved?: ResolvedLocation) => void
+  /** Map height in px (the modal uses 340). */
+  height?: number
 }
 
 function PanToPin({ position }: { position: [number, number] }) {
@@ -67,7 +63,7 @@ function ClickAndDragMarker({
   )
 }
 
-export default function LocationPickerMap({ initialLat, initialLng, onPick }: LocationPickerMapProps) {
+export default function LocationPickerMap({ initialLat, initialLng, onPick, height = 340 }: LocationPickerMapProps) {
   const [pin, setPin] = useState<[number, number]>(
     initialLat && initialLng ? [initialLat, initialLng] : NAAWAN_CENTER_TUPLE
   )
@@ -87,35 +83,9 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
     }
     setOutOfBounds(false)
     setResolving(true)
-    // Naawan's own barangay boundaries are authoritative — don't depend on
-    // the external geocoder having (or correctly tagging) village-level data.
-    const barangay = getBarangayAt(lat, lng)
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-        { headers: { "Accept-Language": "en" } }
-      )
-      const data = await res.json() as {
-        display_name?: string
-        address?: { village?: string; town?: string; city?: string; county?: string; state?: string; road?: string }
-      }
-      const addr = data.address
-      const street = addr?.road ?? null
-      const parts = addr
-        ? [street ?? addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean)
-        : []
-      const label = parts.join(", ") || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`
-      const address = [street, barangay ? `Brgy. ${barangay}` : null, "Naawan, Misamis Oriental"]
-        .filter(Boolean)
-        .join(", ")
-      setPickedLabel(label)
-      onPick(lat, lng, label, { street, barangay, address })
-    } catch {
-      const label = `${lat.toFixed(5)}, ${lng.toFixed(5)}`
-      const address = [barangay ? `Brgy. ${barangay}` : null, "Naawan, Misamis Oriental"].filter(Boolean).join(", ")
-      setPickedLabel(label)
-      onPick(lat, lng, label, { street: null, barangay, address })
-    }
+    const { label, resolved } = await resolveLocation(lat, lng)
+    setPickedLabel(label)
+    onPick(lat, lng, label, resolved)
     setResolving(false)
   }
 
@@ -124,7 +94,7 @@ export default function LocationPickerMap({ initialLat, initialLng, onPick }: Lo
       <MapContainer
         center={pin}
         zoom={14}
-        style={{ height: "340px", width: "100%" }}
+        style={{ height: `${height}px`, width: "100%" }}
         scrollWheelZoom
       >
         <TileLayer

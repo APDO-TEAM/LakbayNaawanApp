@@ -113,6 +113,7 @@ export default async function RoomDetailsPage({ params }: RoomPageProps) {
               icon={Hotel}
               title="Room Information"
               rows={[
+                ...(room.category ? [{ label: "Room Type", value: room.category, icon: BedDouble }] : []),
                 ...(place.accommodationType ? [{ label: "Accommodation Type", value: place.accommodationType, icon: Building2 }] : []),
                 { label: "Maximum Guests", value: `${room.capacity} ${room.capacity === 1 ? "person" : "people"}`, icon: Users },
                 ...(beds ? [{ label: "Beds", value: beds, icon: BedDouble }] : []),

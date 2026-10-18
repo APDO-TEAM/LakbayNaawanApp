@@ -7,7 +7,7 @@ import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   Loader2, AlertCircle, CheckCircle2, Hotel, Globe, MapPin, Upload, Images, Sparkles, Phone, Mail,
-  Clock, UserCog, Building2, X, Star, Eye, Share2, Map as MapIcon,
+  Clock, UserCog, Building2, X, Star, Eye, Share2, Map as MapIcon, BedDouble,
 } from "lucide-react"
 import { FormSection } from "@/components/features/shared/form-section"
 import { Button } from "@/components/ui/button"
@@ -31,12 +31,14 @@ import {
   ACCOMMODATION_STATUS_LABELS,
   ACCOMMODATION_TYPES,
 } from "@/lib/validations/accommodation.schema"
-import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
+import { InlineLocationPicker } from "@/components/features/shared/inline-location-picker"
+import { RoomRowsEditor, filledRooms, EMPTY_ROOM, type RoomRow } from "@/components/features/shared/room-rows-editor"
 import {
   createAccommodationAction,
   updateAccommodationAction,
   uploadAccommodationImageAction,
   setAccommodationCoverImageAction,
+  createRoomTypeAction,
 } from "@/app/admin/(protected)/accommodations/actions"
 
 const MAX_EXTRA_PHOTOS = 10
@@ -124,7 +126,7 @@ export function AccommodationForm({
   const contactEmailValue = watch("contactEmail")
   const websiteValue = watch("website")
 
-  const [mapPickerOpen, setMapPickerOpen] = useState(false)
+  const [rooms, setRooms] = useState<RoomRow[]>([EMPTY_ROOM])
   const latValue = watch("lat")
   const lngValue = watch("lng")
 
@@ -159,6 +161,9 @@ export function AccommodationForm({
         }
       }
       if (mode === "create" && result.data) {
+        for (const room of filledRooms(rooms)) {
+          await createRoomTypeAction(result.data.id, { ...room, category: room.category || null })
+        }
         for (const photo of extraPhotos) {
           const fd = new FormData()
           fd.append("image", photo.file)
@@ -384,48 +389,39 @@ export function AccommodationForm({
       </FormSection>
 
       <FormSection badge="D" icon={MapPin} title="Location" description="Set the exact location of the accommodation.">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
-            <Input id="address" placeholder="e.g. Purok-4, Maputi, Naawan, Misamis Oriental" {...register("address")} />
-            {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
+              <Input id="address" placeholder="e.g. Purok-4, Maputi, Naawan, Misamis Oriental" {...register("address")} />
+              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="barangay">Barangay</Label>
+              <Input id="barangay" placeholder="e.g. Maputi" {...register("barangay")} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="latView">Latitude <span className="font-normal text-stone-400">(Auto-filled)</span></Label>
+                <Input id="latView" readOnly tabIndex={-1} className="bg-stone-50" value={latValue != null ? Number(latValue).toFixed(6) : ""} placeholder="—" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lngView">Longitude <span className="font-normal text-stone-400">(Auto-filled)</span></Label>
+                <Input id="lngView" readOnly tabIndex={-1} className="bg-stone-50" value={lngValue != null ? Number(lngValue).toFixed(6) : ""} placeholder="—" />
+              </div>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="barangay">Barangay</Label>
-            <Input id="barangay" placeholder="e.g. Maputi" {...register("barangay")} />
-          </div>
+          <InlineLocationPicker
+            lat={latValue}
+            lng={lngValue}
+            onPick={(lat, lng, resolved) => {
+              setValue("lat", lat, { shouldValidate: true })
+              setValue("lng", lng, { shouldValidate: true })
+              if (resolved.address) setValue("address", resolved.address, { shouldValidate: true })
+              if (resolved.barangay) setValue("barangay", resolved.barangay, { shouldValidate: true })
+            }}
+          />
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="latView">Latitude <span className="font-normal text-stone-400">(auto-filled)</span></Label>
-            <Input id="latView" readOnly tabIndex={-1} className="bg-stone-50" value={latValue != null ? Number(latValue).toFixed(6) : ""} placeholder="—" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lngView">Longitude <span className="font-normal text-stone-400">(auto-filled)</span></Label>
-            <Input id="lngView" readOnly tabIndex={-1} className="bg-stone-50" value={lngValue != null ? Number(lngValue).toFixed(6) : ""} placeholder="—" />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-emerald-50/60 border border-emerald-100 px-4 py-3">
-          <Button type="button" variant="outline" className="gap-2 rounded-xl bg-white" onClick={() => setMapPickerOpen(true)}>
-            <MapPin className="h-4 w-4" />
-            {latValue != null ? "Change Location on Map" : "Find Location on Map"}
-          </Button>
-          <p className="flex-1 min-w-[12rem] text-xs text-emerald-800">Pin the exact spot on the map — latitude, longitude, address and barangay are filled in automatically.</p>
-        </div>
-        <LocationPickerModal
-          title="Pin the Exact Location"
-          open={mapPickerOpen}
-          onClose={() => setMapPickerOpen(false)}
-          initialLat={latValue ?? undefined}
-          initialLng={lngValue ?? undefined}
-          onConfirm={(_label, lat, lng, resolved) => {
-            setValue("lat", lat, { shouldValidate: true })
-            setValue("lng", lng, { shouldValidate: true })
-            if (resolved?.address) setValue("address", resolved.address, { shouldValidate: true })
-            if (resolved?.barangay) setValue("barangay", resolved.barangay, { shouldValidate: true })
-            setMapPickerOpen(false)
-          }}
-        />
       </FormSection>
 
       <FormSection badge="E" icon={Phone} title="Contact & Links" description="Provide contact information and online links.">
@@ -488,7 +484,14 @@ export function AccommodationForm({
         </div>
       </FormSection>
 
-      <FormSection badge="G" icon={UserCog} title="Manager Assignment" description="One manager can oversee multiple establishments.">
+      {mode === "create" && (
+        <FormSection badge="G" icon={BedDouble} title="Room Accommodations" description="Add room types and individual rooms available at this accommodation.">
+          <RoomRowsEditor rows={rooms} onChange={setRooms} />
+          <p className="text-[11px] text-stone-400">Photos, beds and room amenities can be added per room after saving (Rooms on the edit page).</p>
+        </FormSection>
+      )}
+
+      <FormSection badge="H" icon={UserCog} title="Manager Assignment" description="One manager can oversee multiple establishments.">
         <div className="space-y-1.5">
           <Label>Assign Existing Manager</Label>
           <Select
@@ -580,6 +583,13 @@ export function AccommodationForm({
                 ))}
               </div>
             )}
+            <div className="flex items-center gap-3 rounded-xl border border-stone-100 bg-stone-50 px-3 py-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700"><BedDouble className="h-5 w-5" /></span>
+              <div>
+                <p className="text-sm font-semibold text-stone-900">Room Accommodations</p>
+                <p className="text-xs text-stone-500">{filledRooms(rooms).length ? `${filledRooms(rooms).length} room${filledRooms(rooms).length !== 1 ? "s" : ""} added` : "No rooms added yet."}</p>
+              </div>
+            </div>
             <ul className="space-y-1.5 border-t border-stone-100 pt-3 text-xs">
               {([
                 [Phone, contactPhoneValue],

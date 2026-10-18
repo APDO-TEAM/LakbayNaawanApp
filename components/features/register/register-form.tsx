@@ -15,7 +15,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { TimePicker } from "@/components/ui/time-picker"
-import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
+import { InlineLocationPicker } from "@/components/features/shared/inline-location-picker"
+import { RoomRowsEditor, filledRooms, EMPTY_ROOM, type RoomRow } from "@/components/features/shared/room-rows-editor"
 import { ChipMultiSelect } from "@/components/features/register/chip-multi-select"
 import { cn } from "@/lib/utils"
 import {
@@ -121,7 +122,19 @@ interface RegisterFormProps {
 const SECTION_ORDER: Record<ApplicationEstablishmentType, string[]> = {
   DESTINATION: ["Establishment Details", "Location", "Category & Amenities", "Entrance Fees & Operating Hours", "Contact & External Links", "Safety, Tips & Rules", "Your Details", "Photos", "Business Permit"],
   DINING: ["Establishment Details", "Location", "Recommended Meals & Dietary Tags", "Price Range, Hours & Wait Time", "Contact & Links", "Additional Details", "Menu Photos", "Your Details", "Photos", "Business Permit"],
-  ACCOMMODATION: ["Establishment Details", "Location", "Contact & Links", "Your Details", "Business Permit"],
+  ACCOMMODATION: ["Establishment Details", "Location", "Contact & Links", "Room Accommodations", "Your Details", "Business Permit"],
+}
+
+// Small line under each step in the Application Progress list (concept)
+const SECTION_HINTS: Record<string, string> = {
+  "Establishment Details": "Basic information and amenities",
+  Location: "Address and map location",
+  "Contact & Links": "Phone, email, and online links",
+  "Contact & External Links": "Phone, email, and online links",
+  "Room Accommodations": "Room types and rates",
+  "Your Details": "Manager account information",
+  Photos: "Photos of your establishment",
+  "Business Permit": "Upload required document",
 }
 
 const sectionId = (title: string) => `section-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`
@@ -164,8 +177,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
-  const [mapPickerOpen, setMapPickerOpen] = useState(false)
-  const [pickedLabel, setPickedLabel] = useState<string | null>(null)
+  const [rooms, setRooms] = useState<RoomRow[]>([EMPTY_ROOM])
 
   const {
     register,
@@ -213,6 +225,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
     ...(nameValue && descriptionValue ? ["Establishment Details"] : []),
     ...(addressValue ? ["Location"] : []),
     ...(contactValues.some(Boolean) ? ["Contact & Links", "Contact & External Links"] : []),
+    ...(filledRooms(rooms).length ? ["Room Accommodations"] : []),
     ...(applicantNameValue && applicantEmailValue ? ["Your Details"] : []),
     ...(photoUrls.length > 0 ? ["Photos"] : []),
     ...(businessPermitKey ? ["Business Permit"] : []),
@@ -261,6 +274,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       // establishmentType — it validates only the branch that matches, and
       // silently strips fields that belong to the other two types, so the
       // full form state can be sent as-is.
+      if (data.establishmentType === "ACCOMMODATION") Object.assign(data, { rooms: filledRooms(rooms) })
       const result = managerContext
         ? await submitManagerApplicationAction(data, { existingPermitApplicationId: useExistingPermit ? permitApplicationId : null })
         : await submitApplicationAction(data as unknown as EstablishmentApplicationInput)
@@ -401,32 +415,30 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       </Section>
 
       {/* Location (shared) */}
-      <Section n={n("Location")} title="Location" description="Address is required; pinning the exact spot on the map helps the Tourism Office verify and later list you accurately.">
-        <div className="space-y-1.5">
-          <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
-          <Input id="address" placeholder="Full address" {...register("address")} />
-          {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="barangay">Barangay</Label>
-          <Input id="barangay" placeholder="e.g. Poblacion" {...register("barangay")} />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label>Map Location</Label>
-          <div className="flex items-center gap-3 flex-wrap">
-            <Button type="button" variant="outline" onClick={() => setMapPickerOpen(true)} className="gap-2 rounded-xl">
-              <MapPin className="h-4 w-4" />
-              {lat != null ? "Change Location on Map" : "Find Location on Map"}
-            </Button>
-            {lat != null && lng != null && (
-              <span className="text-xs text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 truncate max-w-full">
-                📍 {pickedLabel ?? `${lat}, ${lng}`}
-              </span>
-            )}
+      <Section n={n("Location")} title="Location" description="Set the exact location of your establishment.">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
+              <Input id="address" placeholder="e.g. Purok-4, Maputi, Naawan, Misamis Oriental" {...register("address")} />
+              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="barangay">Barangay</Label>
+              <Input id="barangay" placeholder="e.g. Maputi" {...register("barangay")} />
+            </div>
           </div>
-          <p className="text-xs text-stone-400">Optional, but helps us find you faster during inspection.</p>
+          <InlineLocationPicker
+            lat={lat}
+            lng={lng}
+            onPick={(newLat, newLng, resolved) => {
+              setValue("lat", newLat, { shouldValidate: true })
+              setValue("lng", newLng, { shouldValidate: true })
+              // Fill Address/Barangay from the pin; the applicant can still edit them.
+              if (resolved.address) setValue("address", resolved.address, { shouldValidate: true })
+              if (resolved.barangay) setValue("barangay", resolved.barangay, { shouldValidate: true })
+            }}
+          />
         </div>
       </Section>
 
@@ -696,6 +708,12 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         </>
       )}
 
+      {isAccommodation && (
+        <Section n={n("Room Accommodations")} title="Room Accommodations" description="Add the room types and individual rooms available at your accommodation.">
+          <RoomRowsEditor rows={rooms} onChange={setRooms} />
+        </Section>
+      )}
+
       {/* Applicant Details */}
       <Section
         n={n("Your Details")}
@@ -836,28 +854,6 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         )}
       </Section>
 
-      <LocationPickerModal
-        title="Pin the Exact Location"
-        open={mapPickerOpen}
-        onClose={() => setMapPickerOpen(false)}
-        initialLat={lat}
-        initialLng={lng}
-        onConfirm={(label, newLat, newLng, resolved) => {
-          setValue("lat", newLat, { shouldValidate: true })
-          setValue("lng", newLng, { shouldValidate: true })
-          setPickedLabel(label)
-          // Auto-fill Address/Barangay from the pin so the applicant doesn't
-          // have to type what the map pin already determined — they can
-          // still edit either field afterward if it needs a correction.
-          if (resolved?.address) {
-            setValue("address", resolved.address, { shouldValidate: true })
-          }
-          if (resolved?.barangay) {
-            setValue("barangay", resolved.barangay, { shouldValidate: true })
-          }
-        }}
-      />
-
       <Button
         type="submit"
         disabled={isPending || isUploading}
@@ -890,7 +886,10 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
                     )}>
                       {done ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
                     </span>
-                    <span className={cn("text-sm", done ? "font-semibold text-stone-900" : "text-stone-600")}>{title}</span>
+                    <span>
+                      <span className={cn("block text-sm", done ? "font-semibold text-stone-900" : "font-medium text-stone-700")}>{title}</span>
+                      {SECTION_HINTS[title] && <span className="block text-[11px] text-stone-400">{SECTION_HINTS[title]}</span>}
+                    </span>
                   </a>
                 </li>
               )

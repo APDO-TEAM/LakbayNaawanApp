@@ -7,13 +7,13 @@ import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { getApplicationById, markApplicationSeen } from "@/lib/services/establishment-applications.service"
+import { getApplicationById, markApplicationSeen, applicationRooms } from "@/lib/services/establishment-applications.service"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   APPLICATION_ESTABLISHMENT_TYPE_LABELS,
 } from "@/lib/validations/establishment-application.schema"
 import { ApplicationReviewPanel } from "@/components/features/admin/applications/application-review-panel"
-import { formatDate } from "@/lib/utils/format"
+import { formatDate, formatCurrency } from "@/lib/utils/format"
 import type { ApplicationStatus } from "@prisma/client"
 
 const STATUS_COLORS: Record<ApplicationStatus, string> = {
@@ -93,6 +93,26 @@ export default async function ApplicationDetailPage({ params }: ApplicationDetai
               <p className="text-sm text-stone-700 whitespace-pre-line">{app.description}</p>
             </div>
           </div>
+
+          {app.establishmentType === "ACCOMMODATION" && (
+            <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+              <h2 className="font-semibold text-stone-900">Room Accommodations</h2>
+              <Separator />
+              {applicationRooms(app.rooms).length === 0 ? (
+                <p className="text-sm text-stone-400">No rooms listed — they can be added after approval.</p>
+              ) : (
+                <table className="w-full text-sm" aria-label="Listed rooms">
+                  <thead className="text-left text-xs text-stone-500"><tr><th className="py-1">Category / Type</th><th>Room</th><th>Capacity</th><th className="text-right">Rate / night</th></tr></thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {applicationRooms(app.rooms).map((rm, i) => (
+                      <tr key={i}><td className="py-2 text-stone-600">{rm.category || "—"}</td><td className="font-medium text-stone-900">{rm.name}</td><td className="text-stone-600">{rm.capacity}</td><td className="text-right font-semibold">{formatCurrency(rm.pricePerNight)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p className="text-xs text-stone-400">Approving creates these rooms on the new listing.</p>
+            </div>
+          )}
 
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Photos</h2>

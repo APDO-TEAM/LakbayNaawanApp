@@ -16,6 +16,7 @@ import { managerCreateRoomTypeAction, managerUpdateRoomTypeAction, managerUpload
 export interface RoomRecord {
   id: string
   name: string
+  category?: string | null
   description: string | null
   capacity: number
   pricePerNight: number
@@ -47,6 +48,7 @@ type Draft = Omit<RoomRecord, "id" | "capacity" | "pricePerNight" | "bedCount"> 
 
 const toDraft = (r?: RoomRecord | null): Draft => ({
   name: r?.name ?? "",
+  category: r?.category ?? "",
   description: r?.description ?? "",
   capacity: String(r?.capacity ?? 2),
   pricePerNight: r ? String(r.pricePerNight) : "",
@@ -93,6 +95,7 @@ export function RoomEditDialog({ accommodationId, room, open, onClose }: { accom
     setError(null)
     const payload = {
       name: d.name.trim(),
+      category: d.category?.trim() || null,
       description: d.description || null,
       capacity: Number(d.capacity),
       pricePerNight: Number(d.pricePerNight),
@@ -144,7 +147,10 @@ export function RoomEditDialog({ accommodationId, room, open, onClose }: { accom
           </Panel>
 
           <Panel icon={FileText} title="Basic Information">
-            <div className="space-y-1.5"><Label htmlFor="roomName">Room Name <span className="text-red-500">*</span></Label><Input id="roomName" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Pacific Chalet 1" /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5"><Label htmlFor="roomCategory">Room Category / Type</Label><Input id="roomCategory" value={d.category ?? ""} onChange={(e) => set("category", e.target.value)} placeholder="e.g. Pacific Chalet" /></div>
+              <div className="space-y-1.5"><Label htmlFor="roomName">Room Name <span className="text-red-500">*</span></Label><Input id="roomName" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Pacific Chalet 1" /></div>
+            </div>
             <div className="space-y-1.5"><Label htmlFor="roomDescription">Description</Label><Textarea id="roomDescription" rows={6} value={d.description ?? ""} onChange={(e) => set("description", e.target.value)} placeholder="What makes this room comfortable — view, size, nearby facilities…" /></div>
           </Panel>
 

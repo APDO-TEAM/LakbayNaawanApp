@@ -107,11 +107,21 @@ const diningApplicationBaseSchema = z.object({
   menuPhotoUrls: z.array(uploadedImageUrl).max(MAX_APPLICATION_PHOTOS, `Upload at most ${MAX_APPLICATION_PHOTOS} menu photos`).default([]),
 })
 
+/** One row of the registration's Room Accommodations table (Revision Report v2 §6.2). */
+export const applicationRoomSchema = z.object({
+  category: z.string().trim().max(120).optional().default(""),
+  name: z.string().trim().min(1, "Enter each room's name").max(120),
+  capacity: z.coerce.number().int().min(1, "Capacity must be at least 1").max(200),
+  pricePerNight: z.coerce.number().min(0, "Rate can't be negative").max(1_000_000),
+})
+export type ApplicationRoom = z.infer<typeof applicationRoomSchema>
+
 export const accommodationApplicationSchema = z.object({
   establishmentType: z.literal("ACCOMMODATION"),
   ...baseApplicationFields,
   accommodationType: z.enum(ACCOMMODATION_TYPES, { message: "Choose the accommodation type" }),
   amenityIds: z.array(z.string()).default([]),
+  rooms: z.array(applicationRoomSchema).max(30, "List at most 30 rooms").default([]),
   contactEmail: emailOrEmpty,
   website: urlOrEmpty,
   facebookUrl: urlOrEmpty,

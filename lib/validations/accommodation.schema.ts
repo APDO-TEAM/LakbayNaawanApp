@@ -76,6 +76,7 @@ export type AccommodationInput = z.infer<typeof accommodationSchema>
 
 export const roomTypeSchema = z.object({
   name: z.string().min(2, "Room type name is required").max(120),
+  category: z.string().trim().max(120).optional().nullable(),
   description: z.string().optional().nullable(),
   capacity: z.number().int().min(1, "Capacity must be at least 1").default(2),
   pricePerNight: z.number().min(0, "Price can't be negative"),

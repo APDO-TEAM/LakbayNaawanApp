@@ -13,6 +13,8 @@ import {
 } from "@/lib/services/email.service"
 import {
   APPLICATION_DINING_MEAL_LABELS,
+  applicationRoomSchema,
+  type ApplicationRoom,
   type EstablishmentApplicationInput,
 } from "@/lib/validations/establishment-application.schema"
 
@@ -34,6 +36,7 @@ const APPLICATION_SELECT = {
   photoUrls: true,
   menuPhotoUrls: true,
   accommodationType: true,
+  rooms: true,
   status: true,
   rejectionReason: true,
   reviewedByUserId: true,
@@ -201,6 +204,7 @@ export async function createApplication(data: EstablishmentApplicationInput) {
       photoUrls: data.photoUrls,
       menuPhotoUrls: data.establishmentType === "DINING" ? data.menuPhotoUrls : [],
       accommodationType: data.establishmentType === "ACCOMMODATION" ? data.accommodationType : null,
+      rooms: data.establishmentType === "ACCOMMODATION" ? data.rooms : [],
       status: "PENDING",
     },
     select: { id: true },
@@ -286,6 +290,15 @@ export interface ApproveResult {
 // else, in line with one manager being able to oversee multiple
 // establishments across types (section 8), rather than one account per
 // establishment.
+/** Reads an application's stored rooms defensively (JSON column). */
+export function applicationRooms(value: unknown): ApplicationRoom[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((r) => {
+    const parsed = applicationRoomSchema.safeParse(r)
+    return parsed.success ? [parsed.data] : []
+  })
+}
+
 export async function approveApplication(
   applicationId: string,
   reviewerId: string
@@ -402,6 +415,12 @@ export async function approveApplication(
         managerId,
         coverImage: application.photoUrls[0] ?? null,
         images: { create: application.photoUrls.map((url, order) => ({ url, order, isCover: order === 0, alt: application.name })) },
+        // The rooms listed on the application become the listing's rooms
+        roomTypes: {
+          create: applicationRooms(application.rooms).map((r) => ({
+            category: r.category || null, name: r.name, capacity: r.capacity, pricePerNight: r.pricePerNight,
+          })),
+        },
       },
       select: { id: true },
     })

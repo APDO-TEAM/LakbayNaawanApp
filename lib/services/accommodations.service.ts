@@ -37,7 +37,7 @@ const ACCOMMODATION_DETAIL_SELECT = {
   images: { orderBy: { order: "asc" as const } },
   roomTypes: {
     select: {
-      id: true, name: true, description: true, pricePerNight: true, capacity: true, isAvailable: true,
+      id: true, name: true, category: true, description: true, pricePerNight: true, capacity: true, isAvailable: true,
       bedCount: true, bedType: true, amenities: true, imageUrls: true,
     },
   },
@@ -253,6 +253,7 @@ export async function getRoomTypes(accommodationId: string) {
 export async function createRoomType(data: {
   accommodationId: string
   name: string
+  category?: string | null
   description?: string | null
   capacity?: number
   pricePerNight: number
@@ -269,6 +270,7 @@ export async function updateRoomType(
   id: string,
   data: {
     name?: string
+    category?: string | null
     description?: string | null
     capacity?: number
     pricePerNight?: number
