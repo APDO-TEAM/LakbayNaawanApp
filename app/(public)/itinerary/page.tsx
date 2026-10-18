@@ -34,7 +34,10 @@ export default async function ItineraryPage() {
 
   return (
     <div className="min-h-screen bg-[#f2f8f1]">
-      {/* Hero — sunset photo, postcard collage, "Naawan is Home" (Revision Report v2 §9.4) */}
+      <ItineraryBuilder
+        travelGuideCities={travelGuideCities}
+        // Hero — sunset photo, postcard collage, "Naawan is Home" (Revision Report v2 §9.4)
+        hero={
       <div className="relative overflow-hidden">
         <Image src="/naawan-cover.jpg" alt="" fill priority sizes="100vw" className="object-cover" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/50 to-black/55" />
@@ -81,22 +84,18 @@ export default async function ItineraryPage() {
         <TornEdge className="absolute inset-x-0 bottom-0 h-8 w-full text-[#f2f8f1]" />
       </div>
 
-      {/* Builder on the mint, leafy background */}
-      <div className="relative">
-        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <SoftWaves className="absolute inset-x-0 top-40 h-72 w-full" />
-          <PalmFrond className="absolute -left-12 top-4 h-64 w-64 text-emerald-800/20" />
-          <PalmFrond flip className="absolute -right-12 top-24 h-64 w-64 text-emerald-800/20" />
-          <BroadLeaf className="absolute -left-10 top-[40rem] h-64 w-52 text-emerald-700/15 rotate-[25deg]" />
-          <PalmFrond flip className="absolute -right-16 bottom-10 h-80 w-80 text-emerald-800/20" />
-          <PalmFrond className="absolute -left-16 bottom-0 h-72 w-72 text-emerald-800/20" />
-        </div>
-        {/* ItineraryBuilder controls its own max-width per step, since the result
-            step needs much more horizontal room than the form steps. */}
-        <div id="builder" className="relative px-4 py-8 sm:py-10">
-          <ItineraryBuilder travelGuideCities={travelGuideCities} />
-        </div>
-      </div>
+        }
+        decor={
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            <SoftWaves className="absolute inset-x-0 top-40 h-72 w-full" />
+            <PalmFrond className="absolute -left-12 top-4 h-64 w-64 text-emerald-800/20" />
+            <PalmFrond flip className="absolute -right-12 top-24 h-64 w-64 text-emerald-800/20" />
+            <BroadLeaf className="absolute -left-10 top-[40rem] h-64 w-52 text-emerald-700/15 rotate-[25deg]" />
+            <PalmFrond flip className="absolute -right-16 bottom-10 h-80 w-80 text-emerald-800/20" />
+            <PalmFrond className="absolute -left-16 bottom-0 h-72 w-72 text-emerald-800/20" />
+          </div>
+        }
+      />
     </div>
   )
 }

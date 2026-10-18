@@ -86,6 +86,7 @@ function addMinutesToTime12(time12: string, minutes: number): string {
 export interface DayTheme {
   label: string
   icon: LucideIcon
+  desc?: string
 }
 
 function to24h(time12: string): string {
@@ -609,8 +610,12 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
             </span>
           )}
           {theme && (
-            <span className="flex items-center gap-2 text-sm font-semibold text-stone-900">
-              <theme.icon className="h-5 w-5 text-emerald-700" />{theme.label}
+            <span className="flex items-center gap-2.5">
+              <theme.icon className="h-6 w-6 shrink-0 text-emerald-700" />
+              <span>
+                <span className="block text-sm font-semibold text-stone-900">{theme.label}</span>
+                {theme.desc && <span className="block text-xs font-normal text-stone-500">{dayNumber === 1 ? `${theme.desc} Start your journey here.` : theme.desc}</span>}
+              </span>
             </span>
           )}
         </div>

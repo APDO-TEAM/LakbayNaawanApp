@@ -155,6 +155,11 @@ test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, conf
   await expect(day1.getByRole("button", { name: "Change Dining" }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: "Move earlier" })).toHaveCount(0) // arrows moved into the ⋮ menu
   await expect(page.getByText("You can edit your itinerary!")).toBeVisible()
+  // Concept layout: no big hero on the result, steps in the header, stats strip, sidebar Trip Summary
+  await expect(page.getByText("Explore · Plan · Experience")).toHaveCount(0)
+  await expect(page.getByRole("list", { name: "Itinerary steps" })).toBeVisible()
+  await expect(page.getByRole("definition").filter({ hasText: /Places?$/ }).first()).toBeVisible()
+  await expect(page.getByRole("region", { name: "Trip Summary" }).getByRole("button", { name: "Edit Details" })).toBeVisible()
   await page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }).scrollIntoViewIfNeeded()
   await page.mouse.wheel(0, -120)
   await page.waitForTimeout(500)

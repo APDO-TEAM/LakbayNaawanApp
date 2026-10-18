@@ -1,5 +1,7 @@
 "use client"
 
+import type React from "react"
+
 import { useState, useTransition } from "react"
 import { Loader2, Sparkles, CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -28,9 +30,13 @@ const STEPS: { key: Step; label: string }[] = [
 
 interface ItineraryBuilderProps {
   travelGuideCities?: string[]
+  /** Page hero — shown on the form steps, hidden on the result so the itinerary comes first (v2 §2 concept). */
+  hero?: React.ReactNode
+  /** Background decorations behind the builder. */
+  decor?: React.ReactNode
 }
 
-export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderProps) {
+export function ItineraryBuilder({ travelGuideCities = [], hero, decor }: ItineraryBuilderProps) {
   const [step, setStep] = useState<Step>("details")
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
   const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
@@ -85,6 +91,11 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
   const selectedThemeConfig = THEMES.find((t) => t.value === (pendingTheme ?? theme))
 
   return (
+    <>
+    {step !== "result" && hero}
+    <div className="relative">
+    {decor}
+    <div id="builder" className="relative px-4 py-8 sm:py-10">
     <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" ? "max-w-7xl" : step === "details" ? "max-w-6xl" : "max-w-4xl")}>
       {/* Purple pill badge */}
       {step !== "result" && (
@@ -211,34 +222,13 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
 
       {step === "result" && itinerary && tripDetails && !isPending && (
         <>
-          <div className="print:hidden flex items-center justify-center gap-2 text-xs font-medium">
-            <span className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
-              itineraryStatus === "DRAFT" ? "bg-amber-100 text-amber-800" : "bg-stone-100 text-stone-500"
-            )}>
-              <span className="font-bold">1</span> Review &amp; edit draft
-            </span>
-            <span className="text-stone-300">→</span>
-            <span className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
-              itineraryStatus === "FINAL" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
-            )}>
-              <span className="font-bold">2</span> Finalize
-            </span>
-            <span className="text-stone-300">→</span>
-            <span className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
-              itineraryStatus === "FINAL" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
-            )}>
-              <span className="font-bold">3</span> Save / Print / Download
-            </span>
-          </div>
           <GeneratedItineraryView
             itinerary={itinerary}
             tripDetails={tripDetails}
             onStartOver={handleStartOver}
             onStatusChange={setItineraryStatus}
             onChangeTheme={() => { setPendingTheme(null); setStep("theme"); window.scrollTo({ top: 0, behavior: "smooth" }) }}
+            onEditDetails={() => { setStep("details"); window.scrollTo({ top: 0, behavior: "smooth" }) }}
           />
         </>
       )}
@@ -316,5 +306,8 @@ export function ItineraryBuilder({ travelGuideCities = [] }: ItineraryBuilderPro
         </DialogContent>
       </Dialog>
     </div>
+    </div>
+    </div>
+    </>
   )
 }

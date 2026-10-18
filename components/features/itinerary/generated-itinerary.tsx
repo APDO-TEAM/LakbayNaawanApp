@@ -8,6 +8,7 @@ import {
   AlertTriangle, Bus, UtensilsCrossed, ExternalLink,
   FileImage, FileText, Car, CreditCard, Download,
   Printer, Info, Home, Ticket, Pencil, Lightbulb, X,
+  ChevronRight, Briefcase, Mountain, Clock,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -60,6 +61,8 @@ interface GeneratedItineraryViewProps {
   onStatusChange?: (status: ItineraryStatus) => void
   /** Back to the theme step to pick another theme (it asks to confirm before regenerating). */
   onChangeTheme?: () => void
+  /** Back to the trip-details step, keeping what was entered. */
+  onEditDetails?: () => void
 }
 
 type ArrangementItem = {
@@ -86,6 +89,7 @@ export function GeneratedItineraryView({
   onStartOver,
   onStatusChange,
   onChangeTheme,
+  onEditDetails,
 }: GeneratedItineraryViewProps) {
   const [isPending, startTransition] = useTransition()
   const [itinerary, setItinerary] = useState<GeneratedItinerary>({ ...initialItinerary, status: "DRAFT" })
@@ -456,7 +460,7 @@ export function GeneratedItineraryView({
     const styleBlocks = Array.from(document.querySelectorAll("style")).map((s) => `<style>${s.innerHTML}</style>`).join("\n")
     const printWindow = window.open("", "_blank", "width=900,height=700")
     if (!printWindow) return
-    printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>${exportFileName}</title>${styleLinks}${styleBlocks}<style>@page{margin:1.2cm;size:A4 portrait}body{background:white;font-family:sans-serif;padding:0;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.print-hidden{display:none!important}*{box-shadow:none!important}</style></head><body><div class="p-6 space-y-6 max-w-2xl mx-auto">${el.innerHTML}</div><script>window.onload=function(){setTimeout(function(){window.print();window.close();},500)};<\/script></body></html>`)
+    printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>${exportFileName}</title>${styleLinks}${styleBlocks}<style>@page{margin:1.2cm;size:A4 portrait}body{background:white;font-family:sans-serif;padding:0;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.print-hidden{display:none!important}.print-only{display:block!important}*{box-shadow:none!important}</style></head><body><div class="p-6 space-y-6 max-w-2xl mx-auto">${el.innerHTML}</div><script>window.onload=function(){setTimeout(function(){window.print();window.close();},500)};<\/script></body></html>`)
     printWindow.document.close()
   }
 
@@ -529,7 +533,7 @@ export function GeneratedItineraryView({
   return (
     <div ref={printRef}>
       {/* ── Page header ─────────────────────────────────────────── */}
-      <div className="print-hidden flex items-start justify-between gap-4 mb-4 flex-wrap">
+      <div className="print-hidden flex items-center justify-between gap-4 mb-4 flex-wrap xl:flex-nowrap">
         <div className="flex items-center gap-3">
           <span className="text-3xl">🌴</span>
           <div>
@@ -550,6 +554,21 @@ export function GeneratedItineraryView({
             <p className="text-sm text-stone-500">Explore the best of Naawan, Misamis Oriental</p>
           </div>
         </div>
+        {/* Draft → Final steps, in the header like the concept (Revision Report v2 §2) */}
+        <ol aria-label="Itinerary steps" className="hidden xl:flex items-center gap-2 text-xs font-medium">
+          {["Review & edit draft", "Finalize", "Save / Print / Download"].map((label, i) => {
+            const active = isDraft ? i === 0 : i > 0
+            return (
+              <li key={label} className="flex items-center gap-2">
+                {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-stone-300" />}
+                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1", active ? (isDraft ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800") : "text-stone-500")}>
+                  <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold", active ? (isDraft ? "bg-amber-700 text-white" : "bg-emerald-700 text-white") : "border border-stone-300")}>{i + 1}</span>
+                  {label}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
         <div className="flex flex-wrap gap-2 shrink-0">
           {isDraft ? (
             finalizeButton
@@ -604,26 +623,44 @@ export function GeneratedItineraryView({
         </div>
       </div>
 
-      {/* ── Selected theme — the one theme every day follows ───── */}
-      {themeConfig && (
-        <div className="print-hidden mb-5 flex items-center gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 flex-wrap">
-          <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", themeConfig.iconBg)}>
-            <themeConfig.icon className="h-6 w-6" style={{ color: themeConfig.color }} />
-          </span>
-          <div className="flex-1 min-w-0">
-            <p className="text-base font-bold text-stone-900">
-              Selected Theme: <span className="text-emerald-700">{themeConfig.label}</span>
-            </p>
-            <p className="text-xs text-stone-500">{themeConfig.desc}</p>
+      {/* ── Selected theme + trip stats (concept) ───────────────── */}
+      <div className="print-hidden mb-5 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4">
+        {themeConfig && (
+          <div className="flex items-center gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 flex-wrap">
+            <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", themeConfig.iconBg)}>
+              <themeConfig.icon className="h-7 w-7" style={{ color: themeConfig.color }} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="text-base font-bold text-stone-900">
+                Selected Theme: <span className="text-emerald-700">{themeConfig.label}</span>
+              </p>
+              <p className="text-xs text-stone-500">{themeConfig.desc}</p>
+            </div>
+            {isDraft && onChangeTheme && (
+              <Button variant="outline" size="sm" className="rounded-xl gap-1.5 bg-white" onClick={onChangeTheme}>
+                <Pencil className="h-3.5 w-3.5" />
+                Change Theme
+              </Button>
+            )}
           </div>
-          {isDraft && onChangeTheme && (
-            <Button variant="outline" size="sm" className="rounded-xl gap-1.5 bg-white" onClick={onChangeTheme}>
-              <Pencil className="h-3.5 w-3.5" />
-              Change Theme
-            </Button>
-          )}
-        </div>
-      )}
+        )}
+        <dl aria-label="Trip stats" className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl border border-stone-200 bg-white px-3 py-3">
+          {[
+            { icon: CalendarDays, tone: "bg-violet-50 text-violet-600", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}`, label: "Duration" },
+            { icon: MapPin, tone: "bg-orange-50 text-orange-600", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}`, label: "Total Destinations" },
+            { icon: Navigation, tone: "bg-sky-50 text-sky-600", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km`, label: "Total Distance" },
+            { icon: CreditCard, tone: "bg-fuchsia-50 text-fuchsia-600", value: formatCurrency(itinerary.totalEstimatedCost), label: "Estimated Cost" },
+          ].map(({ icon: Icon, tone, value, label }) => (
+            <div key={label} className="flex items-center gap-2.5 px-1">
+              <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", tone)}><Icon className="h-4.5 w-4.5" style={{ height: 18, width: 18 }} /></span>
+              <div className="min-w-0">
+                <dd className="text-sm font-bold text-stone-900 truncate">{value}</dd>
+                <dt className="text-[11px] text-stone-500">{label}</dt>
+              </div>
+            </div>
+          ))}
+        </dl>
+      </div>
 
       {/* ── Two-column layout ────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
@@ -631,8 +668,8 @@ export function GeneratedItineraryView({
         {/* ── LEFT: Main content ────────────────────────────────── */}
         <div className="space-y-5">
 
-          {/* 1. Trip Summary */}
-          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+          {/* 1. Trip Summary — on screen it's the stats strip + sidebar; kept here for Print */}
+          <div className="hidden print-only rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">1</span>
               <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Trip Summary</h3>
@@ -797,7 +834,7 @@ export function GeneratedItineraryView({
                     date={itinerary.startDate}
                     startingLocation={day.dayNumber === 1 ? itinerary.startingLocation : undefined}
                     originTravelGuide={day.dayNumber === 1 ? itinerary.originTravelGuide : undefined}
-                    theme={themeConfig ? { label: themeConfig.label, icon: themeConfig.icon } : undefined}
+                    theme={themeConfig ? { label: themeConfig.label, icon: themeConfig.icon, desc: themeConfig.desc } : undefined}
                     isExpanded={selectedDay === day.dayNumber}
                     onToggle={() => setSelectedDay(selectedDay === day.dayNumber ? (day.dayNumber > 1 ? day.dayNumber - 1 : day.dayNumber + 1) : day.dayNumber)}
                     cottageState={cottageState}
@@ -860,18 +897,30 @@ export function GeneratedItineraryView({
 
         {/* ── RIGHT: Sticky sidebar ─────────────────────────────── */}
         <div className="space-y-4 lg:sticky lg:top-6 print-hidden">
-          {isDraft && (
-            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-              <Lightbulb className="h-5 w-5 text-amber-500 mt-0.5 shrink-0" />
-              <div>
-                <p className="text-sm font-bold text-amber-900">You can edit your itinerary!</p>
-                <p className="text-xs text-amber-800 leading-relaxed mt-0.5">
-                  Change the time, destination, dining, accommodation, or activities. The total cost and schedule update
-                  automatically. When it looks right, click <span className="font-semibold">Finalize Itinerary</span>.
-                </p>
-              </div>
+          <section aria-label="Trip Summary" className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-stone-100">
+              <h3 className="flex items-center gap-2 text-base font-bold text-stone-900"><Briefcase className="h-5 w-5 text-violet-600" />Trip Summary</h3>
+              {isDraft && onEditDetails && (
+                <Button variant="outline" size="sm" className="h-8 rounded-lg gap-1.5" onClick={onEditDetails}><Pencil className="h-3.5 w-3.5" />Edit Details</Button>
+              )}
             </div>
-          )}
+            <dl className="divide-y divide-stone-50 px-5 py-2 text-sm">
+              {[
+                { icon: Mountain, label: "Theme", value: themeConfig?.label ?? itinerary.theme },
+                { icon: CalendarDays, label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
+                { icon: MapPin, label: "Total Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
+                { icon: Navigation, label: "Total Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
+                { icon: Clock, label: "Estimated Travel Time", value: formatTravelTime(totalTravelMinutes) },
+                { icon: MapPin, label: "Starting Point", value: itinerary.startingLocation },
+                { icon: CreditCard, label: "Estimated Total Cost", value: formatCurrency(itinerary.totalEstimatedCost) },
+              ].map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-center justify-between gap-3 py-1.5">
+                  <dt className="flex items-center gap-2 text-stone-600"><Icon className="h-4 w-4 text-violet-500" />{label}</dt>
+                  <dd className="text-right font-semibold text-stone-900 truncate max-w-[55%]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
           {/* 4. Final Cost Breakdown */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
@@ -1177,6 +1226,18 @@ export function GeneratedItineraryView({
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Keep the area clean and respect nature.</li>
             </ul>
           </div>
+          {isDraft && (
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <Lightbulb className="h-5 w-5 text-amber-500 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-sm font-bold text-amber-900">You can edit your itinerary!</p>
+                <p className="text-xs text-amber-800 leading-relaxed mt-0.5">
+                  Change the time, destination, dining, accommodation, or activities. The total cost and schedule update
+                  automatically. When it looks right, click <span className="font-semibold">Finalize Itinerary</span>.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
