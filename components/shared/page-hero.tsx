@@ -2,13 +2,14 @@ import type { ReactNode } from "react"
 import Image from "next/image"
 import { Dancing_Script } from "next/font/google"
 import { Heart } from "lucide-react"
+import { PalmFrond, BroadLeaf } from "@/components/features/home/decor"
 
 const script = Dancing_Script({ subsets: ["latin"], weight: ["700"] })
 
 /**
- * Photo banner for the public list pages — eyebrow, title, subtitle, and the
- * page's search/filters inside it (Revision Report v2 §9: Destinations, Dining,
- * Stay share one style).
+ * Photo banner for the public list pages — eyebrow, title, subtitle, a
+ * hand-lettered tagline, leaves, and the page's search/filters, fading into
+ * the page background (Revision Report v2 §9: Destinations, Dining, Stay).
  */
 export function PageHero({
   image,
@@ -16,30 +17,37 @@ export function PageHero({
   title,
   subtitle,
   tagline,
+  fadeTo = "#fbf7f0",
   children,
 }: {
   image: string | null
   eyebrow: string
   title: string
   subtitle: string
-  /** Hand-lettered words on the right of the banner, e.g. "Naawan is Home" (v2 §9 concepts). */
-  tagline?: string
+  /** Script lines on the right, e.g. ["Naawan", "is Home"] or ["Good Food", "Good Mood"]. */
+  tagline?: string[]
+  /** Page background color the bottom of the banner fades into. */
+  fadeTo?: string
   children?: ReactNode
 }) {
   return (
     <section aria-label={title} className="relative overflow-hidden bg-emerald-950">
       <Image src={image ?? "/naawan-cover.jpg"} alt="" fill priority sizes="100vw" className="object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-emerald-950/65 to-emerald-950/10" />
+      <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/35 to-black/10" />
+      <div className="absolute inset-x-0 bottom-0 h-24" style={{ background: `linear-gradient(to bottom, transparent, ${fadeTo})` }} />
+      <PalmFrond className="pointer-events-none absolute -left-16 -bottom-10 h-72 w-72 text-emerald-700/70 rotate-[20deg]" />
+      <BroadLeaf className="pointer-events-none absolute -left-10 top-10 h-40 w-32 text-emerald-600/50 -rotate-[30deg]" />
+      <PalmFrond flip className="pointer-events-none absolute -right-20 -bottom-16 h-72 w-72 text-emerald-700/50 hidden lg:block" />
       {tagline && (
-        <p aria-hidden className={`${script.className} absolute right-8 xl:right-16 top-1/2 hidden -translate-y-1/2 -rotate-6 text-right text-5xl xl:text-6xl leading-tight text-white lg:block [text-shadow:0_2px_12px_rgba(0,0,0,.35)]`}>
-          {tagline.split(" is ").map((part, i) => <span key={i} className="block">{i === 1 ? `is ${part}` : part}</span>)}
+        <p aria-hidden className={`${script.className} absolute right-8 xl:right-20 top-10 hidden -rotate-6 text-right text-5xl xl:text-6xl leading-[1.05] text-white lg:block [text-shadow:0_2px_12px_rgba(0,0,0,.4)]`}>
+          {tagline.map((line) => <span key={line} className="block">{line}</span>)}
           <Heart className="ml-auto mt-1 h-7 w-7 text-white/90" />
         </p>
       )}
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.3em] text-white/80">{eyebrow}</p>
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-12 sm:pb-16">
+        <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.3em] text-white/85">{eyebrow}</p>
         <h1 className="mt-3 max-w-2xl text-4xl sm:text-5xl font-bold leading-tight tracking-tight text-white">{title}</h1>
-        <p className="mt-3 max-w-xl text-base sm:text-lg text-white/85">{subtitle}</p>
+        <p className="mt-3 max-w-xl text-base sm:text-lg text-white/90">{subtitle}</p>
         {children && <div className="mt-6">{children}</div>}
       </div>
     </section>

@@ -87,7 +87,7 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
         eyebrow="Relax · Unwind · Stay a Little Longer"
         title="Where to Stay in Naawan"
         subtitle="Resorts, inns, lodges, and guesthouses for a comfortable and memorable stay in Naawan, Misamis Oriental."
-        tagline="Naawan is Home"
+        tagline={["Naawan", "is Home"]}
       >
         <form method="GET" role="search" aria-label="Filter accommodations" className="max-w-3xl">
           {type && <input type="hidden" name="type" value={type} />}

@@ -57,9 +57,13 @@ export default async function DestinationsPage({
     }),
     getCategories(),
     // Banner photo: the top featured destination, whatever the filters are
-    getPublishedSpots({ sort: "featured", page: 1, pageSize: 3 }),
+    getPublishedSpots({ sort: "featured", page: 1, pageSize: 14 }),
   ])
-  const heroImage = featured.spots.find((s) => s.coverImage)?.coverImage ?? null
+  // A scenic nature photo for the banner, like the concept's landscape
+  const heroImage =
+    (featured.spots.find((s) => s.coverImage && /falls|spring/i.test(s.name)) ??
+      featured.spots.find((s) => s.coverImage && /nature|beach/i.test(s.category?.name ?? "")) ??
+      featured.spots.find((s) => s.coverImage))?.coverImage ?? null
   const viewHref = (v: "grid" | "list") => {
     const q = new URLSearchParams(Object.entries(params).filter(([k, val]) => k !== "view" && val) as [string, string][])
     if (v === "list") q.set("view", "list")
@@ -86,24 +90,25 @@ export default async function DestinationsPage({
   }))
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <div className="min-h-screen bg-[#fbf7f0]">
       <PageHero
         image={heroImage}
         eyebrow="Discover · Explore · Experience"
         title="Explore Naawan's Destinations"
         subtitle="Beaches, mountains, waterfalls, and cultural gems waiting for you in Naawan, Misamis Oriental."
+        tagline={["Naawan", "is Home"]}
       >
-        <DestinationsSearch activeMinRating={minRating} />
+        <DestinationsSearch activeMinRating={minRating} activeSort={sort} />
       </PageHero>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
         <CategoryChips categories={categories} activeFreeOnly={freeOnly} />
         <ResultsBar count={`${total} destination${total !== 1 ? "s" : ""} across Naawan, Misamis Oriental`}>
           <SortSelect activeSort={sort} />
-          <div className="flex rounded-xl border border-stone-200 bg-white p-1" role="group" aria-label="View">
+          <div className="flex gap-1" role="group" aria-label="View">
             {(["grid", "list"] as const).map((v) => (
               <Link key={v} href={viewHref(v)} aria-label={v === "grid" ? "Grid view" : "List view"} aria-current={view === v ? "true" : undefined}
-                className={cn("flex h-8 w-8 items-center justify-center rounded-lg", view === v ? "bg-emerald-700 text-white" : "text-stone-500 hover:bg-stone-50")}>
+                className={cn("flex h-10 w-10 items-center justify-center rounded-xl shadow-sm", view === v ? "bg-emerald-700 text-white" : "bg-white text-stone-600 hover:text-emerald-700")}>
                 {v === "grid" ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
               </Link>
             ))}

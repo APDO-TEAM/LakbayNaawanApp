@@ -100,7 +100,7 @@ export async function getDiningEstablishments({
       tagId ? { tags: { some: { id: tagId } } } : {},
       featuredOnly ? { featured: true } : {},
       maxPrice != null ? { priceMin: { lte: maxPrice } } : {},
-      barangay ? { barangay } : {},
+      barangay ? { barangay: { startsWith: barangay.trim(), mode: "insensitive" as const } } : {},
     ],
   }
 
@@ -126,7 +126,7 @@ export async function getDiningBarangays() {
     distinct: ["barangay"],
     orderBy: { barangay: "asc" },
   })
-  return rows.map((r) => r.barangay!)
+  return [...new Set(rows.map((r) => r.barangay!.trim()).filter(Boolean))]
 }
 
 export async function getAvailableDiningEstablishments(params: Omit<GetDiningParams, "availability"> = {}) {

@@ -2,6 +2,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { Star, MapPin, BadgeCheck, ArrowRight } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { NamedIcon } from "@/components/shared/named-icon"
 import type { TouristSpotCard } from "@/types"
 
 interface DestinationCardProps {
@@ -47,18 +48,13 @@ export function DestinationCard({ spot, className, layout = "grid", cta = "butto
 
           {spot.category && (
             <span
-              className="absolute top-3 left-3 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm"
+              className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm"
               style={{ backgroundColor: spot.category.color }}
             >
+              <NamedIcon name={spot.category.icon} className="h-3.5 w-3.5" />
               {spot.category.name}
             </span>
           )}
-          <span className={cn(
-            "absolute top-3 right-3 rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm",
-            spot.entryFee === null || spot.entryFee === 0 ? "bg-emerald-600 text-white" : "bg-white/95 text-stone-800"
-          )}>
-            {spot.entryFee === null || spot.entryFee === 0 ? "Free" : `₱${spot.entryFee}`}
-          </span>
         </div>
 
         <div className="flex flex-1 flex-col p-4">
