@@ -698,7 +698,7 @@ test("#21 public activities: spot counts, spots per activity, destination activi
   await expect(swimming.getByText(/BEAT Naawan Resort/)).toBeVisible()
   // Activities no destination offers yet aren't listed
   await expect(page.getByRole("heading", { name: "Trekking", exact: true })).toHaveCount(0)
-  await expect(page.getByText(/\d+ activit(y|ies) to try while you're in Naawan/)).toBeVisible()
+  await expect(page.getByText(/Pick an activity to see where you can do it/)).toBeVisible()
   await shot(page, "21-a-activities-page")
 
   await swimming.getByRole("link", { name: "View Tourist Spots" }).click()
@@ -727,7 +727,7 @@ test("#47 activity details page: Swimming at BEAT Naawan Resort", async ({ page 
   await expect(crumb.getByRole("link", { name: "Activities" })).toBeVisible()
   await expect(crumb.getByRole("link", { name: "Swimming" })).toBeVisible()
   await expect(page.getByText("at BEAT Naawan Resort").first()).toBeVisible()
-  for (const h of ["About This Activity", "What to Expect", "Suitable For", "Best Time to Visit", "What to Bring", "Safety Reminders", "Location & Contact", "Photo Gallery"])
+  for (const h of ["About This Activity", "What to Expect", "Suitable For", "Best Time to Visit", "What to Bring", "Safety Reminders", "Location & Contact", "More Photos"])
     await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible()
   await expect(page.getByText("Clean swimming pools, exciting water slides")).toBeVisible()
   await expect(page.getByRole("link", { name: "View on Google Maps" })).toBeVisible()

@@ -1,12 +1,13 @@
 import Link from "next/link"
 import Image from "next/image"
-import { MapPin, UtensilsCrossed, Hotel, ExternalLink, Settings2, FileText, Mountain } from "lucide-react"
+import { MapPin, Utensils, BedDouble, ExternalLink, Settings2, FileText, Mountain } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { getManagerEstablishments, type ManagedEstablishmentType } from "@/lib/auth/ownership"
 import { getOpenApplicationsForApplicant } from "@/lib/services/establishment-applications.service"
 import { AddEstablishmentMenu } from "./add-establishment-menu"
+import { RowMenu } from "./row-menu"
 import type { ApplicationEstablishmentType } from "@prisma/client"
 
 export type EstablishmentFilter = "all" | "tourist-spots" | "dining" | "accommodations"
@@ -22,9 +23,9 @@ const SECTIONS: {
   manage: string
   idParam: string
 }[] = [
-  { filter: "tourist-spots", type: "SPOT", appType: "DESTINATION", title: "Tourist Spots", sub: "Manage your tourist destinations.", icon: Mountain, tone: "bg-emerald-50 text-emerald-700", manage: "/manager/spot", idParam: "spotId" },
-  { filter: "accommodations", type: "ACCOMMODATION", appType: "ACCOMMODATION", title: "Accommodations", sub: "Manage your accommodations.", icon: Hotel, tone: "bg-sky-50 text-indigo-600", manage: "/manager/accommodations", idParam: "accommodationId" },
-  { filter: "dining", type: "DINING", appType: "DINING", title: "Dining Establishments", sub: "Manage your dining establishments.", icon: UtensilsCrossed, tone: "bg-orange-50 text-orange-600", manage: "/manager/dining", idParam: "diningId" },
+  { filter: "tourist-spots", type: "SPOT", appType: "DESTINATION", title: "Tourist Spots", sub: "Manage your tourist destinations.", icon: Mountain, tone: "bg-emerald-50 text-emerald-600", manage: "/manager/spot", idParam: "spotId" },
+  { filter: "accommodations", type: "ACCOMMODATION", appType: "ACCOMMODATION", title: "Accommodations", sub: "Manage your accommodations.", icon: BedDouble, tone: "bg-sky-50 text-blue-600", manage: "/manager/accommodations", idParam: "accommodationId" },
+  { filter: "dining", type: "DINING", appType: "DINING", title: "Dining Establishments", sub: "Manage your dining establishments.", icon: Utensils, tone: "bg-orange-50 text-orange-500", manage: "/manager/dining", idParam: "diningId" },
 ]
 
 const STATUS = {
@@ -45,6 +46,8 @@ interface Row {
   rejectionReason?: string | null
   manageHref?: string
   publicHref?: string
+  /** Approved but not yet public: the View Public Page button shows, disabled. */
+  publicPending?: boolean
   applicationHref?: string
 }
 
@@ -52,36 +55,41 @@ function EstablishmentRow({ row, Icon }: { row: Row; Icon: typeof MapPin }) {
   const st = STATUS[row.status]
   return (
     <li className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3">
-      <div className="relative h-20 w-full sm:w-36 shrink-0 overflow-hidden rounded-lg bg-stone-100">
+      <div className="relative h-24 w-full sm:w-44 shrink-0 overflow-hidden rounded-lg bg-stone-100">
         {row.photo ? <Image src={row.photo} alt={row.name} fill sizes="144px" className="object-cover" /> : <div className="flex h-full items-center justify-center"><Icon className="h-6 w-6 text-stone-300" /></div>}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold text-stone-900">{row.name}</h3>
+          <h3 className="text-lg font-bold text-stone-900">{row.name}</h3>
           <Badge variant="outline" className={`rounded-md text-[11px] ${st.className}`}>{st.label}{row.status === "APPROVED" && row.hidden ? " · Hidden" : ""}</Badge>
         </div>
-        {row.location && <p className="flex items-center gap-1 text-xs text-stone-500 mt-0.5"><MapPin className="h-3 w-3 shrink-0" />{row.location}</p>}
-        {row.description && <p className="text-sm text-stone-600 line-clamp-1 mt-0.5">{row.description}</p>}
+        {row.location && <p className="flex items-center gap-1 text-sm text-stone-500 mt-0.5"><MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />{row.location}</p>}
+        {row.description && <p className="text-sm text-stone-600 line-clamp-2 mt-0.5">{row.description}</p>}
         {row.status === "REJECTED" && row.rejectionReason && (
           <p className="text-xs text-red-700 mt-1"><span className="font-semibold">Reason:</span> {row.rejectionReason}</p>
         )}
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {row.manageHref && (
-          <Button size="sm" className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white" asChild>
-            <Link href={row.manageHref}><Settings2 className="mr-1.5 h-3.5 w-3.5" />Manage</Link>
+          <Button className="h-10 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white px-5" asChild>
+            <Link href={row.manageHref}><Settings2 className="mr-1.5 h-4 w-4" />Manage</Link>
           </Button>
         )}
-        {row.publicHref && (
-          <Button size="sm" variant="outline" className="rounded-lg" asChild>
-            <Link href={row.publicHref} target="_blank"><ExternalLink className="mr-1.5 h-3.5 w-3.5" />View Public Page</Link>
+        {row.publicHref ? (
+          <Button variant="outline" className="h-10 rounded-lg px-4" asChild>
+            <Link href={row.publicHref} target="_blank"><ExternalLink className="mr-1.5 h-4 w-4" />View Public Page</Link>
           </Button>
-        )}
+        ) : row.publicPending ? (
+          <Button variant="outline" className="h-10 rounded-lg px-4" disabled title="Hidden until the Tourism Office publishes it">
+            <ExternalLink className="mr-1.5 h-4 w-4" />View Public Page
+          </Button>
+        ) : null}
         {row.applicationHref && (
-          <Button size="sm" variant="outline" className="rounded-lg" asChild>
-            <Link href={row.applicationHref}><FileText className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />View Application</Link>
+          <Button variant="outline" className="h-10 rounded-lg px-4" asChild>
+            <Link href={row.applicationHref}><FileText className="mr-1.5 h-4 w-4 text-emerald-600" />View Application</Link>
           </Button>
         )}
+        <RowMenu name={row.name} manageHref={row.manageHref} publicHref={row.publicHref} applicationHref={row.applicationHref} />
       </div>
     </li>
   )
@@ -106,7 +114,7 @@ export async function MyEstablishmentsView({ filter, email }: { filter: Establis
         const rows: Row[] = [
           ...establishments.filter((e) => e.type === s.type).map((e) => ({
             key: e.id, name: e.name, photo: e.coverImage, location: e.address, description: e.shortDesc, status: "APPROVED" as const, hidden: !e.isPublic,
-            manageHref: `${s.manage}?${s.idParam}=${e.id}`, publicHref: e.isPublic ? e.publicPath : undefined,
+            manageHref: `${s.manage}?${s.idParam}=${e.id}`, publicHref: e.isPublic ? e.publicPath : undefined, publicPending: !e.isPublic,
           })),
           // Pending / rejected: no Manage or View Public Page — View Application only.
           ...applications.filter((a) => a.establishmentType === s.appType).map((a) => ({
@@ -117,11 +125,11 @@ export async function MyEstablishmentsView({ filter, email }: { filter: Establis
         if (filter === "all" && rows.length === 0) return null
         return (
           <section key={s.filter} aria-label={s.title} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-            <div className={`flex items-center gap-3 px-4 py-3 ${s.tone}`}>
-              <s.icon className="h-6 w-6" />
+            <div className={`flex items-center gap-4 px-5 py-4 ${s.tone}`}>
+              <s.icon className="h-10 w-10" strokeWidth={2.2} />
               <div>
-                <h2 className="font-semibold text-stone-900">{s.title}</h2>
-                <p className="text-xs text-stone-500">{s.sub}</p>
+                <h2 className="text-lg font-bold text-stone-900">{s.title}</h2>
+                <p className="text-sm text-stone-500">{s.sub}</p>
               </div>
             </div>
             {rows.length === 0 ? (

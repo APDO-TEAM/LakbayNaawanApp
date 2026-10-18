@@ -170,7 +170,7 @@ export function OfferingDialog({ open, onClose, spotId, spotName, available, edi
             <section aria-label="Activity photos" className="space-y-2">
               <p className="flex items-center gap-2 text-sm font-semibold text-stone-900"><Images className="h-4 w-4 text-emerald-600" />Activity Photos <span className="text-red-500">*</span></p>
               <p className="text-xs text-stone-500 -mt-1">Upload actual photos of this activity at your establishment (you can upload multiple photos).</p>
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {v.photoUrls.map((url, i) => (
                   <div key={url} className="relative aspect-[4/3] overflow-hidden rounded-xl border border-stone-200">
                     <Image src={url} alt={`${chosen?.name ?? "Activity"} photo ${i + 1}`} fill sizes="160px" className="object-cover" />

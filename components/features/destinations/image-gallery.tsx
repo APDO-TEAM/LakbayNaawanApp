@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Image from "next/image"
-import { X, ChevronLeft, ChevronRight, ZoomIn } from "lucide-react"
+import { X, ChevronLeft, ChevronRight, ZoomIn, ArrowRight } from "lucide-react"
 
 interface GalleryImage {
   id: string
@@ -15,9 +15,13 @@ interface ImageGalleryProps {
   spotName: string
   /** Show only this many thumbnails, with "+N" and a View All Photos button for the rest. */
   maxVisible?: number
+  /** "strip": one row of small thumbnails (6, or 3 in a sidebar); "grid": the larger grid. */
+  layout?: "grid" | "strip" | "sidebar"
+  /** Renders a header with this title and View All Photos on the right (concept "More Photos"). */
+  title?: React.ReactNode
 }
 
-export function ImageGallery({ images, spotName, maxVisible }: ImageGalleryProps) {
+export function ImageGallery({ images, spotName, maxVisible, layout = "grid", title }: ImageGalleryProps) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
 
   if (images.length === 0) return null
@@ -36,16 +40,31 @@ export function ImageGallery({ images, spotName, maxVisible }: ImageGalleryProps
 
   const visible = maxVisible ? images.slice(0, maxVisible) : images
   const hidden = images.length - visible.length
+  const gridCls =
+    layout === "strip" ? "grid-cols-3 sm:grid-cols-6"
+    : layout === "sidebar" ? "grid-cols-3"
+    : visible.length === 1 ? "grid-cols-1" : visible.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"
+  const viewAll = (
+    <button type="button" onClick={() => setLightboxIdx(0)} className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline">
+      View All Photos{title ? "" : ` (${images.length})`}<ArrowRight className="h-4 w-4" />
+    </button>
+  )
 
   return (
     <>
+      {title && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900">{title}</h2>
+          {viewAll}
+        </div>
+      )}
       {/* Grid */}
-      <div className={`grid gap-2 ${visible.length === 1 ? "grid-cols-1" : visible.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+      <div className={`grid gap-2 ${gridCls}`}>
         {visible.map((img: GalleryImage, idx: number) => (
           <button
             key={img.id}
             onClick={() => setLightboxIdx(idx)}
-            className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="group relative aspect-[4/3] rounded-lg overflow-hidden bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <Image
               src={img.url}
@@ -63,11 +82,7 @@ export function ImageGallery({ images, spotName, maxVisible }: ImageGalleryProps
           </button>
         ))}
       </div>
-      {hidden > 0 && (
-        <button type="button" onClick={() => setLightboxIdx(0)} className="mt-3 text-sm font-semibold text-emerald-700 hover:underline">
-          View All Photos ({images.length})
-        </button>
-      )}
+      {!title && hidden > 0 && <div className="mt-3">{viewAll}</div>}
 
       {/* Lightbox */}
       {lightboxIdx !== null && (

@@ -118,9 +118,14 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
         </div>
 
         {photos.length > 1 && (
-          <section id="gallery" className="rounded-2xl border border-stone-100 bg-white p-5 scroll-mt-20" aria-label="Photo gallery">
-            <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900 mb-3"><Images className="h-5 w-5 text-emerald-600" />Photo Gallery</h2>
-            <ImageGallery images={photos.map((url, i) => ({ id: `${o.id}-${i}`, url, alt: `${o.activity.name} at ${o.spot.name} ${i + 1}` }))} spotName={o.spot.name} maxVisible={6} />
+          <section id="gallery" className="rounded-2xl border border-stone-100 bg-white p-5 scroll-mt-20" aria-label="More photos">
+            <ImageGallery
+              title={<><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><Images className="h-4 w-4" /></span>More Photos</>}
+              layout="strip"
+              images={photos.map((url, i) => ({ id: `${o.id}-${i}`, url, alt: `${o.activity.name} at ${o.spot.name} ${i + 1}` }))}
+              spotName={o.spot.name}
+              maxVisible={6}
+            />
           </section>
         )}
 

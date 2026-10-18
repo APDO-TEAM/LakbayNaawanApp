@@ -122,7 +122,7 @@ export function AccommodationFeedbackForm({ reviewToken, accommodationName }: Ac
       <Button
         type="submit"
         disabled={isPending || !currentRating}
-        className="w-full rounded-xl bg-sky-600 hover:bg-sky-700 text-white h-11 font-semibold"
+        className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-11 font-semibold"
       >
         {isPending ? (
           <>
