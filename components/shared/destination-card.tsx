@@ -9,10 +9,12 @@ interface DestinationCardProps {
   className?: string
   /** "list" lays the card out horizontally (Destinations page List view). */
   layout?: "grid" | "list"
+  /** "arrow": description with a round → button (Home page concept, v2 §9.5) instead of the full-width View Details. */
+  cta?: "button" | "arrow"
 }
 
 /** Destination card — photo, category, rating, location, short description, View Details (Revision Report v2 §9.1). */
-export function DestinationCard({ spot, className, layout = "grid" }: DestinationCardProps) {
+export function DestinationCard({ spot, className, layout = "grid", cta = "button" }: DestinationCardProps) {
   const list = layout === "list"
   return (
     <article
@@ -77,12 +79,23 @@ export function DestinationCard({ spot, className, layout = "grid" }: Destinatio
               <span className="truncate">{spot.barangay ?? spot.address}</span>
             </span>
           </div>
+          {cta === "arrow" ? (
+            <div className="mt-2 flex items-end gap-3">
+              <p className="flex-1 text-sm text-stone-500 line-clamp-3">{spot.shortDesc}</p>
+              <span aria-label="View Details" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-emerald-600 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            </div>
+          ) : (
+          <>
           <p className="mt-2 text-sm text-stone-500 line-clamp-2">{spot.shortDesc}</p>
           <span className="mt-auto pt-3">
             <span className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 py-2 text-sm font-semibold text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
               View Details <ArrowRight className="h-4 w-4" />
             </span>
           </span>
+          </>
+          )}
         </div>
       </Link>
     </article>
