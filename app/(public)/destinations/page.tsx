@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
 import { DestinationsSearch, CategoryChips, SortSelect } from "./destinations-filter"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
+import { BroadLeaf, PalmFrond, SoftWaves } from "@/components/features/home/decor"
 import { cn } from "@/lib/utils"
 import type { TouristSpotCard } from "@/types"
 
@@ -90,7 +91,7 @@ export default async function DestinationsPage({
   }))
 
   return (
-    <div className="min-h-screen bg-[#fbf7f0]">
+    <div className="relative min-h-screen bg-[#fbf7f0]">
       <PageHero
         image={heroImage}
         eyebrow="Discover · Explore · Experience"
@@ -101,7 +102,16 @@ export default async function DestinationsPage({
         <DestinationsSearch activeMinRating={minRating} activeSort={sort} />
       </PageHero>
 
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
+      {/* Cream background with soft waves and leaves, like the concept */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[28rem] bottom-0 overflow-hidden">
+        <SoftWaves className="absolute inset-x-0 top-[30rem] h-72 w-full opacity-60" />
+        <BroadLeaf className="absolute -left-14 top-40 h-80 w-60 text-emerald-800/[0.07] rotate-[25deg]" />
+        <PalmFrond flip className="absolute -right-12 top-16 h-96 w-96 text-emerald-800/[0.08]" />
+        <BroadLeaf className="absolute -right-10 top-[40rem] h-72 w-56 text-emerald-800/[0.07] -rotate-[20deg]" />
+        <PalmFrond className="absolute -left-16 top-[60rem] h-96 w-96 text-emerald-800/[0.07]" />
+        <PalmFrond flip className="absolute -right-16 bottom-10 h-80 w-80 text-emerald-800/[0.08]" />
+      </div>
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
         <CategoryChips categories={categories} activeFreeOnly={freeOnly} />
         <ResultsBar count={`${total} destination${total !== 1 ? "s" : ""} across Naawan, Misamis Oriental`}>
           <SortSelect activeSort={sort} />
@@ -117,7 +127,7 @@ export default async function DestinationsPage({
       </div>
 
       {/* Grid */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-12">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-12">
         {cards.length === 0 ? (
           <EmptyState
             icon={MapPin}
