@@ -30,14 +30,20 @@ export function SentimentPieChart({ positive, neutral, negative }: SentimentPieC
   ].filter((d: { name: string; value: number; color: string }) => d.value > 0)
 
   return (
+    <div className="relative">
+    {/* Total in the middle of the donut, like the concept */}
+    <div className="pointer-events-none absolute inset-x-0 top-[78px] text-center">
+      <p className="text-3xl font-bold text-stone-900 leading-none">{total}</p>
+      <p className="text-xs text-stone-500">Total</p>
+    </div>
     <ResponsiveContainer width="100%" height={220}>
       <PieChart>
         <Pie
           data={data}
           cx="50%"
           cy="50%"
-          innerRadius={55}
-          outerRadius={85}
+          innerRadius={62}
+          outerRadius={92}
           paddingAngle={3}
           dataKey="value"
         >
@@ -49,8 +55,9 @@ export function SentimentPieChart({ positive, neutral, negative }: SentimentPieC
           formatter={(v: unknown) => { const n = Number(v); return [`${n} (${Math.round((n / total) * 100)}%)`, ""] }}
           contentStyle={{ borderRadius: "12px", border: "1px solid #E7E5E4", fontSize: 12 }}
         />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v: string, e) => `${v} (${(e.payload as { value?: number } | undefined)?.value ?? 0})`} />
       </PieChart>
     </ResponsiveContainer>
+    </div>
   )
 }

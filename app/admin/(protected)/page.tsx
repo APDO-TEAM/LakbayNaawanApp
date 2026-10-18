@@ -4,7 +4,6 @@ import {
   MapPin,
   Users,
   Star,
-  TrendingUp,
   MessageSquare,
   QrCode,
   CalendarDays,
@@ -26,10 +25,11 @@ import {
   getItinerarySummary,
   getPeakHourData,
   getPeakDayData,
+  getMonthlyActivity,
 } from "@/lib/services/reports.service"
 import { getVisitorLogs } from "@/lib/services/visitor-logs.service"
 import { getFeedback } from "@/lib/services/feedback.service"
-import { MetricCard } from "@/components/features/analytics/metric-card"
+import { MetricCard, trendFrom } from "@/components/features/analytics/metric-card"
 import { VisitorTrendChart } from "@/components/features/analytics/visitor-trend-chart"
 import { DestinationBarChart } from "@/components/features/analytics/destination-bar-chart"
 import { SentimentPieChart } from "@/components/features/analytics/sentiment-pie-chart"
@@ -60,7 +60,7 @@ const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
 
 export default async function AdminDashboardPage() {
   const [metrics, trend, destinations, feedbackSummary, demographics, itinerarySummary,
-    { logs: recentLogs }, { feedback: recentFeedback }, peakHours, peakDays] = await Promise.all([
+    { logs: recentLogs }, { feedback: recentFeedback }, peakHours, peakDays, monthly] = await Promise.all([
     getAdminDashboardMetrics(),
     getVisitorTrend(6),
     getDestinationPerformance(8),
@@ -71,7 +71,11 @@ export default async function AdminDashboardPage() {
     getFeedback({ page: 1, pageSize: 5 }),
     getPeakHourData(),
     getPeakDayData(),
+    getMonthlyActivity(6),
   ])
+  // Sparklines/trend chips only where there's real monthly data
+  const visitorSeries = trend.map((t) => t.visitors)
+  const headcountSeries = trend.map((t) => t.headcount)
 
   return (
     <div className="space-y-8">
@@ -96,14 +100,20 @@ export default async function AdminDashboardPage() {
           icon={Users}
           iconColor="text-emerald-600"
           iconBg="bg-emerald-50"
+          trend={trendFrom(visitorSeries)}
+          spark={visitorSeries}
+          sparkColor="#10b981"
         />
         <MetricCard
           title="Total Headcount"
           value={formatNumber(metrics.totalHeadcount)}
           subtitle={`${formatNumber(metrics.monthlyHeadcount)} this month`}
-          icon={TrendingUp}
+          icon={Users}
           iconColor="text-sky-600"
           iconBg="bg-sky-50"
+          trend={trendFrom(headcountSeries)}
+          spark={headcountSeries}
+          sparkColor="#0ea5e9"
         />
         <MetricCard
           title="Active Spots"
@@ -126,8 +136,11 @@ export default async function AdminDashboardPage() {
           value={formatNumber(metrics.totalFeedback)}
           subtitle={`${metrics.negativeFeedback} negative`}
           icon={MessageSquare}
-          iconColor="text-stone-600"
-          iconBg="bg-stone-50"
+          iconColor="text-red-500"
+          iconBg="bg-red-50"
+          trend={trendFrom(monthly.feedback)}
+          spark={monthly.feedback}
+          sparkColor="#f87171"
         />
         <MetricCard
           title="Negative Feedback"
@@ -136,6 +149,9 @@ export default async function AdminDashboardPage() {
           icon={ThumbsDown}
           iconColor="text-red-600"
           iconBg="bg-red-50"
+          trend={(() => { const t = trendFrom(monthly.negative); return t && { ...t, positive: !t.positive } })()}
+          spark={monthly.negative}
+          sparkColor="#ef4444"
         />
         <MetricCard
           title="Itineraries"
@@ -144,14 +160,17 @@ export default async function AdminDashboardPage() {
           icon={CalendarDays}
           iconColor="text-orange-600"
           iconBg="bg-orange-50"
+          trend={trendFrom(monthly.itineraries)}
+          spark={monthly.itineraries}
+          sparkColor="#f97316"
         />
         <MetricCard
           title="Most Visited"
           value={metrics.mostVisitedSpot?.name ?? "—"}
           subtitle={metrics.mostVisitedSpot ? `${formatNumber(metrics.mostVisitedSpot.visitCount)} visits` : "No data yet"}
-          icon={QrCode}
-          iconColor="text-teal-600"
-          iconBg="bg-teal-50"
+          icon={FileBarChart}
+          iconColor="text-emerald-600"
+          iconBg="bg-emerald-50"
         />
       </div>
 
@@ -178,7 +197,7 @@ export default async function AdminDashboardPage() {
         </Card>
 
         {/* Sentiment pie */}
-        <Card className="rounded-2xl border-stone-200">
+        <Card className="rounded-2xl border-stone-200" role="region" aria-label="Feedback Sentiment">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-semibold text-stone-900">
               Feedback Sentiment
@@ -195,7 +214,7 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* QR vs Manual source */}
-      <Card className="rounded-2xl border-stone-200">
+      <Card className="rounded-2xl border-stone-200" role="region" aria-label="Visitor Source — QR vs Manual">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="text-base font-semibold text-stone-900">

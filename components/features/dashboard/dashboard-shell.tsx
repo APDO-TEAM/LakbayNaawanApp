@@ -184,19 +184,17 @@ export function DashboardShell({
   const isItemActive = (item: NavItem) =>
     (item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)) ||
     (item.alsoActive ?? []).includes(pathname)
-  // Accordion: the current page's group opens by itself; opening another
-  // group closes the previous one (Revision Report v2 §8).
+  // Every group starts expanded and collapses on its own, like the design
+  // concept (Revision Report v2 §8); the current page's group re-opens itself.
   const activeGroup =
     navItems.find((e): e is NavGroup => isGroup(e) && (e.href === pathname || e.items.some(isItemActive)))?.group ?? null
-  // Pages outside any group (e.g. Dashboard) open the first group, so the
-  // Applications count stays visible like in the design concept.
-  const firstGroup = navItems.find(isGroup)?.group ?? null
-  const [openGroup, setOpenGroup] = useState<string | null>(activeGroup ?? firstGroup)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [prevActiveGroup, setPrevActiveGroup] = useState(activeGroup)
   if (activeGroup !== prevActiveGroup) {
     setPrevActiveGroup(activeGroup)
-    if (activeGroup) setOpenGroup(activeGroup)
+    if (activeGroup && collapsed.has(activeGroup)) setCollapsed((c) => { const n = new Set(c); n.delete(activeGroup); return n })
   }
+  const toggleGroup = (g: string) => setCollapsed((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n })
 
   function renderLink(item: NavItem, nested = false) {
     const active = isItemActive(item)
@@ -308,31 +306,31 @@ export function DashboardShell({
           <ul className="space-y-0.5" role="list">
             {navItems.map((entry) => {
               if (!isGroup(entry)) return <li key={entry.href}>{renderLink(entry)}</li>
-              const open = openGroup === entry.group
+              const open = !collapsed.has(entry.group)
               const groupBadge = entry.items.reduce((n, i) => n + (navBadges[i.href] ?? 0), 0)
               const panelId = `nav-${entry.group.replace(/\W+/g, "-").toLowerCase()}`
               return (
-                <li key={entry.group} className="pt-1">
+                <li key={entry.group} className="mt-1 border-t border-stone-100 pt-1 first:mt-0 first:border-t-0">
                   {entry.href ? (
                     // Header is a page (all establishments) + a separate toggle.
                     <div className={cn("flex items-center rounded-xl", pathname === entry.href ? "bg-emerald-50" : "hover:bg-stone-50")}>
                       <Link
                         href={entry.href}
-                        onClick={() => { setSidebarOpen(false); setOpenGroup(entry.group) }}
+                        onClick={() => setSidebarOpen(false)}
                         aria-current={pathname === entry.href ? "page" : undefined}
                         className={cn("flex flex-1 items-center gap-3 px-3 py-2.5 text-sm font-semibold", pathname === entry.href || entry.items.some(isItemActive) ? "text-emerald-700" : "text-stone-800")}
                       >
                         <entry.icon className="h-4 w-4 shrink-0" />
                         {entry.group}
                       </Link>
-                      <button type="button" onClick={() => setOpenGroup(open ? null : entry.group)} aria-expanded={open} aria-controls={panelId} aria-label={`${open ? "Collapse" : "Expand"} ${entry.group}`} className="px-3 py-2.5">
+                      <button type="button" onClick={() => toggleGroup(entry.group)} aria-expanded={open} aria-controls={panelId} aria-label={`${open ? "Collapse" : "Expand"} ${entry.group}`} className="px-3 py-2.5">
                         <ChevronDown className={cn("h-4 w-4 text-stone-400 transition-transform", open && "rotate-180")} />
                       </button>
                     </div>
                   ) : (
                   <button
                     type="button"
-                    onClick={() => setOpenGroup(open ? null : entry.group)}
+                    onClick={() => toggleGroup(entry.group)}
                     aria-expanded={open}
                     aria-controls={panelId}
                     className={cn(

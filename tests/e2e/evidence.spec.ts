@@ -1268,22 +1268,30 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
   await expect(page).toHaveURL(/\/accommodations\/beat-naawan-resort#rooms/)
 })
 
-test("#53 admin sidebar: collapsible groups, accordion, active highlight", async ({ page }) => {
+test("#53 admin sidebar: all groups expanded and collapsible, active highlight; dashboard cards", async ({ page }) => {
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
   const nav = page.locator("aside nav")
   for (const g of ["Establishments", "Activities & Itinerary", "Visitors & Reviews", "Reports", "System"]) {
     await expect(nav.getByRole("button", { name: new RegExp(`^${g.replace("&", "\\&")}`) })).toBeVisible()
   }
-  // Dashboard: Establishments open by default (Applications count visible), others closed
+  // Like the concept: every group is expanded
   await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
-  await expect(nav.getByRole("link", { name: "Activities", exact: true })).toHaveCount(0)
+  await expect(nav.getByRole("link", { name: "Activities", exact: true })).toBeVisible()
+  await expect(nav.getByRole("link", { name: "Audit Logs" })).toBeVisible()
+  // Dashboard cards: trend chip + sparkline, donut chart, visitor source
+  await expect(page.getByRole("region", { name: "Feedback Sentiment" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Visitor Source — QR vs Manual" })).toBeVisible()
+  await page.waitForTimeout(1200)
   await shot(page, "53-a-dashboard-sidebar")
+  await shot(page, "53-a2-dashboard-full", true)
 
-  // Accordion: opening another group closes the previous one
+  // Each group collapses on its own; the others stay open
+  await nav.getByRole("button", { name: /^Activities & Itinerary/ }).click()
+  await expect(nav.getByRole("link", { name: "Travel Guides" })).toHaveCount(0)
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
   await nav.getByRole("button", { name: /^Activities & Itinerary/ }).click()
   await expect(nav.getByRole("link", { name: "Travel Guides" })).toBeVisible()
-  await expect(nav.getByRole("link", { name: /^Applications/ })).toHaveCount(0)
 
   // Navigating opens the page's group and highlights only that page
   await page.goto(`${BASE}/admin/dining-feedback`)

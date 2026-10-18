@@ -94,6 +94,29 @@ export async function getVisitorTrend(months = 6) {
   return results
 }
 
+/** Per-month counts for the dashboard sparklines and trend chips (oldest first). */
+export async function getMonthlyActivity(months = 6) {
+  const now = new Date()
+  const rows = await Promise.all(
+    Array.from({ length: months }, async (_, k) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (months - 1 - k), 1)
+      const { start, end } = getMonthBounds(d.getFullYear(), d.getMonth() + 1)
+      const range = { gte: start, lte: end }
+      const [feedback, negative, itineraries] = await Promise.all([
+        prisma.feedback.count({ where: { createdAt: range } }),
+        prisma.feedback.count({ where: { createdAt: range, sentiment: "NEGATIVE" } }),
+        prisma.itinerary.count({ where: { createdAt: range } }),
+      ])
+      return { feedback, negative, itineraries }
+    })
+  )
+  return {
+    feedback: rows.map((r) => r.feedback),
+    negative: rows.map((r) => r.negative),
+    itineraries: rows.map((r) => r.itineraries),
+  }
+}
+
 // ─── Destination performance ──────────────────────────────────────────────────
 
 export async function getDestinationPerformance(limit = 10) {
