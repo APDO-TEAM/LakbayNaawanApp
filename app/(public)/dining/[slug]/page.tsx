@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { formatTime12h } from "@/lib/utils/time"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 import { DetailCover } from "@/components/shared/detail-cover"
 import { SectionTabs } from "@/components/shared/section-tabs"
 import {
@@ -205,6 +206,7 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
                         </div>
                       </div>
                       {review.comment && <p className="text-sm text-stone-600">{review.comment}</p>}
+                      <ReviewPhotos urls={review.photoUrls} alt={`Guest photo of ${place.name}`} />
                       {review.managerReply && (
                         <div className="mt-2 ml-4 rounded-xl bg-stone-50 border border-stone-100 px-3 py-2">
                           <p className="text-xs font-semibold text-stone-700 mb-0.5">Response from management</p>

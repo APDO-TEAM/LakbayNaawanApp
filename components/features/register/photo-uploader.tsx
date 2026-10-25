@@ -11,10 +11,16 @@ interface PhotoUploaderProps {
   onChange: (urls: string[]) => void
   max: number
   label: string
+  /** Defaults to the registration upload; reviews pass their own. */
+  upload?: (fd: FormData) => Promise<{ success: true; data: { url: string } } | { success: false; error: string }>
+  /** Line under the grid. */
+  hint?: string
+  /** Badge the first photo as the cover (listings, not reviews). */
+  cover?: boolean
 }
 
 /** Multi-photo picker for the public registration form: uploads each file, shows thumbnails, allows removal. */
-export function PhotoUploader({ id, value, onChange, max, label }: PhotoUploaderProps) {
+export function PhotoUploader({ id, value, onChange, max, label, upload = uploadApplicationPhotoAction, hint, cover = true }: PhotoUploaderProps) {
   const [uploading, setUploading] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,7 +35,7 @@ export function PhotoUploader({ id, value, onChange, max, label }: PhotoUploader
     for (const file of picked) {
       const fd = new FormData()
       fd.append("file", file)
-      const result = await uploadApplicationPhotoAction(fd)
+      const result = await upload(fd)
       if (result.success) urls.push(result.data.url)
       else setError(result.error)
       setUploading((n) => n - 1)
@@ -44,7 +50,7 @@ export function PhotoUploader({ id, value, onChange, max, label }: PhotoUploader
         {value.map((url, i) => (
           <div key={url} className="relative aspect-square overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
             <Image src={url} alt={`${label} ${i + 1}`} fill sizes="160px" className="object-cover" />
-            {i === 0 && (
+            {cover && i === 0 && (
               <span className="absolute left-1 top-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Cover</span>
             )}
             <button
@@ -79,7 +85,7 @@ export function PhotoUploader({ id, value, onChange, max, label }: PhotoUploader
           </label>
         )}
       </div>
-      <p className="text-xs text-stone-400">JPG, PNG, or WebP · up to {max} photos · the first photo is the cover.</p>
+      <p className="text-xs text-stone-400">{hint ?? `JPG, PNG, or WebP · up to ${max} photos · the first photo is the cover.`}</p>
     </div>
   )
 }

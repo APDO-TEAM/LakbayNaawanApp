@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { ManagerDiningFeedbackReviewButton } from "@/components/features/manager/dining/manager-dining-feedback-review-button"
 import { ManagerDiningReplyForm } from "@/components/features/manager/dining/manager-dining-reply-form"
 import { formatDate } from "@/lib/utils/format"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 
 type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
 type FeedbackItem = Awaited<ReturnType<typeof getDiningFeedback>>["feedback"][number]
@@ -141,6 +142,7 @@ export default async function ManagerDiningFeedbackPage({ searchParams }: PagePr
                   </div>
                   <RatingStars rating={fb.rating} />
                   {fb.comment && <p className="text-sm text-stone-600 mt-2 leading-relaxed">{fb.comment}</p>}
+                  <ReviewPhotos urls={fb.photoUrls} />
                   <p className="text-xs text-stone-400 mt-2">{formatDate(fb.createdAt)}</p>
 
                   {fb.managerReply && (

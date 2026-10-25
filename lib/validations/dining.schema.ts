@@ -49,6 +49,9 @@ export const diningBaseSchema = z
     closingTime: z.string().optional().nullable(),
     avgWaitMinutes: z.number().int().min(0, "Wait time can't be negative").optional().nullable(),
     tagIds: z.array(z.string()).default([]),
+    // Same physical place as a tourist spot or accommodation, so it shares their Review QR (Revision Report v3 §9.1)
+    placeSpotId: z.string().nullable().optional(),
+    placeAccommodationId: z.string().nullable().optional(),
     // Only used when editing an existing dining establishment (reassigning its
     // manager) — the create form always creates a brand-new manager account
     // instead, mirroring the tourist-spot admin form.

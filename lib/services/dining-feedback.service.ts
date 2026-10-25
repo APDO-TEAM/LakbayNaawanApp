@@ -11,6 +11,7 @@ export interface CreateDiningFeedbackData {
   diningId: string
   rating: number
   comment?: string
+  photoUrls?: string[]
   visitorName?: string
   userId?: string
 }
@@ -31,6 +32,7 @@ const DINING_FEEDBACK_SELECT = {
   diningId: true,
   rating: true,
   comment: true,
+  photoUrls: true,
   sentiment: true,
   visitorName: true,
   isApproved: true,
@@ -68,6 +70,7 @@ export async function createDiningFeedback(data: CreateDiningFeedbackData) {
       diningId: data.diningId,
       rating: data.rating,
       comment: data.comment,
+      photoUrls: data.photoUrls ?? [],
       visitorName: data.visitorName,
       sentiment,
       userId: data.userId,

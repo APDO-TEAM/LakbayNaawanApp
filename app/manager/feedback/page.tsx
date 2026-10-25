@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { FeedbackReviewButton } from "./feedback-review-button"
 import { ReplyForm } from "./reply-form"
 import { formatDate } from "@/lib/utils/format"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
@@ -153,6 +154,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
                   {fb.comment && (
                     <p className="text-sm text-stone-600 mt-2 leading-relaxed">{fb.comment}</p>
                   )}
+                  <ReviewPhotos urls={fb.photoUrls} />
                   <p className="text-xs text-stone-400 mt-2">{formatDate(fb.createdAt)}</p>
 
                   {/* Manager reply display */}

@@ -1,6 +1,6 @@
-import { getDiningReviewUrl } from "@/lib/services/qr-code.service"
 import { ReviewQRCard } from "@/components/features/shared/review-qr-card"
 
-export function DiningReviewQRCard({ diningId, reviewToken, name }: { diningId: string; reviewToken: string; name: string }) {
-  return <ReviewQRCard reviewUrl={getDiningReviewUrl(reviewToken)} downloadHref={`/api/qr/dining?diningId=${diningId}`} name={name} />
+/** The Review QR of the place this dining establishment belongs to (one per physical establishment). */
+export function DiningReviewQRCard({ diningId }: { diningId: string}) {
+  return <ReviewQRCard member={{ diningId }} />
 }

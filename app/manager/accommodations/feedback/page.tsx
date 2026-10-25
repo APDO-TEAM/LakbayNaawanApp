@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { ManagerAccommodationFeedbackReviewButton } from "@/components/features/manager/accommodations/manager-accommodation-feedback-review-button"
 import { ManagerAccommodationReplyForm } from "@/components/features/manager/accommodations/manager-accommodation-reply-form"
 import { formatDate } from "@/lib/utils/format"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 
 type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
 type FeedbackItem = Awaited<ReturnType<typeof getAccommodationFeedback>>["feedback"][number]
@@ -141,6 +142,7 @@ export default async function ManagerAccommodationFeedbackPage({ searchParams }:
                   </div>
                   <RatingStars rating={fb.rating} />
                   {fb.comment && <p className="text-sm text-stone-600 mt-2 leading-relaxed">{fb.comment}</p>}
+                  <ReviewPhotos urls={fb.photoUrls} />
                   <p className="text-xs text-stone-400 mt-2">{formatDate(fb.createdAt)}</p>
 
                   {fb.managerReply && (

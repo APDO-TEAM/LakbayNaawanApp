@@ -28,6 +28,8 @@ const DINING_CARD_SELECT = {
 const DINING_DETAIL_SELECT = {
   ...DINING_CARD_SELECT,
   description: true,
+  placeSpotId: true,
+  placeAccommodationId: true,
   lat: true,
   lng: true,
   contactPhone: true,
@@ -188,6 +190,8 @@ export async function createDining(data: {
   avgWaitMinutes?: number | null
   tagIds?: string[]
   managerId?: string | null
+  placeSpotId?: string | null
+  placeAccommodationId?: string | null
 }) {
   const { tagIds, managerId, ...rest } = data
   return prisma.diningEstablishment.create({

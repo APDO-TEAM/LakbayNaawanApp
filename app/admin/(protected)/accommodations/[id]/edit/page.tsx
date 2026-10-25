@@ -68,7 +68,7 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
 
       <AccommodationImageManager accommodationId={id} images={accommodation.images} />
 
-      {reviewToken && <AccommodationReviewQRCard accommodationId={id} reviewToken={reviewToken} name={accommodation.name} />}
+      {reviewToken && <AccommodationReviewQRCard accommodationId={id} />}
       <RoomTypeManager accommodationId={id} initialRoomTypes={accommodation.roomTypes} />
 
       <AccommodationForm

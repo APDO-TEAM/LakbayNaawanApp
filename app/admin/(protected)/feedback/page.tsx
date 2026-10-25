@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table"
 import { formatDate, formatNumber } from "@/lib/utils/format"
 import { ModerationButtons } from "./moderation-buttons"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
@@ -169,16 +170,17 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
                       {fb.sentiment}
                     </Badge>
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-500 max-w-[200px] truncate">
-                    {fb.comment ?? "—"}
+                  <TableCell className="hidden lg:table-cell text-sm text-stone-500 max-w-[220px]">
+                    <p className="truncate">{fb.comment ?? "—"}</p>
+                    <ReviewPhotos urls={fb.photoUrls} size="sm" />
                   </TableCell>
                   <TableCell className="hidden xl:table-cell text-sm text-stone-500">{formatDate(fb.createdAt)}</TableCell>
                   <TableCell>
                     <Badge
                       variant="outline"
-                      className={`text-xs rounded-full whitespace-nowrap ${fb.isApproved ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-700 border-red-200"}`}
+                      className={`text-xs rounded-full whitespace-nowrap ${fb.isApproved ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"}`}
                     >
-                      {fb.isApproved ? "Approved" : "Hidden"}
+                      {fb.isApproved ? "Approved" : "Pending"}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">

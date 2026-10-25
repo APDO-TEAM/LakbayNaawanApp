@@ -1,9 +1,6 @@
 import { z } from "zod"
+import { reviewFields } from "@/lib/validations/feedback.schema"
 
-export const accommodationFeedbackSchema = z.object({
-  rating: z.number().int().min(1, "Rating is required").max(5),
-  comment: z.string().max(1000).optional(),
-  visitorName: z.string().max(120).optional(),
-})
+export const accommodationFeedbackSchema = z.object(reviewFields)
 
 export type AccommodationFeedbackInput = z.infer<typeof accommodationFeedbackSchema>

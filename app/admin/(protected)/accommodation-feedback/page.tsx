@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table"
 import { formatDate, formatNumber } from "@/lib/utils/format"
 import { AccommodationModerationButtons } from "./moderation-buttons"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 
 type AccommodationFeedbackItem = Awaited<ReturnType<typeof getAccommodationFeedback>>["feedback"][number]
 
@@ -135,8 +136,9 @@ export default async function AdminAccommodationFeedbackPage({ searchParams }: P
                       {fb.sentiment}
                     </Badge>
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-500 max-w-[200px] truncate">
-                    {fb.comment ?? "—"}
+                  <TableCell className="hidden lg:table-cell text-sm text-stone-500 max-w-[220px]">
+                    <p className="truncate">{fb.comment ?? "—"}</p>
+                    <ReviewPhotos urls={fb.photoUrls} size="sm" />
                   </TableCell>
                   <TableCell className="hidden xl:table-cell text-sm text-stone-500">{formatDate(fb.createdAt)}</TableCell>
                   <TableCell>

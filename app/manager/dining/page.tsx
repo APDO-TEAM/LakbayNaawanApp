@@ -114,7 +114,7 @@ export default async function ManagerDiningPage({ searchParams }: ManagerDiningP
 
       <ManagerDiningImageManager diningId={dining.id} images={dining.images} />
 
-      {reviewToken && <DiningReviewQRCard diningId={dining.id} reviewToken={reviewToken} name={dining.name} />}
+      {reviewToken && <DiningReviewQRCard diningId={dining.id} />}
 
       <div>
         <h2 className="text-xl font-semibold text-stone-900 mb-4">Edit Information</h2>

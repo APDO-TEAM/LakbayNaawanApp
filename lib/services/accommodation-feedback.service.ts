@@ -11,6 +11,7 @@ export interface CreateAccommodationFeedbackData {
   accommodationId: string
   rating: number
   comment?: string
+  photoUrls?: string[]
   visitorName?: string
   userId?: string
 }
@@ -31,6 +32,7 @@ const ACCOMMODATION_FEEDBACK_SELECT = {
   accommodationId: true,
   rating: true,
   comment: true,
+  photoUrls: true,
   sentiment: true,
   visitorName: true,
   isApproved: true,
@@ -68,6 +70,7 @@ export async function createAccommodationFeedback(data: CreateAccommodationFeedb
       accommodationId: data.accommodationId,
       rating: data.rating,
       comment: data.comment,
+      photoUrls: data.photoUrls ?? [],
       visitorName: data.visitorName,
       sentiment,
       userId: data.userId,

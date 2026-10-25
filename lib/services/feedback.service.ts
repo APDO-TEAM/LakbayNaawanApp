@@ -13,6 +13,7 @@ export interface CreateFeedbackData {
   spotId: string
   rating: number
   comment?: string
+  photoUrls?: string[]
   visitorName?: string
   source?: string
   userId?: string
@@ -34,6 +35,7 @@ const FEEDBACK_SELECT = {
   spotId: true,
   rating: true,
   comment: true,
+  photoUrls: true,
   sentiment: true,
   visitorName: true,
   source: true,
@@ -53,11 +55,13 @@ export async function createFeedback(data: CreateFeedbackData) {
       spotId: data.spotId,
       rating: data.rating,
       comment: data.comment,
+      photoUrls: data.photoUrls ?? [],
       visitorName: data.visitorName,
       sentiment,
       source: data.source ?? "QR",
       userId: data.userId,
-      isApproved: true,
+      // Pending until a Manager/Admin approves it (Revision Report v3 §9.4)
+      isApproved: false,
     },
     select: FEEDBACK_SELECT,
   })

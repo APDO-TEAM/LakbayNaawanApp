@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 import Image from "next/image"
 import {
   MapPin,
@@ -402,6 +403,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                       {review.comment && (
                         <p className="text-sm text-stone-600 leading-relaxed">{review.comment}</p>
                       )}
+                      <ReviewPhotos urls={review.photoUrls} alt={`Visitor photo of ${spot.name}`} />
                       {review.managerReply && (
                         <div className="mt-2 pl-3 border-l-2 border-emerald-300">
                           <p className="text-xs font-semibold text-emerald-700 mb-0.5">Manager Reply</p>

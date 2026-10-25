@@ -6,6 +6,7 @@ import { DiningReviewQRCard } from "@/components/features/dining/dining-review-q
 import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
+import { getPhysicalPlaceOptions } from "@/lib/services/review-place.service"
 import { DiningImageManager } from "@/components/features/admin/dining/dining-image-manager"
 import type { DiningCategory, DiningAvailability } from "@prisma/client"
 
@@ -23,11 +24,12 @@ export async function generateMetadata({ params }: EditDiningPageProps): Promise
 
 export default async function EditDiningPage({ params }: EditDiningPageProps) {
   const { id } = await params
-  const [dining, tags, managers, reviewToken] = await Promise.all([
+  const [dining, tags, managers, reviewToken, places] = await Promise.all([
     getDiningById(id),
     getDiningTags(true),
     getAvailableManagers(),
     getDiningReviewToken(id),
+    getPhysicalPlaceOptions(),
   ])
 
   if (!dining) notFound()
@@ -55,6 +57,8 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
     openingTime: dining.openingTime ?? undefined,
     closingTime: dining.closingTime ?? undefined,
     avgWaitMinutes: dining.avgWaitMinutes ?? undefined,
+    placeSpotId: dining.placeSpotId,
+    placeAccommodationId: dining.placeAccommodationId,
     tagIds: dining.tags.map((t: DiningTagItem) => t.id),
     managerId: dining.managerId ?? undefined,
   }
@@ -68,7 +72,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
 
       <DiningImageManager diningId={id} images={dining.images} />
 
-      {reviewToken && <DiningReviewQRCard diningId={id} reviewToken={reviewToken} name={dining.name} />}
+      {reviewToken && <DiningReviewQRCard diningId={id} />}
 
       <DiningForm
         mode="edit"
@@ -77,6 +81,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
         coverImage={dining.coverImage}
         tags={tags}
         managers={managers}
+        places={places}
       />
     </div>
   )

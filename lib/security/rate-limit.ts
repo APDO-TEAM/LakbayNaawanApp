@@ -69,6 +69,8 @@ export const RATE_LIMITS = {
   EXPORT: { windowMs: 60 * 60 * 1000, max: 10 },
   /** Registration photo uploads: 20 per IP per 10 minutes */
   APPLICATION_PHOTO: { windowMs: 10 * 60 * 1000, max: 20 },
+  /** Optional review photos: 25 per IP per 10 minutes (5 photos × a few services) */
+  REVIEW_PHOTO: { windowMs: 10 * 60 * 1000, max: 25 },
   /** Password / email changes (current-password checks, code requests): 5 per user per 15 minutes */
   ACCOUNT_CHANGE: { windowMs: 15 * 60 * 1000, max: 5 },
   /** Email-change code entry: 5 wrong guesses per user per 15 minutes */

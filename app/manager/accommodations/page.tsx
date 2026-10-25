@@ -225,7 +225,7 @@ export default async function ManagerAccommodationPage({ searchParams }: Manager
           <ManagerAccommodationSectionForm accommodationId={accommodation.id} section="contact" initial={initial} />
         </TabsContent>
         <TabsContent value="reviews" className="mt-4 space-y-4">
-          {reviewToken && <AccommodationReviewQRCard accommodationId={accommodation.id} reviewToken={reviewToken} name={accommodation.name} />}
+          {reviewToken && <AccommodationReviewQRCard accommodationId={accommodation.id} />}
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-semibold text-stone-900">Reviews ({reviews.total})</h2>

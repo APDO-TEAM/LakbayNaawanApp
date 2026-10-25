@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { QRCodeCard } from "@/components/features/qr/qr-code-card"
 import { QRInstructions } from "@/components/features/qr/qr-instructions"
+import { ReviewQRCard } from "@/components/features/shared/review-qr-card"
 
 export const metadata: Metadata = {
   title: "QR Codes",
@@ -87,23 +88,16 @@ export default async function ManagerQRCodesPage({ searchParams }: ManagerQRCode
           spotSlug={spot.slug}
           spotName={spot.name}
           type="visitor-log"
-          title="Visitor Log QR"
+          title="Visitor Check-In QR"
           description="Place at the entrance. Visitors scan to log their group and contribute to tourism data."
           color="#059669"
           accentBg="bg-emerald-50"
         />
-        <QRCodeCard
-          spotId={spot.id}
-          spotSlug={spot.slug}
-          spotName={spot.name}
-          type="feedback"
-          title="Feedback QR"
-          description="Place at the exit. Visitors scan to rate their experience and leave a review."
-          color="#0284C7"
-          accentBg="bg-sky-50"
-        />
         {stayCards}
       </div>
+
+      {/* One Review QR for the whole place — spot, its accommodation and dining (Revision Report v3 §9) */}
+      <div className="mb-8"><ReviewQRCard member={{ spotId: spot.id }} /></div>
 
       <QRInstructions />
     </div>

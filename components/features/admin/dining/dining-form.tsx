@@ -45,9 +45,11 @@ interface DiningFormProps {
   coverImage?: string | null
   tags: { id: string; name: string; icon: string | null }[]
   managers: { id: string; name: string | null; email: string }[]
+  /** Tourist spots / accommodations this dining place can be at. */
+  places?: { value: string; label: string }[]
 }
 
-export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, managers }: DiningFormProps) {
+export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, managers, places = [] }: DiningFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
@@ -103,6 +105,8 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
   const priceMaxValue = watch("priceMax")
   const facebookUrlValue = watch("facebookUrl")
   const googleMapsUrlValue = watch("googleMapsUrl")
+  const placeSpotIdValue = watch("placeSpotId")
+  const placeAccommodationIdValue = watch("placeAccommodationId")
   const selectedTagIds = watch("tagIds") ?? []
   const newManagerEmailValue = watch("newManagerEmail")
 
@@ -483,6 +487,24 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
         <div className="space-y-1.5">
           <Label htmlFor="barangay">Barangay</Label>
           <Input id="barangay" placeholder="e.g. Poblacion" {...register("barangay")} />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="samePlace">Same physical place as (optional)</Label>
+          <select
+            id="samePlace"
+            className="w-full h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm"
+            value={placeSpotIdValue ? `spot:${placeSpotIdValue}` : placeAccommodationIdValue ? `stay:${placeAccommodationIdValue}` : ""}
+            onChange={(e) => {
+              const [kind, id] = e.target.value.split(":")
+              setValue("placeSpotId", kind === "spot" ? id : null, { shouldDirty: true })
+              setValue("placeAccommodationId", kind === "stay" ? id : null, { shouldDirty: true })
+            }}
+          >
+            <option value="">Not part of another establishment</option>
+            {places.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+          <p className="text-xs text-stone-500">For a restaurant inside a resort or tourist spot: visitors then review it from that place&apos;s one Review QR.</p>
         </div>
 
         <div className="grid grid-cols-2 gap-4">

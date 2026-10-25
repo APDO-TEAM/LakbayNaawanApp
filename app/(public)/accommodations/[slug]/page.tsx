@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 import { DetailCover } from "@/components/shared/detail-cover"
 import { SectionTabs } from "@/components/shared/section-tabs"
 import Image from "next/image"
@@ -228,6 +229,7 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
                     {Array.from({ length: 5 }, (_, i) => <Star key={i} className={`h-4 w-4 ${i < review.rating ? "fill-amber-400 text-amber-400" : "text-stone-200"}`} />)}
                   </p>
                   {review.comment && <p className="mt-2 text-sm text-stone-600">{review.comment}</p>}
+                  <ReviewPhotos urls={review.photoUrls} alt={`Guest photo of ${place.name}`} />
                   {review.managerReply && (
                     <div className="mt-3 rounded-lg bg-stone-50 border border-stone-100 px-3 py-2">
                       <p className="text-xs font-semibold text-stone-700 mb-0.5">Response from management</p>
