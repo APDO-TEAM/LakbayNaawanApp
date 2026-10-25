@@ -7,7 +7,7 @@ import { useForm, Controller, type Resolver } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   Loader2, AlertCircle, CheckCircle2, Upload, FileText,
-  MapPin, UtensilsCrossed, Hotel, X, Info,
+  MapPin, UtensilsCrossed, Hotel, X, Info, Copy, Wand2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/shared/confirm-dialog"
@@ -99,6 +99,25 @@ interface LookupOption {
   name: string
 }
 
+/** One of the manager's own establishments, used as the Auto-Fill source (Revision Report v3 §6.2). */
+export interface SourceEstablishment {
+  id: string
+  typeLabel: string
+  name: string
+  shortDesc: string | null
+  description: string
+  address: string
+  barangay: string | null
+  lat: number | null
+  lng: number | null
+  contactPhone: string | null
+  contactEmail?: string | null
+  website: string | null
+  facebookUrl: string | null
+  googleMapsUrl: string | null
+  photoUrls: string[]
+}
+
 interface RegisterFormProps {
   categories: LookupOption[]
   amenities: LookupOption[]
@@ -116,6 +135,8 @@ interface RegisterFormProps {
   verifiedPermits?: { applicationId: string; label: string; detail: string }[]
   /** Preselect the establishment type (e.g. from "+ Add Establishment ▾"). */
   initialType?: ApplicationEstablishmentType
+  /** Manager mode: their existing establishments, to pre-fill the shared details from. */
+  existingEstablishments?: SourceEstablishment[]
 }
 
 // Section order per establishment type — drives the numbered headers and the
@@ -167,7 +188,7 @@ function Section({
   )
 }
 
-export function RegisterForm({ categories, amenities, activities, diningTags, managerContext, verifiedPermits = [], initialType }: RegisterFormProps) {
+export function RegisterForm({ categories, amenities, activities, diningTags, managerContext, verifiedPermits = [], initialType, existingEstablishments = [] }: RegisterFormProps) {
   const hasVerifiedPermits = verifiedPermits.length > 0
   const [useExistingPermit, setUseExistingPermit] = useState(hasVerifiedPermits)
   const [permitApplicationId, setPermitApplicationId] = useState(verifiedPermits[0]?.applicationId ?? "")
@@ -180,6 +201,10 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const [rooms, setRooms] = useState<RoomRow[]>([EMPTY_ROOM])
+  const [sourceId, setSourceId] = useState(existingEstablishments[0]?.id ?? "")
+  const [filledFrom, setFilledFrom] = useState<string | null>(null)
+  // Remounts the map so it centres on an auto-filled pin
+  const [fillCount, setFillCount] = useState(0)
 
   const {
     register,
@@ -294,6 +319,26 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
     })
   }
 
+  // Copy the shared details of an existing establishment; every field stays editable
+  // and only the type-specific sections are left to fill in.
+  function autoFill() {
+    const src = existingEstablishments.find((e) => e.id === sourceId)
+    if (!src) return
+    const opts = { shouldValidate: true, shouldDirty: true }
+    const text = { name: src.name, shortDesc: src.shortDesc, description: src.description, address: src.address, barangay: src.barangay, contactPhone: src.contactPhone, contactEmail: src.contactEmail, website: src.website, facebookUrl: src.facebookUrl, googleMapsUrl: src.googleMapsUrl } as const
+    for (const [field, value] of Object.entries(text)) if (value) setValue(field as keyof EstablishmentApplicationFormValues, value, opts)
+    if (src.lat != null && src.lng != null) {
+      setValue("lat", src.lat, opts)
+      setValue("lng", src.lng, opts)
+    }
+    // Only photos already in our storage pass the application's photo check
+    const storage = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/`
+    const photos = src.photoUrls.filter((u) => u.startsWith(storage)).slice(0, MAX_APPLICATION_PHOTOS)
+    if (photos.length) setValue("photoUrls", photos, opts)
+    setFilledFrom(src.name)
+    setFillCount((c) => c + 1)
+  }
+
   const err = (field: keyof EstablishmentApplicationFormValues) => errors[field]?.message as string | undefined
 
   const permitUploadZone = (
@@ -399,6 +444,33 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         />
       </div>
 
+      {managerContext && existingEstablishments.length > 0 && (
+        <section aria-label="Use Existing Establishment Information" className="bg-white rounded-2xl border border-emerald-200 p-4 sm:p-6 space-y-3">
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><Copy className="h-4 w-4" /></span>
+            <div>
+              <h2 className="font-semibold text-stone-900">Use Existing Establishment Information</h2>
+              <p className="text-xs text-stone-500 mt-0.5">Copy the name, address, map location, contact details and photos from one of your establishments. You can still edit everything, and you only fill in what&apos;s specific to this {APPLICATION_ESTABLISHMENT_TYPE_LABELS[establishmentType].toLowerCase()}.</p>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <select aria-label="Existing establishment" value={sourceId} onChange={(e) => setSourceId(e.target.value)}
+              className="h-10 flex-1 rounded-xl border border-stone-200 bg-white px-3 text-sm">
+              {existingEstablishments.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.typeLabel})</option>)}
+            </select>
+            <Button type="button" onClick={autoFill} className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Wand2 className="mr-1.5 h-4 w-4" />Auto-Fill
+            </Button>
+          </div>
+          {filledFrom && (
+            <p role="status" className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              Filled from {filledFrom}. Review the details below, change anything that differs, then complete the remaining fields.
+            </p>
+          )}
+        </section>
+      )}
+
       {/* Establishment Details (shared basics) */}
       <Section
         n={n("Establishment Details")}
@@ -474,6 +546,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
             </div>
           </div>
           <InlineLocationPicker
+            key={fillCount}
             lat={lat}
             lng={lng}
             onPick={(newLat, newLng, resolved) => {

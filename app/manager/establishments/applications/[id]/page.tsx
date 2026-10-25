@@ -1,10 +1,7 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 import Image from "next/image"
 import { notFound } from "next/navigation"
-import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { requireManager } from "@/lib/auth/require-manager"
 import { getApplicationById } from "@/lib/services/establishment-applications.service"
@@ -29,11 +26,7 @@ export default async function ManagerApplicationPage({ params }: { params: Promi
 
   return (
     <div className="max-w-3xl space-y-5">
-      <PageHeader title={app.name} description={`${APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]} · submitted ${formatDate(app.createdAt)}`}>
-        <Button variant="outline" size="sm" className="rounded-xl" asChild>
-          <Link href="/manager/establishments"><ChevronLeft className="mr-1 h-4 w-4" />My Establishments</Link>
-        </Button>
-      </PageHeader>
+      <PageHeader title={app.name} description={`${APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]} · submitted ${formatDate(app.createdAt)}`} />
 
       <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
         <div className="flex items-center gap-2">

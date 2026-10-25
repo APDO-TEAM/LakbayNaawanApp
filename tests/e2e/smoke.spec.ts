@@ -15,7 +15,7 @@ test.describe("Public pages", () => {
     await page.goto(`${BASE}/destinations`)
     await expect(page).toHaveTitle(/Destinations/)
     // Should show the page header
-    await expect(page.locator("h1").first()).toContainText("Destinations")
+    await expect(page.locator("h1").first()).toContainText("Tourist Spots")
   })
 
   test("itinerary builder page loads", async ({ page }) => {
