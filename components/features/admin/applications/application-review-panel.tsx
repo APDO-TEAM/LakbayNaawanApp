@@ -189,9 +189,10 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
               Mark as Under Review
             </Button>
           )}
-          <div className="flex gap-2">
+          {/* Stacked: the card is narrow and the labels are long */}
+          <div className="flex flex-col-reverse gap-2">
             <Button
-              className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white"
+              className="h-11 w-full rounded-xl bg-red-600 hover:bg-red-700 text-white"
               onClick={() => setRejectOpen(true)}
               disabled={isPending}
             >
@@ -199,7 +200,7 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
               Reject Application
             </Button>
             <Button
-              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="h-11 w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
               onClick={handleApprove}
               disabled={isPending}
             >
