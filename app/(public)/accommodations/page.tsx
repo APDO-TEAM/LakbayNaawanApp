@@ -1,12 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import Image from "next/image"
-import { Hotel, MapPin, Search, ArrowRight, LayoutGrid, List, Map as MapIcon, Star, Wallet, Building2, Home, Tent, BedDouble, Castle, Waves, type LucideIcon } from "lucide-react"
+import { Hotel, MapPin, Search, ArrowRight, LayoutGrid, List, Map as MapIcon, Star, Building2, Home, Tent, BedDouble, Castle, Waves, type LucideIcon } from "lucide-react"
 import { getPublishedAccommodations, getPublishedAccommodationTypes } from "@/lib/services/accommodations.service"
 import { getAmenities } from "@/lib/services/amenities.service"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 import { EmptyState } from "@/components/shared/empty-state"
 import { AmenityIcon } from "@/components/shared/amenity-icon"
+import { townHallCover } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { StayMap } from "@/components/features/accommodations/stay-map"
 import { PalmFrond, BroadLeaf } from "@/components/features/home/decor"
@@ -83,10 +84,10 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
   return (
     <div className="relative min-h-screen bg-[#fbf7f0]">
       <PageHero
-        image={heroImage}
+        image={townHallCover() ?? heroImage}
         eyebrow="Relax · Unwind · Stay a Little Longer"
-        title="Where to Stay in Naawan"
-        subtitle="Resorts, inns, lodges, and guesthouses for a comfortable and memorable stay in Naawan, Misamis Oriental."
+        title="Where to Stay in"
+        scriptTitle="Naawan"
         tagline={["Naawan", "is Home"]}
       >
         <form method="GET" role="search" aria-label="Filter accommodations" className="max-w-3xl">
@@ -118,22 +119,21 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
           <Link href={href({ type: undefined })} aria-current={!type ? "page" : undefined} className={cn(chip, !type ? chipOn : chipOff)}>All types</Link>
           {types.map((t) => {
             const on = type === t
-            const { icon: Icon } = typeStyle(t)
             return (
               <Link key={t} href={href({ type: on ? undefined : t })} aria-current={on ? "page" : undefined} className={cn(chip, on ? chipOn : chipOff)}>
-                <Icon className={cn("h-4 w-4", !on && "text-indigo-600")} />{t}
+                {t}
               </Link>
             )
           })}
           <Link href={href({ maxPrice: maxPrice === BUDGET_FRIENDLY ? undefined : String(BUDGET_FRIENDLY) })} aria-current={maxPrice === BUDGET_FRIENDLY ? "page" : undefined}
             className={cn(chip, maxPrice === BUDGET_FRIENDLY ? chipOn : chipOff)}>
-            <Wallet className={cn("h-4 w-4", maxPrice !== BUDGET_FRIENDLY && "text-emerald-600")} />Budget Friendly
+            Budget Friendly
           </Link>
           {amenities.map((a) => {
             const on = params.amenity === a.id
             return (
               <Link key={a.id} href={href({ amenity: on ? undefined : a.id })} aria-current={on ? "page" : undefined} className={cn(chip, on ? chipOn : chipOff)}>
-                <AmenityIcon icon={a.icon} className={cn("h-4 w-4", !on && "text-rose-500")} />{a.name}
+                {a.name}
               </Link>
             )
           })}

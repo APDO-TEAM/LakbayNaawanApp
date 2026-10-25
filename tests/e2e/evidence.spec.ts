@@ -796,13 +796,13 @@ test("#45 Activities page: hero, activity filters, cover fallback", async ({ pag
 
 test("#54 Destinations page: hero with search, category chips, sort, grid/list, View Details cards", async ({ page }) => {
   await page.goto(`${BASE}/destinations`)
-  const hero = page.getByRole("region", { name: "Explore Naawan's Destinations" })
+  const hero = page.getByRole("region", { name: "Explore Naawan's Tourist Spots" })
   await expect(hero.getByText("Discover · Explore · Experience")).toBeVisible()
   await expect(hero.getByRole("searchbox", { name: "Search destinations" }).or(hero.getByLabel("Search destinations"))).toBeVisible()
   await expect(hero.getByLabel("Minimum rating")).toBeVisible()
   const chips = page.getByRole("navigation", { name: "Destination categories" })
   await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByText(/\d+ destinations? across Naawan/)).toBeVisible()
+  await expect(page.getByText(/\d+ tourist spots? across Naawan/)).toBeVisible()
   const cards = page.getByRole("article")
   await expect(cards.first().getByText("View Details")).toBeVisible()
   const total = await cards.count()
@@ -835,10 +835,33 @@ test("#54 Destinations page: hero with search, category chips, sort, grid/list, 
   await shot(page, "54-c-mobile")
 })
 
+test("#90 Destinations, Dining and Stay heroes: script title with green underline, text-only filter chips", async ({ page }) => {
+  const pages = [
+    { url: "/destinations", region: "Explore Naawan's Tourist Spots", script: "Tourist Spots", nav: "Destination categories", shot: "90-a-destinations" },
+    { url: "/dining", region: "Dining in Naawan", script: "Naawan", nav: "Meal and cuisine filters", shot: "90-b-dining" },
+    { url: "/accommodations", region: "Where to Stay in Naawan", script: "Naawan", nav: "Accommodation types", shot: "90-c-stay" },
+  ]
+  for (const p of pages) {
+    await page.goto(`${BASE}${p.url}`)
+    const heading = page.getByRole("region", { name: p.region }).getByRole("heading", { level: 1 })
+    await expect(heading).toBeVisible({ timeout: 60_000 })
+    const script = heading.locator("span", { hasText: p.script })
+    await expect(script).toBeVisible()
+    await expect(script.locator("svg")).toHaveCount(1) // the green underline
+    // Chips are text only (v3 §2.2–2.4)
+    await expect(page.getByRole("navigation", { name: p.nav }).locator("svg")).toHaveCount(0)
+    await imagesLoaded(page)
+    await shot(page, p.shot)
+  }
+  await expect(page.getByText("Local Flavors · Good Food · Better Moments")).toHaveCount(0) // stay page
+  await page.goto(`${BASE}/dining`)
+  await expect(page.getByText("Local Flavors · Good Food · Better Moments")).toBeVisible()
+})
+
 test("#55 Dining page: hero search with price/barangay, meal and cuisine chips, cards with Map/Facebook/Call", async ({ page }) => {
   await page.goto(`${BASE}/dining`)
   const hero = page.getByRole("region", { name: "Dining in Naawan" })
-  await expect(hero.getByText("Local Flavors · Good Food · Great Views")).toBeVisible({ timeout: 60_000 })
+  await expect(hero.getByText("Local Flavors · Good Food · Better Moments")).toBeVisible({ timeout: 60_000 })
   await expect(hero.getByLabel("Search dining places")).toBeVisible()
   await expect(hero.getByLabel("Price range")).toBeVisible()
   await expect(hero.getByLabel("Barangay")).toBeVisible()

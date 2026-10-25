@@ -7,6 +7,7 @@ import { DestinationCard } from "@/components/shared/destination-card"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
 import { DestinationsSearch, CategoryChips, SortSelect } from "./destinations-filter"
+import { townHallCover } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { BroadLeaf, PalmFrond, SoftWaves } from "@/components/features/home/decor"
 import { cn } from "@/lib/utils"
@@ -93,10 +94,10 @@ export default async function DestinationsPage({
   return (
     <div className="relative min-h-screen bg-[#fbf7f0]">
       <PageHero
-        image={heroImage}
+        image={townHallCover() ?? heroImage}
         eyebrow="Discover · Explore · Experience"
-        title="Explore Naawan's Destinations"
-        subtitle="Beaches, mountains, waterfalls, and cultural gems waiting for you in Naawan, Misamis Oriental."
+        title="Explore Naawan's"
+        scriptTitle="Tourist Spots"
         tagline={["Naawan", "is Home"]}
       >
         <DestinationsSearch activeMinRating={minRating} activeSort={sort} />
@@ -113,7 +114,7 @@ export default async function DestinationsPage({
       </div>
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
         <CategoryChips categories={categories} activeFreeOnly={freeOnly} />
-        <ResultsBar count={`${total} destination${total !== 1 ? "s" : ""} across Naawan, Misamis Oriental`}>
+        <ResultsBar count={`${total} tourist spot${total !== 1 ? "s" : ""} across Naawan, Misamis Oriental`}>
           <SortSelect activeSort={sort} />
           <div className="flex gap-1" role="group" aria-label="View">
             {(["grid", "list"] as const).map((v) => (

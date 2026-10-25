@@ -5,6 +5,7 @@ import { UtensilsCrossed, MapPin, Share2, Phone, Sun, Sunrise, Moon, Search, Arr
 import { getDiningEstablishments, getDiningBarangays } from "@/lib/services/dining.service"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { EmptyState } from "@/components/shared/empty-state"
+import { townHallCover } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { FilterSelect } from "@/components/shared/filter-select"
 import { NamedIcon } from "@/components/shared/named-icon"
@@ -20,19 +21,15 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic"
 
-const MEAL_CONFIG: Record<DiningCategory, { label: string; icon: typeof Coffee; badge: string; tone: string }> = {
-  BREAKFAST: { label: "Breakfast", icon: Sunrise, badge: "bg-amber-500", tone: "text-amber-500" },
-  LUNCH:     { label: "Lunch",     icon: Sun,     badge: "bg-orange-500", tone: "text-orange-500" },
-  DINNER:    { label: "Dinner",    icon: Moon,    badge: "bg-violet-500", tone: "text-violet-500" },
+const MEAL_CONFIG: Record<DiningCategory, { label: string; icon: typeof Coffee; badge: string }> = {
+  BREAKFAST: { label: "Breakfast", icon: Sunrise, badge: "bg-amber-500" },
+  LUNCH:     { label: "Lunch",     icon: Sun,     badge: "bg-orange-500" },
+  DINNER:    { label: "Dinner",    icon: Moon,    badge: "bg-violet-500" },
 }
 // Badge color per dining tag (concept)
 const TAG_BADGE: Record<string, string> = {
   "Café": "bg-orange-500", "Fast Food": "bg-amber-500", Seafood: "bg-sky-600", "Local Cuisine": "bg-green-600", "Filipino Cuisine": "bg-red-600",
   Halal: "bg-emerald-700", "No-Pork Options": "bg-rose-600", "Vegetarian-Friendly": "bg-lime-600", "Vegan-Friendly": "bg-lime-700",
-}
-const TAG_TONE: Record<string, string> = {
-  "Café": "text-orange-600", "Fast Food": "text-amber-600", Seafood: "text-sky-600", "Local Cuisine": "text-green-600", "Filipino Cuisine": "text-red-600",
-  Halal: "text-emerald-700", "No-Pork Options": "text-rose-600", "Vegetarian-Friendly": "text-lime-600", "Vegan-Friendly": "text-lime-700",
 }
 const MEALS = ["BREAKFAST", "LUNCH", "DINNER"] as const
 const PRICE_OPTIONS = [150, 300, 600]
@@ -87,10 +84,10 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
   return (
     <div className="relative min-h-screen bg-[#fbf7f0]">
       <PageHero
-        image={heroImage}
-        eyebrow="Local Flavors · Good Food · Great Views"
-        title="Dining in Naawan"
-        subtitle="From local favorites to seaside grills — enjoy the unique flavors of Naawan, Misamis Oriental."
+        image={townHallCover() ?? heroImage}
+        eyebrow="Local Flavors · Good Food · Better Moments"
+        title="Dining in"
+        scriptTitle="Naawan"
         tagline={["Good Food", "Good Mood"]}
       >
         <div className="flex flex-col lg:flex-row gap-3 max-w-6xl">
@@ -132,7 +129,7 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
             return (
               <Link key={m} href={href({ meal: on ? undefined : m })} aria-current={on ? "page" : undefined}
                 className={cn(chip, on ? "bg-emerald-800 text-white" : chipOff)}>
-                <c.icon className={cn("h-4 w-4", !on && c.tone)} />{c.label}
+                {c.label}
               </Link>
             )
           })}
@@ -141,7 +138,7 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
             return (
               <Link key={t.id} href={href({ tagId: on ? undefined : t.id })} aria-current={on ? "page" : undefined}
                 className={cn(chip, on ? "bg-emerald-800 text-white" : chipOff)}>
-                <NamedIcon name={t.icon} className={cn("h-4 w-4", !on && (TAG_TONE[t.name] ?? "text-emerald-600"))} />{t.name}
+                {t.name}
               </Link>
             )
           })}

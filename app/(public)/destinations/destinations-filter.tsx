@@ -2,10 +2,9 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { useCallback } from "react"
-import { Search, ArrowRight, Star, Leaf, SlidersHorizontal } from "lucide-react"
+import { Search, ArrowRight, Star, SlidersHorizontal } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FilterSelect } from "@/components/shared/filter-select"
-import { NamedIcon } from "@/components/shared/named-icon"
 import type { SortOption } from "@/lib/services/tourist-spots.service"
 
 interface FilterItem { id: string; name: string; color?: string; icon?: string | null }
@@ -61,7 +60,7 @@ export function DestinationsSearch({ activeMinRating, activeSort = "featured" }:
         <input
           name="search"
           aria-label="Search destinations"
-          placeholder="Search destinations, beaches, waterfalls…"
+          placeholder="Search tourist spots, beaches, waterfalls…"
           defaultValue={searchParams.get("search") ?? ""}
           className="h-12 w-full rounded-full border-0 bg-white pl-12 pr-14 text-sm text-stone-900 shadow-lg placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
         />
@@ -77,7 +76,7 @@ export function DestinationsSearch({ activeMinRating, activeSort = "featured" }:
   )
 }
 
-/** Category chips with their icons, plus Free Entry. */
+/** Text-only category chips, plus Free Entry (Revision Report v3 §2.2). */
 export function CategoryChips({ categories, activeFreeOnly = false }: { categories: FilterItem[]; activeFreeOnly?: boolean }) {
   const { update, searchParams } = useUpdateParams()
   const activeCategoryId = searchParams.get("categoryId")
@@ -94,14 +93,13 @@ export function CategoryChips({ categories, activeFreeOnly = false }: { categori
           <button key={cat.id} type="button" aria-pressed={on} onClick={() => update({ categoryId: on ? undefined : cat.id })}
             className={cn(chip, on ? "text-white" : "bg-white text-stone-800 hover:text-emerald-700")}
             style={on ? { backgroundColor: cat.color } : undefined}>
-            <NamedIcon name={cat.icon} className="h-4 w-4" style={on ? undefined : { color: cat.color }} />
             {cat.name}
           </button>
         )
       })}
       <button type="button" aria-pressed={activeFreeOnly} onClick={() => update({ freeOnly: activeFreeOnly ? undefined : "1" })}
         className={cn(chip, "sm:ml-auto", activeFreeOnly ? "bg-emerald-600 text-white" : "bg-white text-stone-800 hover:text-emerald-700")}>
-        <Leaf className={cn("h-4 w-4", !activeFreeOnly && "text-emerald-600")} />Free Entry
+        Free Entry
       </button>
     </nav>
   )
