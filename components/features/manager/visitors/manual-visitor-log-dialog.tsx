@@ -15,16 +15,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { visitorLogSchema } from "@/lib/validations/visitor-log.schema"
+import { cn } from "@/lib/utils"
+import { visitorLogSchema, VISIT_TYPE_CHOICES, type VisitType } from "@/lib/validations/visitor-log.schema"
 import { createManualLogAction } from "@/app/manager/visitors/actions"
 
 interface ManualVisitorLogDialogProps {
-  spotId: string
+  /** The manager's places; each lists the visit types it offers (Revision Report v3 §10.4). */
+  places: { key: string; name: string; visitTypes: VisitType[] }[]
 }
 
-export function ManualVisitorLogDialog({ spotId }: ManualVisitorLogDialogProps) {
+export function ManualVisitorLogDialog({ places }: ManualVisitorLogDialogProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [placeKey, setPlaceKey] = useState(places[0]?.key ?? "")
+  const place = places.find((p) => p.key === placeKey)
+  const [visitType, setVisitType] = useState<VisitType | null>(null)
+  // Same logic as the QR: one type → used directly, both → must choose
+  const chosenType = place && place.visitTypes.length === 1 ? place.visitTypes[0] : visitType
   const [isPending, startTransition] = useTransition()
   const [serverError, setServerError] = useState<string | null>(null)
 
@@ -41,10 +48,12 @@ export function ManualVisitorLogDialog({ spotId }: ManualVisitorLogDialogProps) 
   function onSubmit(data: unknown) {
     setServerError(null)
     startTransition(async () => {
-      const result = await createManualLogAction(spotId, data)
+      if (!chosenType) { setServerError("Choose Tourist Spot Visit, Accommodation Stay, or Both."); return }
+      const result = await createManualLogAction(placeKey, { ...(data as object), visitType: chosenType })
       if (!result.success) { setServerError(result.error); return }
       setOpen(false)
       reset()
+      setVisitType(null)
       router.refresh()
     })
   }
@@ -75,6 +84,30 @@ export function ManualVisitorLogDialog({ spotId }: ManualVisitorLogDialogProps) 
             className="space-y-3"
             noValidate
           >
+            {places.length > 1 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="manualPlace">Establishment *</Label>
+                <select id="manualPlace" value={placeKey} onChange={(e) => { setPlaceKey(e.target.value); setVisitType(null) }}
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm">
+                  {places.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                </select>
+              </div>
+            )}
+            {place && place.visitTypes.length > 1 && (
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Visit Type *</p>
+                <div role="radiogroup" aria-label="Visit type" className="grid grid-cols-3 gap-2">
+                  {place.visitTypes.map((t) => (
+                    <button key={t} type="button" role="radio" aria-checked={visitType === t} onClick={() => setVisitType(t)}
+                      className={cn("rounded-xl border px-2 py-2 text-xs font-semibold transition-colors",
+                        visitType === t ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-200 bg-white text-stone-700 hover:border-emerald-300")}>
+                      {VISIT_TYPE_CHOICES[t].title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label>Group Leader Name *</Label>
               <Input placeholder="Juan dela Cruz" {...register("visitorName")} />

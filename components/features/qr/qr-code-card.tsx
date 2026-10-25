@@ -16,6 +16,8 @@ interface QRCodeCardProps {
   description: string
   color?: string
   accentBg?: string
+  /** Set for an accommodation-only Visitor Check-In QR (spotId is then the accommodation's id). */
+  accommodation?: boolean
 }
 
 export function QRCodeCard({
@@ -27,6 +29,7 @@ export function QRCodeCard({
   description,
   color = "#059669",
   accentBg = "bg-emerald-50",
+  accommodation = false,
 }: QRCodeCardProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -34,7 +37,7 @@ export function QRCodeCard({
 
   const slugOrId = spotSlug ?? spotId
   const publicUrl = getQRUrl(slugOrId, type)
-  const downloadUrl = `/api/qr/download?spotId=${spotId}&type=${type}`
+  const downloadUrl = `/api/qr/download?${accommodation ? "accommodationId" : "spotId"}=${spotId}&type=${type}`
 
   useEffect(() => {
     let cancelled = false

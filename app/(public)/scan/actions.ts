@@ -2,10 +2,9 @@
 
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
-import { prisma } from "@/lib/db/prisma"
-import { createVisitorLog } from "@/lib/services/visitor-logs.service"
+import { createVisitorLog, resolveCheckInPlace, visitTypesFor } from "@/lib/services/visitor-logs.service"
 import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
-import { visitorLogSchema } from "@/lib/validations/visitor-log.schema"
+import { visitorLogSchema, VISIT_TYPE_LABELS } from "@/lib/validations/visitor-log.schema"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 import { logger } from "@/lib/logger"
 
@@ -14,7 +13,7 @@ type ActionResult<T = void> =
   | { success: false; error: string }
 
 export async function submitVisitorLogAction(
-  spotId: string,
+  slug: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
   // Rate limiting
@@ -22,21 +21,18 @@ export async function submitVisitorLogAction(
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   const rl = rateLimit(`scan:${ip}`, RATE_LIMITS.QR_SUBMISSION)
   if (!rl.allowed) {
-    logger.warn("Rate limit hit for QR scan", { ip, spotId })
+    logger.warn("Rate limit hit for QR scan", { ip, slug })
     return { success: false, error: "Too many check-ins from your location. Please wait a few minutes." }
   }
 
-  // Validate spot ID is a valid cuid (basic protection)
-  if (!spotId || typeof spotId !== "string" || spotId.length > 50) {
-    return { success: false, error: "Invalid destination." }
+  if (!slug || typeof slug !== "string" || slug.length > 120) {
+    return { success: false, error: "Invalid establishment." }
   }
 
-  const spot = await prisma.touristSpot.findUnique({
-    where: { id: spotId },
-    select: { id: true, name: true, status: true, managerId: true },
-  })
-  if (!spot || spot.status !== "PUBLISHED") {
-    return { success: false, error: "This destination is not available." }
+  // The place comes from the QR's slug, never from ids sent by the browser
+  const place = await resolveCheckInPlace(slug)
+  if (!place) {
+    return { success: false, error: "This establishment is not available." }
   }
 
   const parsed = visitorLogSchema.safeParse(formData)
@@ -44,19 +40,29 @@ export async function submitVisitorLogAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
+  // Spot only / accommodation only → that type; both → the visitor's choice (Revision Report v3 §10.2)
+  const types = visitTypesFor(place)
+  const visitType = types.length === 1 ? types[0] : parsed.data.visitType
+  if (!visitType || !types.includes(visitType)) {
+    return { success: false, error: "Choose Tourist Spot Visit, Accommodation Stay, or Both." }
+  }
+
   const log = await createVisitorLog({
-    spotId,
     ...parsed.data,
+    spotId: place.spotId,
+    accommodationId: place.accommodationId,
+    visitType,
     source: "QR",
   })
 
-  await notifyAdminsAndManager(spot.managerId, {
+  await notifyAdminsAndManager(place.managerIds[0] ?? null, {
     title: "New Visitor Check-in",
-    message: `${parsed.data.visitorName ?? "A visitor"} (group of ${parsed.data.groupSize}) checked in at ${spot.name}.`,
+    message: `${parsed.data.visitorName ?? "A visitor"} (group of ${parsed.data.groupSize}) checked in at ${place.name} — ${VISIT_TYPE_LABELS[visitType]}.`,
     type: "SUCCESS",
     link: `/manager/visitors`,
   })
 
   revalidatePath(`/admin/visitors`)
+  revalidatePath(`/manager/visitors`)
   return { success: true, data: { id: log.id } }
 }

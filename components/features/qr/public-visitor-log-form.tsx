@@ -6,26 +6,40 @@ import { useForm } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   Loader2, CheckCircle2, AlertCircle, Users,
-  MapPin, Star, Home,
+  MapPin, Star, Home, Mountain, BedDouble, ArrowRight, ArrowLeft,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
-import { visitorLogSchema } from "@/lib/validations/visitor-log.schema"
+import { cn } from "@/lib/utils"
+import { visitorLogSchema, VISIT_TYPE_CHOICES, VISIT_TYPE_LABELS, type VisitType } from "@/lib/validations/visitor-log.schema"
 import { submitVisitorLogAction } from "@/app/(public)/scan/actions"
 
 interface PublicVisitorLogFormProps {
-  spotId: string
-  spotName?: string
-  spotSlug?: string
+  /** The place's slug from the QR code — the server resolves the place from it. */
+  slug: string
+  placeName: string
+  /** One type → the form opens directly; three → "Where are you checking in?" first (Revision Report v3 §10.2). */
+  visitTypes: VisitType[]
+  /** Leave a Review link after checking in, when the place has one. */
+  reviewHref?: string
 }
 
-export function PublicVisitorLogForm({ spotId, spotName, spotSlug }: PublicVisitorLogFormProps) {
+const CHOICE_ICONS: Record<VisitType, React.ReactNode> = {
+  TOURIST_SPOT: <Mountain className="h-6 w-6" />,
+  ACCOMMODATION: <BedDouble className="h-6 w-6" />,
+  BOTH: <span className="flex"><Mountain className="h-6 w-6" /><BedDouble className="-ml-1 h-6 w-6" /></span>,
+}
+
+export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }: PublicVisitorLogFormProps) {
   const [isPending, startTransition] = useTransition()
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const choose = visitTypes.length > 1
+  const [visitType, setVisitType] = useState<VisitType | null>(choose ? null : visitTypes[0])
+  const [picked, setPicked] = useState(!choose)
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm({
     resolver: zodResolver(visitorLogSchema),
@@ -37,7 +51,7 @@ export function PublicVisitorLogForm({ spotId, spotName, spotSlug }: PublicVisit
   function onSubmit(data: unknown) {
     setError(null)
     startTransition(async () => {
-      const result = await submitVisitorLogAction(spotId, data)
+      const result = await submitVisitorLogAction(slug, { ...(data as object), visitType })
       if (!result.success) {
         setError(result.error)
       } else {
@@ -54,9 +68,10 @@ export function PublicVisitorLogForm({ spotId, spotName, spotSlug }: PublicVisit
           <CheckCircle2 className="h-10 w-10 text-emerald-600" />
         </div>
 
-        <h2 className="text-2xl font-bold text-stone-900 mb-2">Check-in Recorded!</h2>
+        <h2 className="text-2xl font-bold text-stone-900 mb-2">Check-In Successful!</h2>
         <p className="text-stone-500 text-base max-w-sm leading-relaxed mb-2">
-          Your visit to <strong className="text-stone-700">{spotName ?? "this destination"}</strong> has been logged.
+          Your {visitType === "ACCOMMODATION" ? "stay at" : "visit to"} <strong className="text-stone-700">{placeName}</strong> has been recorded
+          {visitType && <> as <strong className="text-stone-700">{VISIT_TYPE_LABELS[visitType]}</strong></>}.
         </p>
         <p className="text-sm text-stone-400 mb-6">
           Thank you for contributing to Naawan&apos;s tourism data. Safe travels!
@@ -64,9 +79,9 @@ export function PublicVisitorLogForm({ spotId, spotName, spotSlug }: PublicVisit
 
         {/* Next actions */}
         <div className="w-full space-y-2 max-w-xs">
-          {spotSlug && (
+          {reviewHref && (
             <Button asChild className="w-full rounded-xl bg-sky-600 hover:bg-sky-700 text-white h-11">
-              <Link href={`/review/${spotSlug}`}>
+              <Link href={reviewHref}>
                 <Star className="mr-2 h-4 w-4" />
                 Leave a Review
               </Link>
@@ -87,11 +102,43 @@ export function PublicVisitorLogForm({ spotId, spotName, spotSlug }: PublicVisit
         </div>
 
         <button
-          onClick={() => setSubmitted(false)}
+          onClick={() => { setSubmitted(false); if (choose) { setPicked(false); setVisitType(null) } }}
           className="mt-6 text-xs text-stone-400 hover:underline"
         >
           Log another group
         </button>
+      </div>
+    )
+  }
+
+  if (!picked) {
+    return (
+      <div className="space-y-4">
+        <div className="text-center">
+          <h2 className="text-lg font-bold text-stone-900">Where are you checking in?</h2>
+          <p className="text-sm text-stone-500">{placeName} is both a tourist spot and an accommodation.</p>
+        </div>
+        <div role="radiogroup" aria-label="Visit type" className="space-y-3">
+          {visitTypes.map((t) => {
+            const on = visitType === t
+            return (
+              <button key={t} type="button" role="radio" aria-checked={on} onClick={() => setVisitType(t)}
+                className={cn("flex w-full items-center gap-3 rounded-2xl border-2 p-4 text-left transition-colors",
+                  on ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-200 bg-white text-stone-800 hover:border-emerald-300")}>
+                <span className={cn("flex h-11 w-14 shrink-0 items-center justify-center rounded-xl", on ? "bg-white/15" : "bg-emerald-50 text-emerald-700")}>{CHOICE_ICONS[t]}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{VISIT_TYPE_CHOICES[t].title}</span>
+                  <span className={cn("block text-xs", on ? "text-white/85" : "text-stone-500")}>{VISIT_TYPE_CHOICES[t].hint}</span>
+                </span>
+                {on && <CheckCircle2 className="h-5 w-5 shrink-0" />}
+              </button>
+            )
+          })}
+        </div>
+        <Button type="button" disabled={!visitType} onClick={() => setPicked(true)}
+          className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-12 text-base font-semibold">
+          Next <ArrowRight className="ml-2 h-5 w-5" />
+        </Button>
       </div>
     )
   }
@@ -102,6 +149,15 @@ export function PublicVisitorLogForm({ spotId, spotName, spotSlug }: PublicVisit
       className="space-y-5"
       noValidate
     >
+      {choose && visitType && (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm">
+          <span className="text-emerald-800">Visit type: <strong>{VISIT_TYPE_LABELS[visitType]}</strong></span>
+          <button type="button" onClick={() => setPicked(false)} className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
+            <ArrowLeft className="h-3.5 w-3.5" />Change
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -195,7 +251,7 @@ export function PublicVisitorLogForm({ spotId, spotName, spotSlug }: PublicVisit
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="visitPurpose">Purpose of Visit</Label>
+        <Label htmlFor="visitPurpose">{visitType === "ACCOMMODATION" ? "Purpose of Stay" : "Purpose of Visit"}</Label>
         <Input
           id="visitPurpose"
           placeholder="Leisure, Family outing, School trip, Research…"

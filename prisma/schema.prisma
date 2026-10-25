@@ -435,8 +435,14 @@ model QRCode {
 
 model VisitorLog {
   id              String      @id @default(cuid())
-  spotId          String
-  spot            TouristSpot @relation(fields: [spotId], references: [id])
+  // A check-in is at a tourist spot, an accommodation, or both when they are the
+  // same physical place (Revision Report v3 §10) — one record either way.
+  spotId          String?
+  spot            TouristSpot? @relation(fields: [spotId], references: [id], onDelete: Restrict)
+  accommodationId String?
+  accommodation   Accommodation? @relation(fields: [accommodationId], references: [id], onDelete: SetNull)
+  // TOURIST_SPOT | ACCOMMODATION | BOTH
+  visitType       String      @default("TOURIST_SPOT")
   userId          String?
   user            User?       @relation(fields: [userId], references: [id])
   qrCodeId        String?
@@ -462,6 +468,8 @@ model VisitorLog {
   visitedAt       DateTime    @default(now())
 
   @@index([spotId])
+  @@index([accommodationId])
+  @@index([visitType])
   @@index([visitedAt(sort: Desc)])
   @@index([source])
 }
@@ -749,6 +757,7 @@ model Accommodation {
   roomTypes     RoomType[]
   images        AccommodationImage[]
   feedbacks     AccommodationFeedback[]
+  visitorLogs   VisitorLog[]
   managerId     String?
   manager       User?                @relation("AccommodationManager", fields: [managerId], references: [id])
   // Same physical place as a tourist spot (e.g. BEAT Naawan Resort is both),

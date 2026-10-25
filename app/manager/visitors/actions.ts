@@ -3,11 +3,11 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireManager } from "@/lib/auth/require-manager"
-import { getManagerSpot, verifySpotOwnership } from "@/lib/auth/ownership"
-import { createVisitorLog } from "@/lib/services/visitor-logs.service"
+import { verifySpotOwnership } from "@/lib/auth/ownership"
+import { createVisitorLog, getManagerCheckInPlaces } from "@/lib/services/visitor-logs.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
-import { visitorLogSchema } from "@/lib/validations/visitor-log.schema"
+import { visitorLogSchema, VISIT_TYPE_LABELS } from "@/lib/validations/visitor-log.schema"
 import { prisma } from "@/lib/db/prisma"
 
 type ActionResult<T = void> =
@@ -15,14 +15,15 @@ type ActionResult<T = void> =
   | { success: false; error: string }
 
 export async function createManualLogAction(
-  spotId: string,
+  placeKey: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const session = await requireManager()
-  const spot = await getManagerSpot(spotId)
+  const managerId = session.user.role === "ADMIN" ? null : session.user.id
+  const place = (await getManagerCheckInPlaces(managerId)).find((p) => p.key === placeKey)
 
-  if (!spot) {
-    return { success: false, error: "You do not manage this tourist spot." }
+  if (!place) {
+    return { success: false, error: "You do not manage this establishment." }
   }
 
   const parsed = visitorLogSchema.safeParse(formData)
@@ -30,9 +31,17 @@ export async function createManualLogAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
+  // Same Visit Type logic as the QR check-in (Revision Report v3 §10.4)
+  const visitType = place.visitTypes.length === 1 ? place.visitTypes[0] : parsed.data.visitType
+  if (!visitType || !place.visitTypes.includes(visitType)) {
+    return { success: false, error: "Choose Tourist Spot Visit, Accommodation Stay, or Both." }
+  }
+
   const log = await createVisitorLog({
-    spotId: spot.id,
     ...parsed.data,
+    spotId: place.spotId,
+    accommodationId: place.accommodationId,
+    visitType,
     source: "MANUAL",
     userId: session.user.id,
   })
@@ -42,12 +51,12 @@ export async function createManualLogAction(
     action: "CREATE",
     entity: "VisitorLog",
     entityId: log.id,
-    newValues: { spotId: spot.id, source: "MANUAL" },
+    newValues: { spotId: log.spotId, accommodationId: log.accommodationId, visitType, source: "MANUAL" },
   })
 
   await notifyAdminsAndManager(null, {
     title: "Manual Visitor Log Added",
-    message: `${parsed.data.visitorName ?? "A visitor"} (group of ${parsed.data.groupSize}) was manually logged at ${spot.name}.`,
+    message: `${parsed.data.visitorName ?? "A visitor"} (group of ${parsed.data.groupSize}) was manually logged at ${place.name} — ${VISIT_TYPE_LABELS[visitType]}.`,
     type: "INFO",
     link: `/admin/visitors`,
   })
@@ -85,11 +94,13 @@ export async function editVisitorLogAction(
 
   const log = await prisma.visitorLog.findUnique({
     where: { id: logId },
-    select: { spotId: true, groupSize: true },
+    select: { spotId: true, accommodationId: true, groupSize: true },
   })
   if (!log) return { success: false, error: "Log not found." }
 
-  const owned = await verifySpotOwnership(log.spotId)
+  const owned = log.spotId
+    ? await verifySpotOwnership(log.spotId)
+    : session.user.role === "ADMIN" || !!(await prisma.accommodation.findFirst({ where: { id: log.accommodationId ?? "", managerId: session.user.id }, select: { id: true } }))
   if (!owned) return { success: false, error: "Unauthorized." }
 
   const diff = parsed.data.groupSize - log.groupSize
@@ -108,7 +119,7 @@ export async function editVisitorLogAction(
         notes: parsed.data.notes,
       },
     }),
-    ...(diff !== 0
+    ...(diff !== 0 && log.spotId
       ? [prisma.touristSpot.update({ where: { id: log.spotId }, data: { visitCount: { increment: diff } } })]
       : []),
   ])

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth/auth"
 import { prisma } from "@/lib/db/prisma"
+import { establishmentName } from "@/lib/services/visitor-logs.service"
 import ExcelJS from "exceljs"
 import { writeAuditLog } from "@/lib/services/audit.service"
 
@@ -49,6 +50,7 @@ export async function GET(_req: NextRequest) {
           residence: true, province: true, country: true,
           visitPurpose: true, source: true, visitedAt: true,
           spot: { select: { name: true } },
+          accommodation: { select: { name: true } },
         },
         orderBy: { visitedAt: "desc" },
         take: 5000,
@@ -67,7 +69,7 @@ export async function GET(_req: NextRequest) {
             l.country ?? "",
             l.visitPurpose ?? "",
             l.source,
-            l.spot.name,
+            establishmentName(l),
             l.visitedAt.toISOString().split("T")[0],
           ].map((v: string | number) => `"${String(v).replace(/"/g, '""')}"`).join(",")
         ),
@@ -135,6 +137,7 @@ export async function GET(_req: NextRequest) {
         residence: true, province: true, country: true,
         visitPurpose: true, source: true, visitedAt: true,
         spot: { select: { name: true } },
+        accommodation: { select: { name: true } },
       },
       orderBy: { visitedAt: "desc" },
       take: 5000,
@@ -169,7 +172,7 @@ export async function GET(_req: NextRequest) {
         country: log.country ?? "",
         visitPurpose: log.visitPurpose ?? "",
         source: log.source,
-        spot: log.spot.name,
+        spot: establishmentName(log),
         date: log.visitedAt.toISOString().split("T")[0],
       })
     }
@@ -224,8 +227,9 @@ export async function GET(_req: NextRequest) {
     const logs = await prisma.visitorLog.findMany({
       where: { ...(spotId ? { spotId } : {}), ...(dateFilter ? { visitedAt: dateFilter } : {}) },
       select: {
-        spotId: true, maleCount: true, femaleCount: true, province: true, country: true, visitedAt: true,
+        spotId: true, accommodationId: true, maleCount: true, femaleCount: true, province: true, country: true, visitedAt: true,
         spot: { select: { name: true } },
+        accommodation: { select: { name: true } },
       },
     })
 
@@ -250,8 +254,9 @@ export async function GET(_req: NextRequest) {
         const isOtherProvince = !isForeign && !!log.province && log.province.trim().toLowerCase() !== "misamis oriental"
         const isThisMunicipality = !isForeign && !log.province
 
-        const row = rowsBySpot.get(log.spotId) ?? {
-          name: log.spot.name,
+        const key = log.spotId ?? log.accommodationId ?? ""
+        const row = rowsBySpot.get(key) ?? {
+          name: establishmentName(log),
           thisMunicipality: emptyBucket(),
           thisProvince: emptyBucket(),
           otherProvince: emptyBucket(),
@@ -260,7 +265,7 @@ export async function GET(_req: NextRequest) {
         const bucket = isForeign ? row.foreign : isThisProvince ? row.thisProvince : isOtherProvince ? row.otherProvince : isThisMunicipality ? row.thisMunicipality : row.thisMunicipality
         bucket.male += log.maleCount
         bucket.female += log.femaleCount
-        rowsBySpot.set(log.spotId, row)
+        rowsBySpot.set(key, row)
       }
 
       const attractionRows = [...rowsBySpot.values()].sort((a, b) => a.name.localeCompare(b.name))
@@ -449,9 +454,10 @@ export async function GET(_req: NextRequest) {
         for (const l of logs) {
           const idx = monthKeys.indexOf(phMonthKey(l.visitedAt))
           if (idx < 0) continue
-          const e = perSpot.get(l.spotId) ?? { name: l.spot.name, counts: months.map(() => 0) }
+          const key = l.spotId ?? l.accommodationId ?? ""
+          const e = perSpot.get(key) ?? { name: establishmentName(l), counts: months.map(() => 0) }
           e.counts[idx] += l.maleCount + l.femaleCount
-          perSpot.set(l.spotId, e)
+          perSpot.set(key, e)
         }
         let r = nextRow + 1
         const colTotals = months.map(() => 0)

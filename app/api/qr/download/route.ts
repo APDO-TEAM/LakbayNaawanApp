@@ -11,33 +11,27 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = req.nextUrl
   const spotId = searchParams.get("spotId")
+  const accommodationId = searchParams.get("accommodationId")
   const type = searchParams.get("type") as QRType | null
 
-  if (!spotId || !type || !["visitor-log", "feedback"].includes(type)) {
+  // Accommodations only have a Visitor Check-In QR here (Revision Report v3 §10.1)
+  if ((!spotId && !accommodationId) || !type || !["visitor-log", "feedback"].includes(type) || (accommodationId && type !== "visitor-log")) {
     return new NextResponse("Invalid parameters", { status: 400 })
   }
 
-  // Verify access: admin can download any, manager only their spot
+  // Verify access: admin can download any, manager only their own
   const role = session.user.role
-  if (role !== "ADMIN") {
-    const spot = await prisma.touristSpot.findFirst({
-      where: { id: spotId, managerId: session.user.id },
-      select: { id: true },
-    })
-    if (!spot) {
-      return new NextResponse("Forbidden", { status: 403 })
-    }
+  const owner = role === "ADMIN" ? {} : { managerId: session.user.id }
+  const place = spotId
+    ? await prisma.touristSpot.findFirst({ where: { id: spotId, ...owner }, select: { slug: true } })
+    : await prisma.accommodation.findFirst({ where: { id: accommodationId!, ...owner }, select: { slug: true } })
+  if (!place) {
+    return new NextResponse(role === "ADMIN" ? "Not found" : "Forbidden", { status: role === "ADMIN" ? 404 : 403 })
   }
 
-  const spot = await prisma.touristSpot.findUnique({
-    where: { id: spotId },
-    select: { name: true, slug: true },
-  })
-
   // Generate QR using slug (cleaner URL in the code)
-  const slugOrId = spot?.slug ?? spotId
-  const buffer = await generateQRBuffer(slugOrId, type)
-  const filename = `lakbay-naawan-${type}-${spot?.slug ?? spotId}.png`
+  const buffer = await generateQRBuffer(place.slug, type)
+  const filename = `lakbay-naawan-${type}-${place.slug}.png`
 
   return new NextResponse(buffer as unknown as BodyInit, {
     headers: {

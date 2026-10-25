@@ -16,6 +16,6 @@ E2E_MULTI_MANAGER_EMAIL=e2e.multi.manager@lakbaynaawan.test E2E_MULTI_MANAGER_PA
 E2E_SPOT_MANAGER_EMAIL=e2e.spot.manager@lakbaynaawan.test E2E_SPOT_MANAGER_PASSWORD=E2eSpotPass1 \
 E2E_STAY_MANAGER_EMAIL=e2e.stay.manager@lakbaynaawan.test E2E_STAY_MANAGER_PASSWORD=E2eStayPass1 \
 E2E_FIXTURES=$PWD/$SUP/fixtures EVIDENCE_DIR=${1:-${TMPDIR:-/tmp}/naawan-evidence} caffeinate -dimsu npx playwright test --reporter=line 2>&1 | grep -E "^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)|^\s+\[chromium\]|^\s+[0-9]+\) "
-for f in cleanup12 cleanup48 cleanup52 cleanupReviews cleanupActivities cleanupEventAds; do run_ts $f; done
+for f in cleanup12 cleanup48 cleanup52 cleanupReviews cleanupActivities cleanupEventAds cleanupVisitors; do run_ts $f; done
 for f in fixture43 fixture20 fixture24; do run_ts $f; done
 ls test-results 2>/dev/null && grep -h -A8 "Error details" test-results/*/error-context.md 2>/dev/null | head -12

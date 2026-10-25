@@ -95,7 +95,7 @@ export default async function ManagerDashboardPage() {
 
   const [analytics, { logs: recentLogs }, { feedback: recentFeedback }, demographics, peakHours, peakDays] = await Promise.all([
     getManagerSpotAnalytics(spot.id),
-    getVisitorLogs({ spotId: spot.id, page: 1, pageSize: 5 }),
+    getVisitorLogs({ establishment: `spot:${spot.id}`, page: 1, pageSize: 5 }),
     getFeedback({ spotId: spot.id, page: 1, pageSize: 5 }),
     getDemographicSummary(undefined, undefined, spot.id),
     getPeakHourData(spot.id),

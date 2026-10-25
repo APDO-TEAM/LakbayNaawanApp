@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 // ─── Date helpers ─────────────────────────────────────────────────────────────
@@ -189,10 +190,11 @@ export async function getFeedbackSummary(dateFrom?: Date, dateTo?: Date, spotId?
 
 // ─── Demographic summary ──────────────────────────────────────────────────────
 
-export async function getDemographicSummary(dateFrom?: Date, dateTo?: Date, spotId?: string) {
-  const where = {
+/** `filter` is a spot id, or a Visitor Records where-clause (establishment / visit type / source…). */
+export async function getDemographicSummary(dateFrom?: Date, dateTo?: Date, filter?: string | Prisma.VisitorLogWhereInput) {
+  const where: Prisma.VisitorLogWhereInput = {
     ...(dateFrom && dateTo ? { visitedAt: { gte: dateFrom, lte: dateTo } } : undefined),
-    ...(spotId ? { spotId } : undefined),
+    ...(typeof filter === "string" ? { spotId: filter } : filter),
   }
 
   const [bySource, genderResult, residenceData] = await Promise.all([

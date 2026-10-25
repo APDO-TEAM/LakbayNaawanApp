@@ -27,7 +27,7 @@ import {
   getPeakDayData,
   getMonthlyActivity,
 } from "@/lib/services/reports.service"
-import { getVisitorLogs } from "@/lib/services/visitor-logs.service"
+import { getVisitorLogs, establishmentName } from "@/lib/services/visitor-logs.service"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { MetricCard, trendFrom } from "@/components/features/analytics/metric-card"
 import { VisitorTrendChart } from "@/components/features/analytics/visitor-trend-chart"
@@ -316,7 +316,7 @@ export default async function AdminDashboardPage() {
                       <p className="text-sm font-medium text-stone-900 truncate">
                         {log.visitorName ?? "Anonymous"} · {log.groupSize} person{log.groupSize !== 1 ? "s" : ""}
                       </p>
-                      <p className="text-xs text-stone-500 truncate">{log.spot.name}</p>
+                      <p className="text-xs text-stone-500 truncate">{establishmentName(log)}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1">
                       <Badge variant="outline" className={`text-[10px] rounded-full ${SOURCE_COLORS[log.source] ?? ""}`}>

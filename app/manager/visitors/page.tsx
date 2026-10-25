@@ -1,12 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Users, Store } from "lucide-react"
-import { getManagerSpot } from "@/lib/auth/ownership"
-import { getVisitorLogs } from "@/lib/services/visitor-logs.service"
+import { requireManager } from "@/lib/auth/require-manager"
+import { getVisitorLogs, getManagerCheckInPlaces, getCheckInEstablishmentOptions, getVisitTypeCounts, visitorLogWhere, establishmentName } from "@/lib/services/visitor-logs.service"
+import { VisitorRecordsToolbar, VisitTypeBadge } from "@/components/features/visitors/visitor-records-toolbar"
+import { formatNumber } from "@/lib/utils/format"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -24,11 +25,11 @@ type VisitorLog = Awaited<ReturnType<typeof getVisitorLogs>>["logs"][number]
 
 export const metadata: Metadata = {
   title: "Visitor Records",
-  description: "View visitor logs for your assigned tourist spot.",
+  description: "Visitor check-ins for your tourist spots and accommodations.",
 }
 
 interface PageProps {
-  searchParams: Promise<{ search?: string; source?: string; page?: string; spotId?: string }>
+  searchParams: Promise<{ search?: string; source?: string; page?: string; establishment?: string; visitType?: string; spotId?: string }>
 }
 
 const SOURCE_COLORS: Record<string, string> = {
@@ -39,28 +40,31 @@ const SOURCE_COLORS: Record<string, string> = {
 export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
   const params = await searchParams
   const page = Number(params.page ?? "1")
-  const spot = await getManagerSpot(params.spotId)
+  const session = await requireManager()
+  const managerId = session.user.role === "ADMIN" ? null : session.user.id
+  const places = await getManagerCheckInPlaces(managerId)
 
-  if (!spot) {
+  if (places.length === 0) {
     return (
       <div>
         <PageHeader title="Visitor Records" />
         <EmptyState
           icon={Store}
-          title="No spot assigned"
-          description="You need an assigned tourist spot to view visitor records."
+          title="No tourist spot or accommodation yet"
+          description="Visitor Check-In is for tourist spots and accommodations. Dining places don't need it."
         />
       </div>
     )
   }
 
-  const { logs, total, totalPages } = await getVisitorLogs({
-    spotId: spot.id,
-    search: params.search,
-    source: params.source && params.source !== "ALL" ? params.source : undefined,
-    page,
-    pageSize: 20,
-  })
+  const establishment = params.establishment ?? (params.spotId ? `spot:${params.spotId}` : undefined)
+  const filters = { managerId: managerId ?? undefined, establishment, visitType: params.visitType, search: params.search, source: params.source }
+  const [{ logs, total, totalPages }, byType, establishments] = await Promise.all([
+    getVisitorLogs({ ...filters, page, pageSize: 20 }),
+    getVisitTypeCounts(visitorLogWhere(filters)),
+    getCheckInEstablishmentOptions(managerId ?? undefined),
+  ])
+  const scope = establishment ? establishments.find((e) => e.value === establishment)?.label : places.length === 1 ? places[0].name : "your establishments"
 
   function buildUrl(overrides: Record<string, string | undefined>) {
     const p = new URLSearchParams()
@@ -73,40 +77,26 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
     <div>
       <PageHeader
         title="Visitor Records"
-        description={`${total} log${total !== 1 ? "s" : ""} for ${spot.name}`}
+        description={`${total} log${total !== 1 ? "s" : ""} for ${scope}`}
       >
-        <ManualVisitorLogDialog spotId={spot.id} />
+        <ManualVisitorLogDialog places={places.map(({ key, name, visitTypes }) => ({ key, name, visitTypes }))} />
       </PageHeader>
 
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
-        <form className="flex-1 max-w-sm" action="/manager/visitors" method="GET">
-          {params.source && <input type="hidden" name="source" value={params.source} />}
-          <Input
-            name="search"
-            placeholder="Search by name or residence…"
-            defaultValue={params.search ?? ""}
-          />
-        </form>
-        <div className="flex gap-2">
-          {[
-            { label: "All", value: "" },
-            { label: "QR", value: "QR" },
-            { label: "Manual", value: "MANUAL" },
-          ].map(({ label, value }: { label: string; value: string }) => (
-            <Link
-              key={label}
-              href={buildUrl({ source: value || undefined, page: "1" })}
-              className={`px-3 py-1.5 rounded-xl text-sm font-medium border transition-colors ${
-                (params.source ?? "") === value
-                  ? "bg-stone-900 text-white border-stone-900"
-                  : "bg-white text-stone-600 border-stone-200 hover:border-stone-400"
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
-        </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        {[
+          { label: "Total Visitor Logs", value: total },
+          { label: "Tourist Spot Visitors", value: byType.TOURIST_SPOT },
+          { label: "Accommodation Visitors", value: byType.ACCOMMODATION },
+          { label: "Both Services", value: byType.BOTH },
+        ].map(({ label, value }) => (
+          <div key={label} className="bg-white rounded-2xl border border-stone-200 p-4 text-center">
+            <p className="text-xl font-bold text-stone-900">{formatNumber(value)}</p>
+            <p className="text-xs text-stone-500 mt-0.5">{label}</p>
+          </div>
+        ))}
       </div>
+
+      <VisitorRecordsToolbar basePath="/manager/visitors" params={{ ...params, establishment }} establishments={establishments} />
 
       <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
         {logs.length === 0 ? (
@@ -122,6 +112,8 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead>Group Leader</TableHead>
                 <TableHead className="hidden sm:table-cell">Size</TableHead>
+                <TableHead className="hidden md:table-cell">Establishment</TableHead>
+                <TableHead>Visit Type</TableHead>
                 <TableHead className="hidden md:table-cell">Residence</TableHead>
                 <TableHead className="hidden lg:table-cell">Purpose</TableHead>
                 <TableHead>Source</TableHead>
@@ -143,6 +135,8 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
                   <TableCell className="hidden sm:table-cell text-sm font-semibold text-stone-900">
                     {log.groupSize}
                   </TableCell>
+                  <TableCell className="hidden md:table-cell text-sm text-stone-600">{establishmentName(log)}</TableCell>
+                  <TableCell><VisitTypeBadge type={log.visitType} /></TableCell>
                   <TableCell className="hidden md:table-cell text-sm text-stone-600">
                     {[log.residence, log.province].filter(Boolean).join(", ") || "—"}
                   </TableCell>
