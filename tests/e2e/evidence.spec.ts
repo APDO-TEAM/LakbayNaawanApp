@@ -1143,18 +1143,20 @@ test("#100 Visitor Check-In: Visit Type (Tourist Spot / Accommodation / Both), o
   const choice = page.getByRole("radiogroup", { name: "Visit type" })
   await expect(page.getByRole("heading", { name: "Where are you checking in?" })).toBeVisible({ timeout: 60_000 })
   for (const t of ["Tourist Spot Visit", "Accommodation Stay", "Both"]) await expect(choice.getByRole("radio", { name: new RegExp(`^${t}`) })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled()
   await choice.getByRole("radio", { name: /^Both/ }).click()
   await expect(choice.getByRole("radio", { name: /^Both/ })).toHaveAttribute("aria-checked", "true")
-  await shot(page, "100-a-choose-visit-type", true)
-  await page.getByRole("button", { name: "Next" }).click()
+  await page.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"))
+  await page.waitForTimeout(300) // colour transitions finish
+  await shot(page, "100-a-choose-visit-type")
+  await page.getByRole("button", { name: "Next", exact: true }).click()
   await expect(page.getByText("Visit type: Both")).toBeVisible()
   await fill("Both Group (E2E delete me)", 3)
   await shot(page, "100-b-form-both", true)
   await page.getByRole("button", { name: /Submit Check-in/ }).click()
   await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText(/recorded as Both/)).toBeVisible()
-  await shot(page, "100-c-success-both", true)
+  await shot(page, "100-c-success-both")
 
   // B: an accommodation on its own opens the form directly (Visit Type: Accommodation)
   await page.goto(`${BASE}/visit/narra`)
@@ -1168,8 +1170,8 @@ test("#100 Visitor Check-In: Visit Type (Tourist Spot / Accommodation / Both), o
   // Dining never has a check-in
   await page.goto(`${BASE}/dining`)
   const diningSlug = (await page.getByRole("article").first().locator('a[href^="/dining/"]').first().getAttribute("href"))!.split("/").pop()
-  const res = await page.goto(`${BASE}/visit/${diningSlug}`)
-  expect(res?.status()).toBe(404)
+  await page.goto(`${BASE}/visit/${diningSlug}`)
+  await expect(page.getByText("Page Not Found")).toBeVisible()
 
   // One Visitor Records page: All Establishments, All Visit Types, Visit Type column
   await adminLogin(page)

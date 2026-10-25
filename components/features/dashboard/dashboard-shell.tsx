@@ -128,15 +128,16 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
         ...(hasAccommodation ? [{ href: "/manager/accommodations", label: "Accommodations", icon: Hotel, exact: true }] : []),
       ],
     },
+    ...(hasSpot ? [{ href: "/manager/activities", label: "Activities Offered", icon: Sparkles }] : []),
+    // Visitor Check-In covers tourist spots and accommodations, never dining (Revision Report v3 §10.1)
+    ...(hasSpot || hasAccommodation ? [{ href: "/manager/visitors", label: "Visitors", icon: Users }] : []),
     ...(hasSpot
       ? [
-          { href: "/manager/activities", label: "Activities Offered", icon: Sparkles },
-          { href: "/manager/visitors", label: "Visitors", icon: Users },
           { href: "/manager/feedback", label: "Feedback", icon: Star },
           { href: "/manager/reports", label: "Reports", icon: FileBarChart },
-          { href: "/manager/qr-codes", label: "QR Codes", icon: QrCode },
         ]
       : []),
+    ...(hasSpot || hasAccommodation ? [{ href: "/manager/qr-codes", label: "QR Codes", icon: QrCode }] : []),
     ...(hasDining ? [{ href: "/manager/dining/feedback", label: "Dining Reviews", icon: MessageSquare }] : []),
     ...(hasAccommodation ? [{ href: "/manager/accommodations/feedback", label: "Accommodation Reviews", icon: MessageSquare }] : []),
     { href: "/manager/notifications", label: "Notifications", icon: Bell },
