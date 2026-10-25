@@ -12,6 +12,7 @@ import {
   setCoverImageAction,
   addSpotImageUrlAction,
 } from "@/app/admin/(protected)/destinations/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface SpotImage {
   id: string
@@ -28,6 +29,7 @@ interface SpotImageManagerProps {
 export function SpotImageManager({ spotId, images: initialImages }: SpotImageManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const [urlInput, setUrlInput] = useState("")
   const [showUrlInput, setShowUrlInput] = useState(false)
@@ -74,7 +76,8 @@ export function SpotImageManager({ spotId, images: initialImages }: SpotImageMan
     })
   }
 
-  function handleDelete(imageId: string, imageUrl: string) {
+  async function handleDelete(imageId: string, imageUrl: string) {
+    if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
       await deleteSpotImageAction(spotId, imageId, imageUrl)
       router.refresh()

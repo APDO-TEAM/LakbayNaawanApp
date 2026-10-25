@@ -25,6 +25,7 @@ import {
   createTransportRouteAction,
   updateTransportRouteAction,
 } from "@/app/admin/(protected)/transport-routes/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface TransportRouteFormProps {
   mode: "create" | "edit"
@@ -43,7 +44,7 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
     register,
     handleSubmit,
     control,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<TransportRouteInput>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(transportRouteSchema) as any,
@@ -53,6 +54,13 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
       ...defaultValues,
     },
   })
+
+  const confirm = useConfirm()
+  // Leaving with unsaved changes asks first (Revision Report v3 §1.2)
+  async function cancelEdit(to: string) {
+    if (isDirty && !(await confirm({ title: "Discard your changes?", description: "You have unsaved changes on this form. They will be lost.", confirmLabel: "Discard Changes", cancelLabel: "Keep Editing", tone: "danger" }))) return
+    router.push(to)
+  }
 
   function onSubmit(data: TransportRouteInput) {
     setSuccessMsg(null)
@@ -193,7 +201,7 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
           type="button"
           variant="outline"
           className="rounded-xl"
-          onClick={() => router.push("/admin/transport-routes")}
+          onClick={() => cancelEdit("/admin/transport-routes")}
           disabled={isPending}
         >
           Cancel

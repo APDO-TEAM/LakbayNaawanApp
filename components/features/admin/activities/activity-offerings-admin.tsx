@@ -8,6 +8,7 @@ import { Eye, EyeOff, Trash2, MapPin, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { setOfferingActiveAction, removeOfferingAction } from "@/app/admin/(protected)/activities/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 export interface AdminOffering {
   id: string
@@ -21,6 +22,7 @@ export interface AdminOffering {
 export function ActivityOfferingsAdmin({ activityId, offerings }: { activityId: string; offerings: AdminOffering[] }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const run = (fn: () => Promise<unknown>) => startTransition(async () => { await fn(); router.refresh() })
 
   return (
@@ -51,7 +53,7 @@ export function ActivityOfferingsAdmin({ activityId, offerings }: { activityId: 
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : o.isActive ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </Button>
               <Button size="icon" variant="ghost" className="h-8 w-8 text-red-600 hover:bg-red-50" disabled={isPending} aria-label={`Remove from ${o.spot.name}`}
-                onClick={() => { if (confirm(`Remove this activity from ${o.spot.name}?`)) run(() => removeOfferingAction(activityId, o.id)) }}>
+                onClick={async () => { if (await confirm({ title: `Remove this activity from ${o.spot.name}?`, confirmLabel: "Remove", tone: "danger" })) run(() => removeOfferingAction(activityId, o.id)) }}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             </li>

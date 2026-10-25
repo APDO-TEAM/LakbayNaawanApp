@@ -37,6 +37,7 @@ import {
   uploadEventAdImageAction,
 } from "@/app/admin/(protected)/events-ads/actions"
 import { formatDate } from "@/lib/utils/format"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface Ad {
   id: string
@@ -69,6 +70,7 @@ function isCurrentlyLive(ad: Ad) {
 export function ActivityAdManager({ ads, activities }: ActivityAdManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editAd, setEditAd] = useState<Ad | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
@@ -166,8 +168,8 @@ export function ActivityAdManager({ ads, activities }: ActivityAdManagerProps) {
     })
   }
 
-  function handleDelete(ad: Ad) {
-    if (!confirm(`Delete advertisement "${ad.title}"?`)) return
+  async function handleDelete(ad: Ad) {
+    if (!(await confirm({ title: `Delete "${ad.title}"?`, description: "The event ad and its image are removed.", confirmLabel: "Delete Event Ad", tone: "danger" }))) return
     startTransition(async () => {
       await deleteActivityAdvertisementAction(ad.id)
       router.refresh()

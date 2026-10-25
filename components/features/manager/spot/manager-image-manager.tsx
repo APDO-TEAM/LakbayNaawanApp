@@ -10,6 +10,7 @@ import {
   managerDeleteImageAction,
   managerSetCoverAction,
 } from "@/app/manager/spot/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ManagerImageManagerProps {
   spotId: string
@@ -22,6 +23,7 @@ export function ManagerImageManager({
 }: ManagerImageManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -38,7 +40,8 @@ export function ManagerImageManager({
     })
   }
 
-  function handleDelete(imageId: string, imageUrl: string) {
+  async function handleDelete(imageId: string, imageUrl: string) {
+    if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
       await managerDeleteImageAction(imageId, imageUrl, spotId)
       router.refresh()

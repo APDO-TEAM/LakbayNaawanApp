@@ -28,6 +28,7 @@ import { THEMES, DISPLAYED_THEME_VALUES } from "@/lib/constants/itinerary-themes
 import { slugify } from "@/lib/utils/format"
 import { createSpotAction, updateSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { CategoryListItem } from "@/lib/services/categories.service"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 const FIELD_LABELS: Record<string, string> = {
   name: "Name",
@@ -77,7 +78,7 @@ export function TouristSpotForm({
     watch,
     setValue,
     control,
-    formState: { errors, isValid },
+    formState: { errors, isValid, isDirty },
   } = useForm({
     // Edit mode must validate against the partial schema — create-only
     // fields like newManagerEmail aren't shown/editable here, so requiring
@@ -95,6 +96,13 @@ export function TouristSpotForm({
       ...defaultValues,
     },
   })
+
+  const confirm = useConfirm()
+  // Leaving with unsaved changes asks first (Revision Report v3 §1.2)
+  async function cancelEdit(to: string) {
+    if (isDirty && !(await confirm({ title: "Discard your changes?", description: "You have unsaved changes on this form. They will be lost.", confirmLabel: "Discard Changes", cancelLabel: "Keep Editing", tone: "danger" }))) return
+    router.push(to)
+  }
 
   const nameValue = watch("name")
   const selectedAmenityIds = watch("amenityIds") ?? []
@@ -205,7 +213,7 @@ export function TouristSpotForm({
             size="sm"
             variant="outline"
             className="rounded-lg"
-            onClick={() => router.push("/admin/destinations")}
+            onClick={() => cancelEdit("/admin/destinations")}
           >
             Continue to Tourist Spots
           </Button>
@@ -836,7 +844,7 @@ export function TouristSpotForm({
           type="button"
           variant="outline"
           className="rounded-xl"
-          onClick={() => router.push("/admin/destinations")}
+          onClick={() => cancelEdit("/admin/destinations")}
           disabled={isPending}
         >
           Cancel

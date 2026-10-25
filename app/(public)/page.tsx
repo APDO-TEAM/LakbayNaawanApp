@@ -208,10 +208,13 @@ export default async function HomePage() {
               <Link
                 key={href}
                 href={href}
-                className="flex flex-col items-center gap-1.5 text-white hover:text-emerald-300 transition-colors"
+                className="group flex flex-col items-center gap-2 text-white transition-colors"
               >
-                <Icon className="h-6 w-6" />
-                <span className="text-sm sm:text-base font-medium">{label}</span>
+                {/* Slightly more visible quick links (Revision Report v3 §2.1) */}
+                <span className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-white/90 text-emerald-700 shadow-lg ring-1 ring-white/60 transition group-hover:bg-white group-hover:scale-105">
+                  <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
+                </span>
+                <span className="text-sm sm:text-base font-semibold [text-shadow:0_1px_6px_rgba(0,0,0,.55)] group-hover:underline underline-offset-4 decoration-2">{label}</span>
               </Link>
             ))}
           </div>
@@ -239,13 +242,13 @@ export default async function HomePage() {
         </div>
 
         {/* Statistics — one floating card over the hero's bottom edge (Revision Report v2 §9.5) */}
-        <section aria-label="Naawan in numbers" className="relative -mt-16 sm:-mt-20 px-4 sm:px-6 lg:px-8">
+        {/* Below the hero with its own spacing — no overlap (Revision Report v3 §2.1) */}
+        <section aria-label="Naawan in numbers" className="relative pt-10 sm:pt-12 px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-5xl rounded-[2rem] border border-white bg-[#fbfcf8]/95 px-4 py-6 sm:py-7 shadow-xl backdrop-blur-sm">
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:divide-x sm:divide-stone-200/70">
-              {STATS.map(({ value, label, icon: Icon }) => (
+              {STATS.map(({ value, label }) => (
                 <div key={label} className="flex flex-col items-center text-center">
-                  <Icon className="h-7 w-7 text-emerald-600" strokeWidth={1.8} />
-                  <dd className="mt-1.5 text-3xl sm:text-4xl font-bold text-emerald-700">{value}</dd>
+                  <dd className="text-3xl sm:text-4xl font-bold text-emerald-700">{value}</dd>
                   <dt className="mt-0.5 text-sm text-stone-600 font-medium">{label}</dt>
                 </div>
               ))}

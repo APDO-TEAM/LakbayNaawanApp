@@ -11,6 +11,7 @@ import {
   ChevronRight, Briefcase, Mountain, Clock,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -92,6 +93,7 @@ export function GeneratedItineraryView({
   onEditDetails,
 }: GeneratedItineraryViewProps) {
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [itinerary, setItinerary] = useState<GeneratedItinerary>({ ...initialItinerary, status: "DRAFT" })
   const [isRecalculating, startRecalculate] = useTransition()
   const [recalcError, setRecalcError] = useState<string | null>(null)
@@ -186,7 +188,9 @@ export function GeneratedItineraryView({
     })
   }
 
-  function handleRemoveStop(spotId: string) {
+  async function handleRemoveStop(spotId: string) {
+    const name = stops.find((st) => st.spot.id === spotId)?.spot.name ?? "this destination"
+    if (!(await confirm({ title: `Remove ${name}?`, description: "Times and costs are recalculated without it.", confirmLabel: "Remove Destination", tone: "danger" }))) return
     recalculate({ arrangement: currentArrangement().filter((s) => s.spotId !== spotId) })
   }
 
@@ -261,7 +265,9 @@ export function GeneratedItineraryView({
     })
   }
 
-  function handleChangeAccommodation(afterDayNumber: number, accommodationId: string) {
+  async function handleChangeAccommodation(afterDayNumber: number, accommodationId: string) {
+    const next = itinerary.accommodationOptions.find((a) => a.id === accommodationId)?.name ?? "the selected accommodation"
+    if (!(await confirm({ title: `Replace the accommodation for night ${afterDayNumber}?`, description: `${next} will be used instead, and the total cost is recalculated.`, confirmLabel: "Replace Accommodation" }))) return
     recalculate({
       accommodationSelections: [
         ...currentAccommodationSelections().filter((a) => a.afterDayNumber !== afterDayNumber),

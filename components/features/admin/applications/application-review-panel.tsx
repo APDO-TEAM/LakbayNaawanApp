@@ -9,6 +9,7 @@ import {
   AlertCircle, Mail, RefreshCw,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import {
@@ -37,6 +38,7 @@ interface ApplicationReviewPanelProps {
 export function ApplicationReviewPanel({ id, status, businessPermitKey, managerCredentialsEmailSent }: ApplicationReviewPanelProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -54,7 +56,13 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
     })
   }
 
-  function handleApprove() {
+  async function handleApprove() {
+    const ok = await confirm({
+      title: "Approve this application?",
+      description: "The establishment is created and activated, and the applicant is notified.",
+      confirmLabel: "Approve Application",
+    })
+    if (!ok) return
     setError(null)
     startTransition(async () => {
       const result = await approveApplicationAction(id)
@@ -183,13 +191,12 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
           )}
           <div className="flex gap-2">
             <Button
-              variant="outline"
-              className="flex-1 rounded-xl border-red-300 text-red-700 hover:bg-red-50"
+              className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white"
               onClick={() => setRejectOpen(true)}
               disabled={isPending}
             >
               <XCircle className="mr-2 h-4 w-4" />
-              Reject
+              Reject Application
             </Button>
             <Button
               className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -197,7 +204,7 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
               disabled={isPending}
             >
               {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-              Approve
+              Approve Application
             </Button>
           </div>
         </div>

@@ -10,6 +10,7 @@ import {
   managerDeleteAccommodationImageAction,
   managerSetAccommodationCoverImageAction,
 } from "@/app/manager/accommodations/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ManagerAccommodationImageManagerProps {
   accommodationId: string
@@ -19,6 +20,7 @@ interface ManagerAccommodationImageManagerProps {
 export function ManagerAccommodationImageManager({ accommodationId, images: initialImages }: ManagerAccommodationImageManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -35,7 +37,8 @@ export function ManagerAccommodationImageManager({ accommodationId, images: init
     })
   }
 
-  function handleDelete(imageId: string, imageUrl: string) {
+  async function handleDelete(imageId: string, imageUrl: string) {
+    if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
       await managerDeleteAccommodationImageAction(imageId, imageUrl, accommodationId)
       router.refresh()

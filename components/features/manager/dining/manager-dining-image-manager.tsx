@@ -10,6 +10,7 @@ import {
   managerDeleteDiningImageAction,
   managerSetDiningCoverImageAction,
 } from "@/app/manager/dining/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 type DiningImageType = "GENERAL" | "MENU"
 
@@ -21,6 +22,7 @@ interface ManagerDiningImageManagerProps {
 export function ManagerDiningImageManager({ diningId, images: initialImages }: ManagerDiningImageManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const [activeType, setActiveType] = useState<DiningImageType>("GENERAL")
   const inputRef = useRef<HTMLInputElement>(null)
@@ -40,7 +42,8 @@ export function ManagerDiningImageManager({ diningId, images: initialImages }: M
     })
   }
 
-  function handleDelete(imageId: string, imageUrl: string) {
+  async function handleDelete(imageId: string, imageUrl: string) {
+    if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
       await managerDeleteDiningImageAction(imageId, imageUrl, diningId)
       router.refresh()

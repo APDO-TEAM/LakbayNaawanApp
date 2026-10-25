@@ -10,6 +10,7 @@ import {
   deleteActivityImageAction,
   setActivityCoverImageAction,
 } from "@/app/admin/(protected)/activities/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ActivityImageManagerProps {
   activityId: string
@@ -20,6 +21,7 @@ interface ActivityImageManagerProps {
 export function ActivityImageManager({ activityId, images: initialImages, coverImage }: ActivityImageManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const [uploadingCount, setUploadingCount] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -46,7 +48,8 @@ export function ActivityImageManager({ activityId, images: initialImages, coverI
     })
   }
 
-  function handleDelete(imageId: string, imageUrl: string) {
+  async function handleDelete(imageId: string, imageUrl: string) {
+    if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
       await deleteActivityImageAction(activityId, imageId, imageUrl)
       router.refresh()

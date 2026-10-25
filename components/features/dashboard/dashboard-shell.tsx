@@ -114,18 +114,19 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
   const hasDining = flags?.hasDining ?? false
   const hasAccommodation = flags?.hasAccommodation ?? false
 
-  // Revision Report v2 §3: the establishment types are nested under
-  // My Establishments; each type's Manage page highlights its sub-item.
+  // Revision Report v2 §3 / v3 §6.1: the manager's establishment types are nested
+  // under My Establishments and open the type's management page.
   return [
     { href: "/manager", label: "Dashboard", icon: LayoutDashboard, exact: true },
     {
       group: "My Establishments",
       href: "/manager/establishments",
       icon: Building2,
+      // Only the types this manager has, each opening its management page directly (Revision Report v3 §6.1)
       items: [
-        { href: "/manager/establishments/tourist-spots", label: "Tourist Spots", icon: MapPin, exact: true, alsoActive: ["/manager/spot"] },
-        { href: "/manager/establishments/dining", label: "Dining Establishments", icon: UtensilsCrossed, exact: true, alsoActive: ["/manager/dining"] },
-        { href: "/manager/establishments/accommodations", label: "Accommodations", icon: Hotel, exact: true, alsoActive: ["/manager/accommodations"] },
+        ...(hasSpot ? [{ href: "/manager/spot", label: "Tourist Spots", icon: MapPin }] : []),
+        ...(hasDining ? [{ href: "/manager/dining", label: "Dining Establishments", icon: UtensilsCrossed, exact: true }] : []),
+        ...(hasAccommodation ? [{ href: "/manager/accommodations", label: "Accommodations", icon: Hotel, exact: true }] : []),
       ],
     },
     ...(hasSpot

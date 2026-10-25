@@ -12,6 +12,7 @@ import {
   deleteTravelGuideStepAction,
   reorderTravelGuideStepsAction,
 } from "@/app/admin/(protected)/travel-guides/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface Step {
   id: string
@@ -68,6 +69,7 @@ const TRANSPORT_TYPES = ["Plane", "Bus", "Van", "Ferry / Boat", "Jeepney", "Taxi
 export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGuideStepManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [steps, setSteps] = useState<DraftStep[]>(
     [...initialSteps].sort((a, b) => a.order - b.order).map(toDraft)
   )
@@ -118,12 +120,13 @@ export function TravelGuideStepManager({ travelGuideId, initialSteps }: TravelGu
     }
   }
 
-  function removeStep(idx: number) {
+  async function removeStep(idx: number) {
     const step = steps[idx]
     if (!step.id) {
       setSteps((prev) => prev.filter((_, i) => i !== idx))
       return
     }
+    if (!(await confirm({ title: "Delete this step?", description: "The step is removed from the travel guide.", confirmLabel: "Delete Step", tone: "danger" }))) return
     startTransition(async () => {
       await deleteTravelGuideStepAction(step.id!, travelGuideId)
       setSteps((prev) => prev.filter((_, i) => i !== idx))

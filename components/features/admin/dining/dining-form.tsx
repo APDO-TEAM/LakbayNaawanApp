@@ -36,6 +36,7 @@ import {
   uploadDiningImageAction,
   setDiningCoverImageAction,
 } from "@/app/admin/(protected)/dining/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface DiningFormProps {
   mode: "create" | "edit"
@@ -71,7 +72,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
     watch,
     setValue,
     control,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<DiningInput>({
     // Edit mode must validate against the partial schema — create-only
     // fields like newManagerEmail aren't shown/editable here, so requiring
@@ -87,6 +88,13 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
       ...defaultValues,
     },
   })
+
+  const confirm = useConfirm()
+  // Leaving with unsaved changes asks first (Revision Report v3 §1.2)
+  async function cancelEdit(to: string) {
+    if (isDirty && !(await confirm({ title: "Discard your changes?", description: "You have unsaved changes on this form. They will be lost.", confirmLabel: "Discard Changes", cancelLabel: "Keep Editing", tone: "danger" }))) return
+    router.push(to)
+  }
 
   const nameValue = watch("name")
   const shortDescValue = watch("shortDesc")
@@ -188,7 +196,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
             size="sm"
             variant="outline"
             className="rounded-lg"
-            onClick={() => router.push("/admin/dining")}
+            onClick={() => cancelEdit("/admin/dining")}
           >
             Continue to Dining
           </Button>
@@ -702,7 +710,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
           type="button"
           variant="outline"
           className="rounded-xl"
-          onClick={() => router.push("/admin/dining")}
+          onClick={() => cancelEdit("/admin/dining")}
           disabled={isPending}
         >
           Cancel

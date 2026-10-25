@@ -7,9 +7,10 @@ import { useForm, Controller, type Resolver } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   Loader2, AlertCircle, CheckCircle2, Upload, FileText,
-  MapPin, UtensilsCrossed, Hotel, X,
+  MapPin, UtensilsCrossed, Hotel, X, Info,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -172,6 +173,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   const [permitApplicationId, setPermitApplicationId] = useState(verifiedPermits[0]?.applicationId ?? "")
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [isUploading, setIsUploading] = useState(false)
   const [permitFileName, setPermitFileName] = useState<string | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -267,7 +269,13 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
     setPermitFileName(null)
   }
 
-  function onSubmit(data: EstablishmentApplicationFormValues) {
+  async function onSubmit(data: EstablishmentApplicationFormValues) {
+    const ok = await confirm({
+      title: "Submit this application?",
+      description: "The Naawan Tourism Office will review it. You can't edit it after submitting.",
+      confirmLabel: "Submit Application",
+    })
+    if (!ok) return
     setSubmitError(null)
     startTransition(async () => {
       // The server-side schema is a discriminated union keyed on
@@ -287,6 +295,43 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   }
 
   const err = (field: keyof EstablishmentApplicationFormValues) => errors[field]?.message as string | undefined
+
+  const permitUploadZone = (
+    permitFileName ? (
+      <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <FileText className="h-5 w-5 text-emerald-600 shrink-0" />
+          <span className="text-sm font-medium text-emerald-800 truncate">{permitFileName}</span>
+        </div>
+        <button type="button" onClick={clearPermit} className="shrink-0 text-emerald-700 hover:text-emerald-900">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    ) : (
+      <label
+        htmlFor="permitInput"
+        className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 hover:border-emerald-400 transition-colors cursor-pointer py-8"
+      >
+        {isUploading ? (
+          <Loader2 className="h-6 w-6 animate-spin text-stone-400" />
+        ) : (
+          <Upload className="h-6 w-6 text-stone-400" />
+        )}
+        <span className="text-sm font-medium text-stone-600">
+          {isUploading ? "Uploading…" : "Click to upload your business permit"}
+        </span>
+        <span className="text-xs text-stone-400">PDF, JPG, or PNG — max 10MB</span>
+        <input
+          id="permitInput"
+          type="file"
+          accept="application/pdf,image/jpeg,image/png"
+          className="hidden"
+          disabled={isUploading}
+          onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null)}
+        />
+      </label>
+    )
+  )
 
   if (submitted) {
     return (
@@ -770,84 +815,61 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
         required
         description="Upload a copy of your valid business permit (PDF, JPG, or PNG). This document is only accessible to authorized Tourism Office personnel and is required before your application can be reviewed."
       >
-        {hasVerifiedPermits && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {[
-              { value: true, title: "Use Existing Business Permit", sub: "Select from your verified business permit(s)" },
-              { value: false, title: "Upload Different Business Permit", sub: "If this establishment has its own permit" },
-            ].map((opt) => (
-              <button
-                key={String(opt.value)}
-                type="button"
-                onClick={() => {
-                  setUseExistingPermit(opt.value)
-                  // The server substitutes the verified permit's key; this just satisfies the form check.
-                  setValue("businessPermitKey", opt.value ? "existing-permit" : "", { shouldValidate: false })
-                  if (opt.value) setPermitFileName(null)
-                }}
-                className={cn(
-                  "rounded-xl border-2 px-4 py-3 text-left transition-colors",
-                  useExistingPermit === opt.value ? "border-emerald-500 bg-emerald-50" : "border-stone-200 hover:border-emerald-200"
-                )}
-              >
-                <p className="text-sm font-semibold text-stone-900">{opt.title}</p>
-                <p className="text-xs text-stone-500">{opt.sub}</p>
-              </button>
-            ))}
-          </div>
-        )}
-
         {uploadError && (
           <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{uploadError}</p>
         )}
 
-        {hasVerifiedPermits && useExistingPermit ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="verifiedPermit">Verified business permit</Label>
-            <select
-              id="verifiedPermit"
-              value={permitApplicationId}
-              onChange={(e) => setPermitApplicationId(e.target.value)}
-              className="w-full h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm"
-            >
-              {verifiedPermits.map((p) => <option key={p.applicationId} value={p.applicationId}>{p.label}</option>)}
-            </select>
-            <p className="text-xs text-stone-500">{verifiedPermits.find((p) => p.applicationId === permitApplicationId)?.detail}</p>
-            <p className="text-xs text-stone-500">The Tourism Office will still review this establishment (Pending Approval) before it&apos;s added to your account.</p>
-          </div>
-        ) : permitFileName ? (
-          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <FileText className="h-5 w-5 text-emerald-600 shrink-0" />
-              <span className="text-sm font-medium text-emerald-800 truncate">{permitFileName}</span>
+        {hasVerifiedPermits ? (
+          // Existing manager: use a verified permit OR upload a different one (Revision Report v3 §7.1)
+          <div className="space-y-3" role="radiogroup" aria-label="Business permit option">
+            <div className={cn("rounded-2xl border-2 transition-colors", useExistingPermit ? "border-emerald-500 bg-emerald-50/40" : "border-stone-200")}>
+              <label className="flex cursor-pointer items-start gap-3 p-4">
+                <input type="radio" name="permitOption" checked={useExistingPermit} className="mt-1 h-4 w-4 accent-emerald-600"
+                  onChange={() => { setUseExistingPermit(true); setValue("businessPermitKey", "existing-permit", { shouldValidate: false }); setPermitFileName(null) }} />
+                <FileText className="h-7 w-7 shrink-0 text-stone-700" />
+                <span>
+                  <span className="block text-sm font-semibold text-stone-900">Use Existing Business Permit</span>
+                  <span className="block text-xs text-stone-500">Select from your already verified business permit(s).</span>
+                </span>
+              </label>
+              {useExistingPermit && (
+                <div className="space-y-2 px-4 pb-4 sm:pl-[4.25rem]">
+                  <Label htmlFor="verifiedPermit">Select Business Permit <span className="text-red-500">*</span></Label>
+                  <select id="verifiedPermit" value={permitApplicationId} onChange={(e) => setPermitApplicationId(e.target.value)}
+                    className="w-full h-11 rounded-xl border border-stone-200 bg-white px-3 text-sm">
+                    {verifiedPermits.map((p) => <option key={p.applicationId} value={p.applicationId}>{p.label}</option>)}
+                  </select>
+                  <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    This permit was verified and approved by the Tourism Office.
+                    <span className="text-emerald-700/80">{verifiedPermits.find((p) => p.applicationId === permitApplicationId)?.detail}</span>
+                  </p>
+                </div>
+              )}
             </div>
-            <button type="button" onClick={clearPermit} className="shrink-0 text-emerald-700 hover:text-emerald-900">
-              <X className="h-4 w-4" />
-            </button>
+            <div className={cn("rounded-2xl border-2 transition-colors", !useExistingPermit ? "border-emerald-500 bg-emerald-50/40" : "border-stone-200")}>
+              <label className="flex cursor-pointer items-start gap-3 p-4">
+                <input type="radio" name="permitOption" checked={!useExistingPermit} className="mt-1 h-4 w-4 accent-emerald-600"
+                  onChange={() => { setUseExistingPermit(false); setValue("businessPermitKey", "", { shouldValidate: false }) }} />
+                <Upload className="h-7 w-7 shrink-0 text-stone-700" />
+                <span>
+                  <span className="block text-sm font-semibold text-stone-900">Upload Different Business Permit</span>
+                  <span className="block text-xs text-stone-500">Upload a new business permit if this establishment is not covered by your existing permit.</span>
+                </span>
+              </label>
+              {!useExistingPermit && <div className="px-4 pb-4">{permitUploadZone}</div>}
+            </div>
+            <p className="text-xs text-stone-500">The Tourism Office still reviews this establishment (Pending Approval) before it&apos;s added to your account.</p>
           </div>
         ) : (
-          <label
-            htmlFor="permitInput"
-            className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-200 hover:border-emerald-400 transition-colors cursor-pointer py-8"
-          >
-            {isUploading ? (
-              <Loader2 className="h-6 w-6 animate-spin text-stone-400" />
-            ) : (
-              <Upload className="h-6 w-6 text-stone-400" />
-            )}
-            <span className="text-sm font-medium text-stone-600">
-              {isUploading ? "Uploading…" : "Click to upload your business permit"}
-            </span>
-            <span className="text-xs text-stone-400">PDF, JPG, or PNG — max 10MB</span>
-            <input
-              id="permitInput"
-              type="file"
-              accept="application/pdf,image/jpeg,image/png"
-              className="hidden"
-              disabled={isUploading}
-              onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null)}
-            />
-          </label>
+          // New applicant (public Register): upload only
+          <>
+            {permitUploadZone}
+            <p className="flex items-start gap-2 rounded-xl bg-sky-50 px-4 py-3 text-xs text-sky-900">
+              <Info className="h-4 w-4 shrink-0 text-sky-600" />
+              Your business permit will be reviewed by the Tourism Office. You will be notified once your application is approved or rejected.
+            </p>
+          </>
         )}
         {errors.businessPermitKey && !businessPermitKey && (
           <p className="text-xs text-red-600">{errors.businessPermitKey.message as string}</p>

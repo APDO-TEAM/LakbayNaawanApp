@@ -10,6 +10,7 @@ import { bedsLabel } from "@/lib/utils/rooms"
 import { cn } from "@/lib/utils"
 import { managerDeleteRoomTypeAction } from "@/app/manager/accommodations/actions"
 import { RoomEditDialog, type RoomRecord } from "./room-edit-dialog"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 const PAGE_SIZES = [5, 10, 20]
 
@@ -17,6 +18,7 @@ const PAGE_SIZES = [5, 10, 20]
 export function ManagerRoomsPanel({ accommodationId, rooms }: { accommodationId: string; rooms: RoomRecord[] }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState<RoomRecord | "new" | null>(null)
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0])
   const [page, setPage] = useState(1)
@@ -71,7 +73,7 @@ export function ManagerRoomsPanel({ accommodationId, rooms }: { accommodationId:
                       <div className="flex justify-end gap-1.5">
                         <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}><Pencil className="mr-1 h-3.5 w-3.5" />Edit</Button>
                         <Button size="sm" variant="outline" className="rounded-lg border-red-200 text-red-600 hover:bg-red-50" disabled={isPending} aria-label={`Delete ${r.name}`}
-                          onClick={() => { if (confirm(`Delete ${r.name}?`)) startTransition(async () => { await managerDeleteRoomTypeAction(r.id, accommodationId); router.refresh() }) }}>
+                          onClick={async () => { if (await confirm({ title: `Delete ${r.name}?`, description: "The room is removed from your accommodation and the public page.", confirmLabel: "Delete Room", tone: "danger" })) startTransition(async () => { await managerDeleteRoomTypeAction(r.id, accommodationId); router.refresh() }) }}>
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>

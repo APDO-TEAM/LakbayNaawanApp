@@ -19,6 +19,7 @@ import {
   updateActivityListingAction,
   uploadActivityCoverAction,
 } from "@/app/admin/(protected)/activities/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ActivityListingFormProps {
   mode: "create" | "edit"
@@ -38,11 +39,18 @@ export function ActivityListingForm({ mode, activityId, defaultValues }: Activit
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
+  const { register, handleSubmit, watch, setValue, formState: { errors, isDirty } } = useForm({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(mode === "create" ? activityListingSchema : activityListingSchema.partial()) as any,
     defaultValues: { isActive: true, icon: "other", ...defaultValues },
   })
+
+  const confirm = useConfirm()
+  // Leaving with unsaved changes asks first (Revision Report v3 §1.2)
+  async function cancelEdit(to: string) {
+    if (isDirty && !(await confirm({ title: "Discard your changes?", description: "You have unsaved changes on this form. They will be lost.", confirmLabel: "Discard Changes", cancelLabel: "Keep Editing", tone: "danger" }))) return
+    router.push(to)
+  }
   const icon = watch("icon")
   const coverImage = watch("coverImage")
 
@@ -157,7 +165,7 @@ export function ActivityListingForm({ mode, activityId, defaultValues }: Activit
       </div>
 
       <div className="flex items-center justify-between gap-4 pt-2">
-        <Button type="button" variant="outline" className="rounded-xl" onClick={() => router.push("/admin/activities")} disabled={isPending}>
+        <Button type="button" variant="outline" className="rounded-xl" onClick={() => cancelEdit("/admin/activities")} disabled={isPending}>
           Cancel
         </Button>
         <Button type="submit" disabled={isPending || uploading} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white min-w-[140px]">

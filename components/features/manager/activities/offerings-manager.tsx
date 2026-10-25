@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { ActivityIcon } from "@/components/shared/activity-icon"
 import { removeOfferingAction } from "@/app/manager/activities/actions"
 import { OfferingDialog, type OfficialActivity, type OfferingDetailsValues } from "./offering-dialog"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 export interface ManagerOffering extends OfferingDetailsValues {
   id: string
@@ -23,6 +24,7 @@ export function OfferingsManager({ spotId, spotName, offerings, official }: {
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [dialog, setDialog] = useState<{ mode: "add" } | { mode: "edit"; offering: ManagerOffering } | null>(null)
   const offered = new Set(offerings.map((o) => o.activity.id))
   const available = official.filter((a) => !offered.has(a.id))
@@ -64,7 +66,7 @@ export function OfferingsManager({ spotId, spotName, offerings, official }: {
                       <Pencil className="mr-1.5 h-3.5 w-3.5" />Edit
                     </Button>
                     <Button size="sm" variant="outline" className="rounded-xl text-red-600 hover:bg-red-50" disabled={isPending} aria-label={`Remove ${o.activity.name}`}
-                      onClick={() => { if (confirm(`Remove ${o.activity.name} from ${spotName}?`)) startTransition(async () => { await removeOfferingAction(o.id); router.refresh() }) }}>
+                      onClick={async () => { if (await confirm({ title: `Remove ${o.activity.name} from ${spotName}?`, description: "It will no longer be listed as offered here.", confirmLabel: "Remove", tone: "danger" })) startTransition(async () => { await removeOfferingAction(o.id); router.refresh() }) }}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>

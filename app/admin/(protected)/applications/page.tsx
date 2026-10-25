@@ -103,7 +103,7 @@ export default async function AdminApplicationsPage({ searchParams }: Applicatio
                 <TableHead className="text-stone-600 hidden lg:table-cell">Applicant</TableHead>
                 <TableHead className="text-stone-600 hidden lg:table-cell">Date</TableHead>
                 <TableHead className="text-stone-600">Status</TableHead>
-                <TableHead className="text-stone-600 w-10" />
+                <TableHead className="text-stone-600 text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -131,11 +131,16 @@ export default async function AdminApplicationsPage({ searchParams }: Applicatio
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                      <Link href={`/admin/applications/${app.id}`}>
-                        <Eye className="h-3.5 w-3.5" />
-                      </Link>
-                    </Button>
+                    {/* Pending: an obvious primary action; decided: a quiet View (Revision Report v3 §7.2) */}
+                    {app.status === "PENDING" || app.status === "UNDER_REVIEW" ? (
+                      <Button size="sm" className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700" asChild>
+                        <Link href={`/admin/applications/${app.id}`}>Review Application</Link>
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="h-8 rounded-lg px-2 text-xs text-stone-600" asChild>
+                        <Link href={`/admin/applications/${app.id}`}><Eye className="mr-1 h-3.5 w-3.5" />View</Link>
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

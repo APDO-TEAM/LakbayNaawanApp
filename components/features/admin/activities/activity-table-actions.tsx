@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { updateActivityListingAction, deleteActivityListingAction } from "@/app/admin/(protected)/activities/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ActivityTableActionsProps {
   id: string
@@ -31,9 +32,11 @@ interface ActivityTableActionsProps {
 export function ActivityTableActions({ id, name, slug, isActive }: ActivityTableActionsProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  function handleToggleActive() {
+  async function handleToggleActive() {
+    if (isActive && !(await confirm({ title: "Deactivate this activity?", description: "It will no longer be listed publicly or offered to destinations.", confirmLabel: "Deactivate", tone: "danger" }))) return
     startTransition(async () => {
       await updateActivityListingAction(id, { isActive: !isActive })
       router.refresh()

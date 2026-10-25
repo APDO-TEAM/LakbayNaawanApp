@@ -40,6 +40,7 @@ import {
   setAccommodationCoverImageAction,
   createRoomTypeAction,
 } from "@/app/admin/(protected)/accommodations/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 const MAX_EXTRA_PHOTOS = 10
 
@@ -101,7 +102,7 @@ export function AccommodationForm({
     watch,
     setValue,
     control,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(mode === "create" ? accommodationSchema : accommodationBaseSchema.partial()) as any,
@@ -113,6 +114,13 @@ export function AccommodationForm({
       ...defaultValues,
     },
   })
+
+  const confirm = useConfirm()
+  // Leaving with unsaved changes asks first (Revision Report v3 §1.2)
+  async function cancelEdit(to: string) {
+    if (isDirty && !(await confirm({ title: "Discard your changes?", description: "You have unsaved changes on this form. They will be lost.", confirmLabel: "Discard Changes", cancelLabel: "Keep Editing", tone: "danger" }))) return
+    router.push(to)
+  }
 
   const nameValue = watch("name")
   const shortDescValue = watch("shortDesc")
@@ -224,7 +232,7 @@ export function AccommodationForm({
             size="sm"
             variant="outline"
             className="rounded-lg"
-            onClick={() => router.push("/admin/accommodations")}
+            onClick={() => cancelEdit("/admin/accommodations")}
           >
             Continue to Accommodations
           </Button>
@@ -615,7 +623,7 @@ export function AccommodationForm({
           type="button"
           variant="outline"
           className="rounded-xl"
-          onClick={() => router.push("/admin/accommodations")}
+          onClick={() => cancelEdit("/admin/accommodations")}
           disabled={isPending}
         >
           Cancel

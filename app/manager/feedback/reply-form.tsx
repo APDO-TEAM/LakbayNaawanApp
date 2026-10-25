@@ -5,6 +5,7 @@ import { MessageSquareReply, Loader2, X, Check, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { setManagerReplyAction } from "./actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ReplyFormProps {
   feedbackId: string
@@ -15,6 +16,7 @@ export function ReplyForm({ feedbackId, currentReply }: ReplyFormProps) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState(currentReply ?? "")
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
 
   function handleSave() {
     startTransition(async () => {
@@ -23,7 +25,8 @@ export function ReplyForm({ feedbackId, currentReply }: ReplyFormProps) {
     })
   }
 
-  function handleRemove() {
+  async function handleRemove() {
+    if (!(await confirm({ title: "Delete your reply?", description: "Your public reply to this review will be removed.", confirmLabel: "Delete Reply", tone: "danger" }))) return
     startTransition(async () => {
       await setManagerReplyAction(feedbackId, null)
       setText("")

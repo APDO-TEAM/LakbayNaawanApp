@@ -53,6 +53,15 @@ async function fillRestAndGenerate(page: Page, theme: RegExp = /Complete Tourism
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
 }
 
+/** Confirms the shared confirmation panel (Revision Report v3 §1.2). */
+async function confirmPanel(page: Page, confirmLabel: string) {
+  const panel = page.getByRole("dialog")
+  await expect(panel.getByRole("button", { name: confirmLabel })).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Cancel" })).toBeVisible()
+  await panel.getByRole("button", { name: confirmLabel }).click()
+  await expect(panel).toBeHidden({ timeout: 20_000 })
+}
+
 // Logs in once per run and reuses the session cookies: the app allows only
 // 5 login attempts per IP per 15 minutes, successful ones included.
 let adminCookies: Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>> | null = null
@@ -443,6 +452,11 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await page.locator("#photoInput").setInputFiles([`${fx}/photo-1.jpg`, `${fx}/photo-2.png`])
   await expect(page.locator('img[alt^="Photo "]')).toHaveCount(2, { timeout: 30_000 })
   await expect(page.getByText("Cover", { exact: true })).toBeVisible()
+  // #97: a first-time applicant only uploads — no "Use Existing" option
+  await expect(page.getByText("Use Existing Business Permit")).toHaveCount(0)
+  await expect(page.getByText(/Your business permit will be reviewed by the Tourism Office/)).toBeVisible()
+  await page.getByRole("region", { name: "Business Permit" }).scrollIntoViewIfNeeded()
+  await shot(page, "97-a-new-applicant-upload-only")
   await page.locator("#permitInput").setInputFiles(`${fx}/permit.pdf`)
   await expect(page.getByText("permit.pdf")).toBeVisible({ timeout: 30_000 })
   // Rooms listed on the application (v2 §6.2) become the listing's rooms on approval
@@ -454,6 +468,7 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await shot(page, "12-a-register-photos-and-permit")
 
   await page.getByRole("button", { name: "Submit Application" }).click()
+  await confirmPanel(page, "Submit Application")
   await expect(page.getByRole("heading", { name: "Application Submitted" })).toBeVisible({ timeout: 30_000 })
 
   await adminLogin(page)
@@ -464,7 +479,8 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await page.getByRole("heading", { name: "Photos" }).scrollIntoViewIfNeeded()
   await shot(page, "12-b-admin-review-photos")
 
-  await page.getByRole("button", { name: "Approve" }).click()
+  await page.getByRole("button", { name: "Approve Application" }).click()
+  await confirmPanel(page, "Approve Application")
   await expect(page.getByText("Application Approved")).toBeVisible({ timeout: 30_000 })
 
   await page.goto(`${BASE}/accommodations`)
@@ -492,7 +508,9 @@ test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, cho
   await nav.getByRole("link", { name: "My Establishments" }).click()
   await expect(page.getByRole("heading", { name: "My Establishments", level: 1 })).toBeVisible({ timeout: 60_000 })
   // Nested sidebar sub-items, no counts beside categories
-  for (const t of ["Tourist Spots", "Dining Establishments", "Accommodations"]) await expect(nav.getByRole("link", { name: t, exact: true })).toBeVisible()
+  // #95: the sidebar lists only the types this manager has (an accommodation), no counts
+  await expect(nav.getByRole("link", { name: "Accommodations", exact: true })).toBeVisible()
+  for (const t of ["Tourist Spots", "Dining Establishments"]) await expect(nav.getByRole("link", { name: t, exact: true })).toHaveCount(0)
   await expect(page.getByText(/\(\d+\)/)).toHaveCount(0)
   // Approved (hidden) listing with Manage; rejected application with reason + View Application only
   const acc = page.getByRole("region", { name: "Accommodations" })
@@ -505,13 +523,16 @@ test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, cho
   await expect(spots.getByRole("link", { name: "Manage" })).toHaveCount(0)
   await shot(page, "43-a-my-establishments", true)
 
-  // Sub-item filters to one type
+  // #95: the sub-item opens the management page directly — no repeated listing, no Add Establishment there
   await nav.getByRole("link", { name: "Accommodations", exact: true }).click()
-  await expect(page).toHaveURL(/\/manager\/establishments\/accommodations$/, { timeout: 60_000 })
-  await expect(page.getByRole("heading", { name: "Accommodations", level: 1 })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("region", { name: "Tourist Spots" })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/manager\/accommodations$/, { timeout: 60_000 })
+  await expect(page.getByRole("tab", { name: /Overview/ })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("button", { name: /Add Establishment/ })).toHaveCount(0)
   await expect(nav.getByRole("link", { name: "Accommodations", exact: true })).toHaveAttribute("aria-current", "page")
   await shot(page, "43-b-filtered-accommodations")
+  await page.goto(`${BASE}/manager/establishments/accommodations`) // old link redirects
+  await expect(page).toHaveURL(/\/manager\/accommodations$/, { timeout: 60_000 })
+  await page.goto(`${BASE}/manager/establishments`)
 
   // + Add Establishment ▾ → Dining → form preselected, choose from verified permits
   await page.getByRole("button", { name: /Add Establishment/ }).click()
@@ -526,6 +547,12 @@ test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, cho
   await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
   await page.locator("#photoInput").setInputFiles(`${process.env.E2E_FIXTURES}/photo-1.jpg`)
   await expect(page.locator('img[alt="Photo 1"]')).toBeVisible({ timeout: 30_000 })
+  // #97: an existing manager can use a verified permit or upload a different one
+  const permitOptions = page.getByRole("radiogroup", { name: "Business permit option" })
+  await expect(permitOptions.getByRole("radio")).toHaveCount(2)
+  await expect(permitOptions.getByText("Use Existing Business Permit")).toBeVisible()
+  await expect(permitOptions.getByText("Upload Different Business Permit")).toBeVisible()
+  await expect(permitOptions.getByText(/verified and approved by the Tourism Office/)).toBeVisible()
   const permitSelect = page.locator("#verifiedPermit")
   await expect(permitSelect.locator("option")).toHaveCount(2)
   const secondPermit = await permitSelect.locator("option", { hasText: "Second Permit Cafe" }).getAttribute("value")
@@ -533,6 +560,7 @@ test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, cho
   await page.getByRole("region", { name: "Business Permit" }).scrollIntoViewIfNeeded()
   await shot(page, "43-d-choose-verified-permit")
   await page.getByRole("button", { name: "Submit Application" }).click()
+  await confirmPanel(page, "Submit Application")
   await expect(page.getByRole("heading", { name: "Submitted for Approval" })).toBeVisible({ timeout: 30_000 })
   await page.getByRole("button", { name: "Back to My Establishments" }).click()
   const dining = page.getByRole("region", { name: "Dining Establishments" })
@@ -595,7 +623,9 @@ test("#14 dining reviews only through the establishment's QR code", async ({ pag
   // Moderation, then it shows publicly
   await page.goto(`${BASE}/admin/dining-feedback`)
   const row = page.getByRole("row", { name: new RegExp("E2E delete me") }).first()
-  await row.getByRole("button", { name: "Approve" }).click()
+  await row.getByRole("button", { name: "Approve Review" }).click()
+  await confirmPanel(page, "Approve Review")
+  await expect(row.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: 20_000 })
   await expect(row.getByRole("button", { name: "Hide" })).toBeVisible()
   const slug = reviewUrl && (await page.request.get(reviewUrl.replace(/^https?:\/\/[^/]+/, BASE)).then((r) => r.text())).match(/href="\/dining\/([^"]+)"/)![1]
   await page.goto(`${BASE}/dining/${slug}#reviews`)
@@ -704,8 +734,8 @@ test("#20 manager Activities Offered: pick official activity, own photo, edit, r
   await shot(page, "46-edit-activity-offered")
   await edit.getByRole("button", { name: "Cancel" }).click()
 
-  page.once("dialog", (d) => d.accept())
   await picnic.getByRole("button", { name: "Remove Picnic" }).click()
+  await confirmPanel(page, "Remove")
   await expect(page.getByRole("heading", { name: "Picnic" })).toHaveCount(0, { timeout: 60_000 })
 
   // The admin sees it under Swimming → Offered At
@@ -976,8 +1006,9 @@ test("#102 Events Ads: renamed, direct image upload with preview, replace/remove
   await expect(card.getByRole("img", { name: "E2E Fiesta (delete me)" })).toBeVisible()
   await shot(page, "102-b-events-ads-list")
 
-  page.once("dialog", (d) => d.accept())
   await card.getByRole("button").last().click()
+  await shot(page, "88-a-delete-confirmation-panel")
+  await confirmPanel(page, "Delete Event Ad")
   await expect(page.getByText("E2E Fiesta (delete me)")).toHaveCount(0, { timeout: 30_000 })
 })
 
@@ -1006,6 +1037,43 @@ test("#94 Naawan map boundary includes Linangkayan", async ({ page }) => {
   await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
   await page.waitForTimeout(800)
   await shot(page, "94-a-linangkayan-pinned")
+})
+
+test("#89 Home: stats without icons, visible quick links, spacing below the hero", async ({ page }) => {
+  await page.goto(`${BASE}/`)
+  const stats = page.getByRole("region", { name: "Naawan in numbers" })
+  for (const l of ["Destinations", "Total Visitors", "Itineraries Made", "Avg. Rating"]) await expect(stats.getByText(l, { exact: true })).toBeVisible()
+  await expect(stats.locator("svg")).toHaveCount(0)
+  for (const l of ["Destinations", "Dining", "Stays", "Itinerary"]) await expect(page.locator("main section").first().getByRole("link", { name: l, exact: true }).locator("svg")).toHaveCount(1)
+  await shot(page, "89-a-home-hero")
+  await stats.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await page.waitForTimeout(400)
+  await shot(page, "89-b-home-stats")
+})
+
+test("#88 confirmation panel: Cancel changes nothing; unsaved form changes ask before leaving", async ({ page }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/activities`)
+  const row = page.getByRole("row", { name: /Swimming/ }).first()
+  await row.getByRole("button", { name: "Actions" }).click()
+  await page.getByRole("menuitem", { name: /Deactivate/ }).click()
+  const panel = page.getByRole("dialog")
+  await expect(panel.getByText("Deactivate this activity?")).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "88-b-deactivate-confirmation")
+  await panel.getByRole("button", { name: "Cancel" }).click()
+  await expect(panel).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole("row", { name: /Swimming/ }).first().getByText("Active", { exact: true })).toBeVisible() // unchanged
+
+  await page.goto(`${BASE}/admin/transport-routes/new`)
+  await page.locator("main input[type=number]").first().fill("99")
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("dialog").getByText("Discard your changes?")).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "88-c-discard-changes")
+  await page.getByRole("dialog").getByRole("button", { name: "Keep Editing" }).click()
+  await expect(page).toHaveURL(/\/admin\/transport-routes\/new$/)
 })
 
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {
@@ -1259,6 +1327,7 @@ test("#52 admin is notified of a new application (bell, Applications badge, New)
   await page.locator("#permitInput").setInputFiles(`${fx}/permit.pdf`)
   await expect(page.getByText("permit.pdf")).toBeVisible({ timeout: 30_000 })
   await page.getByRole("button", { name: "Submit Application" }).click()
+  await confirmPanel(page, "Submit Application")
   await expect(page.getByRole("heading", { name: "Application Submitted" })).toBeVisible({ timeout: 30_000 })
 
   await adminLogin(page)
@@ -1332,8 +1401,9 @@ test("#44 accommodation reviews only through the accommodation's QR code", async
 
   await page.goto(`${BASE}/admin/accommodation-feedback`)
   const row = page.getByRole("row", { name: /E2E delete me/ }).first()
-  await row.getByRole("button", { name: /Approve/ }).click()
-  await expect(row.getByText("Approved")).toBeVisible({ timeout: 20_000 })
+  await row.getByRole("button", { name: "Approve Review" }).click()
+  await confirmPanel(page, "Approve Review")
+  await expect(row.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: 20_000 })
   await page.goto(`${BASE}/accommodations/beat-naawan-resort`)
   await expect(page.getByText(comment)).toBeVisible()
   await page.getByText(comment).scrollIntoViewIfNeeded()

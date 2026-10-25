@@ -10,6 +10,7 @@ import {
   updateRoomTypeAction,
   deleteRoomTypeAction,
 } from "@/app/admin/(protected)/accommodations/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface RoomType {
   id: string
@@ -48,6 +49,7 @@ function toDraft(rt: RoomType): DraftRow {
 export function RoomTypeManager({ accommodationId, initialRoomTypes }: RoomTypeManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [rows, setRows] = useState<DraftRow[]>(initialRoomTypes.map(toDraft))
   const [error, setError] = useState<string | null>(null)
   const [savingIdx, setSavingIdx] = useState<number | null>(null)
@@ -56,12 +58,13 @@ export function RoomTypeManager({ accommodationId, initialRoomTypes }: RoomTypeM
     setRows((prev) => [...prev, { name: "", description: "", capacity: "2", pricePerNight: "", isAvailable: true }])
   }
 
-  function removeRow(idx: number) {
+  async function removeRow(idx: number) {
     const row = rows[idx]
     if (!row.id) {
       setRows((prev) => prev.filter((_, i) => i !== idx))
       return
     }
+    if (!(await confirm({ title: "Delete this room?", description: "The room and its rate are removed from the accommodation.", confirmLabel: "Delete Room", tone: "danger" }))) return
     startTransition(async () => {
       await deleteRoomTypeAction(row.id!, accommodationId)
       setRows((prev) => prev.filter((_, i) => i !== idx))
