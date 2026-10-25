@@ -69,6 +69,12 @@ async function adminLogin(page: Page) {
   adminCookies = await page.context().cookies()
 }
 
+// The Itinerary page opens on "Automated or Create Your Own" (Revision Report v3 §4.1)
+async function openAutomated(page: Page) {
+  await page.goto(`${BASE}/itinerary`)
+  await page.getByRole("button", { name: /Generate My Itinerary/ }).click()
+}
+
 test.describe.configure({ mode: "serial", timeout: 180_000 })
 
 // React 19 streams Suspense content into hidden <div hidden id="S:…"> nodes and
@@ -84,7 +90,7 @@ test.beforeEach(({ page }) => {
 })
 
 test("#93 Naawan-only planning: no outside-city travel guide, Naawan starting points", async ({ page }) => {
-  await page.goto(`${BASE}/itinerary`)
+  await openAutomated(page)
   const section = page.locator("div.rounded-2xl", { hasText: "Where will your journey begin?" }).first()
   await section.scrollIntoViewIfNeeded()
   await expect(page.getByText(/Coming from Outside Naawan|Major City/)).toHaveCount(0)
@@ -97,7 +103,7 @@ test("#93 Naawan-only planning: no outside-city travel guide, Naawan starting po
 })
 
 test("#2 + #93 timeline, draft/finalize, Naawan Travel Guide with per-day routes", async ({ page }) => {
-  await page.goto(`${BASE}/itinerary`)
+  await openAutomated(page)
   await pickDateAndDays(page, 2)
   await fillRestAndGenerate(page)
 
@@ -140,7 +146,7 @@ test("#2 + #93 timeline, draft/finalize, Naawan Travel Guide with per-day routes
 })
 
 test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, confirm finalize", async ({ page }) => {
-  await page.goto(`${BASE}/itinerary`)
+  await openAutomated(page)
   await pickDateAndDays(page, 2)
   await fillRestAndGenerate(page, /Nature & Waterfalls/i)
 
@@ -220,7 +226,7 @@ test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, conf
 })
 
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
-  await page.goto(`${BASE}/itinerary`)
+  await openAutomated(page)
   await pickDateAndDays(page, 1)
   await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
   await page.fill("#budget", "5000")
@@ -912,11 +918,114 @@ test("#55 Dining page: hero search with price/barangay, meal and cuisine chips, 
   await shot(page, "55-c-mobile")
 })
 
+test("#92 Itinerary: choose Automated or Create Your Own; build your own plan, arrange days, draft, finalize", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  const choice = page.getByRole("region", { name: "Choose how to plan" })
+  await expect(choice.getByRole("heading", { name: "How would you like to plan your Naawan trip?" })).toBeVisible({ timeout: 60_000 })
+  await expect(choice.getByRole("article", { name: "Automated Itinerary" }).getByRole("button", { name: /Generate My Itinerary/ })).toBeVisible()
+  await expect(choice.getByRole("article", { name: "Create Your Own Itinerary" }).getByRole("button", { name: /Create My Itinerary/ })).toBeVisible()
+  await imagesLoaded(page)
+  await choice.scrollIntoViewIfNeeded()
+  await shot(page, "92-a-two-choices")
+
+  // Step 1: same trip details form, Naawan-only
+  await choice.getByRole("button", { name: /Create My Itinerary/ }).click()
+  await expect(page.getByRole("heading", { name: "Create Your Own Itinerary" })).toBeVisible()
+  for (const t of ["Trip Details", "Tourist Spots", "Arrange Days", "Dining, Stay & Review"]) await expect(page.getByText(t, { exact: true }).first()).toBeVisible()
+  await pickDateAndDays(page, 2)
+  await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
+  await page.fill("#budget", "800")
+  await switchFor(page, "Include Meal Recommendations").click()
+  await page.click('button[type="submit"]')
+
+  // Step 2: filters, + Add asks only the day, count, Continue
+  const picker = page.getByRole("region", { name: "Select Tourist Spots" })
+  await expect(picker.getByRole("navigation", { name: "Tourist spot filters" }).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true", { timeout: 60_000 })
+  await expect(picker.getByRole("status")).toHaveText("0 tourist spots selected")
+  await expect(picker.getByRole("button", { name: "Continue" })).toBeDisabled()
+  const addTo = async (spot: string, day: number) => {
+    await picker.getByRole("button", { name: `Add ${spot}` }).click()
+    await picker.getByRole("group", { name: `Add ${spot} to which day?` }).getByRole("button", { name: `Day ${day}` }).click()
+  }
+  await picker.getByRole("button", { name: "Add BEAT Naawan Resort" }).click()
+  await expect(picker.getByRole("group", { name: "Add BEAT Naawan Resort to which day?" })).toBeVisible()
+  await imagesLoaded(page)
+  await shot(page, "92-b-add-asks-day")
+  await picker.getByRole("group", { name: "Add BEAT Naawan Resort to which day?" }).getByRole("button", { name: "Day 1" }).click()
+  await addTo("Bolyok Spring", 1)
+  await addTo("Elson's Peak", 2)
+  await expect(picker.getByRole("status")).toHaveText("3 tourist spots selected")
+  await expect(picker.getByRole("article", { name: "BEAT Naawan Resort" }).getByText("Day 1")).toBeVisible()
+  await shot(page, "92-c-selected")
+  await picker.getByRole("button", { name: "Continue" }).click()
+
+  // Step 3: empty days prepared, drag-and-drop, move to day, Optimize Route, + Add Another Destination
+  const planner = page.getByRole("region", { name: "Arrange Day-by-Day Itinerary" })
+  const day1 = planner.getByRole("region", { name: "Day 1" })
+  const day2 = planner.getByRole("region", { name: "Day 2" })
+  await expect(day1.getByRole("listitem")).toHaveCount(2)
+  await expect(day2.getByRole("listitem")).toHaveCount(1)
+  await day1.getByRole("listitem", { name: /Bolyok Spring/ }).dragTo(day1.getByRole("listitem", { name: /BEAT Naawan Resort/ }))
+  await expect(day1.getByRole("listitem").first()).toHaveAccessibleName(/^1\. Bolyok Spring/)
+  await day2.getByRole("listitem", { name: /Elson's Peak/ }).dragTo(day1.getByRole("listitem", { name: /BEAT Naawan Resort/ }))
+  await expect(day1.getByRole("listitem")).toHaveCount(3)
+  await day1.getByLabel("Move Elson's Peak to day").selectOption("2")
+  await expect(day2.getByRole("listitem")).toHaveCount(1)
+  await day2.getByRole("button", { name: "Add Another Destination" }).click()
+  // Adding from a day's "+ Add Another Destination" goes straight to that day
+  await expect(picker.getByText("(adding to Day 2)")).toBeVisible()
+  await picker.getByRole("button", { name: "Add Berteri Resort" }).click()
+  await expect(picker.getByRole("article", { name: "Berteri Resort" }).getByText("Day 2")).toBeVisible()
+  await picker.getByRole("button", { name: "Continue" }).click()
+  await expect(day2.getByRole("listitem")).toHaveCount(2)
+  await planner.getByRole("button", { name: "Optimize Route" }).click()
+  await expect(planner.getByRole("status")).toContainText("Route optimized")
+  await expect(day1.getByRole("listitem")).toHaveCount(2)
+  await expect(day2.getByRole("listitem")).toHaveCount(2)
+  await imagesLoaded(page)
+  await planner.screenshot({ path: `${OUT}/92-d-arrange-days.png` })
+
+  // Steps 4–7 on the same draft as the automated flow
+  await planner.getByRole("button", { name: /Continue to Dining, Stay/ }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText(/^Plan: Create Your Own Itinerary$/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Change Theme" })).toHaveCount(0)
+  await expect(page.getByText(/over budget/).first()).toBeVisible() // ₱800 budget for 2 days
+  await expect(page.getByRole("button", { name: /Increase Budget/ }).first()).toBeVisible()
+  for (const d of [1, 2]) await expect(page.getByRole("link", { name: new RegExp(`Day ${d}.*Google Maps|Open Day ${d}`) }).first()).toBeVisible()
+  await imagesLoaded(page)
+  await shot(page, "92-e-draft", true)
+  await page.getByRole("button", { name: "Save as Draft" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible()
+
+  // Back to Destinations keeps the picks
+  await page.getByRole("button", { name: "Edit Destinations" }).click()
+  await expect(planner.getByRole("listitem")).toHaveCount(4)
+  await planner.getByRole("button", { name: /Continue to Dining, Stay/ }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+
+  // Finalize asks first, then the same final layout
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  await expect(page.getByRole("dialog").getByText("Finalize your itinerary?")).toBeVisible()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.getByText("Finalized", { exact: true }).first()).toBeVisible()
+  await shot(page, "92-f-final")
+
+  // Saved draft can be continued later
+  await page.goto(`${BASE}/itinerary`)
+  await page.getByRole("button", { name: /Continue your saved draft/ }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText(/^Plan: Create Your Own Itinerary$/)).toBeVisible()
+  await shot(page, "92-g-resumed-draft")
+  await page.evaluate(() => localStorage.removeItem("naawan-itinerary-draft"))
+})
+
 test("#56 Itinerary page: compact hero, builder first, summary sidebar, themes with confirm", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   await expect(page.getByText("Explore · Plan · Experience")).toBeVisible()
-  for (const f of ["Automated Itinerary", "Cost Transparency", "Personalized Trip"]) await expect(page.getByText(f, { exact: true })).toBeVisible()
+  for (const f of ["Automated Itinerary", "Cost Transparency", "Personalized Trip"]) await expect(page.getByText(f, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/Automate My Itinerary/)).toHaveCount(0) // oversized hero CTA removed
+  await page.getByRole("button", { name: /Generate My Itinerary/ }).click()
   await expect(page.getByRole("heading", { name: "Automated Itinerary Builder" })).toBeVisible()
   for (const t of ["Trip Schedule", "Starting Location", "Group & Budget"]) await expect(page.getByText(t, { exact: true }).first()).toBeVisible()
   await expect(page.getByText("Trip Summary", { exact: true })).toBeVisible()

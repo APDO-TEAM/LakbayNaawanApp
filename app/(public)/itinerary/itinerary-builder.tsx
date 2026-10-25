@@ -2,13 +2,16 @@
 
 import type React from "react"
 
-import { useState, useTransition } from "react"
-import { Loader2, Sparkles, CheckCircle2 } from "lucide-react"
+import { useEffect, useState, useTransition } from "react"
+import { Loader2, Sparkles, CheckCircle2, Map as MapIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TripDetailsForm } from "@/components/features/itinerary/trip-details-form"
 import { ThemeSelector, THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
-import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
-import { generateItineraryAction } from "./actions"
+import { GeneratedItineraryView, type SavedPlanDraft } from "@/components/features/itinerary/generated-itinerary"
+import { PlanChoice, type PlanMode } from "@/components/features/itinerary/plan-choice"
+import { CustomSpotPicker, type PlanPick, type PlanSpot } from "@/components/features/itinerary/custom-spot-picker"
+import { CustomDayPlanner } from "@/components/features/itinerary/custom-day-planner"
+import { generateItineraryAction, recalculateItineraryAction, getCustomPlanSpotsAction } from "./actions"
 import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
 import { cn } from "@/lib/utils"
@@ -20,13 +23,31 @@ import {
 } from "@/components/ui/dialog"
 import { formatCurrency } from "@/lib/utils/format"
 
-type Step = "details" | "theme" | "result"
+type Step = "choose" | "details" | "theme" | "spots" | "arrange" | "result"
 
-const STEPS: { key: Step; label: string }[] = [
+const AUTO_STEPS: { key: Step; label: string }[] = [
   { key: "details", label: "Trip Details" },
   { key: "theme", label: "Choose Theme" },
   { key: "result", label: "Review" },
 ]
+// Create Your Own (Revision Report v3 §4.2): steps 4–7 (dining & stay, activities,
+// route & budget, confirm & finalize) happen on the draft, like the automated flow.
+const CUSTOM_STEPS: { key: Step; label: string }[] = [
+  { key: "details", label: "Trip Details" },
+  { key: "spots", label: "Tourist Spots" },
+  { key: "arrange", label: "Arrange Days" },
+  { key: "result", label: "Dining, Stay & Review" },
+]
+// Create Your Own has no theme; the draft shows this label instead.
+const CUSTOM_THEME = "COMPLETE_CIRCUIT" as const
+const CUSTOM_PLAN_LABEL = { label: "Create Your Own Itinerary", desc: "Destinations and schedule you chose — routes, fares and costs worked out for you." }
+const DRAFT_KEY = "naawan-itinerary-draft"
+
+type StoredDraft = SavedPlanDraft & { mode: PlanMode; theme: ThemeValue; tripDetails: TripDetailsInput; savedAt: string }
+
+function readDraft(): StoredDraft | null {
+  try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as StoredDraft | null } catch { return null }
+}
 
 interface ItineraryBuilderProps {
   /** Page hero — shown on the form steps, hidden on the result so the itinerary comes first (v2 §2 concept). */
@@ -36,7 +57,14 @@ interface ItineraryBuilderProps {
 }
 
 export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
-  const [step, setStep] = useState<Step>("details")
+  const [step, setStep] = useState<Step>("choose")
+  const [mode, setMode] = useState<PlanMode>("auto")
+  const [planSpots, setPlanSpots] = useState<PlanSpot[] | null>(null)
+  const [hub, setHub] = useState<{ lat: number; lng: number } | null>(null)
+  const [picks, setPicks] = useState<PlanPick[]>([])
+  const [focusDay, setFocusDay] = useState<number | null>(null)
+  const [storedDraft, setStoredDraft] = useState<StoredDraft | null>(null)
+  const [draftNotice, setDraftNotice] = useState<string | null>(null)
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
   const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null)
@@ -48,9 +76,90 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
   // the result view flips this to FINAL when they finalize it.
   const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>("DRAFT")
 
+  useEffect(() => {
+    // The saved draft lives in this browser only (Save as Draft)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStoredDraft(readDraft())
+  }, [])
+
+  function top() { window.scrollTo({ top: 0, behavior: "smooth" }) }
+
+  function handleChoose(m: PlanMode) {
+    setMode(m)
+    setStep("details")
+    top()
+  }
+
   function handleDetailsNext(data: TripDetailsInput) {
     setTripDetails(data)
-    setStep("theme")
+    if (mode === "auto") { setStep("theme"); return }
+    // Empty Day 1…N are prepared from the number of days; picks beyond it move to the last day
+    setPicks((prev) => prev.map((p) => ({ ...p, dayNumber: Math.min(p.dayNumber, data.numberOfDays) })))
+    if (!planSpots) {
+      getCustomPlanSpotsAction().then((res) => {
+        if (res.success) { setPlanSpots(res.data.spots); setHub(res.data.hub) }
+      })
+    }
+    setStep("spots")
+    top()
+  }
+
+  // Create Your Own → the same draft as the automated flow, built from the tourist's own picks
+  function buildCustom(draft?: Pick<SavedPlanDraft, "mealSelections" | "accommodationSelections">, details = tripDetails) {
+    if (!details) return
+    setError(null)
+    const order = new Map<number, number>()
+    const arrangement = picks.map((p) => {
+      const n = (order.get(p.dayNumber) ?? 0) + 1
+      order.set(p.dayNumber, n)
+      return { spotId: p.spotId, dayNumber: p.dayNumber, order: n, selectedActivityIds: [] }
+    })
+    startTransition(async () => {
+      const result = await recalculateItineraryAction({
+        tripDetails: { ...details, theme: CUSTOM_THEME },
+        arrangement,
+        mealSelections: draft?.mealSelections ?? [],
+        accommodationSelections: draft?.accommodationSelections ?? [],
+      })
+      if (!result.success) { setError(result.error); return }
+      setItinerary({ ...result.data, status: "DRAFT" })
+      setItineraryStatus("DRAFT")
+      setStep("result")
+      top()
+    })
+  }
+
+  function handleSaveDraft(d: SavedPlanDraft) {
+    if (!tripDetails) return
+    const stored: StoredDraft = { ...d, mode, theme: mode === "auto" ? theme : CUSTOM_THEME, tripDetails: { ...tripDetails, budget: d.budget }, savedAt: new Date().toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) }
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(stored))
+      setStoredDraft(stored)
+      setDraftNotice("Draft saved on this device. Open Itinerary again to continue it.")
+    } catch {
+      setDraftNotice("Couldn't save the draft in this browser.")
+    }
+  }
+
+  function handleResumeDraft() {
+    const d = storedDraft
+    if (!d) return
+    setMode(d.mode)
+    setTheme(d.theme)
+    setTripDetails(d.tripDetails)
+    setError(null)
+    startTransition(async () => {
+      const result = await recalculateItineraryAction({ tripDetails: { ...d.tripDetails, theme: d.theme }, arrangement: d.arrangement, mealSelections: d.mealSelections, accommodationSelections: d.accommodationSelections })
+      if (!result.success) { setError(result.error); return }
+      if (d.mode === "custom") {
+        setPicks([...d.arrangement].sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map(({ spotId, dayNumber }) => ({ spotId, dayNumber })))
+        getCustomPlanSpotsAction().then((res) => { if (res.success) { setPlanSpots(res.data.spots); setHub(res.data.hub) } })
+      }
+      setItinerary({ ...result.data, status: "DRAFT" })
+      setItineraryStatus("DRAFT")
+      setStep("result")
+      top()
+    })
   }
 
   function handleThemeSelect(v: ThemeValue) {
@@ -77,7 +186,9 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
   }
 
   function handleStartOver() {
-    setStep("details")
+    setStep("choose")
+    setPicks([])
+    setFocusDay(null)
     setTripDetails(null)
     setTheme("COMPLETE_CIRCUIT")
     setItinerary(null)
@@ -86,7 +197,9 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
     setPendingTheme(null)
   }
 
+  const STEPS = mode === "custom" ? CUSTOM_STEPS : AUTO_STEPS
   const currentIdx = STEPS.findIndex((s: { key: Step; label: string }) => s.key === step)
+  const startPoint = tripDetails?.startingLat != null && tripDetails?.startingLng != null ? { lat: tripDetails.startingLat, lng: tripDetails.startingLng } : hub
   const selectedThemeConfig = THEMES.find((t) => t.value === (pendingTheme ?? theme))
 
   return (
@@ -95,9 +208,25 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
     <div className="relative">
     {decor}
     <div id="builder" className="relative px-4 py-8 sm:py-10">
-    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" ? "max-w-7xl" : step === "details" ? "max-w-6xl" : "max-w-4xl")}>
+    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" || step === "spots" ? "max-w-7xl" : step === "details" || step === "arrange" || step === "choose" ? "max-w-6xl" : "max-w-4xl")}>
+      {step === "choose" && <PlanChoice onChoose={handleChoose} savedDraft={storedDraft ? { name: storedDraft.mode === "custom" ? "Create Your Own Itinerary" : "Automated Itinerary", savedAt: storedDraft.savedAt } : null} onResume={handleResumeDraft} />}
+      {step === "choose" && error && <p className="text-center text-sm text-red-600">{error}</p>}
+      {step === "choose" && isPending && <p role="status" className="flex items-center justify-center gap-2 text-sm text-stone-600"><Loader2 className="h-4 w-4 animate-spin" />Opening your saved draft…</p>}
+
       {/* Purple pill badge */}
-      {step !== "result" && (
+      {step !== "result" && step !== "choose" && mode === "custom" && (
+        <div className="flex flex-col items-center gap-3">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-1.5 text-sm font-semibold text-amber-800">
+            <MapIcon className="h-3.5 w-3.5" />
+            Flexible · You choose, we assist
+          </div>
+          <h1 className="text-2xl font-bold text-stone-900 text-center">Create Your Own Itinerary</h1>
+          <p className="text-sm text-stone-500 text-center max-w-lg">
+            Pick your Naawan destinations and arrange your days — we&apos;ll work out routes, fares, dining, stay and costs.
+          </p>
+        </div>
+      )}
+      {step !== "result" && step !== "choose" && mode === "auto" && (
         <div className="flex flex-col items-center gap-3">
           <div className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-4 py-1.5 text-sm font-semibold text-violet-700">
             <Sparkles className="h-3.5 w-3.5" />
@@ -111,11 +240,11 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
       )}
 
       {/* Stepper */}
-      {step !== "result" && (
+      {step !== "result" && step !== "choose" && (
         <div className="print:hidden">
-          <div className="relative flex items-center justify-between max-w-xs mx-auto">
+          <div className={cn("relative flex items-center justify-between mx-auto", mode === "custom" ? "max-w-lg" : "max-w-xs")}>
             {/* Dashed connector lines */}
-            <div className="absolute top-4 left-[calc(16.666%+8px)] right-[calc(16.666%+8px)] flex gap-0">
+            <div className={cn("absolute top-4 flex gap-0", mode === "custom" ? "left-[calc(12.5%+8px)] right-[calc(12.5%+8px)]" : "left-[calc(16.666%+8px)] right-[calc(16.666%+8px)]")}>
               <div className="flex-1 border-t-2 border-stone-300" />
             </div>
 
@@ -160,6 +289,31 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
           onNext={handleDetailsNext}
         />
       )}
+      {step === "details" && (
+        <div className="text-center">
+          <button type="button" onClick={() => { setStep("choose"); top() }} className="text-sm font-semibold text-stone-500 hover:text-stone-800 hover:underline">← Choose a different way to plan</button>
+        </div>
+      )}
+
+      {step === "spots" && tripDetails && (
+        planSpots ? (
+          <CustomSpotPicker spots={planSpots} numberOfDays={tripDetails.numberOfDays} picks={picks} onChange={setPicks} focusDay={focusDay}
+            onBack={() => { setFocusDay(null); setStep(focusDay ? "arrange" : "details"); top() }}
+            onContinue={() => { setFocusDay(null); setStep("arrange"); top() }} />
+        ) : (
+          <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-emerald-600" /></div>
+        )
+      )}
+
+      {step === "arrange" && tripDetails && planSpots && (
+        <>
+          <CustomDayPlanner spots={planSpots} numberOfDays={tripDetails.numberOfDays} picks={picks} onChange={setPicks} start={startPoint}
+            onAddToDay={(d) => { setFocusDay(d); setStep("spots"); top() }}
+            onBack={() => { setStep("spots"); top() }}
+            onBuild={() => buildCustom()} building={isPending} />
+          {error && <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        </>
+      )}
 
       {step === "theme" && (
         <div className="space-y-6">
@@ -194,7 +348,7 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
       )}
 
       {/* AI generation loading screen */}
-      {isPending && (
+      {isPending && mode === "auto" && step === "theme" && (
         <div className="flex flex-col items-center justify-center py-20 space-y-6">
           <div className="relative flex h-20 w-20 items-center justify-center">
             <div className="absolute inset-0 rounded-full border-4 border-violet-100" />
@@ -220,13 +374,21 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
 
       {step === "result" && itinerary && tripDetails && !isPending && (
         <>
+          {draftNotice && <p role="status" className="mb-3 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{draftNotice}</p>}
           <GeneratedItineraryView
             itinerary={itinerary}
             tripDetails={tripDetails}
             onStartOver={handleStartOver}
             onStatusChange={setItineraryStatus}
-            onChangeTheme={() => { setPendingTheme(null); setStep("theme"); window.scrollTo({ top: 0, behavior: "smooth" }) }}
-            onEditDetails={() => { setStep("details"); window.scrollTo({ top: 0, behavior: "smooth" }) }}
+            onChangeTheme={mode === "auto" ? () => { setPendingTheme(null); setStep("theme"); top() } : undefined}
+            onEditDetails={() => { setStep("details"); top() }}
+            planLabel={mode === "custom" ? CUSTOM_PLAN_LABEL : undefined}
+            onEditDestinations={mode === "custom" ? (arr) => {
+              setPicks([...arr].sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map(({ spotId, dayNumber }) => ({ spotId, dayNumber })))
+              setStep("arrange")
+              top()
+            } : undefined}
+            onSaveDraft={handleSaveDraft}
           />
         </>
       )}

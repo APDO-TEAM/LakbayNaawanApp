@@ -23,6 +23,7 @@ async function fillStep1(page: Page, { startingLocation = "Cagayan de Oro City",
 test.describe("Itinerary Builder flow", () => {
   test("step 1 validates required fields", async ({ page }) => {
     await page.goto(`${BASE}/itinerary`)
+    await page.getByRole("button", { name: /Generate My Itinerary/ }).click()
 
     // Try to continue without filling in required fields
     await page.click('button[type="submit"]')
@@ -33,6 +34,7 @@ test.describe("Itinerary Builder flow", () => {
 
   test("step 1 to step 2 navigation works with valid data", async ({ page }) => {
     await page.goto(`${BASE}/itinerary`)
+    await page.getByRole("button", { name: /Generate My Itinerary/ }).click()
     await fillStep1(page)
 
     // Should advance to theme selection
@@ -41,6 +43,7 @@ test.describe("Itinerary Builder flow", () => {
 
   test("theme selection shows the 4 user-selectable themes", async ({ page }) => {
     await page.goto(`${BASE}/itinerary`)
+    await page.getByRole("button", { name: /Generate My Itinerary/ }).click()
     await fillStep1(page)
 
     // Only 4 of the 7 ItineraryTheme enum values are wired into the theme picker UI

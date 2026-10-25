@@ -1,7 +1,7 @@
 "use server"
 
 import { auth } from "@/lib/auth/auth"
-import { generateItinerary, saveItinerary, recalculateItinerary, getAddableSpotOptions } from "@/lib/services/itinerary.service"
+import { generateItinerary, saveItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
 import { generateItinerarySchema, saveItinerarySchema, recalculateItinerarySchema } from "@/lib/validations/itinerary.schema"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
@@ -48,4 +48,8 @@ export async function saveItineraryAction(
 
   const saved = await saveItinerary(parsed.data, userId)
   return { success: true, data: saved }
+}
+
+export async function getCustomPlanSpotsAction(): Promise<ActionResult<Awaited<ReturnType<typeof getCustomPlanSpotOptions>>>> {
+  return { success: true, data: await getCustomPlanSpotOptions() }
 }

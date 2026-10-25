@@ -1412,6 +1412,26 @@ async function assembleTimeline(
 
 // Published spots not tied to the Naawan Bus Terminal hub row — the picker
 // a tourist uses to add a destination to an in-progress edit.
+/**
+ * Tourist spots for "Create Your Own Itinerary" (Revision Report v3 §4.2 Step 2),
+ * with coordinates for Optimize Route and the bus terminal as the default start.
+ */
+export async function getCustomPlanSpotOptions() {
+  const [spots, hub] = await Promise.all([
+    prisma.touristSpot.findMany({
+      where: { status: "PUBLISHED", slug: { not: NAAWAN_BUS_TERMINAL_SLUG } },
+      select: {
+        id: true, name: true, slug: true, shortDesc: true, coverImage: true, barangay: true,
+        lat: true, lng: true, adultFee: true, entryFee: true, rating: true,
+        category: { select: { name: true, color: true } },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.touristSpot.findUnique({ where: { slug: NAAWAN_BUS_TERMINAL_SLUG }, select: { lat: true, lng: true } }),
+  ])
+  return { spots, hub }
+}
+
 export async function getAddableSpotOptions() {
   return prisma.touristSpot.findMany({
     where: { status: "PUBLISHED", slug: { not: NAAWAN_BUS_TERMINAL_SLUG } },

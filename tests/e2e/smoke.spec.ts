@@ -20,6 +20,7 @@ test.describe("Public pages", () => {
 
   test("itinerary builder page loads", async ({ page }) => {
     await page.goto(`${BASE}/itinerary`)
+    await page.getByRole("button", { name: /Generate My Itinerary/ }).click()
     await expect(page).toHaveTitle(/Itinerary/)
     // Should show step 1 form
     await expect(page.locator("text=Trip Details").first()).toBeVisible()

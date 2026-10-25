@@ -64,6 +64,20 @@ interface GeneratedItineraryViewProps {
   onChangeTheme?: () => void
   /** Back to the trip-details step, keeping what was entered. */
   onEditDetails?: () => void
+  /** Create Your Own: shown instead of the theme (Revision Report v3 §4.2). */
+  planLabel?: { label: string; desc: string }
+  /** Create Your Own: back to the day planner with the current destinations. */
+  onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
+  /** Keeps the draft exactly as shown so it can be continued later (Save as Draft). */
+  onSaveDraft?: (draft: SavedPlanDraft) => void
+}
+
+/** Everything needed to rebuild a draft with the recalculate action. */
+export interface SavedPlanDraft {
+  budget: number
+  arrangement: ArrangementItem[]
+  mealSelections: MealSelection[]
+  accommodationSelections: AccommodationSelection[]
 }
 
 type ArrangementItem = {
@@ -91,6 +105,9 @@ export function GeneratedItineraryView({
   onStatusChange,
   onChangeTheme,
   onEditDetails,
+  planLabel,
+  onEditDestinations,
+  onSaveDraft,
 }: GeneratedItineraryViewProps) {
   const [isPending, startTransition] = useTransition()
   const confirm = useConfirm()
@@ -371,7 +388,8 @@ export function GeneratedItineraryView({
     readOnly: !isDraft,
   }
 
-  const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
+  const theme = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
+  const themeConfig = planLabel && theme ? { ...theme, label: planLabel.label, desc: planLabel.desc } : theme
 
   const totalDestinations = stops.length
   const totalTravelMinutes = stops.reduce((sum, s) => {
@@ -577,7 +595,23 @@ export function GeneratedItineraryView({
         </ol>
         <div className="flex flex-wrap gap-2 shrink-0">
           {isDraft ? (
-            finalizeButton
+            <>
+              {onEditDestinations && (
+                <Button variant="outline" size="sm" className="rounded-xl gap-2" disabled={isRecalculating}
+                  onClick={() => onEditDestinations(currentArrangement().map(({ spotId, dayNumber, order }) => ({ spotId, dayNumber, order })))}>
+                  <Pencil className="h-4 w-4" />
+                  Edit Destinations
+                </Button>
+              )}
+              {onSaveDraft && (
+                <Button variant="outline" size="sm" className="rounded-xl gap-2" disabled={isRecalculating}
+                  onClick={() => onSaveDraft({ budget: budgetOverride, arrangement: currentArrangement(), mealSelections: currentMealSelections(), accommodationSelections: currentAccommodationSelections() })}>
+                  <Save className="h-4 w-4" />
+                  Save as Draft
+                </Button>
+              )}
+              {finalizeButton}
+            </>
           ) : (
             <>
               <DropdownMenu>
@@ -638,7 +672,7 @@ export function GeneratedItineraryView({
             </span>
             <div className="flex-1 min-w-0">
               <p className="text-base font-bold text-stone-900">
-                Selected Theme: <span className="text-emerald-700">{themeConfig.label}</span>
+                {planLabel ? "Plan" : "Selected Theme"}: <span className="text-emerald-700">{themeConfig.label}</span>
               </p>
               <p className="text-xs text-stone-500">{themeConfig.desc}</p>
             </div>
