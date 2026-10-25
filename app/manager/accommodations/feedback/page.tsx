@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 }
 
 interface PageProps {
-  searchParams: Promise<{ search?: string; rating?: string; page?: string; accommodationId?: string }>
+  searchParams: Promise<{ highlight?: string; search?: string; rating?: string; page?: string; accommodationId?: string }>
 }
 
 const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
@@ -118,7 +118,12 @@ export default async function ManagerAccommodationFeedbackPage({ searchParams }:
       ) : (
         <div className="space-y-3">
           {feedback.map((fb: FeedbackItem) => (
-            <div key={fb.id} className="bg-white rounded-2xl border border-stone-200 p-5">
+            <div
+              key={fb.id}
+              id={`fb-${fb.id}`}
+              aria-current={params.highlight === fb.id ? "true" : undefined}
+              className={`scroll-mt-24 bg-white rounded-2xl border p-5 ${params.highlight === fb.id ? "border-amber-400 ring-2 ring-amber-300" : "border-stone-200"}`}
+            >
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-2">

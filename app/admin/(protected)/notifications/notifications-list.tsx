@@ -1,13 +1,14 @@
 "use client"
 
 import { useTransition } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import Link from "next/link"
 import { Bell, Check, CheckCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { markNotificationReadAction, markAllReadAction } from "./actions"
+import { linkForPanel } from "@/lib/utils/notification-links"
 
 interface Notification {
   id: string
@@ -33,6 +34,7 @@ export function NotificationsList({
   userId: string
 }) {
   const router = useRouter()
+  const panel = usePathname().startsWith("/manager") ? "manager" : "admin"
   const [isPending, startTransition] = useTransition()
 
   const unread = notifications.filter((n: Notification) => !n.isRead)
@@ -78,21 +80,30 @@ export function NotificationsList({
         </div>
       ) : (
         <div className="space-y-2">
-          {notifications.map((notif: Notification) => (
+          {notifications.map((notif: Notification) => {
+            const href = notif.link ? linkForPanel(notif.link, panel) : null
+            return (
+            // The whole card opens the related record (Revision Report v3 §11); the link is
+            // stretched over the card so the Mark-as-read button can sit on top of it.
             <div
               key={notif.id}
               className={cn(
-                "flex items-start gap-4 rounded-2xl border p-4 transition-colors",
-                notif.isRead
-                  ? "bg-white border-stone-200"
-                  : "bg-sky-50/50 border-sky-200"
+                "relative flex items-start gap-4 rounded-2xl border p-4 transition-all",
+                notif.isRead ? "bg-white border-stone-200" : "bg-sky-50/50 border-sky-200",
+                href && "cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/40 hover:shadow-sm"
               )}
             >
               <div className={cn("mt-0.5 h-2.5 w-2.5 rounded-full shrink-0 mt-1.5", notif.isRead ? "bg-transparent" : "bg-sky-500")} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
-                  {notif.link ? (
-                    <Link href={notif.link} className="text-sm font-semibold text-stone-900 hover:text-emerald-700 hover:underline">{notif.title}</Link>
+                  {href ? (
+                    <Link
+                      href={href}
+                      onClick={() => { if (!notif.isRead) void markNotificationReadAction(notif.id) }}
+                      className="text-sm font-semibold text-stone-900 after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+                    >
+                      {notif.title}
+                    </Link>
                   ) : (
                     <p className="text-sm font-semibold text-stone-900">{notif.title}</p>
                   )}
@@ -101,31 +112,26 @@ export function NotificationsList({
                   </Badge>
                 </div>
                 <p className="text-sm text-stone-600 leading-relaxed">{notif.message}</p>
-                <div className="flex items-center gap-3 mt-2">
-                  <p className="text-xs text-stone-400">
-                    {new Date(notif.createdAt).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })}
-                  </p>
-                  {notif.link && (
-                    <Link href={notif.link} className="text-xs text-emerald-600 hover:underline">
-                      View →
-                    </Link>
-                  )}
-                </div>
+                <p className="text-xs text-stone-400 mt-2">
+                  {new Date(notif.createdAt).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })}
+                </p>
               </div>
               {!notif.isRead && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7 shrink-0"
+                  className="relative z-10 h-7 w-7 shrink-0"
                   onClick={() => handleMarkRead(notif.id)}
                   disabled={isPending}
                   title="Mark as read"
+                  aria-label={`Mark "${notif.title}" as read`}
                 >
                   <Check className="h-3.5 w-3.5 text-stone-400" />
                 </Button>
               )}
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

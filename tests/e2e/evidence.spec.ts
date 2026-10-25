@@ -578,6 +578,20 @@ test("#14 dining reviews only through the establishment's QR code", async ({ pag
   await expect(page.getByText("Page Not Found")).toBeVisible()
   await expect(page.locator("#comment")).toHaveCount(0)
 
+  // #101: the whole notification card opens that exact review, highlighted (no "View →")
+  await page.goto(`${BASE}/admin/notifications`)
+  await expect(page.getByText("View →")).toHaveCount(0)
+  const notif = page.locator("div.rounded-2xl", { hasText: "E2E Guest left a 5-star review" }).first()
+  await expect(notif).toHaveClass(/cursor-pointer/)
+  await notif.hover()
+  await shot(page, "101-a-notification-card-hover")
+  await notif.click({ position: { x: 320, y: 58 } }) // anywhere on the card, away from the title
+  await expect(page).toHaveURL(/\/admin\/dining-feedback\?highlight=[^#]+#fb-/, { timeout: 60_000 })
+  const highlighted = page.locator('[aria-current="true"][id^="fb-"]')
+  await expect(highlighted).toHaveCount(1)
+  await expect(highlighted).toContainText("E2E delete me")
+  await shot(page, "101-b-opened-highlighted-review")
+
   // Moderation, then it shows publicly
   await page.goto(`${BASE}/admin/dining-feedback`)
   const row = page.getByRole("row", { name: new RegExp("E2E delete me") }).first()
@@ -931,6 +945,54 @@ test("#58 Home page: stats card, featured destinations, 3 steps, Explore Naawan,
 
   await explore.getByRole("link", { name: /^Activities/ }).click()
   await expect(page).toHaveURL(/\/activities$/, { timeout: 60_000 })
+})
+
+// Creates and deletes an "E2E Fiesta (delete me)" event ad.
+test("#102 Events Ads: renamed, direct image upload with preview, replace/remove", async ({ page }) => {
+  const fx = process.env.E2E_FIXTURES
+  test.skip(!fx, "uploads an image — evidence runs only")
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/activity-ads`) // old link redirects
+  await expect(page).toHaveURL(/\/admin\/events-ads$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { name: "Events Ads", level: 1 })).toBeVisible()
+  await expect(page.locator("aside nav").getByRole("link", { name: "Events Ads" })).toBeVisible()
+  await expect(page.getByText(/Activity Ads|Activity Advertisements/)).toHaveCount(0)
+
+  await page.getByRole("button", { name: /Add Event Ad/ }).first().click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("Add Event Advertisement")).toBeVisible()
+  await expect(dialog.getByText("Image URL")).toHaveCount(0)
+  await dialog.locator("#ad-title").fill("E2E Fiesta (delete me)")
+  await dialog.locator("#ad-image").setInputFiles(`${fx}/photo-1.jpg`)
+  await expect(dialog.getByRole("img", { name: "Event image preview" })).toBeVisible({ timeout: 30_000 })
+  await expect(dialog.getByText("Replace Image")).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Remove Image" })).toBeVisible()
+  await dialog.locator("#ad-desc").fill("Automated test ad — safe to delete.")
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "102-a-add-event-ad-upload")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toBeHidden({ timeout: 30_000 })
+  const card = page.locator("div.rounded-2xl", { hasText: "E2E Fiesta (delete me)" })
+  await expect(card.getByRole("img", { name: "E2E Fiesta (delete me)" })).toBeVisible()
+  await shot(page, "102-b-events-ads-list")
+
+  page.once("dialog", (d) => d.accept())
+  await card.getByRole("button").last().click()
+  await expect(page.getByText("E2E Fiesta (delete me)")).toHaveCount(0, { timeout: 30_000 })
+})
+
+test("#98 Dining Details: operating hours and average wait time shown from the manager's values", async ({ page }) => {
+  // Yubi Yuba has both values saved (10:00–21:00, 20 min); BARNS & BREWS has only a wait time (15 min)
+  await page.goto(`${BASE}/dining/yubi-yuba-cafe`)
+  await expect(page.getByLabel("Operating hours")).toContainText("10:00 AM – 9:00 PM", { timeout: 60_000 })
+  await expect(page.getByLabel("Average wait time")).toContainText("~20 minutes")
+  await page.getByLabel("Operating hours").scrollIntoViewIfNeeded()
+  await shot(page, "98-a-hours-and-wait")
+  await page.goto(`${BASE}/dining/barns-brews-cafe`)
+  await expect(page.getByLabel("Average wait time")).toContainText("~15 minutes", { timeout: 60_000 })
+  await expect(page.getByLabel("Operating hours")).toHaveCount(0) // not provided → hidden
+  await expect(page.getByText("— –")).toHaveCount(0)
+  await shot(page, "98-b-wait-only")
 })
 
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {

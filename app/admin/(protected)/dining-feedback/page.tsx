@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 }
 
 interface PageProps {
-  searchParams: Promise<{ search?: string; rating?: string; sentiment?: string; page?: string }>
+  searchParams: Promise<{ highlight?: string; search?: string; rating?: string; sentiment?: string; page?: string }>
 }
 
 const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
@@ -121,7 +121,7 @@ export default async function AdminDiningFeedbackPage({ searchParams }: PageProp
             </TableHeader>
             <TableBody>
               {feedback.map((fb: DiningFeedbackItem) => (
-                <TableRow key={fb.id} className="hover:bg-stone-50">
+                <TableRow key={fb.id} id={`fb-${fb.id}`} aria-current={params.highlight === fb.id ? "true" : undefined} className={`scroll-mt-24 hover:bg-stone-50 ${params.highlight === fb.id ? "bg-amber-50 outline outline-2 -outline-offset-2 outline-amber-400" : ""}`}>
                   <TableCell className="text-sm font-medium text-stone-900">{fb.visitorName ?? "Anonymous"}</TableCell>
                   <TableCell className="hidden md:table-cell text-sm text-stone-600">{fb.dining.name}</TableCell>
                   <TableCell>

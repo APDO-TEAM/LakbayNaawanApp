@@ -36,7 +36,7 @@ export async function createActivityAdvertisementAction(formData: unknown): Prom
     entityId: ad.id,
     newValues: { title: ad.title, activityId: ad.activityId },
   })
-  revalidatePath("/admin/activity-ads")
+  revalidatePath("/admin/events-ads")
   revalidatePath("/activities")
   return { success: true, data: { id: ad.id } }
 }
@@ -64,7 +64,7 @@ export async function updateActivityAdvertisementAction(
     entityId: id,
     newValues: parsed.data as Record<string, unknown>,
   })
-  revalidatePath("/admin/activity-ads")
+  revalidatePath("/admin/events-ads")
   revalidatePath("/activities")
   return { success: true, data: undefined }
 }
@@ -79,9 +79,23 @@ export async function toggleActivityAdvertisementAction(id: string, isActive: bo
     entityId: id,
     newValues: { isActive },
   })
-  revalidatePath("/admin/activity-ads")
+  revalidatePath("/admin/events-ads")
   revalidatePath("/activities")
   return { success: true, data: undefined }
+}
+
+/** Uploads an event poster to storage; the form keeps the returned URL (Revision Report v3 §12.2). */
+export async function uploadEventAdImageAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
+  await requireAdmin()
+  const file = formData.get("image")
+  if (!(file instanceof File) || file.size === 0) return { success: false, error: "Choose an image to upload." }
+  const { uploadImage } = await import("@/lib/services/storage.service")
+  try {
+    const { url } = await uploadImage(file)
+    return { success: true, data: { url } }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Upload failed." }
+  }
 }
 
 export async function deleteActivityAdvertisementAction(id: string): Promise<ActionResult<void>> {
@@ -93,7 +107,7 @@ export async function deleteActivityAdvertisementAction(id: string): Promise<Act
     entity: "ActivityAdvertisement",
     entityId: id,
   })
-  revalidatePath("/admin/activity-ads")
+  revalidatePath("/admin/events-ads")
   revalidatePath("/activities")
   return { success: true, data: undefined }
 }

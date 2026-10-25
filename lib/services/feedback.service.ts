@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { highlightQuery } from "@/lib/utils/notification-links"
 import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import type { FeedbackSentiment } from "@prisma/client"
 
@@ -75,7 +76,7 @@ export async function createFeedback(data: CreateFeedbackData) {
         title: "Negative feedback received",
         message: `${spot.name} received a ${data.rating}-star review from ${reviewer}.`,
         type: "WARNING",
-        link: `/admin/feedback`,
+        link: `/admin/feedback${highlightQuery(feedback.id)}`,
       })
     }
   }

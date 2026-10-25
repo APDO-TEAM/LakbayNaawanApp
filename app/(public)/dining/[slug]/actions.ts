@@ -1,5 +1,6 @@
 "use server"
 
+import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/db/prisma"
@@ -55,7 +56,7 @@ export async function submitDiningFeedbackAction(
     title: isNegative ? "Negative Dining Review Received" : "New Dining Review Received",
     message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${dining.name}. Pending approval.`,
     type: isNegative ? "WARNING" : "INFO",
-    link: `/admin/dining`,
+    link: `/admin/dining-feedback${highlightQuery(feedback.id)}`,
   })
 
   revalidatePath(`/dining`)

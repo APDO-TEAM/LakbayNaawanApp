@@ -45,6 +45,8 @@ export async function updateManagerDiningAction(
   })
 
   revalidatePath("/manager/dining")
+  // Public listing + details show the manager's hours and wait time (Revision Report v3 §8)
+  revalidatePath("/dining", "layout")
   return { success: true, data: undefined }
 }
 

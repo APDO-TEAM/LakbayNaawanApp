@@ -1,5 +1,6 @@
 "use server"
 
+import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/db/prisma"
@@ -54,7 +55,7 @@ export async function submitFeedbackAction(
     title: isNegative ? "Negative Feedback Received" : "New Feedback Received",
     message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${spot.name}.`,
     type: isNegative ? "WARNING" : "INFO",
-    link: `/manager/feedback`,
+    link: `/admin/feedback${highlightQuery(feedback.id)}`,
   })
 
   revalidatePath(`/admin/feedback`)

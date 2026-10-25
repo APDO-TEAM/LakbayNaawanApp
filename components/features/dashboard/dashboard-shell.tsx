@@ -74,7 +74,7 @@ const ADMIN_NAV: NavEntry[] = [
     icon: Sparkles,
     items: [
       { href: "/admin/activities", label: "Activities", icon: Sparkles },
-      { href: "/admin/activity-ads", label: "Activity Ads", icon: Megaphone },
+      { href: "/admin/events-ads", label: "Events Ads", icon: Megaphone },
       { href: "/admin/travel-guides", label: "Travel Guides", icon: Milestone },
       { href: "/admin/transport-routes", label: "Transport Fare Routes", icon: Route },
       { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },

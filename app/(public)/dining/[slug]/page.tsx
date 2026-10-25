@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { formatTime12h } from "@/lib/utils/time"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
@@ -8,6 +9,7 @@ import {
   Globe,
   Phone,
   Clock,
+  Timer,
   Star,
   ArrowLeft,
   Banknote,
@@ -63,6 +65,8 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
   const { slug } = await params
   const place = await getDiningBySlug(slug)
   if (!place) notFound()
+  const opens = formatTime12h(place.openingTime)
+  const closes = formatTime12h(place.closingTime)
 
   // Only moderated reviews are public; reviews are submitted through the
   // establishment's QR code, not from this page.
@@ -265,16 +269,24 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
           {/* Sidebar */}
           <div className="space-y-4 lg:sticky lg:top-6 self-start">
             <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6 space-y-4">
-              {(place.openingTime || place.closingTime) && (
-                <div className="flex items-start gap-2 text-sm">
+              {/* The manager's saved values; each line is hidden when not provided (Revision Report v3 §8) */}
+              {(opens || closes) && (
+                <div className="flex items-start gap-2 text-sm" aria-label="Operating hours">
                   <Clock className="h-4 w-4 text-stone-400 mt-0.5 shrink-0" />
                   <div>
+                    <p className="text-xs text-stone-500">Operating Hours</p>
                     <p className="font-medium text-stone-900">
-                      {place.openingTime ?? "—"} – {place.closingTime ?? "—"}
+                      {opens && closes ? `${opens} – ${closes}` : opens ? `Opens at ${opens}` : `Closes at ${closes}`}
                     </p>
-                    {place.avgWaitMinutes != null && (
-                      <p className="text-xs text-stone-500">~{place.avgWaitMinutes} min average wait</p>
-                    )}
+                  </div>
+                </div>
+              )}
+              {place.avgWaitMinutes != null && (
+                <div className="flex items-start gap-2 text-sm" aria-label="Average wait time">
+                  <Timer className="h-4 w-4 text-stone-400 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-xs text-stone-500">Average Wait Time</p>
+                    <p className="font-medium text-stone-900">~{place.avgWaitMinutes} minutes</p>
                   </div>
                 </div>
               )}

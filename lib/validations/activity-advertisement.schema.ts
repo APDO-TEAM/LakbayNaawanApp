@@ -2,7 +2,7 @@ import { z } from "zod"
 
 export const activityAdvertisementBaseSchema = z.object({
   activityId: z.string().min(1, "Select an activity"),
-  imageUrl: z.string().url("Enter a valid image URL"),
+  imageUrl: z.string().url("Upload an event image"),
   title: z.string().min(2, "Title is required").max(120),
   description: z.string().max(500).optional().nullable(),
   startAt: z.string().min(1, "Start date is required"),
