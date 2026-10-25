@@ -995,6 +995,19 @@ test("#98 Dining Details: operating hours and average wait time shown from the m
   await shot(page, "98-b-wait-only")
 })
 
+test("#94 Naawan map boundary includes Linangkayan", async ({ page }) => {
+  await page.goto(`${BASE}/register`)
+  await page.getByLabel("Search location on map").fill("Linangkayan")
+  await page.getByLabel("Search location on map").press("Enter")
+  await expect(page.locator("#barangay")).toHaveValue("Linangkayan", { timeout: 30_000 })
+  await expect(page.getByText(/outside Naawan/)).toHaveCount(0)
+  const map = page.locator(".leaflet-container").first()
+  await map.scrollIntoViewIfNeeded()
+  await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
+  await page.waitForTimeout(800)
+  await shot(page, "94-a-linangkayan-pinned")
+})
+
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "edits BEAT's accommodation type — evidence runs only")
   await adminLogin(page)

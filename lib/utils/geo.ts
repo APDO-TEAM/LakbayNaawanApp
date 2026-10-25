@@ -1,7 +1,7 @@
 // Naawan's actual municipal boundary, as the union of its 10 barangay
 // polygons — sourced from the Philippine Statistics Authority's PSGC
 // shapefiles via faeldon/philippines-json-maps
-// (2023/geojson/municities/lowres/bgysubmuns-municity-1004320000.0.001.json,
+// (2023/geojson/municities/hires/bgysubmuns-municity-1004320000.0.1.json,
 // PSGC 1004320000 = Naawan, Misamis Oriental). This replaces an earlier
 // circle-radius approximation: any radius wide enough to reach Naawan's own
 // inland/mountain barangays from the coastal town center also reached far
@@ -10,6 +10,10 @@
 // actual elongated, coastline-hugging shape without either cutting off real
 // Naawan area or bleeding into a neighboring town. A real polygon boundary
 // doesn't have that tradeoff.
+//
+// It must be the hires file: the lowres one (used until Revision Report v3 §5)
+// simplified Linangkayan — a multi-part barangay — down to one small triangle,
+// so most of Linangkayan was wrongly treated as outside Naawan.
 import naawanBoundaryData from "./naawan-boundary.json"
 
 export const NAAWAN_CENTER = { lat: 8.4327, lng: 124.2919 }
@@ -22,16 +26,17 @@ export const NAAWAN_CENTER = { lat: 8.4327, lng: 124.2919 }
 export const NAAWAN_VIEWBOX = { minLat: 8.37, maxLat: 8.47, minLng: 124.27, maxLng: 124.42 }
 
 interface BoundaryFeature {
-  geometry: { type: "Polygon"; coordinates: number[][][] }
-  properties: { name: string }
+  // Every barangay is stored as a MultiPolygon (Linangkayan has several parts)
+  geometry: { type: "MultiPolygon"; coordinates: number[][][][] }
+  properties: { name: string; psgc: number }
 }
 const NAAWAN_BARANGAYS = (naawanBoundaryData as { features: BoundaryFeature[] }).features
 
 // Same rings as above, converted from GeoJSON's [lng, lat] order to
 // Leaflet's [lat, lng] order — for drawing the actual boundary on the map
 // instead of the old approximated circle.
-export const NAAWAN_BARANGAY_RINGS: [number, number][][] = NAAWAN_BARANGAYS.map((f) =>
-  f.geometry.coordinates[0].map(([lng, lat]) => [lat, lng])
+export const NAAWAN_BARANGAY_RINGS: [number, number][][] = NAAWAN_BARANGAYS.flatMap((f) =>
+  f.geometry.coordinates.map((polygon) => polygon[0].map(([lng, lat]) => [lat, lng] as [number, number]))
 )
 
 export interface NaawanPreset {
@@ -79,8 +84,50 @@ function pointInRing(lat: number, lng: number, ring: number[][]): boolean {
   return inside
 }
 
+// A point is in a barangay when it's inside any of its parts (outer ring, minus holes).
+function inFeature(lat: number, lng: number, feature: BoundaryFeature): boolean {
+  return feature.geometry.coordinates.some(
+    ([outer, ...holes]) => pointInRing(lat, lng, outer) && !holes.some((h) => pointInRing(lat, lng, h))
+  )
+}
+
+// The PSA shapes are simplified, so their edges sit a little inside the real
+// border (e.g. the shoreline boulevard is ~30 m "outside"). A point this close
+// to a barangay edge still counts as that barangay. Neighbouring Manticao's
+// town center is ~635 m out, so this doesn't let other towns in.
+export const NAAWAN_EDGE_TOLERANCE_KM = 0.2
+
+function distanceToFeatureKm(lat: number, lng: number, feature: BoundaryFeature): number {
+  const k = Math.cos((lat * Math.PI) / 180) // degrees of longitude are shorter here
+  let best = Infinity
+  for (const [outer] of feature.geometry.coordinates) {
+    for (let i = 0; i < outer.length - 1; i++) {
+      const [ax, ay] = [outer[i][0] * k, outer[i][1]]
+      const [bx, by] = [outer[i + 1][0] * k, outer[i + 1][1]]
+      const [px, py] = [lng * k, lat]
+      const len2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1
+      const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / len2))
+      best = Math.min(best, haversineKm(lat, lng, ay + t * (by - ay), (ax + t * (bx - ax)) / k))
+    }
+  }
+  return best
+}
+
+/** The barangay containing the point, or else the nearest one within the edge tolerance. */
+function barangayFeatureAt(lat: number, lng: number): BoundaryFeature | null {
+  const inside = NAAWAN_BARANGAYS.find((feature) => inFeature(lat, lng, feature))
+  if (inside) return inside
+  let nearest: BoundaryFeature | null = null
+  let best = NAAWAN_EDGE_TOLERANCE_KM
+  for (const feature of NAAWAN_BARANGAYS) {
+    const d = distanceToFeatureKm(lat, lng, feature)
+    if (d <= best) { best = d; nearest = feature }
+  }
+  return nearest
+}
+
 export function isWithinNaawan(lat: number, lng: number): boolean {
-  return NAAWAN_BARANGAYS.some((feature) => pointInRing(lat, lng, feature.geometry.coordinates[0]))
+  return barangayFeatureAt(lat, lng) !== null
 }
 
 /**
@@ -91,7 +138,7 @@ export function isWithinNaawan(lat: number, lng: number): boolean {
  * Returns null for a point outside Naawan entirely.
  */
 export function getBarangayAt(lat: number, lng: number): string | null {
-  const match = NAAWAN_BARANGAYS.find((feature) => pointInRing(lat, lng, feature.geometry.coordinates[0]))
+  const match = barangayFeatureAt(lat, lng)
   return match?.properties.name ?? null
 }
 
