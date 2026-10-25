@@ -1,12 +1,12 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { BackButton } from "@/components/shared/back-button"
+import { DetailCover } from "@/components/shared/detail-cover"
+import { SectionTabs } from "@/components/shared/section-tabs"
 import Image from "next/image"
-import { MapPin, ArrowRight, Phone, Globe, FileText, Search, Users, Clock, ShoppingBag, DoorOpen, ShieldCheck, Images } from "lucide-react"
+import { MapPin, ArrowRight, Phone, Globe, FileText, Search, Users, Clock, ShoppingBag, DoorOpen, ShieldCheck } from "lucide-react"
 import { getPublicOfferingDetail, getPublicOfferingsForActivity } from "@/lib/services/activity-offerings.service"
 import { ActivityIcon } from "@/components/shared/activity-icon"
-import { ImageGallery } from "@/components/features/destinations/image-gallery"
 import { LocationMapPreview } from "@/components/features/accommodations/location-map-preview"
 
 interface PageProps {
@@ -44,46 +44,35 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
   const location = o.spot.barangay ? `Brgy. ${o.spot.barangay}, Naawan, Misamis Oriental` : o.spot.address
   const mapsUrl = o.spot.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${o.spot.lat},${o.spot.lng}`
   const details = DETAILS.filter((d) => o[d.key]?.trim())
+  const tabs = [
+    { href: "#overview", label: "Overview" },
+    { href: "#location", label: "Location & Contact" },
+    ...(others.length ? [{ href: "#others", label: "Other Tourist Spots" }] : []),
+  ]
 
   return (
     <div className="min-h-screen bg-stone-50">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <BackButton href={`/activities/${o.activity.slug}`} label={o.activity.name} />
-
-        {/* Photo mosaic */}
-        {photos.length > 0 && (
-          <div className={`grid gap-2 overflow-hidden rounded-2xl ${photos.length > 1 ? "grid-cols-1 sm:grid-cols-[2fr_1fr_1fr] sm:grid-rows-2 h-72 sm:h-96" : "h-72 sm:h-96"}`}>
-            <div className="relative sm:row-span-2 h-full min-h-48">
-              <Image src={photos[0]} alt={`${o.activity.name} at ${o.spot.name}`} fill priority sizes="(max-width: 640px) 100vw, 60vw" className="object-cover" />
-            </div>
-            {photos.slice(1, 5).map((url, i) => (
-              <div key={url} className="relative hidden sm:block">
-                <Image src={url} alt={`${o.activity.name} at ${o.spot.name} photo ${i + 2}`} fill sizes="20vw" className="object-cover" />
-                {i === 3 && photos.length > 5 && (
-                  <a href="#gallery" className="absolute inset-0 flex items-center justify-center bg-black/50 text-sm font-semibold text-white">+{photos.length - 5} Photos</a>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Title */}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-sky-600"><ActivityIcon icon={o.activity.icon} className="h-7 w-7" /></span>
-            <div>
-              <h1 className="text-3xl sm:text-4xl font-bold text-stone-900">{o.activity.name}</h1>
-              <p className="text-lg font-medium text-stone-700">at {o.spot.name}</p>
-              {location && <p className="mt-1 flex items-center gap-1 text-sm text-stone-500"><MapPin className="h-4 w-4" />{location}</p>}
-            </div>
-          </div>
-          <Link href={`/destinations/${o.spot.slug}`} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+      <DetailCover
+        photos={photos}
+        name={`${o.activity.name} at ${o.spot.name}`}
+        back={{ href: `/activities/${o.activity.slug}`, label: o.activity.name }}
+        fallback="linear-gradient(135deg,#7c3aedcc,#0ea5e999)"
+        action={
+          <Link href={`/destinations/${o.spot.slug}`} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-emerald-700">
             View Destination <ArrowRight className="h-4 w-4" />
           </Link>
-        </div>
+        }
+        title={<span className="flex items-center gap-3"><ActivityIcon icon={o.activity.icon} className="h-8 w-8 sm:h-10 sm:w-10" />{o.activity.name}</span>}
+      >
+        <p className="mt-1 text-lg font-semibold text-white">at {o.spot.name}</p>
+        {location && <p className="mt-1 flex items-center gap-1.5 text-sm sm:text-base text-white/95"><MapPin className="h-4 w-4" />{location}</p>}
+      </DetailCover>
 
+      <SectionTabs label="Activity sections" tabs={tabs} />
+
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-4">
+          <div id="overview" className="scroll-mt-32 lg:col-span-2 space-y-4">
             <section className="rounded-2xl border border-stone-100 bg-white p-5" aria-label="About this activity">
               <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900 mb-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><FileText className="h-4 w-4" /></span>About This Activity</h2>
               <p className="text-stone-600 leading-relaxed whitespace-pre-line">{o.description || o.activity.description || `Enjoy ${o.activity.name.toLowerCase()} at ${o.spot.name}.`}</p>
@@ -103,7 +92,7 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
             )}
           </div>
 
-          <aside className="space-y-3 rounded-2xl border border-stone-100 bg-white p-5 self-start" aria-label="Location and contact">
+          <aside id="location" className="scroll-mt-32 space-y-3 rounded-2xl border border-stone-100 bg-white p-5 self-start" aria-label="Location and contact">
             <h2 className="font-semibold text-stone-900">Location &amp; Contact</h2>
             <LocationMapPreview lat={o.spot.lat} lng={o.spot.lng} label={o.spot.name} />
             <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"><MapPin className="h-4 w-4" />View on Google Maps</a>
@@ -113,20 +102,9 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
           </aside>
         </div>
 
-        {photos.length > 1 && (
-          <section id="gallery" className="rounded-2xl border border-stone-100 bg-white p-5 scroll-mt-20" aria-label="More photos">
-            <ImageGallery
-              title={<><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><Images className="h-4 w-4" /></span>More Photos</>}
-              layout="strip"
-              images={photos.map((url, i) => ({ id: `${o.id}-${i}`, url, alt: `${o.activity.name} at ${o.spot.name} ${i + 1}` }))}
-              spotName={o.spot.name}
-              maxVisible={6}
-            />
-          </section>
-        )}
 
         {others.length > 0 && (
-          <section className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-5" aria-label={`Other tourist spots offering ${o.activity.name}`}>
+          <section id="others" className="scroll-mt-32 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-5" aria-label={`Other tourist spots offering ${o.activity.name}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-lg font-semibold text-stone-900">Other Tourist Spots Offering {o.activity.name}</h2>

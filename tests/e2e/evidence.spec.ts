@@ -742,7 +742,7 @@ test("#47 activity details page: Swimming at BEAT Naawan Resort", async ({ page 
   await expect(page.getByRole("link", { name: "Back to Swimming" })).toBeVisible() // #87: Back button, no breadcrumbs
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0)
   await expect(page.getByText("at BEAT Naawan Resort").first()).toBeVisible()
-  for (const h of ["About This Activity", "What to Expect", "Suitable For", "Best Time to Visit", "What to Bring", "Safety Reminders", "Location & Contact", "More Photos"])
+  for (const h of ["About This Activity", "What to Expect", "Suitable For", "Best Time to Visit", "What to Bring", "Safety Reminders", "Location & Contact"])
     await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible()
   await expect(page.getByText("Clean swimming pools, exciting water slides")).toBeVisible()
   await expect(page.getByRole("link", { name: "View on Google Maps" })).toBeVisible()
@@ -1054,6 +1054,62 @@ test("#88 confirmation panel: Cancel changes nothing; unsaved form changes ask b
   await shot(page, "88-c-discard-changes")
   await page.getByRole("dialog").getByRole("button", { name: "Keep Editing" }).click()
   await expect(page).toHaveURL(/\/admin\/transport-routes\/new$/)
+})
+
+test("#91 uniform detail pages: cover carousel is the gallery, text-only section tabs", async ({ page }) => {
+  await page.goto(`${BASE}/dining`)
+  const diningHref = await page.getByRole("article").first().locator('a[href^="/dining/"]').first().getAttribute("href")
+  const pages = [
+    { url: "/destinations/beat-naawan-resort", name: "BEAT Naawan Resort", back: "Back to Destinations", tabs: "Destination sections", shot: "91-a-tourist-spot" },
+    { url: diningHref!, name: null, back: "Back to Dining", tabs: "Dining sections", shot: "91-b-dining" },
+    { url: "/accommodations/beat-naawan-resort", name: "BEAT Naawan Resort", back: "Back to Stay", tabs: "Accommodation sections", shot: "91-c-stay" },
+    { url: "/activities/swimming/beat-naawan-resort", name: "Swimming at BEAT Naawan Resort", back: "Back to Swimming", tabs: "Activity sections", shot: "91-d-activity" },
+  ]
+  for (const p of pages) {
+    await page.goto(`${BASE}${p.url}`)
+    const cover = page.getByRole("region", { name: p.name ? `${p.name} cover` : /cover$/ })
+    await expect(cover.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 })
+    await expect(cover.getByRole("link", { name: p.back })).toBeVisible()
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0)
+    // Separate gallery sections are gone
+    for (const g of ["More Photos", "More photos", "Photos"]) await expect(page.getByRole("region", { name: g, exact: true })).toHaveCount(0)
+    // Text-only tabs, first one active
+    const tabs = page.getByRole("navigation", { name: p.tabs })
+    await expect(tabs.getByRole("link").first()).toHaveAttribute("aria-current", "true")
+    await expect(tabs.locator("svg")).toHaveCount(0)
+
+    const counter = cover.getByLabel("Photo position")
+    if (await counter.count()) {
+      const total = (await counter.textContent())!.split("/")[1].trim()
+      await expect(counter).toHaveText(`1 / ${total}`)
+      await expect(cover.getByRole("list", { name: "Photos" }).getByRole("button").first()).toHaveAttribute("aria-current", "true")
+      await cover.getByRole("button", { name: "Next photo" }).click()
+      await expect(counter).toHaveText(`2 / ${total}`)
+      await expect(cover.getByRole("button", { name: "Show photo 2" })).toHaveAttribute("aria-current", "true")
+      await cover.getByRole("button", { name: "Previous photo" }).click()
+      await expect(counter).toHaveText(`1 / ${total}`)
+      if (Number(total) > 4) await expect(cover.getByRole("button", { name: `View all ${total} photos` })).toBeVisible()
+    }
+    await imagesLoaded(page)
+    await shot(page, p.shot)
+  }
+
+  // Click the cover to open it full screen; Escape closes it
+  await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+  const cover = page.getByRole("region", { name: "BEAT Naawan Resort cover" })
+  await cover.getByRole("button", { name: "Open photo full screen" }).click()
+  const viewer = page.getByRole("dialog", { name: "Image lightbox" })
+  await expect(viewer).toBeVisible()
+  await expect(viewer.getByText(/^1 \/ \d+$/)).toBeVisible()
+  await imagesLoaded(page)
+  await shot(page, "91-e-full-screen")
+  await page.keyboard.press("Escape")
+  await expect(viewer).toHaveCount(0)
+  // A tab jumps to its section and becomes active
+  const tabs = page.getByRole("navigation", { name: "Destination sections" })
+  await tabs.getByRole("link", { name: "Amenities" }).click()
+  await expect(tabs.getByRole("link", { name: "Amenities" })).toHaveAttribute("aria-current", "true")
+  await expect(page).toHaveURL(/#amenities$/)
 })
 
 test("#87 one standard Back button replaces breadcrumbs (public, admin, manager)", async ({ page }) => {
@@ -1422,12 +1478,12 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
   await expect(page.getByText("Changes saved.")).toBeVisible({ timeout: 20_000 })
 
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
-  // Page layout per the 6.6 concept: breadcrumb + Share in the hero, section tabs, sidebar cards
+  // Back + Share on the cover, text-only section tabs, sidebar cards (the cover carousel is the gallery, v3 §3)
   await expect(page.getByRole("link", { name: "Back to Destinations" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible()
   const tabs = page.getByRole("navigation", { name: "Destination sections" })
-  for (const t of ["Overview", "Activities Offered", "Accommodations", "Photo Gallery", "Amenities", "Location & Contact"]) await expect(tabs.getByRole("link", { name: t })).toBeVisible()
-  for (const r of ["About BEAT Naawan Resort", "Location & Contact", "Amenities", "More Photos"]) await expect(page.getByRole("region", { name: r })).toBeVisible()
+  for (const t of ["Overview", "Activities Offered", "Accommodations", "Amenities", "Location & Contact"]) await expect(tabs.getByRole("link", { name: t })).toBeVisible()
+  for (const r of ["About BEAT Naawan Resort", "Location & Contact", "Amenities"]) await expect(page.getByRole("region", { name: r })).toBeVisible()
   await expect(page.getByRole("link", { name: /View All Activities/ })).toBeVisible()
   await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
   await imagesLoaded(page)

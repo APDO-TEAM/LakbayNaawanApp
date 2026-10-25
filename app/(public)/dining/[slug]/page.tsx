@@ -2,8 +2,8 @@ import type { Metadata } from "next"
 import { formatTime12h } from "@/lib/utils/time"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { BackButton } from "@/components/shared/back-button"
-import Image from "next/image"
+import { DetailCover } from "@/components/shared/detail-cover"
+import { SectionTabs } from "@/components/shared/section-tabs"
 import {
   UtensilsCrossed,
   MapPin,
@@ -82,68 +82,54 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
   const generalImages = place.images.filter((i: DiningImageItem) => i.imageType === "GENERAL")
   const menuImages = place.images.filter((i: DiningImageItem) => i.imageType === "MENU")
   const coverImage = place.coverImage ?? generalImages[0]?.url ?? null
+  // The cover carousel is the gallery (Revision Report v3 §3.2)
+  const photos = [...new Set([coverImage, ...generalImages.map((i: DiningImageItem) => i.url)].filter((u): u is string => !!u))]
+  const tabs = [
+    { href: "#overview", label: "Overview" },
+    ...(menuImages.length ? [{ href: "#menu", label: "Menu" }] : []),
+    ...(place.spots.length ? [{ href: "#nearby", label: "Nearby Destinations" }] : []),
+    { href: "#reviews", label: "Reviews" },
+    { href: "#location", label: "Location & Contact" },
+  ]
 
   return (
     <div className="min-h-screen bg-stone-50">
-      {/* Hero */}
-      <div className="relative h-56 sm:h-72 lg:h-[380px] overflow-hidden">
-        {coverImage ? (
-          <Image src={coverImage} alt={place.name} fill className="object-cover" priority sizes="100vw" />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-amber-600/80 to-orange-500/60" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-
-        <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl">
-            <BackButton href="/dining" label="Dining" className="mb-4" />
-
-            <div className="flex flex-wrap gap-2 mb-2">
-              {place.availability === "NOT_AVAILABLE" && (
-                <span className="inline-flex items-center rounded-full bg-stone-700 px-3 py-1 text-xs font-semibold text-white">
-                  Currently Unavailable
-                </span>
-              )}
-              {place.recommendedMeals.map((meal) => (
-                <span key={meal} className="inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-stone-700">
-                  {MEAL_LABELS[meal as DiningCategory]}
-                </span>
-              ))}
-            </div>
-
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">
-              {place.name}
-            </h1>
-
-            <div className="flex flex-wrap items-center gap-4 mt-2 text-white/80 text-sm">
-              {place.rating > 0 && (
-                <div className="flex items-center gap-1">
-                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                  <span className="font-medium text-white">{place.rating.toFixed(1)}</span>
-                  <span>({place.reviewCount} reviews)</span>
-                </div>
-              )}
-              <div className="flex items-center gap-1">
-                <MapPin className="h-4 w-4" />
-                {place.barangay ? `${place.barangay}, ` : ""}Naawan
-              </div>
-              {place.priceMin != null && place.priceMax != null && (
-                <div className="flex items-center gap-1">
-                  <Banknote className="h-4 w-4" />
-                  {formatCurrency(place.priceMin)} – {formatCurrency(place.priceMax)} / person
-                </div>
-              )}
-            </div>
-          </div>
+      <DetailCover
+        photos={photos}
+        name={place.name}
+        back={{ href: "/dining", label: "Dining" }}
+        fallback="linear-gradient(135deg,#d97706cc,#f9731699)"
+        title={place.name}
+      >
+        <p className="mt-1.5 flex items-center gap-1.5 text-sm sm:text-base text-white/95">
+          <MapPin className="h-4 w-4" />{place.barangay ? `${place.barangay}, ` : ""}Naawan, Misamis Oriental
+        </p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90">
+          {place.availability === "NOT_AVAILABLE" && (
+            <span className="inline-flex items-center rounded-full bg-stone-700 px-3 py-1 text-xs font-semibold text-white">Currently Unavailable</span>
+          )}
+          {place.recommendedMeals.map((meal) => (
+            <span key={meal} className="inline-flex items-center rounded-full bg-amber-500 px-3 py-1 text-xs font-semibold text-white">
+              {MEAL_LABELS[meal as DiningCategory]}
+            </span>
+          ))}
+          {place.rating > 0 && (
+            <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-medium text-white">{place.rating.toFixed(1)}</span>({place.reviewCount} reviews)</span>
+          )}
+          {place.priceMin != null && place.priceMax != null && (
+            <span className="flex items-center gap-1 border-white/40 sm:border-l sm:pl-4"><Banknote className="h-4 w-4" />{formatCurrency(place.priceMin)} – {formatCurrency(place.priceMax)} / person</span>
+          )}
         </div>
-      </div>
+      </DetailCover>
+
+      <SectionTabs label="Dining sections" tabs={tabs} />
 
       {/* Content */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
             {/* About */}
-            <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+            <div id="overview" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
               <h2 className="text-lg font-semibold text-stone-900 mb-3">About</h2>
               <p className="text-stone-600 leading-relaxed whitespace-pre-line">{place.description}</p>
 
@@ -165,17 +151,9 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
               )}
             </div>
 
-            {/* Photos */}
-            {generalImages.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Photos</h2>
-                <ImageGallery images={generalImages} spotName={place.name} />
-              </div>
-            )}
-
             {/* Menu photos */}
             {menuImages.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+              <div id="menu" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4 flex items-center gap-2">
                   <UtensilsCrossed className="h-5 w-5 text-amber-600" />
                   Menu
@@ -186,7 +164,7 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
 
             {/* Nearby destinations */}
             {place.spots.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+              <div id="nearby" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="text-lg font-semibold text-stone-900 mb-4">Near These Destinations</h2>
                 <div className="flex flex-wrap gap-2">
                   {place.spots.map((s: DiningSpotItem) => (
@@ -204,7 +182,7 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
             )}
 
             {/* Reviews */}
-            <div id="reviews" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+            <div id="reviews" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
               <h2 className="text-base font-bold text-stone-900 mb-4">Visitor Reviews</h2>
               {approvedReviews.length === 0 ? (
                 <p className="text-sm text-stone-400">No reviews yet.</p>
@@ -261,8 +239,8 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-4 lg:sticky lg:top-6 self-start">
-            <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6 space-y-4">
+          <div className="space-y-4 lg:sticky lg:top-36 self-start">
+            <div id="location" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6 space-y-4">
               {/* The manager's saved values; each line is hidden when not provided (Revision Report v3 §8) */}
               {(opens || closes) && (
                 <div className="flex items-start gap-2 text-sm" aria-label="Operating hours">

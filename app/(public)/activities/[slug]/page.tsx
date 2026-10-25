@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { BackButton } from "@/components/shared/back-button"
+import { DetailCover } from "@/components/shared/detail-cover"
 import Image from "next/image"
 import { MapPin } from "lucide-react"
 import { getActivityBySlug } from "@/lib/services/activities.service"
@@ -37,23 +37,15 @@ export default async function ActivityDetailPage({ params }: ActivityDetailPageP
 
   return (
     <div className="min-h-screen bg-stone-50">
-      <div className="relative h-56 sm:h-72 overflow-hidden">
-        {activity.coverImage ? (
-          <Image src={activity.coverImage} alt={activity.name} fill className="object-cover" priority sizes="100vw" />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-violet-600/80 to-sky-500/60" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-        <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl">
-            <BackButton href="/activities" label="Activities" className="mb-4" />
-            <h1 className="flex items-center gap-3 text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">
-              <ActivityIcon icon={activity.icon} className="h-8 w-8 sm:h-10 sm:w-10" />{activity.name}
-            </h1>
-            {activity.description && <p className="mt-2 max-w-2xl text-white/85">{activity.description}</p>}
-          </div>
-        </div>
-      </div>
+      <DetailCover
+        photos={activity.coverImage ? [activity.coverImage] : []}
+        name={activity.name}
+        back={{ href: "/activities", label: "Activities" }}
+        fallback="linear-gradient(135deg,#7c3aedcc,#0ea5e999)"
+        title={<span className="flex items-center gap-3"><ActivityIcon icon={activity.icon} className="h-8 w-8 sm:h-10 sm:w-10" />{activity.name}</span>}
+      >
+        {activity.description && <p className="mt-2 max-w-2xl text-white/90">{activity.description}</p>}
+      </DetailCover>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         <h2 className="text-lg font-semibold text-stone-900 mb-4">

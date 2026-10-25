@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
 import { X, ChevronLeft, ChevronRight, ZoomIn, ArrowRight } from "lucide-react"
 
-interface GalleryImage {
+export interface GalleryImage {
   id: string
   url: string
   alt?: string | null
@@ -25,18 +25,6 @@ export function ImageGallery({ images, spotName, maxVisible, layout = "grid", ti
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
 
   if (images.length === 0) return null
-
-  function prev() {
-    setLightboxIdx((i) => (i === null ? 0 : (i - 1 + images.length) % images.length))
-  }
-  function next() {
-    setLightboxIdx((i) => (i === null ? 0 : (i + 1) % images.length))
-  }
-  function handleKey(e: React.KeyboardEvent) {
-    if (e.key === "ArrowLeft") prev()
-    if (e.key === "ArrowRight") next()
-    if (e.key === "Escape") setLightboxIdx(null)
-  }
 
   const visible = maxVisible ? images.slice(0, maxVisible) : images
   const hidden = images.length - visible.length
@@ -84,86 +72,94 @@ export function ImageGallery({ images, spotName, maxVisible, layout = "grid", ti
       </div>
       {!title && hidden > 0 && <div className="mt-3">{viewAll}</div>}
 
-      {/* Lightbox */}
       {lightboxIdx !== null && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Image lightbox"
-          className="fixed inset-0 z-[9999] bg-black/90 flex items-center justify-center p-4"
-          onClick={() => setLightboxIdx(null)}
-          onKeyDown={handleKey}
-          tabIndex={0}
-        >
-          {/* Close */}
-          <button
-            onClick={() => setLightboxIdx(null)}
-            className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
-            aria-label="Close lightbox"
-          >
-            <X className="h-5 w-5" />
-          </button>
-
-          {/* Prev */}
-          {images.length > 1 && (
-            <button
-              onClick={(e) => { e.stopPropagation(); prev() }}
-              className="absolute left-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
-              aria-label="Previous image"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-          )}
-
-          {/* Image */}
-          <div
-            className="relative w-full max-w-4xl max-h-[80vh] aspect-[16/10]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Image
-              src={images[lightboxIdx].url}
-              alt={images[lightboxIdx].alt ?? spotName}
-              fill
-              className="object-contain"
-              sizes="100vw"
-              priority
-            />
-          </div>
-
-          {/* Next */}
-          {images.length > 1 && (
-            <button
-              onClick={(e) => { e.stopPropagation(); next() }}
-              className="absolute right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
-              aria-label="Next image"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          )}
-
-          {/* Counter */}
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-1.5 text-sm text-white font-medium">
-            {lightboxIdx + 1} / {images.length}
-          </div>
-
-          {/* Thumbnail strip */}
-          {images.length > 1 && (
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex gap-2 overflow-x-auto max-w-xs sm:max-w-sm">
-              {images.map((img: GalleryImage, idx: number) => (
-                <button
-                  key={img.id}
-                  onClick={(e) => { e.stopPropagation(); setLightboxIdx(idx) }}
-                  className={`relative h-12 w-16 shrink-0 rounded-lg overflow-hidden border-2 transition-all ${
-                    idx === lightboxIdx ? "border-white opacity-100" : "border-transparent opacity-50 hover:opacity-75"
-                  }`}
-                >
-                  <Image src={img.url} alt="" fill className="object-cover" sizes="64px" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <PhotoLightbox images={images} index={lightboxIdx} alt={spotName} onIndex={setLightboxIdx} onClose={() => setLightboxIdx(null)} />
       )}
     </>
+  )
+}
+
+/** Full-screen photo viewer with arrows, counter and thumbnails (object-contain keeps the aspect ratio). */
+export function PhotoLightbox({ images, index, alt, onIndex, onClose }: {
+  images: GalleryImage[]
+  index: number
+  alt: string
+  onIndex: (i: number) => void
+  onClose: () => void
+}) {
+  const prev = () => onIndex((index - 1 + images.length) % images.length)
+  const next = () => onIndex((index + 1) % images.length)
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "ArrowLeft") onIndex((index - 1 + images.length) % images.length)
+      if (e.key === "ArrowRight") onIndex((index + 1) % images.length)
+      if (e.key === "Escape") onClose()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [index, images.length, onIndex, onClose])
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Image lightbox"
+      className="fixed inset-0 z-[9999] bg-black/90 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <button
+        onClick={onClose}
+        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
+        aria-label="Close lightbox"
+      >
+        <X className="h-5 w-5" />
+      </button>
+
+      {images.length > 1 && (
+        <button
+          onClick={(e) => { e.stopPropagation(); prev() }}
+          className="absolute left-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
+          aria-label="Previous image"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+      )}
+
+      <div className="relative w-full max-w-5xl h-[75vh]" onClick={(e) => e.stopPropagation()}>
+        <Image src={images[index].url} alt={images[index].alt ?? alt} fill className="object-contain" sizes="100vw" quality={90} priority />
+      </div>
+
+      {images.length > 1 && (
+        <button
+          onClick={(e) => { e.stopPropagation(); next() }}
+          className="absolute right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-10"
+          aria-label="Next image"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </button>
+      )}
+
+      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-1.5 text-sm text-white font-medium">
+        {index + 1} / {images.length}
+      </div>
+
+      {images.length > 1 && (
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex gap-2 overflow-x-auto max-w-xs sm:max-w-xl">
+          {images.map((img: GalleryImage, idx: number) => (
+            <button
+              key={img.id}
+              onClick={(e) => { e.stopPropagation(); onIndex(idx) }}
+              aria-label={`Show photo ${idx + 1}`}
+              className={`relative h-12 w-16 shrink-0 rounded-lg overflow-hidden border-2 transition-all ${
+                idx === index ? "border-white opacity-100" : "border-transparent opacity-50 hover:opacity-75"
+              }`}
+            >
+              <Image src={img.url} alt="" fill className="object-cover" sizes="64px" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

@@ -1,13 +1,12 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { BackButton } from "@/components/shared/back-button"
+import { DetailCover } from "@/components/shared/detail-cover"
+import { SectionTabs } from "@/components/shared/section-tabs"
 import Image from "next/image"
-import { MapPin, BedDouble, Users, Star, BadgeCheck, Building2, Sparkles, ChevronDown, Images, Hotel } from "lucide-react"
+import { MapPin, BedDouble, Users, Star, BadgeCheck, Building2, Sparkles, ChevronDown } from "lucide-react"
 import { getAccommodationBySlug } from "@/lib/services/accommodations.service"
 import { getAccommodationFeedback } from "@/lib/services/accommodation-feedback.service"
-import { ImageGallery } from "@/components/features/destinations/image-gallery"
-import { PhotoMosaic } from "@/components/shared/photo-mosaic"
 import { AmenityIcon } from "@/components/shared/amenity-icon"
 import { ContactCard, LocationCard, InfoCard, mapsUrlFor } from "@/components/features/accommodations/place-contact-cards"
 import { formatCurrency, formatDate } from "@/lib/utils/format"
@@ -89,40 +88,53 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
   const photos = [...new Set([coverImage, ...place.images.map((i) => i.url)].filter((u): u is string => !!u))]
   const sortedRoomTypes = [...place.roomTypes].sort((a, b) => a.pricePerNight - b.pricePerNight)
   const location = `${place.barangay ? `${place.barangay}, ` : ""}Naawan, Misamis Oriental`
+  const tabs = [
+    { href: "#overview", label: "Overview" },
+    ...(sortedRoomTypes.length ? [{ href: "#rooms", label: "Rooms" }] : []),
+    ...(place.amenities.length ? [{ href: "#amenities", label: "Amenities" }] : []),
+    { href: "#location", label: "Location & Contact" },
+    { href: "#reviews", label: "Reviews" },
+  ]
 
   return (
     <div className="min-h-screen bg-stone-50">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        <BackButton href="/accommodations" label="Stay" />
-
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
-            <div className="flex items-center gap-2">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-stone-900 leading-tight">{place.name}</h1>
-              <BadgeCheck className="h-7 w-7 shrink-0 text-emerald-600" role="img" aria-label="Verified by the Naawan Tourism Office" />
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-stone-600">
-              <span className="flex items-center gap-1"><MapPin className="h-4 w-4 text-stone-800" />{location}</span>
-              {place.accommodationType && <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">{place.accommodationType}</span>}
-              {place.rating > 0 && (
-                <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-semibold text-stone-900">{place.rating.toFixed(1)}</span> ({place.reviewCount} reviews)</span>
-              )}
-            </div>
-            {place.shortDesc && <p className="mt-2 text-stone-600">{place.shortDesc}</p>}
-          </div>
-          <ShareButton title={place.name} className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50" />
+      <DetailCover
+        photos={photos}
+        name={place.name}
+        back={{ href: "/accommodations", label: "Stay" }}
+        action={<ShareButton title={place.name} className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-stone-800 shadow-lg hover:bg-stone-50" />}
+        title={
+          <span className="inline-flex items-center gap-2">
+            {place.name}
+            <BadgeCheck className="h-7 w-7 shrink-0 text-emerald-300" role="img" aria-label="Verified by the Naawan Tourism Office" />
+          </span>
+        }
+      >
+        <p className="mt-1.5 flex items-center gap-1.5 text-sm sm:text-base text-white/95"><MapPin className="h-4 w-4" />{location}</p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90">
+          {place.accommodationType && <span className="rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold text-white">{place.accommodationType}</span>}
+          {place.rating > 0 && (
+            <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-medium text-white">{place.rating.toFixed(1)}</span>({place.reviewCount} reviews)</span>
+          )}
+          {sortedRoomTypes[0] && (
+            <span className="flex items-center gap-1 border-white/40 sm:border-l sm:pl-4">Starting at {formatCurrency(sortedRoomTypes[0].pricePerNight)} / night</span>
+          )}
         </div>
+      </DetailCover>
 
-        {photos.length > 0 ? (
-          <PhotoMosaic photos={photos} alt={place.name} />
-        ) : (
-          <div className="flex h-56 items-center justify-center rounded-2xl bg-emerald-50"><Hotel className="h-12 w-12 text-emerald-200" /></div>
-        )}
+      <SectionTabs label="Accommodation sections" tabs={tabs} />
 
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
           <div className="space-y-6 min-w-0">
+            <section id="overview" aria-label="About" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+              <h2 className="text-lg font-semibold text-stone-900 mb-2">About {place.name}</h2>
+              {place.shortDesc && <p className="mb-2 font-medium text-stone-700">{place.shortDesc}</p>}
+              <p className="text-stone-600 leading-relaxed whitespace-pre-line">{place.description}</p>
+            </section>
+
             {place.amenities.length > 0 && (
-              <section aria-label="Amenities" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+              <section id="amenities" aria-label="Amenities" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
                 <h2 className="flex items-center gap-2.5 text-lg font-semibold text-stone-900 mb-3">
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><Sparkles className="h-5 w-5" /></span>Amenities
                 </h2>
@@ -137,7 +149,7 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
             )}
 
             {sortedRoomTypes.length > 0 && (
-              <section id="rooms" aria-label="Room Accommodations" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6 scroll-mt-20">
+              <section id="rooms" aria-label="Room Accommodations" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6 scroll-mt-32">
                 <div className="flex items-start gap-2.5 mb-4">
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><BedDouble className="h-5 w-5" /></span>
                   <div>
@@ -161,20 +173,10 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
               </section>
             )}
 
-            <section aria-label="About" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-              <h2 className="text-lg font-semibold text-stone-900 mb-2">About {place.name}</h2>
-              <p className="text-stone-600 leading-relaxed whitespace-pre-line">{place.description}</p>
-            </section>
 
-            {photos.length > 1 && (
-              <section id="gallery" aria-label="Photos" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6 scroll-mt-20">
-                <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900 mb-4"><Images className="h-5 w-5 text-emerald-600" />Photos</h2>
-                <ImageGallery images={place.images} spotName={place.name} maxVisible={8} />
-              </section>
-            )}
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-24">
+          <aside id="location" className="scroll-mt-32 space-y-4 lg:sticky lg:top-36">
             <ContactCard place={place} />
             <LocationCard name={place.name} lat={place.lat} lng={place.lng} mapsUrl={mapsUrlFor(place)} />
             <InfoCard
@@ -191,7 +193,7 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
         </div>
 
         {/* Reviews — only from guests who scanned the property's QR code (#44) */}
-        <section aria-label="Reviews" className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+        <section id="reviews" aria-label="Reviews" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
             <div className="flex items-start gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><Star className="h-5 w-5" /></span>

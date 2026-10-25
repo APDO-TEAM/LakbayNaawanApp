@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { BackButton } from "@/components/shared/back-button"
 import Image from "next/image"
 import {
   MapPin,
@@ -23,11 +22,8 @@ import {
   Minus,
   BadgeCheck,
   UtensilsCrossed,
-  BedDouble,
   ChevronDown,
   Home,
-  Sparkles,
-  Images,
   ExternalLink,
   Share2,
 } from "lucide-react"
@@ -44,7 +40,8 @@ import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-s
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { ImageGallery } from "@/components/features/destinations/image-gallery"
+import { DetailCover } from "@/components/shared/detail-cover"
+import { SectionTabs } from "@/components/shared/section-tabs"
 import { DestinationCard } from "@/components/shared/destination-card"
 import { FeeScheduleDialog } from "@/components/features/destinations/fee-schedule-dialog"
 import { formatCurrency } from "@/lib/utils/format"
@@ -162,14 +159,15 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
         ? `Starting at ${formatCurrency(adultFee)}`
         : formatCurrency(adultFee)
 
+  // The cover carousel is the gallery (Revision Report v3 §3.2)
+  const photos = [...new Set([coverImage, ...spot.images.map((i: SpotImageItem) => i.url)].filter((u): u is string => !!u))]
   const mapsUrl = mapsUrlFor(spot)
   const tabs = [
-    { href: "#overview", label: "Overview", icon: Home },
-    ...(offerings.length ? [{ href: "#activities", label: "Activities Offered", icon: Sparkles }] : []),
-    ...(spotAccommodations.length ? [{ href: "#accommodation", label: "Accommodations", icon: BedDouble }] : []),
-    ...(spot.images.length ? [{ href: "#gallery", label: "Photo Gallery", icon: Images }] : []),
-    ...(spot.amenities.length ? [{ href: "#amenities", label: "Amenities", icon: CheckCircle2 }] : []),
-    { href: "#location", label: "Location & Contact", icon: MapPin },
+    { href: "#overview", label: "Overview" },
+    ...(offerings.length ? [{ href: "#activities", label: "Activities Offered" }] : []),
+    ...(spotAccommodations.length ? [{ href: "#accommodation", label: "Accommodations" }] : []),
+    ...(spot.amenities.length ? [{ href: "#amenities", label: "Amenities" }] : []),
+    { href: "#location", label: "Location & Contact" },
   ]
   const longAbout = spot.description.length > 320
 
@@ -195,45 +193,25 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
         }}
       />
 
-      {/* Hero — breadcrumb, title card, Share (Revision Report v2 §6.6 concept) */}
-      <div className="relative h-64 sm:h-80 lg:h-[400px] overflow-hidden">
-        {coverImage ? (
-          <Image src={coverImage} alt={spot.name} fill className="object-cover" priority sizes="100vw" />
-        ) : (
-          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${spot.category?.color ?? "#059669"}cc, ${spot.category?.color ?? "#0284C7"}88)` }} />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-black/40" />
-        <div className="absolute top-0 inset-x-0">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4"><BackButton href="/destinations" label="Destinations" /></div>
+      <DetailCover
+        photos={photos}
+        name={spot.name}
+        back={{ href: "/destinations", label: "Destinations" }}
+        fallback={`linear-gradient(135deg, ${spot.category?.color ?? "#059669"}cc, ${spot.category?.color ?? "#0284C7"}88)`}
+        action={<ShareButton title={spot.name} className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-stone-800 shadow-lg hover:bg-stone-50" />}
+        title={spot.name}
+      >
+        <p className="mt-1.5 flex items-center gap-1.5 text-sm sm:text-base text-white/95"><MapPin className="h-4 w-4" />{spot.address}</p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90">
+          {spot.category && <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white" style={{ backgroundColor: spot.category.color }}>{spot.category.name}</span>}
+          {spot.isCertified && <span className="inline-flex items-center gap-1 text-xs font-semibold"><BadgeCheck className="h-4 w-4 text-emerald-300" />Certified Tourism of Naawan</span>}
+          {spot.rating > 0 && <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-medium text-white">{spot.rating.toFixed(1)}</span>({spot.reviewCount} reviews)</span>}
+          {spot.visitCount > 0 && <span className="flex items-center gap-1"><Users className="h-4 w-4" />{spot.visitCount.toLocaleString()} visitors</span>}
+          <span className="flex items-center gap-1 border-white/40 sm:border-l sm:pl-4"><Banknote className="h-4 w-4" />{feeLabel}</span>
         </div>
-        <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl flex flex-wrap items-end justify-between gap-4">
-            <div className="rounded-2xl bg-black/35 px-5 py-4 backdrop-blur-sm">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">{spot.name}</h1>
-              <p className="mt-1.5 flex items-center gap-1.5 text-sm text-white/90"><MapPin className="h-4 w-4" />{spot.address}</p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-white/85 text-sm">
-                {spot.category && <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ backgroundColor: spot.category.color }}>{spot.category.name}</span>}
-                {spot.isCertified && <span className="inline-flex items-center gap-1 text-xs font-semibold"><BadgeCheck className="h-4 w-4 text-emerald-300" />Certified Tourism of Naawan</span>}
-                {spot.rating > 0 && <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-medium text-white">{spot.rating.toFixed(1)}</span>({spot.reviewCount} reviews)</span>}
-                {spot.visitCount > 0 && <span className="flex items-center gap-1"><Users className="h-4 w-4" />{spot.visitCount.toLocaleString()} visitors</span>}
-                <span className="flex items-center gap-1"><Banknote className="h-4 w-4" />{feeLabel}</span>
-              </div>
-            </div>
-            <ShareButton title={spot.name} className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-stone-800 shadow-lg hover:bg-stone-50" />
-          </div>
-        </div>
-      </div>
+      </DetailCover>
 
-      {/* Section tabs */}
-      <nav aria-label="Destination sections" className="sticky top-16 z-20 border-b border-stone-100 bg-white/95 backdrop-blur">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex gap-1 overflow-x-auto py-2">
-          {tabs.map(({ href, label, icon: Icon }, i) => (
-            <a key={href} href={href} className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium ${i === 0 ? "bg-emerald-50 text-emerald-800" : "text-stone-600 hover:bg-stone-50 hover:text-emerald-700"}`}>
-              <Icon className="h-4 w-4" />{label}
-            </a>
-          ))}
-        </div>
-      </nav>
+      <SectionTabs label="Destination sections" tabs={tabs} />
 
       {/* Content */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
@@ -566,17 +544,6 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </section>
             )}
 
-            {spot.images.length > 0 && (
-              <section id="gallery" aria-label="More Photos" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-5">
-                <ImageGallery
-                  title={<><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><Images className="h-4 w-4" /></span>More Photos</>}
-                  layout="sidebar"
-                  images={spot.images}
-                  spotName={spot.name}
-                  maxVisible={6}
-                />
-              </section>
-            )}
           </div>
         </div>
       </div>
