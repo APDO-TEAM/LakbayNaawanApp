@@ -81,11 +81,7 @@ export default async function ManagerAccommodationFeedbackPage({ searchParams }:
       <PageHeader
         title="Accommodation Reviews"
         description={`${total} review${total !== 1 ? "s" : ""} for ${accommodation.name}`}
-      >
-        <Button asChild variant="outline" className="rounded-xl" size="sm">
-          <Link href="/manager/accommodations">Back to Accommodation</Link>
-        </Button>
-      </PageHeader>
+       />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <form className="flex-1 max-w-sm" action="/manager/accommodations/feedback" method="GET">

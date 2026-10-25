@@ -32,7 +32,7 @@ import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/shared/logo"
 import { DashboardHeader } from "./dashboard-header"
-import { Breadcrumbs } from "./breadcrumbs"
+import { BackButton } from "@/components/shared/back-button"
 import { cn } from "@/lib/utils"
 
 export interface NavItem {
@@ -75,7 +75,6 @@ const ADMIN_NAV: NavEntry[] = [
     items: [
       { href: "/admin/activities", label: "Activities", icon: Sparkles },
       { href: "/admin/events-ads", label: "Events Ads", icon: Megaphone },
-      { href: "/admin/travel-guides", label: "Travel Guides", icon: Milestone },
       { href: "/admin/transport-routes", label: "Transport Fare Routes", icon: Route },
       { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },
     ],
@@ -196,6 +195,16 @@ export function DashboardShell({
     if (activeGroup && collapsed.has(activeGroup)) setCollapsed((c) => { const n = new Set(c); n.delete(activeGroup); return n })
   }
   const toggleGroup = (g: string) => setCollapsed((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n })
+
+  // Pages below a sidebar page get "← Back to <that page>" (Revision Report v3 §1.1)
+  const navTargets = navItems.flatMap((e) =>
+    isGroup(e) ? [...(e.href ? [{ href: e.href, label: e.group }] : []), ...e.items.map((i) => ({ href: i.href, label: i.label }))] : [{ href: e.href, label: e.label }]
+  )
+  const backTarget = navTargets.some((t) => t.href === pathname)
+    ? null
+    : navTargets
+        .filter((t) => pathname.startsWith(`${t.href}/`) && t.href.split("/").length > 2)
+        .sort((a, b) => b.href.length - a.href.length)[0] ?? null
 
   function renderLink(item: NavItem, nested = false) {
     const active = isItemActive(item)
@@ -361,7 +370,7 @@ export function DashboardShell({
       <div className="flex flex-1 flex-col min-w-0">
         <DashboardHeader onMenuOpen={() => setSidebarOpen(true)} user={user} unreadCount={liveUnreadCount} />
         <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
-          <Breadcrumbs />
+          {backTarget && <BackButton href={backTarget.href} label={backTarget.label} className="mb-4" />}
           {children}
         </main>
       </div>

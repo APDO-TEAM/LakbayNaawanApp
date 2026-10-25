@@ -29,14 +29,13 @@ const STEPS: { key: Step; label: string }[] = [
 ]
 
 interface ItineraryBuilderProps {
-  travelGuideCities?: string[]
   /** Page hero — shown on the form steps, hidden on the result so the itinerary comes first (v2 §2 concept). */
   hero?: React.ReactNode
   /** Background decorations behind the builder. */
   decor?: React.ReactNode
 }
 
-export function ItineraryBuilder({ travelGuideCities = [], hero, decor }: ItineraryBuilderProps) {
+export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
   const [step, setStep] = useState<Step>("details")
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
   const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
@@ -159,7 +158,6 @@ export function ItineraryBuilder({ travelGuideCities = [], hero, decor }: Itiner
         <TripDetailsForm
           defaultValues={tripDetails ?? undefined}
           onNext={handleDetailsNext}
-          travelGuideCities={travelGuideCities}
         />
       )}
 

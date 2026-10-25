@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { formatTime12h } from "@/lib/utils/time"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { BackButton } from "@/components/shared/back-button"
 import Image from "next/image"
 import {
   UtensilsCrossed,
@@ -11,7 +12,6 @@ import {
   Clock,
   Timer,
   Star,
-  ArrowLeft,
   Banknote,
   ThumbsUp,
   ThumbsDown,
@@ -96,13 +96,7 @@ export default async function DiningDetailPage({ params, searchParams }: DiningD
 
         <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
-            <Link
-              href="/dining"
-              className="inline-flex items-center gap-1.5 text-white/70 hover:text-white text-sm mb-4 transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Dining
-            </Link>
+            <BackButton href="/dining" label="Dining" className="mb-4" />
 
             <div className="flex flex-wrap gap-2 mb-2">
               {place.availability === "NOT_AVAILABLE" && (

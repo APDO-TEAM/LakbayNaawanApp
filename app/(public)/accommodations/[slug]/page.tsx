@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { BackButton } from "@/components/shared/back-button"
 import Image from "next/image"
-import { ChevronRight, MapPin, BedDouble, Users, Star, BadgeCheck, Building2, Sparkles, ChevronDown, Images, Hotel } from "lucide-react"
+import { MapPin, BedDouble, Users, Star, BadgeCheck, Building2, Sparkles, ChevronDown, Images, Hotel } from "lucide-react"
 import { getAccommodationBySlug } from "@/lib/services/accommodations.service"
 import { getAccommodationFeedback } from "@/lib/services/accommodation-feedback.service"
 import { ImageGallery } from "@/components/features/destinations/image-gallery"
@@ -92,11 +93,7 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
   return (
     <div className="min-h-screen bg-stone-50">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-stone-500">
-          <Link href="/" className="hover:text-stone-800">Home</Link><ChevronRight className="h-3.5 w-3.5" />
-          <Link href="/accommodations" className="hover:text-stone-800">Stay</Link><ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-stone-800">{place.name}</span>
-        </nav>
+        <BackButton href="/accommodations" label="Stay" />
 
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">

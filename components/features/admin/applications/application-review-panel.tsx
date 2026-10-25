@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react"
 import type { EmailStatus } from "@/lib/services/email.service"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import {
   Loader2, CheckCircle2, XCircle, FileText, ExternalLink,
   AlertCircle, Mail, RefreshCw,
@@ -211,11 +210,6 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
         </div>
       )}
 
-      {status === "APPROVED" && approveResult === null && (
-        <Link href="/admin/applications" className="block text-sm text-emerald-700 hover:underline">
-          ← Back to Applications
-        </Link>
-      )}
 
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent className="sm:max-w-sm">

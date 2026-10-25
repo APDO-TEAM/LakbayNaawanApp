@@ -1,9 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import Link from "next/link"
-import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
-import { Button } from "@/components/ui/button"
 import { getActivityById } from "@/lib/services/activities.service"
 import { getOfferingsForActivity } from "@/lib/services/activity-offerings.service"
 import { ActivityOfferingsAdmin } from "@/components/features/admin/activities/activity-offerings-admin"
@@ -35,14 +32,7 @@ export default async function EditActivityPage({ params }: EditActivityPageProps
 
   return (
     <div className="space-y-8">
-      <PageHeader title={`Edit: ${activity.name}`} description="Update the details for this activity.">
-        <Button asChild variant="outline" className="rounded-xl">
-          <Link href="/admin/activities">
-            <ChevronLeft className="mr-1 h-4 w-4" />
-            Back to Activities
-          </Link>
-        </Button>
-      </PageHeader>
+      <PageHeader title={`Edit: ${activity.name}`} description="Update the details for this activity." />
 
       <ActivityImageManager activityId={id} images={activity.images} coverImage={activity.coverImage} />
 

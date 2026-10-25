@@ -3,7 +3,6 @@ import Image from "next/image"
 import { Dancing_Script } from "next/font/google"
 import { Route, ReceiptText, Heart, Plane, MapPin } from "lucide-react"
 import { ItineraryBuilder } from "./itinerary-builder"
-import { getTravelGuides } from "@/lib/services/travel-guides.service"
 import { getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { pickPolaroids } from "@/lib/utils/polaroids"
 import { PalmFrond, BroadLeaf, SoftWaves, TornEdge } from "@/components/features/home/decor"
@@ -25,17 +24,12 @@ const FEATURES = [
 ]
 
 export default async function ItineraryPage() {
-  const [guides, spots] = await Promise.all([
-    getTravelGuides(),
-    getPublishedSpots({ pageSize: 14, page: 1, sort: "featured" }).then((r) => r.spots).catch(() => []),
-  ])
-  const travelGuideCities = [...new Set(guides.map((g) => g.originCity))]
+  const spots = await getPublishedSpots({ pageSize: 14, page: 1, sort: "featured" }).then((r) => r.spots).catch(() => [])
   const polaroids = pickPolaroids(spots)
 
   return (
     <div className="min-h-screen bg-[#f2f8f1]">
       <ItineraryBuilder
-        travelGuideCities={travelGuideCities}
         // Hero — sunset photo, postcard collage, "Naawan is Home" (Revision Report v2 §9.4)
         hero={
       <div className="relative overflow-hidden">

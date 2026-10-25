@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { BackButton } from "@/components/shared/back-button"
 import Image from "next/image"
-import { MapPin, ArrowRight, Phone, Globe, ChevronRight, FileText, Search, Users, Clock, ShoppingBag, DoorOpen, ShieldCheck, Images } from "lucide-react"
+import { MapPin, ArrowRight, Phone, Globe, FileText, Search, Users, Clock, ShoppingBag, DoorOpen, ShieldCheck, Images } from "lucide-react"
 import { getPublicOfferingDetail, getPublicOfferingsForActivity } from "@/lib/services/activity-offerings.service"
 import { ActivityIcon } from "@/components/shared/activity-icon"
 import { ImageGallery } from "@/components/features/destinations/image-gallery"
@@ -47,12 +48,7 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
   return (
     <div className="min-h-screen bg-stone-50">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-stone-500">
-          <Link href="/" className="hover:text-stone-800">Home</Link><ChevronRight className="h-3.5 w-3.5" />
-          <Link href="/activities" className="hover:text-stone-800">Activities</Link><ChevronRight className="h-3.5 w-3.5" />
-          <Link href={`/activities/${o.activity.slug}`} className="hover:text-stone-800">{o.activity.name}</Link><ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-stone-800">{o.spot.name}</span>
-        </nav>
+        <BackButton href={`/activities/${o.activity.slug}`} label={o.activity.name} />
 
         {/* Photo mosaic */}
         {photos.length > 0 && (

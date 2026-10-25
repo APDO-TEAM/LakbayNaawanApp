@@ -856,6 +856,50 @@ export function GeneratedItineraryView({
             </div>
           </div>
 
+          {/* Naawan Travel Guide — one Google Maps route per day, never mixing days (Revision Report v3 §4.2–4.3) */}
+          <section aria-label="Naawan Travel Guide" className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
+              <Navigation className="h-4 w-4 text-emerald-600" />
+              <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Naawan Travel Guide</h3>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="rounded-xl bg-emerald-50/60 border border-emerald-100 px-4 py-3 text-sm text-stone-700">
+                <p><span className="font-semibold text-stone-900">Starting point:</span> {itinerary.startingLocation}</p>
+                <p className="mt-1 text-xs text-stone-600">
+                  {itinerary.hasOwnVehicle
+                    ? "You're using your own vehicle — follow each day's route below."
+                    : "Tricycles and habal-habal are available from the Naawan Bus Terminal and along the national highway. Fares between destinations come from the Tourism Office's registered fare routes."}
+                </p>
+              </div>
+              <ol className="space-y-3">
+                {itinerary.days.map((day) => {
+                  const dayStops = stopsByDay[day.dayNumber] ?? []
+                  if (dayStops.length === 0) return null
+                  const fares = dayStops.reduce((sum, st) => sum + st.transportCostFromPrevious, 0)
+                  return (
+                    <li key={day.dayNumber} className="rounded-xl border border-stone-200 px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-stone-900">Day {day.dayNumber} route</p>
+                        <a href={buildGoogleMapsUrl(dayStops)} target="_blank" rel="noopener noreferrer"
+                          className="print-hidden inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+                          <Map className="h-3.5 w-3.5" />Open Day {day.dayNumber} in Google Maps<ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                      <p className="mt-1 text-xs text-stone-600">
+                        {[day.dayNumber === 1 ? itinerary.startingLocation : dayStops[0]?.transportFromLabel, ...dayStops.map((st) => st.spot.name)].filter(Boolean).join(" → ")}
+                      </p>
+                      {!itinerary.hasOwnVehicle && (
+                        <p className="mt-1 text-xs text-stone-500">Estimated local fares: {fares > 0
+                          ? <span className="font-semibold text-stone-800">{formatCurrency(fares)}</span>
+                          : <span className="text-amber-700">not registered yet — ask the driver before the ride</span>}</p>
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
+            </div>
+          </section>
+
           {/* AI generation notes */}
           {itinerary.generationNotes.length > 0 && (
             <div className="bg-sky-50 rounded-2xl border border-sky-200 p-4 print-hidden">

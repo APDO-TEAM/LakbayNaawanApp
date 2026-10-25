@@ -1,10 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import Link from "next/link"
 import Image from "next/image"
-import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { getApplicationById, markApplicationSeen, applicationRooms } from "@/lib/services/establishment-applications.service"
@@ -41,14 +38,7 @@ export default async function ApplicationDetailPage({ params }: ApplicationDetai
 
   return (
     <div className="space-y-6">
-      <PageHeader title={app.name} description={`${APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]}${app.accommodationType ? ` · ${app.accommodationType}` : ""}`}>
-        <Button asChild variant="outline" className="rounded-xl">
-          <Link href="/admin/applications">
-            <ChevronLeft className="mr-1 h-4 w-4" />
-            Back to Applications
-          </Link>
-        </Button>
-      </PageHeader>
+      <PageHeader title={app.name} description={`${APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]}${app.accommodationType ? ` · ${app.accommodationType}` : ""}`} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-4">

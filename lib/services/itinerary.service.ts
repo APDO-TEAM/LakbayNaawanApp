@@ -4,7 +4,6 @@ import { savedMealSchema, savedAccommodationSchema } from "@/lib/validations/iti
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
 import { resolveEffectiveSchedule } from "@/lib/services/fee-schedule.service"
-import { getTravelGuidesByCity } from "@/lib/services/travel-guides.service"
 import {
   MEAL_TYPES,
   TRAVEL_BUFFER_MINUTES,
@@ -1315,21 +1314,9 @@ export async function generateItinerary(
  * most fully filled-in guide), falling back to the first active one.
  */
 async function fetchOriginTravelGuide(originCity: string | undefined): Promise<OriginTravelGuide | null> {
-  if (!originCity) return null
-  const guides = await getTravelGuidesByCity(originCity)
-  if (guides.length === 0) return null
-  const best = [...guides].sort((a, b) => b.steps.length - a.steps.length)[0]
-  return {
-    id: best.id,
-    originCity: best.originCity,
-    label: best.label,
-    googleMapsUrl: best.googleMapsUrl,
-    steps: best.steps.map((s) => ({
-      title: s.title,
-      transportType: s.transportType,
-      estimatedDuration: s.estimatedDuration,
-    })),
-  }
+  // Planning is Naawan-only: outside-city travel guides are no longer attached (Revision Report v3 §4.3)
+  void originCity
+  return null
 }
 
 // ─── Shared: assemble the per-day timeline ───────────────────────────────────

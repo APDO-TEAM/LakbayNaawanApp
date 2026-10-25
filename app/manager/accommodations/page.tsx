@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import Image from "next/image"
-import { Hotel, Star, ExternalLink, MapPin, Home, BedDouble, Images, Sparkles, Phone, FileText, ChevronRight, Pencil, Upload, Mail, Globe, Share2 } from "lucide-react"
+import { Hotel, Star, ExternalLink, MapPin, Home, BedDouble, Images, Sparkles, Phone, FileText, Pencil, Upload, Mail, Globe, Share2 } from "lucide-react"
 import { ToggleEditCard } from "@/components/features/manager/accommodations/toggle-edit-card"
 import { LocationMapPreview } from "@/components/features/accommodations/location-map-preview"
 import { AmenityIcon } from "@/components/shared/amenity-icon"
@@ -122,9 +122,6 @@ export default async function ManagerAccommodationPage({ searchParams }: Manager
         <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/20" />
         <div className="relative flex flex-wrap items-end justify-between gap-4 p-5 sm:p-7">
           <div className="space-y-2">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-white/75">
-              <Link href="/manager/establishments" className="hover:text-white">My Establishments</Link><ChevronRight className="h-3 w-3" /><span>Accommodation</span>
-            </nav>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl sm:text-3xl font-bold text-white">{accommodation.name}</h1>
               <Badge className={`rounded-full border text-xs px-3 py-1 ${STATUS_COLORS[accommodation.status] ?? ""}`}>{statusLabel}</Badge>

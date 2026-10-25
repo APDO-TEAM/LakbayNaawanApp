@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { BackButton } from "@/components/shared/back-button"
 import Image from "next/image"
-import { MapPin, ArrowLeft } from "lucide-react"
+import { MapPin } from "lucide-react"
 import { getActivityBySlug } from "@/lib/services/activities.service"
 import { getPublicOfferingsForActivity } from "@/lib/services/activity-offerings.service"
 import { ActivityIcon } from "@/components/shared/activity-icon"
@@ -45,9 +46,7 @@ export default async function ActivityDetailPage({ params }: ActivityDetailPageP
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
-            <Link href="/activities" className="inline-flex items-center gap-1.5 text-white/70 hover:text-white text-sm mb-4 transition-colors">
-              <ArrowLeft className="h-4 w-4" />Back to Activities
-            </Link>
+            <BackButton href="/activities" label="Activities" className="mb-4" />
             <h1 className="flex items-center gap-3 text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">
               <ActivityIcon icon={activity.icon} className="h-8 w-8 sm:h-10 sm:w-10" />{activity.name}
             </h1>

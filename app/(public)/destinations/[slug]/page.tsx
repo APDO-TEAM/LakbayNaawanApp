@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { BackButton } from "@/components/shared/back-button"
 import Image from "next/image"
 import {
   MapPin,
@@ -23,7 +24,6 @@ import {
   BadgeCheck,
   UtensilsCrossed,
   BedDouble,
-  ChevronRight,
   ChevronDown,
   Home,
   Sparkles,
@@ -203,19 +203,12 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
           <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${spot.category?.color ?? "#059669"}cc, ${spot.category?.color ?? "#0284C7"}88)` }} />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-black/40" />
-        <nav aria-label="Breadcrumb" className="absolute top-0 inset-x-0">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 flex flex-wrap items-center gap-1.5 text-sm text-white/90">
-            <Link href="/" className="hover:text-white">Home</Link><ChevronRight className="h-3.5 w-3.5" />
-            <Link href="/destinations" className="hover:text-white">Destinations</Link><ChevronRight className="h-3.5 w-3.5" />
-            <span className="text-white">{spot.name}</span>
-          </div>
-        </nav>
+        <div className="absolute top-0 inset-x-0">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4"><BackButton href="/destinations" label="Destinations" /></div>
+        </div>
         <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl flex flex-wrap items-end justify-between gap-4">
             <div className="rounded-2xl bg-black/35 px-5 py-4 backdrop-blur-sm">
-              <Link href="/destinations" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs text-white/90 hover:bg-white/25 mb-3">
-                <ArrowLeft className="h-3.5 w-3.5" />Back to Destinations
-              </Link>
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">{spot.name}</h1>
               <p className="mt-1.5 flex items-center gap-1.5 text-sm text-white/90"><MapPin className="h-4 w-4" />{spot.address}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-white/85 text-sm">

@@ -32,15 +32,6 @@ async function pickDateAndDays(page: Page, days: number) {
   await page.locator('input[type="range"][min="1"][max="7"]').fill(String(days))
 }
 
-async function chooseMajorCity(page: Page) {
-  await page.getByRole("button", { name: /Coming from Outside Naawan/ }).click()
-  await page.getByRole("button", { name: "Major City", exact: true }).click()
-  const select = page.locator("select").filter({ has: page.locator('option:text("Select a city…")') })
-  const options = await select.locator("option").allTextContents()
-  const city = options.find((o) => /manila/i.test(o)) ?? options.find((o) => o !== "Select a city…")!
-  await select.selectOption(city)
-  return city
-}
 
 async function fillRestAndGenerate(page: Page, theme: RegExp = /Complete Tourism Circuit/i) {
   await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
@@ -92,37 +83,37 @@ test.beforeEach(({ page }) => {
   }
 })
 
-test("#1 starting location: outside-Naawan branch", async ({ page }) => {
+test("#93 Naawan-only planning: no outside-city travel guide, Naawan starting points", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   const section = page.locator("div.rounded-2xl", { hasText: "Where will your journey begin?" }).first()
   await section.scrollIntoViewIfNeeded()
-  await shot(page, "01-a-default-already-in-naawan")
-
-  const city = await chooseMajorCity(page)
-  await expect(page.getByRole("link", { name: `View Travel Guide from ${city}` })).toBeVisible()
-  await section.screenshot({ path: `${OUT}/01-b-major-city.png` })
-
-  await page.getByRole("button", { name: "Other Location", exact: true }).click()
-  await page.getByPlaceholder(/Type your city or municipality/).fill("Iligan City")
-  const maps = page.getByRole("link", { name: /View Directions on Google Maps/ })
-  await expect(maps).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1.*Naawan/)
-  await section.screenshot({ path: `${OUT}/01-c-other-location.png` })
+  await expect(page.getByText(/Coming from Outside Naawan|Major City/)).toHaveCount(0)
+  await page.getByRole("group", { name: "Common starting points" }).getByRole("button", { name: "Naawan Bus Terminal" }).click()
+  await expect(page.locator('input[name="startingLocation"]')).toHaveValue("Naawan Bus Terminal")
+  await section.screenshot({ path: `${OUT}/93-a-naawan-starting-point.png` })
+  // The old outside-city guide pages are gone
+  await page.goto(`${BASE}/travel-guide?city=Manila`)
+  await expect(page).toHaveURL(/\/itinerary$/, { timeout: 60_000 })
 })
 
-test("#2 + #3 timeline, draft/finalize, travel guide in Day 1", async ({ page }) => {
+test("#2 + #93 timeline, draft/finalize, Naawan Travel Guide with per-day routes", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   await pickDateAndDays(page, 2)
-  const city = await chooseMajorCity(page)
   await fillRestAndGenerate(page)
 
-  await expect(page.getByText(`Travel Guide — From ${city} to Naawan`).first()).toBeVisible()
+  await expect(page.getByText(/Travel Guide — From/)).toHaveCount(0) // no outside-city guide
   // Draft: no Save/Download until finalized
   await expect(page.getByRole("button", { name: /^Download$/ })).toHaveCount(0)
   await shot(page, "02-a-draft-full", true)
-  await page.getByText(`Travel Guide — From ${city} to Naawan`).first().scrollIntoViewIfNeeded()
-  const guideRow = page.locator("div.flex.gap-3", { hasText: `Travel Guide — From ${city}` }).first()
-  await expect(guideRow.locator("div.text-right p").first()).toHaveText("")
-  await shot(page, "03-a-travel-guide-day1")
+  // #93: Naawan Travel Guide — one Google Maps route per day
+  const guide = page.getByRole("region", { name: "Naawan Travel Guide" })
+  await expect(guide.getByText("Starting point:")).toBeVisible()
+  const day1 = guide.getByRole("link", { name: /Open Day 1 in Google Maps/ })
+  await expect(day1).toHaveAttribute("href", /google\.com\/maps\/dir/)
+  const day2 = guide.getByRole("link", { name: /Open Day 2 in Google Maps/ })
+  if (await day2.count()) expect(await day1.getAttribute("href")).not.toBe(await day2.getAttribute("href"))
+  await guide.scrollIntoViewIfNeeded()
+  await shot(page, "93-b-naawan-travel-guide")
 
   await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
   await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
@@ -228,30 +219,17 @@ test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, conf
   await shot(page, "42-i-theme-confirm")
 })
 
-test("#3 Back to Trip Details keeps the chosen city visible", async ({ page }) => {
+test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   await pickDateAndDays(page, 1)
-  const city = await chooseMajorCity(page)
   await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
   await page.fill("#budget", "5000")
   await page.click('button[type="submit"]')
   await page.getByRole("button", { name: /Back to Trip Details/ }).click()
+  await expect(page.locator('input[name="startingLocation"]')).toHaveValue("Naawan Bus Terminal")
   const section = page.locator("div.rounded-2xl", { hasText: "Where will your journey begin?" }).first()
   await section.scrollIntoViewIfNeeded()
-  // The UI must reflect the originCity the form will still submit.
-  await expect(page.getByRole("link", { name: `View Travel Guide from ${city}` })).toBeVisible()
-  await expect(section.locator("select")).toHaveValue(city)
   await section.screenshot({ path: `${OUT}/03-b-after-back-ui-reset.png` })
-
-  // Switching to "Already in Naawan" must drop the guide from the itinerary.
-  await page.getByRole("button", { name: /Already in Naawan/ }).click()
-  await page.click('button[type="submit"]')
-  await page.getByRole("button", { name: /Complete Tourism Circuit/i }).click()
-  await page.getByRole("button", { name: /✦ Generate/ }).click()
-  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
-  await expect(page.getByText(/Travel Guide — From/)).toHaveCount(0)
-  await page.getByText("Day-by-Day Timeline", { exact: false }).first().scrollIntoViewIfNeeded()
-  await shot(page, "03-c-after-back-generated")
 })
 
 test("#4 admin login glass panel", async ({ page }) => {
@@ -347,34 +325,14 @@ test("#13 dining details: no public review form, approved reviews only", async (
   await shot(page, "13-after-dining-reviews")
 })
 
-test("#15 travel guide: notes, estimate labels, final destination", async ({ page }) => {
-  const notes = [
-    "Fares and schedules change often; confirm with the airline, shipping line or bus company before you travel.",
-    "From the Naawan Bus Terminal, tricycles and habal-habal can take you to your accommodation or first destination.",
-  ]
+test("#15/#93 outside-city travel guides removed from admin", async ({ page }) => {
   await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  await expect(page.locator("aside nav").getByRole("link", { name: "Travel Guides" })).toHaveCount(0)
   await page.goto(`${BASE}/admin/travel-guides`)
-  await page.getByRole("row", { name: /Manila/ }).first().getByRole("link").click()
-  await page.locator("#notes").fill(notes.join("\n"))
-  await page.getByRole("button", { name: "Save Changes" }).click()
-  await expect(page.getByText("Changes saved.")).toBeVisible()
-  await page.locator("#notes").scrollIntoViewIfNeeded()
-  await shot(page, "15-a-admin-notes-field")
-
-  await page.goto(`${BASE}/travel-guide?city=Manila`)
-  await expect(page.getByText("Where are you coming from?")).toBeVisible()
-  await expect(page.getByText(/^Estimated Duration:/).first()).toBeVisible()
-  await expect(page.getByText(/^Estimated Fare:/).first()).toBeVisible()
-  await expect(page.getByText("Final Destination", { exact: true })).toBeVisible()
-  const notesBox = page.locator("div", { has: page.getByText("Important Travel Notes", { exact: true }) }).last()
-  for (const n of notes) await expect(notesBox.getByText(n)).toBeVisible()
-  await shot(page, "15-b-public-top")
-  await page.locator("div.rounded-2xl", { hasText: "From Manila to Naawan" }).last()
-    .screenshot({ path: `${OUT}/15-c-public-final-destination-notes.png` })
+  await expect(page).toHaveURL(/\/admin$/, { timeout: 60_000 })
 })
 
-// Needs the throwaway account E2E_MANAGER_EMAIL / E2E_MANAGER_PASSWORD and the
-// dev server's log file (DEV_LOG) — without SMTP the dev server logs the code.
 test("#18 manager can change password and login email (with code)", async ({ page }) => {
   const oldEmail = process.env.E2E_MANAGER_EMAIL
   const devLog = process.env.DEV_LOG
@@ -781,9 +739,8 @@ test("#47 activity details page: Swimming at BEAT Naawan Resort", async ({ page 
   await beat.getByRole("link", { name: "Swimming Details" }).click()
   await expect(page).toHaveURL(/\/activities\/swimming\/beat-naawan-resort$/, { timeout: 60_000 })
   await expect(page.getByRole("heading", { level: 1, name: "Swimming" })).toBeVisible({ timeout: 60_000 })
-  const crumb = page.getByRole("navigation", { name: "Breadcrumb" })
-  await expect(crumb.getByRole("link", { name: "Activities" })).toBeVisible()
-  await expect(crumb.getByRole("link", { name: "Swimming" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Back to Swimming" })).toBeVisible() // #87: Back button, no breadcrumbs
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0)
   await expect(page.getByText("at BEAT Naawan Resort").first()).toBeVisible()
   for (const h of ["About This Activity", "What to Expect", "Suitable For", "Best Time to Visit", "What to Bring", "Safety Reminders", "Location & Contact", "More Photos"])
     await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible()
@@ -881,7 +838,7 @@ test("#54 Destinations page: hero with search, category chips, sort, grid/list, 
 test("#55 Dining page: hero search with price/barangay, meal and cuisine chips, cards with Map/Facebook/Call", async ({ page }) => {
   await page.goto(`${BASE}/dining`)
   const hero = page.getByRole("region", { name: "Dining in Naawan" })
-  await expect(hero.getByText("Local Flavors · Good Food · Great Views")).toBeVisible()
+  await expect(hero.getByText("Local Flavors · Good Food · Great Views")).toBeVisible({ timeout: 60_000 })
   await expect(hero.getByLabel("Search dining places")).toBeVisible()
   await expect(hero.getByLabel("Price range")).toBeVisible()
   await expect(hero.getByLabel("Barangay")).toBeVisible()
@@ -1076,6 +1033,24 @@ test("#88 confirmation panel: Cancel changes nothing; unsaved form changes ask b
   await expect(page).toHaveURL(/\/admin\/transport-routes\/new$/)
 })
 
+test("#87 one standard Back button replaces breadcrumbs (public, admin, manager)", async ({ page }) => {
+  await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+  await expect(page.getByRole("link", { name: "Back to Destinations" })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0)
+  await shot(page, "87-a-public-back-button")
+  await page.getByRole("link", { name: "Back to Destinations" }).click()
+  await expect(page).toHaveURL(/\/destinations$/, { timeout: 60_000 })
+
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/accommodations/new`)
+  const back = page.getByRole("link", { name: "Back to Accommodations" })
+  await expect(back).toHaveCount(1) // one button, upper-left — no duplicate in the header
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0)
+  await shot(page, "87-b-admin-back-button")
+  await page.goto(`${BASE}/admin/accommodations`)
+  await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0) // top-level pages have none
+})
+
 test("#22 accommodation: type, check-in/out, map picker, auto slug, Active/Inactive; registration type", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "edits BEAT's accommodation type — evidence runs only")
   await adminLogin(page)
@@ -1224,7 +1199,7 @@ test("#23/#49/#57 Stay page (hero, chips, sort, grid/list/map), accommodation de
   await page.getByRole("article", { name: "BEAT Naawan Resort" }).getByRole("link", { name: /View Details/ }).click()
   await expect(page.getByRole("heading", { name: "BEAT Naawan Resort", level: 1 })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("img", { name: "Verified by the Naawan Tourism Office" })).toBeVisible()
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Stay" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Back to Stay" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible()
   for (const r of ["Amenities", "Room Accommodations", "Contact Information", "Location", "Accommodation Information", "Reviews"])
     await expect(page.getByRole("region", { name: r, exact: true })).toBeVisible()
@@ -1425,7 +1400,7 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
 
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
   // Page layout per the 6.6 concept: breadcrumb + Share in the hero, section tabs, sidebar cards
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Destinations" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Back to Destinations" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible()
   const tabs = page.getByRole("navigation", { name: "Destination sections" })
   for (const t of ["Overview", "Activities Offered", "Accommodations", "Photo Gallery", "Amenities", "Location & Contact"]) await expect(tabs.getByRole("link", { name: t })).toBeVisible()
@@ -1472,10 +1447,10 @@ test("#53 admin sidebar: all groups expanded and collapsible, active highlight; 
 
   // Each group collapses on its own; the others stay open
   await nav.getByRole("button", { name: /^Activities & Itinerary/ }).click()
-  await expect(nav.getByRole("link", { name: "Travel Guides" })).toHaveCount(0)
+  await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toHaveCount(0)
   await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
   await nav.getByRole("button", { name: /^Activities & Itinerary/ }).click()
-  await expect(nav.getByRole("link", { name: "Travel Guides" })).toBeVisible()
+  await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toBeVisible()
 
   // Navigating opens the page's group and highlights only that page
   await page.goto(`${BASE}/admin/dining-feedback`)

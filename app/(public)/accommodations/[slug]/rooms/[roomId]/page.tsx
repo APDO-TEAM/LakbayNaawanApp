@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, ChevronRight, MapPin, BedDouble, Users, Check, FileText, Clock, Tag, Building2, Hotel } from "lucide-react"
+import { BackButton } from "@/components/shared/back-button"
+import { MapPin, BedDouble, Users, Check, FileText, Clock, Tag, Building2, Hotel } from "lucide-react"
 import { getAccommodationBySlug } from "@/lib/services/accommodations.service"
 import { ImageGallery } from "@/components/features/destinations/image-gallery"
 import { PhotoMosaic } from "@/components/shared/photo-mosaic"
@@ -43,19 +44,10 @@ export default async function RoomDetailsPage({ params }: RoomPageProps) {
   return (
     <div className="min-h-screen bg-stone-50">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-stone-500">
-          <Link href="/" className="hover:text-stone-800">Home</Link><ChevronRight className="h-3.5 w-3.5" />
-          <Link href="/accommodations" className="hover:text-stone-800">Stay</Link><ChevronRight className="h-3.5 w-3.5" />
-          <Link href={`/accommodations/${place.slug}`} className="hover:text-stone-800">{place.name}</Link><ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-stone-800">{room.name}</span>
-        </nav>
+        <BackButton href={`/accommodations/${place.slug}`} label={place.name} />
 
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
           <div className="space-y-6 min-w-0">
-            <Link href={`/accommodations/${place.slug}`} className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">
-              <ArrowLeft className="h-4 w-4" />Back to {place.name}
-            </Link>
-
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="max-w-2xl">
                 <h1 className="text-3xl sm:text-4xl font-bold text-stone-900">{room.name}</h1>

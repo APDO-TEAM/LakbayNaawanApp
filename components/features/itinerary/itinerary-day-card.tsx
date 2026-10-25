@@ -528,50 +528,6 @@ function StopCottage({ stop, cottageState }: { stop: GeneratedStop; cottageState
   )
 }
 
-// ─── Journey into Naawan (Day 1 only) ──────────────────────────────────────────
-
-function OriginTravelGuideRow({ guide }: { guide: OriginTravelGuide }) {
-  return (
-    <TimelineRow
-      time=""
-      subLabel="Journey"
-      isLast={false}
-      marker={
-        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 border-2 border-sky-400 z-10">
-          <Plane className="h-4 w-4 text-sky-600" />
-        </div>
-      }
-    >
-      <p className="text-sm font-bold text-stone-900">Travel Guide — From {guide.originCity} to Naawan</p>
-      {guide.steps.length > 0 && (
-        <p className="text-xs text-stone-500 mt-0.5">
-          {guide.steps.map((s) => s.title).join(" → ")}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3 mt-1.5 print-hidden">
-        <Link
-          href={`/travel-guide?city=${encodeURIComponent(guide.originCity)}`}
-          target="_blank"
-          className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
-        >
-          View Full Travel Guide
-          <ExternalLink className="h-3 w-3" />
-        </Link>
-        {guide.googleMapsUrl && (
-          <a
-            href={guide.googleMapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
-          >
-            View on Google Maps
-            <ExternalLink className="h-3 w-3" />
-          </a>
-        )}
-      </div>
-    </TimelineRow>
-  )
-}
 
 // ─── Expanded Day ─────────────────────────────────────────────────────────────
 
@@ -631,7 +587,6 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
       {/* Timeline body */}
       <div className="p-5">
         {/* Journey into Naawan (Day 1 only, when a Major City guide was picked) */}
-        {originTravelGuide && <OriginTravelGuideRow guide={originTravelGuide} />}
 
         {/* Starting point (Day 1) */}
         {startingLocation && (

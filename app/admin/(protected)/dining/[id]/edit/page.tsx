@@ -1,9 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import Link from "next/link"
-import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
-import { Button } from "@/components/ui/button"
 import { getDiningById, getDiningReviewToken } from "@/lib/services/dining.service"
 import { DiningReviewQRCard } from "@/components/features/dining/dining-review-qr-card"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
@@ -67,14 +64,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
       <PageHeader
         title={`Edit: ${dining.name}`}
         description="Update the details for this dining establishment."
-      >
-        <Button asChild variant="outline" className="rounded-xl">
-          <Link href="/admin/dining">
-            <ChevronLeft className="mr-1 h-4 w-4" />
-            Back to Dining
-          </Link>
-        </Button>
-      </PageHeader>
+       />
 
       <DiningImageManager diningId={id} images={dining.images} />
 

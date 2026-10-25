@@ -1,9 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import Link from "next/link"
-import { ChevronLeft } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
-import { Button } from "@/components/ui/button"
 import { getAccommodationById, getAccommodationReviewToken } from "@/lib/services/accommodations.service"
 import { AccommodationReviewQRCard } from "@/components/features/accommodations/accommodation-review-qr-card"
 import { getAmenities } from "@/lib/services/amenities.service"
@@ -67,14 +64,7 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
       <PageHeader
         title={`Edit: ${accommodation.name}`}
         description="Update the details for this accommodation."
-      >
-        <Button asChild variant="outline" className="rounded-xl">
-          <Link href="/admin/accommodations">
-            <ChevronLeft className="mr-1 h-4 w-4" />
-            Back to Accommodations
-          </Link>
-        </Button>
-      </PageHeader>
+       />
 
       <AccommodationImageManager accommodationId={id} images={accommodation.images} />
 

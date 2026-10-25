@@ -81,11 +81,7 @@ export default async function ManagerDiningFeedbackPage({ searchParams }: PagePr
       <PageHeader
         title="Dining Reviews"
         description={`${total} review${total !== 1 ? "s" : ""} for ${dining.name}`}
-      >
-        <Button asChild variant="outline" className="rounded-xl" size="sm">
-          <Link href="/manager/dining">Back to Dining</Link>
-        </Button>
-      </PageHeader>
+       />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <form className="flex-1 max-w-sm" action="/manager/dining/feedback" method="GET">
