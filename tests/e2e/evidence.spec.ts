@@ -866,6 +866,8 @@ test("#90 Destinations, Dining and Stay heroes: script title with green underlin
     await page.goto(`${BASE}${p.url}`)
     const heading = page.getByRole("region", { name: p.region }).getByRole("heading", { level: 1 })
     await expect(heading).toBeVisible({ timeout: 60_000 })
+    // The HD Naawan Town Hall photo is the cover (v3 §2.2–2.4)
+    await expect(page.getByRole("region", { name: p.region }).locator('img[src*="naawan-town-hall"]')).toHaveCount(1)
     const script = heading.locator("span", { hasText: p.script })
     await expect(script).toBeVisible()
     await expect(script.locator("svg")).toHaveCount(1) // the green underline

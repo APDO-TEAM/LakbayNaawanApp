@@ -5,7 +5,7 @@ import { UtensilsCrossed, MapPin, Share2, Phone, Sun, Sunrise, Moon, Search, Arr
 import { getDiningEstablishments, getDiningBarangays } from "@/lib/services/dining.service"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { EmptyState } from "@/components/shared/empty-state"
-import { townHallCover } from "@/lib/utils/town-hall-cover"
+import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { FilterSelect } from "@/components/shared/filter-select"
 import { NamedIcon } from "@/components/shared/named-icon"
@@ -52,7 +52,7 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
   const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "featured"
   const view = params.view === "list" ? "list" : "grid"
 
-  const [{ establishments, total }, tags, barangays, featured] = await Promise.all([
+  const [{ establishments, total }, tags, barangays] = await Promise.all([
     getDiningEstablishments({
       availability: "AVAILABLE",
       meal: activeMeal,
@@ -64,9 +64,7 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
     }),
     getDiningTags(),
     getDiningBarangays(),
-    getDiningEstablishments({ availability: "AVAILABLE", pageSize: 3 }),
   ])
-  const heroImage = featured.establishments.find((d) => d.coverImage)?.coverImage ?? null
 
   const places = [...establishments]
   if (sort === "rating") places.sort((a, b) => b.rating - a.rating)
@@ -84,7 +82,8 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
   return (
     <div className="relative min-h-screen bg-[#fbf7f0]">
       <PageHero
-        image={townHallCover() ?? heroImage}
+        image={TOWN_HALL_COVER}
+        imagePosition={TOWN_HALL_COVER_POSITION}
         eyebrow="Local Flavors · Good Food · Better Moments"
         title="Dining in"
         scriptTitle="Naawan"

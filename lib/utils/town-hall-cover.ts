@@ -1,15 +1,4 @@
-import fs from "node:fs"
-import path from "node:path"
-
-/**
- * The Naawan Town Hall HD photo is the cover for Destinations, Dining and Stay
- * (Revision Report v3 §2.2–2.4). Until the file is added at
- * public/naawan-town-hall.jpg, pages keep their current cover.
- */
-export function townHallCover(): string | null {
-  try {
-    return fs.existsSync(path.join(process.cwd(), "public", "naawan-town-hall.jpg")) ? "/naawan-town-hall.jpg" : null
-  } catch {
-    return null
-  }
-}
+/** The HD Naawan Town Hall photo: the cover for Destinations, Dining and Stay (Revision Report v3 §2.2–2.4). */
+export const TOWN_HALL_COVER = "/naawan-town-hall.jpg"
+/** Shows the building and its "NAAWAN TOWN HALL" sign above the search row. */
+export const TOWN_HALL_COVER_POSITION = "center 80%"

@@ -13,6 +13,7 @@ const script = Dancing_Script({ subsets: ["latin"], weight: ["700"] })
  */
 export function PageHero({
   image,
+  imagePosition,
   eyebrow,
   title,
   subtitle,
@@ -22,6 +23,8 @@ export function PageHero({
   children,
 }: {
   image: string | null
+  /** CSS object-position for the cover, e.g. "center 70%" to keep a building's sign in view. */
+  imagePosition?: string
   eyebrow: string
   title: string
   subtitle?: string
@@ -35,7 +38,7 @@ export function PageHero({
 }) {
   return (
     <section aria-label={scriptTitle ? `${title} ${scriptTitle}` : title} className="relative overflow-hidden bg-emerald-950">
-      <Image src={image ?? "/naawan-cover.jpg"} alt="" fill priority sizes="100vw" className="object-cover" />
+      <Image src={image ?? "/naawan-cover.jpg"} alt="" fill priority sizes="100vw" quality={90} className="object-cover" style={imagePosition ? { objectPosition: imagePosition } : undefined} />
       <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/35 to-black/10" />
       <div className="absolute inset-x-0 bottom-0 h-24" style={{ background: `linear-gradient(to bottom, transparent, ${fadeTo})` }} />
       <PalmFrond className="pointer-events-none absolute -left-16 -bottom-10 h-72 w-72 text-emerald-700/70 rotate-[20deg]" />

@@ -7,7 +7,7 @@ import { getAmenities } from "@/lib/services/amenities.service"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 import { EmptyState } from "@/components/shared/empty-state"
 import { AmenityIcon } from "@/components/shared/amenity-icon"
-import { townHallCover } from "@/lib/utils/town-hall-cover"
+import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { StayMap } from "@/components/features/accommodations/stay-map"
 import { PalmFrond, BroadLeaf } from "@/components/features/home/decor"
@@ -53,13 +53,11 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
   const maxPrice = params.maxPrice ? Number(params.maxPrice) || undefined : undefined
   const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "relevant"
   const view = params.view === "list" ? "list" : params.view === "map" ? "map" : "grid"
-  const [{ accommodations, total }, amenities, types, featured] = await Promise.all([
+  const [{ accommodations, total }, amenities, types] = await Promise.all([
     getPublishedAccommodations({ search: params.search, accommodationType: type, maxPrice, amenityId: params.amenity || undefined, pageSize: 50 }),
     getAmenities(),
     getPublishedAccommodationTypes(),
-    getPublishedAccommodations({ pageSize: 3 }),
   ])
-  const heroImage = featured.accommodations.find((a) => a.coverImage)?.coverImage ?? null
   const filtered = !!(params.search || type || maxPrice || params.amenity)
 
   const places = accommodations.map((place) => {
@@ -84,7 +82,8 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
   return (
     <div className="relative min-h-screen bg-[#fbf7f0]">
       <PageHero
-        image={townHallCover() ?? heroImage}
+        image={TOWN_HALL_COVER}
+        imagePosition={TOWN_HALL_COVER_POSITION}
         eyebrow="Relax · Unwind · Stay a Little Longer"
         title="Where to Stay in"
         scriptTitle="Naawan"

@@ -7,7 +7,7 @@ import { DestinationCard } from "@/components/shared/destination-card"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
 import { DestinationsSearch, CategoryChips, SortSelect } from "./destinations-filter"
-import { townHallCover } from "@/lib/utils/town-hall-cover"
+import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { BroadLeaf, PalmFrond, SoftWaves } from "@/components/features/home/decor"
 import { cn } from "@/lib/utils"
@@ -46,7 +46,7 @@ export default async function DestinationsPage({
   const sort = (params.sort ?? "featured") as SortOption
 
   const view = params.view === "list" ? "list" : "grid"
-  const [{ spots, total, totalPages }, categories, featured] = await Promise.all([
+  const [{ spots, total, totalPages }, categories] = await Promise.all([
     getPublishedSpots({
       search: params.search,
       categoryId: params.categoryId,
@@ -58,14 +58,7 @@ export default async function DestinationsPage({
       pageSize: 12,
     }),
     getCategories(),
-    // Banner photo: the top featured destination, whatever the filters are
-    getPublishedSpots({ sort: "featured", page: 1, pageSize: 14 }),
   ])
-  // A scenic nature photo for the banner, like the concept's landscape
-  const heroImage =
-    (featured.spots.find((s) => s.coverImage && /falls|spring/i.test(s.name)) ??
-      featured.spots.find((s) => s.coverImage && /nature|beach/i.test(s.category?.name ?? "")) ??
-      featured.spots.find((s) => s.coverImage))?.coverImage ?? null
   const viewHref = (v: "grid" | "list") => {
     const q = new URLSearchParams(Object.entries(params).filter(([k, val]) => k !== "view" && val) as [string, string][])
     if (v === "list") q.set("view", "list")
@@ -94,7 +87,8 @@ export default async function DestinationsPage({
   return (
     <div className="relative min-h-screen bg-[#fbf7f0]">
       <PageHero
-        image={townHallCover() ?? heroImage}
+        image={TOWN_HALL_COVER}
+        imagePosition={TOWN_HALL_COVER_POSITION}
         eyebrow="Discover · Explore · Experience"
         title="Explore Naawan's"
         scriptTitle="Tourist Spots"
