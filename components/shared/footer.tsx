@@ -4,7 +4,7 @@ import { Logo } from "@/components/shared/logo"
 import { Separator } from "@/components/ui/separator"
 
 const EXPLORE_LINKS = [
-  { href: "/destinations", label: "Destinations" },
+  { href: "/destinations", label: "Tourist Spots" },
   { href: "/map", label: "Interactive Map" },
   { href: "/itinerary", label: "Itinerary Builder" },
   { href: "/travel-guide", label: "Getting to Naawan" },

@@ -13,7 +13,7 @@ test.describe("Public pages", () => {
 
   test("destinations page loads and shows content", async ({ page }) => {
     await page.goto(`${BASE}/destinations`)
-    await expect(page).toHaveTitle(/Destinations/)
+    await expect(page).toHaveTitle(/Tourist Spots/)
     // Should show the page header
     await expect(page.locator("h1").first()).toContainText("Tourist Spots")
   })

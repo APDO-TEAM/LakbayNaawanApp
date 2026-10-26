@@ -10,7 +10,7 @@ import { Logo } from "@/components/shared/logo"
 import { cn } from "@/lib/utils"
 
 const NAV_LINKS = [
-  { href: "/destinations", label: "Destinations", icon: MapPin },
+  { href: "/destinations", label: "Tourist Spots", icon: MapPin },
   { href: "/dining", label: "Dining", icon: UtensilsCrossed },
   { href: "/accommodations", label: "Stay", icon: Hotel },
   { href: "/activities", label: "Activities", icon: Sparkles },

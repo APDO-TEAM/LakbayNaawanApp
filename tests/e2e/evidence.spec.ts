@@ -1328,6 +1328,20 @@ test("#100 Visitor Check-In: Visit Type (Tourist Spot / Accommodation / Both), o
   await shot(page, "100-g-manager-manual")
 })
 
+test("#115 navigation says Tourist Spots (link stays /destinations)", async ({ page }) => {
+  await page.goto(`${BASE}/`)
+  const nav = page.locator("header").getByRole("link", { name: "Tourist Spots", exact: true })
+  await expect(nav).toHaveAttribute("href", "/destinations")
+  await expect(page.locator("header").getByRole("link", { name: "Destinations", exact: true })).toHaveCount(0)
+  await expect(page.locator("footer").getByRole("link", { name: "Tourist Spots", exact: true })).toBeVisible()
+  await nav.click()
+  await expect(page).toHaveURL(/\/destinations$/, { timeout: 60_000 })
+  await expect(page).toHaveTitle(/Tourist Spots/)
+  await expect(page.getByRole("region", { name: "Explore Naawan's Tourist Spots" }).getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 })
+  await imagesLoaded(page)
+  await shot(page, "115-a-nav-tourist-spots")
+})
+
 test("#87 one standard Back button replaces breadcrumbs (public, admin, manager)", async ({ page }) => {
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
   await expect(page.getByRole("link", { name: "Back to Destinations" })).toBeVisible({ timeout: 60_000 })

@@ -16,7 +16,7 @@ import type { TouristSpotCard } from "@/types"
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
 
 export const metadata: Metadata = {
-  title: "Destinations",
+  title: "Tourist Spots",
   description:
     "Browse all tourist destinations in Naawan, Misamis Oriental. Find beaches, mountains, heritage sites, and more.",
 }
