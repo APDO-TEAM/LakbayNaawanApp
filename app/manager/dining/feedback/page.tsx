@@ -12,6 +12,7 @@ import { ManagerDiningFeedbackReviewButton } from "@/components/features/manager
 import { ManagerDiningReplyForm } from "@/components/features/manager/dining/manager-dining-reply-form"
 import { formatDate } from "@/lib/utils/format"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
+import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 
 type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
 type FeedbackItem = Awaited<ReturnType<typeof getDiningFeedback>>["feedback"][number]
@@ -62,7 +63,8 @@ export default async function ManagerDiningFeedbackPage({ searchParams }: PagePr
 
   const ratingFilter = params.rating && params.rating !== "ALL" ? Number(params.rating) : "ALL"
 
-  const { feedback, total, totalPages } = await getDiningFeedback({
+  const { feedback, total, totalPages, pinMissing } = await getDiningFeedback({
+      pinId: params.highlight,
     diningId: dining.id,
     search: params.search,
     rating: ratingFilter,
@@ -79,6 +81,7 @@ export default async function ManagerDiningFeedbackPage({ searchParams }: PagePr
 
   return (
     <div>
+      {pinMissing && <RemovedRecordNotice what="review" />}
       <PageHeader
         title="Dining Reviews"
         description={`${total} review${total !== 1 ? "s" : ""} for ${dining.name}`}

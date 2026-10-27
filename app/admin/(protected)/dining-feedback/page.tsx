@@ -15,6 +15,7 @@ import {
 import { formatDate, formatNumber } from "@/lib/utils/format"
 import { DiningModerationButtons } from "./moderation-buttons"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
+import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 
 type DiningFeedbackItem = Awaited<ReturnType<typeof getDiningFeedback>>["feedback"][number]
 
@@ -37,7 +38,8 @@ export default async function AdminDiningFeedbackPage({ searchParams }: PageProp
   const params = await searchParams
   const page = Number(params.page ?? "1")
 
-  const { feedback, total, totalPages } = await getDiningFeedback({
+  const { feedback, total, totalPages, pinMissing } = await getDiningFeedback({
+      pinId: params.highlight,
     search: params.search,
     rating: params.rating && params.rating !== "ALL" ? Number(params.rating) : "ALL",
     sentiment: params.sentiment && params.sentiment !== "ALL" ? (params.sentiment as FeedbackSentiment) : "ALL",
@@ -57,6 +59,7 @@ export default async function AdminDiningFeedbackPage({ searchParams }: PageProp
 
   return (
     <div>
+      {pinMissing && <RemovedRecordNotice what="review" />}
       <PageHeader
         title="Dining Reviews"
         description={`${total} review${total !== 1 ? "s" : ""} — pending ones are hidden from the public dining page until approved`}

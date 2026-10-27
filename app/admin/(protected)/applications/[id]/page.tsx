@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { redirect } from "next/navigation"
 import Image from "next/image"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -33,7 +33,8 @@ export async function generateMetadata({ params }: ApplicationDetailPageProps): 
 export default async function ApplicationDetailPage({ params }: ApplicationDetailPageProps) {
   const { id } = await params
   const [session, app] = await Promise.all([requireAdmin(), getApplicationById(id)])
-  if (!app) notFound()
+  // An old notification can point to an application that was since removed (Revision Report v4 §6)
+  if (!app) redirect("/admin/applications?removed=1")
   if (!app.seenByAdminAt) await markApplicationSeen(app.id, session.user.id)
 
   return (

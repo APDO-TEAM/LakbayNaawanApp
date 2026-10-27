@@ -20,6 +20,7 @@ import {
 import { EmptyState } from "@/components/shared/empty-state"
 import { formatDate } from "@/lib/utils/format"
 import type { ApplicationStatus, ApplicationEstablishmentType } from "@prisma/client"
+import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 
 type ApplicationItem = Awaited<ReturnType<typeof getApplications>>["applications"][number]
 
@@ -36,7 +37,7 @@ const STATUS_COLORS: Record<ApplicationStatus, string> = {
 }
 
 interface ApplicationsPageProps {
-  searchParams: Promise<{ status?: string; search?: string; page?: string }>
+  searchParams: Promise<{ status?: string; search?: string; page?: string; removed?: string }>
 }
 
 export default async function AdminApplicationsPage({ searchParams }: ApplicationsPageProps) {
@@ -59,6 +60,7 @@ export default async function AdminApplicationsPage({ searchParams }: Applicatio
 
   return (
     <div>
+      {params.removed && <RemovedRecordNotice what="application" />}
       <PageHeader
         title="Establishment Applications"
         description={`${total} application${total !== 1 ? "s" : ""} — review business permits and approve or reject new listings`}

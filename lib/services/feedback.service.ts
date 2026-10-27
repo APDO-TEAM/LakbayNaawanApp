@@ -20,6 +20,8 @@ export interface CreateFeedbackData {
 }
 
 export interface GetFeedbackParams {
+  /** A review opened from a notification: shown even when it isn't on this page (Revision Report v4 §6). */
+  pinId?: string
   spotId?: string
   search?: string
   rating?: number | "ALL"
@@ -115,6 +117,7 @@ export async function getFeedback({
   dateTo,
   page = 1,
   pageSize = 20,
+  pinId,
 }: GetFeedbackParams = {}) {
   const where = {
     AND: [
@@ -145,7 +148,15 @@ export async function getFeedback({
     prisma.feedback.count({ where }),
   ])
 
-  return { feedback, total, totalPages: Math.ceil(total / pageSize) }
+  // Older reviews opened from a notification may be on a later page (or removed)
+  let pinMissing = false
+  if (pinId && !feedback.some((f) => f.id === pinId)) {
+    const pinned = await prisma.feedback.findFirst({ where: { AND: [where, { id: pinId }] }, select: FEEDBACK_SELECT })
+    if (pinned) feedback.unshift(pinned)
+    else pinMissing = true
+  }
+
+  return { feedback, total, totalPages: Math.ceil(total / pageSize), pinMissing }
 }
 
 export async function markFeedbackReviewed(id: string) {

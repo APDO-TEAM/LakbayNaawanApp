@@ -1,292 +1,161 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { redirect } from "next/navigation"
-import {
-  Users, Star, QrCode, TrendingUp, Store, ThumbsDown,
-} from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { Store } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { requireManager } from "@/lib/auth/require-manager"
-import {
-  getManagerSpot,
-  getManagerEstablishments,
-  type ManagedEstablishmentSummary,
-} from "@/lib/auth/ownership"
-import { getManagerSpotAnalytics, getDemographicSummary, getPeakHourData, getPeakDayData } from "@/lib/services/reports.service"
-import { getVisitorLogs } from "@/lib/services/visitor-logs.service"
-import { getFeedback } from "@/lib/services/feedback.service"
+import { getManagerEstablishments, type ManagedEstablishmentSummary } from "@/lib/auth/ownership"
+import { getManagerDashboard } from "@/lib/services/manager-dashboard.service"
 import { EmptyState } from "@/components/shared/empty-state"
 import { VisitorTrendChart } from "@/components/features/analytics/visitor-trend-chart"
-import { MetricCard } from "@/components/features/analytics/metric-card"
+import { MetricCard, trendFrom } from "@/components/features/analytics/metric-card"
 import { DemographicSummaryCard } from "@/components/features/analytics/demographic-summary-card"
 import { QRSourceCard } from "@/components/features/analytics/qr-source-card"
 import { PeakHourChart } from "@/components/features/analytics/peak-hour-chart"
 import { PeakDayChart } from "@/components/features/analytics/peak-day-chart"
+import { SentimentPieChart } from "@/components/features/analytics/sentiment-pie-chart"
+import { DashboardGreeting, Panel, SentimentTag, SourceTag, ActivityRow } from "@/components/features/dashboard/dashboard-blocks"
 import { formatNumber, formatDate } from "@/lib/utils/format"
 import type { UserRole } from "@/types/user"
-type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
-
-type VisitorLog = Awaited<ReturnType<typeof getVisitorLogs>>["logs"][number]
-type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
-type TrendItem = Awaited<ReturnType<typeof getManagerSpotAnalytics>>["trend"][number]
 
 export const metadata: Metadata = {
   title: "Manager Dashboard",
 }
 
-const SOURCE_COLORS: Record<string, string> = {
-  QR: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  MANUAL: "bg-sky-50 text-sky-700 border-sky-200",
-}
-
-const SENTIMENT_COLORS: Record<FeedbackSentiment, string> = {
-  POSITIVE: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  NEUTRAL: "bg-amber-50 text-amber-700 border-amber-200",
-  NEGATIVE: "bg-red-50 text-red-700 border-red-200",
-}
-
 const TYPE_ROUTES = { SPOT: "/manager/spot", DINING: "/manager/dining", ACCOMMODATION: "/manager/accommodations" } as const
 const TYPE_ID_PARAM = { SPOT: "spotId", DINING: "diningId", ACCOMMODATION: "accommodationId" } as const
+const TYPE_LABEL = { SPOT: "Tourist Spot", DINING: "Dining", ACCOMMODATION: "Accommodation" } as const
 
 function establishmentHref(e: ManagedEstablishmentSummary) {
   return `${TYPE_ROUTES[e.type]}?${TYPE_ID_PARAM[e.type]}=${e.id}`
 }
 
+/**
+ * The Manager Dashboard for every manager — one establishment or several, any type
+ * (Revision Report v4 §9: it never redirects to My Establishments). Visitor analytics
+ * cover tourist spots and accommodations; reviews cover all three types.
+ */
 export default async function ManagerDashboardPage() {
   const session = await requireManager()
   const role = session.user.role as UserRole
+  const description = "Here's an overview of your establishment's performance."
 
   if (role === "ADMIN") {
-    return (
-      <div>
-        <PageHeader title="Manager Dashboard" description="No spot analytics available for admin view." />
-      </div>
-    )
+    return <PageHeader title="Manager Dashboard" description="Sign in with a manager account to see establishment analytics." />
   }
 
   const establishments = await getManagerEstablishments()
 
   if (establishments.length === 0) {
     return (
-      <div>
-        <PageHeader title={`Welcome, ${session.user.name?.split(" ")[0] ?? "Manager"}`} />
-        <EmptyState
-          icon={Store}
-          title="No establishment assigned"
-          description="Contact the system administrator to assign an establishment to your account."
-          className="mt-4"
-        />
+      <div className="space-y-4">
+        <DashboardGreeting role="Manager" name={session.user.name} description={description} />
+        <EmptyState icon={Store} title="No establishment assigned" description="Contact the system administrator to assign an establishment to your account." />
       </div>
     )
   }
 
-  if (establishments.length > 1) redirect("/manager/establishments")
-
-  const only = establishments[0]
-
-  if (only.type !== "SPOT") {
-    redirect(establishmentHref(only))
-  }
-
-  const spot = await getManagerSpot(only.id)
-  if (!spot) return null
-
-  const [analytics, { logs: recentLogs }, { feedback: recentFeedback }, demographics, peakHours, peakDays] = await Promise.all([
-    getManagerSpotAnalytics(spot.id),
-    getVisitorLogs({ establishment: `spot:${spot.id}`, page: 1, pageSize: 5 }),
-    getFeedback({ spotId: spot.id, page: 1, pageSize: 5 }),
-    getDemographicSummary(undefined, undefined, spot.id),
-    getPeakHourData(spot.id),
-    getPeakDayData(spot.id),
-  ])
-
-  const trendData = analytics.trend.map((t: TrendItem) => ({
-    month: t.month,
-    visitors: t.visitors,
-    headcount: 0,
-  }))
+  const d = await getManagerDashboard(session.user.id)
+  const hasVisitors = establishments.some((e) => e.type !== "DINING")
+  const visitorSeries = d.trend.map((t) => t.visitors)
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`Welcome, ${session.user.name?.split(" ")[0] ?? "Manager"}`}
-        description={`Managing: ${spot.name}`}
-      />
+    <div className="space-y-4">
+      <DashboardGreeting role="Manager" name={session.user.name} description={establishments.length > 1 ? "Here's an overview of your establishments' performance." : description} />
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <MetricCard
-          title="Visitors This Month"
-          value={formatNumber(analytics.monthlyLogs)}
-          subtitle={`${formatNumber(analytics.monthlyHeadcount)} headcount`}
-          icon={TrendingUp}
-          iconColor="text-emerald-600"
-          iconBg="bg-emerald-50"
-        />
-        <MetricCard
-          title="Total Visitors"
-          value={formatNumber(analytics.totalLogs)}
-          subtitle="All-time groups"
-          icon={Users}
-          iconColor="text-sky-600"
-          iconBg="bg-sky-50"
-        />
-        <MetricCard
-          title="Average Rating"
-          value={analytics.avgRating > 0 ? analytics.avgRating.toFixed(1) + " ★" : "—"}
-          subtitle={`${formatNumber(analytics.totalFeedback)} reviews`}
-          icon={Star}
-          iconColor="text-amber-600"
-          iconBg="bg-amber-50"
-        />
-        <MetricCard
-          title="Negative Feedback"
-          value={analytics.negativeFeedback}
-          subtitle="Needs attention"
-          icon={ThumbsDown}
-          iconColor="text-red-600"
-          iconBg="bg-red-50"
-        />
+      <section aria-label="Your establishments" className="flex flex-wrap gap-2">
+        {establishments.map((e) => (
+          <Link key={`${e.type}:${e.id}`} href={establishmentHref(e)}
+            className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-emerald-300 hover:text-emerald-800">
+            {e.name} <span className="text-stone-400">· {TYPE_LABEL[e.type]}</span>
+          </Link>
+        ))}
+      </section>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {hasVisitors && (
+          <>
+            <MetricCard title="Visitors This Month" value={formatNumber(d.monthlyLogs)} subtitle={`${formatNumber(d.monthlyHeadcount)} headcount`} trend={trendFrom(visitorSeries)} spark={visitorSeries} />
+            <MetricCard title="Total Visitor Groups" value={formatNumber(d.totalLogs)} subtitle="All time" />
+          </>
+        )}
+        <MetricCard title="Average Rating" value={d.avgRating > 0 ? d.avgRating.toFixed(1) : "—"} subtitle={`${formatNumber(d.reviewCount)} approved reviews`} />
+        <MetricCard title="Negative Feedback" value={formatNumber(d.sentiment.NEGATIVE)} subtitle="Needs attention" />
       </div>
 
-      {/* QR vs Manual source */}
-      <Card className="rounded-2xl border-stone-200">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base font-semibold text-stone-900">
-              Visitor Source — QR vs Manual
-            </CardTitle>
-            <QrCode className="h-4 w-4 text-stone-400" />
-          </div>
-          <p className="text-xs text-stone-400">Digital QR scans vs manually entered visitor logs</p>
-        </CardHeader>
-        <CardContent>
-          <QRSourceCard
-            qrCount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "QR")?.count ?? 0}
-            manualCount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "MANUAL")?.count ?? 0}
-            qrHeadcount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "QR")?.headcount ?? 0}
-            manualHeadcount={analytics.bySource.find((s: { source: string; count: number; headcount: number }) => s.source === "MANUAL")?.headcount ?? 0}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {hasVisitors && (
+          <Panel title="Visitor Trend (6 Months)" className="lg:col-span-2">
+            <VisitorTrendChart data={d.trend} />
+          </Panel>
+        )}
+        <Panel title="Feedback Sentiment" className={hasVisitors ? undefined : "lg:col-span-3"}>
+          <SentimentPieChart positive={d.sentiment.POSITIVE} neutral={d.sentiment.NEUTRAL} negative={d.sentiment.NEGATIVE} />
+        </Panel>
+      </div>
+
+      {hasVisitors && (
+        <>
+          <Panel title="Visitor Source — QR vs Manual" subtitle="Digital QR scans vs manually entered visitor logs">
+            <QRSourceCard qrCount={d.source.qr} manualCount={d.source.manual} qrHeadcount={d.source.qrHeadcount} manualHeadcount={d.source.manualHeadcount} />
+          </Panel>
+          {/* With no visits the card shows its own titled empty state */}
+          {d.demographics.totalHeadcount > 0 ? (
+            <Panel title="Visitor Demographics">
+              <DemographicSummaryCard
+                totalHeadcount={d.demographics.totalHeadcount}
+                maleCount={d.demographics.maleCount}
+                femaleCount={d.demographics.femaleCount}
+                localHeadcount={d.demographics.localHeadcount}
+                domesticHeadcount={d.demographics.domesticHeadcount}
+                foreignHeadcount={d.demographics.foreignHeadcount}
+                topResidences={d.demographics.topResidences}
+              />
+            </Panel>
+          ) : (
+          <DemographicSummaryCard
+            totalHeadcount={d.demographics.totalHeadcount}
+            maleCount={d.demographics.maleCount}
+            femaleCount={d.demographics.femaleCount}
+            localHeadcount={d.demographics.localHeadcount}
+            domesticHeadcount={d.demographics.domesticHeadcount}
+            foreignHeadcount={d.demographics.foreignHeadcount}
+            topResidences={d.demographics.topResidences}
           />
-        </CardContent>
-      </Card>
+          )}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Panel title="Peak Visiting Hours" subtitle="Visitor groups by hour of day"><PeakHourChart data={d.peakHours} /></Panel>
+            <Panel title="Visits by Day of Week" subtitle="Weekend vs weekday"><PeakDayChart data={d.peakDays} /></Panel>
+          </div>
+        </>
+      )}
 
-      {/* Visitor trend */}
-      <Card className="rounded-2xl border-stone-200">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-stone-900">
-            Visitor Trend (6 Months)
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <VisitorTrendChart data={trendData} />
-        </CardContent>
-      </Card>
-
-      {/* Demographics */}
-      <div>
-        <h2 className="text-base font-semibold text-stone-900 mb-4">Visitor Demographics</h2>
-        <DemographicSummaryCard
-          totalHeadcount={demographics.totalHeadcount}
-          maleCount={demographics.maleCount}
-          femaleCount={demographics.femaleCount}
-          localHeadcount={demographics.localHeadcount}
-          domesticHeadcount={demographics.domesticHeadcount}
-          foreignHeadcount={demographics.foreignHeadcount}
-          topResidences={demographics.topResidences}
-        />
-      </div>
-
-      {/* Peak analytics */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="rounded-2xl border-stone-200">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold text-stone-900">Peak Visiting Hours</CardTitle>
-            <p className="text-xs text-stone-400">Visitor groups by hour of day</p>
-          </CardHeader>
-          <CardContent>
-            <PeakHourChart data={peakHours} />
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl border-stone-200">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold text-stone-900">Visits by Day of Week</CardTitle>
-            <p className="text-xs text-stone-400">Blue = weekend · Green = weekday</p>
-          </CardHeader>
-          <CardContent>
-            <PeakDayChart data={peakDays} />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Recent data */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="rounded-2xl border-stone-200">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base font-semibold text-stone-900">Recent Visitors</CardTitle>
-              <Button asChild variant="ghost" size="sm" className="text-emerald-600 text-xs">
-                <Link href={`/manager/visitors?spotId=${spot.id}`}>View all</Link>
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            {recentLogs.length === 0 ? (
-              <p className="text-sm text-stone-400 text-center py-6">No visitor logs yet</p>
-            ) : (
-              <div className="divide-y divide-stone-100">
-                {recentLogs.map((log: VisitorLog) => (
-                  <div key={log.id} className="flex items-center gap-3 px-6 py-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-stone-600 text-xs font-semibold shrink-0">
-                      {(log.visitorName ?? "?").charAt(0).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-stone-900 truncate">{log.visitorName ?? "Anonymous"}</p>
-                      <p className="text-xs text-stone-500">{log.groupSize} person{log.groupSize !== 1 ? "s" : ""} · {formatDate(log.visitedAt)}</p>
-                    </div>
-                    <Badge variant="outline" className={`text-[10px] rounded-full ${SOURCE_COLORS[log.source] ?? ""}`}>
-                      {log.source}
-                    </Badge>
-                  </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {hasVisitors && (
+          <Panel title="Recent Visitors" action={<Link href="/manager/visitors" className="text-xs font-semibold text-emerald-700 hover:underline">View all</Link>}>
+            {d.recentLogs.length === 0 ? <p className="py-6 text-center text-sm text-stone-400">No visitor logs yet</p> : (
+              <ul className="divide-y divide-stone-100">
+                {d.recentLogs.map((l) => (
+                  <ActivityRow key={l.id} initial={l.visitorName ?? "?"}
+                    title={`${l.visitorName ?? "Anonymous"} · ${l.groupSize} person${l.groupSize !== 1 ? "s" : ""}`}
+                    meta={l.establishment}
+                    right={<><SourceTag source={l.source} /><span className="text-[10px] text-stone-400">{formatDate(l.visitedAt)}</span></>} />
                 ))}
-              </div>
+              </ul>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl border-stone-200">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base font-semibold text-stone-900">Recent Feedback</CardTitle>
-              <Button asChild variant="ghost" size="sm" className="text-emerald-600 text-xs">
-                <Link href={`/manager/feedback?spotId=${spot.id}`}>View all</Link>
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            {recentFeedback.length === 0 ? (
-              <p className="text-sm text-stone-400 text-center py-6">No feedback yet</p>
-            ) : (
-              <div className="divide-y divide-stone-100">
-                {recentFeedback.map((fb: FeedbackItem) => (
-                  <div key={fb.id} className="flex items-center gap-3 px-6 py-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-stone-600 text-xs font-semibold shrink-0">
-                      {(fb.visitorName ?? "A").charAt(0).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-stone-900">{fb.visitorName ?? "Anonymous"} · {fb.rating}★</p>
-                      <p className="text-xs text-stone-500 truncate">{fb.comment ?? "No comment"}</p>
-                    </div>
-                    <Badge variant="outline" className={`text-[10px] rounded-full ${SENTIMENT_COLORS[fb.sentiment as FeedbackSentiment]}`}>
-                      {fb.sentiment}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          </Panel>
+        )}
+        <Panel title="Recent Feedback" className={hasVisitors ? undefined : "lg:col-span-2"}>
+          {d.reviews.length === 0 ? <p className="py-6 text-center text-sm text-stone-400">No feedback yet</p> : (
+            <ul className="divide-y divide-stone-100">
+              {d.reviews.map((r) => (
+                <ActivityRow key={r.id} initial={r.visitorName ?? "A"}
+                  title={<Link href={r.href} className="hover:underline">{`${r.visitorName?.trim() || "Anonymous"} · ${r.rating}★`}</Link>}
+                  meta={r.establishment}
+                  right={<><SentimentTag sentiment={r.sentiment} /><span className="text-[10px] text-stone-400">{formatDate(r.createdAt)}</span></>} />
+              ))}
+            </ul>
+          )}
+        </Panel>
       </div>
     </div>
   )

@@ -18,6 +18,7 @@ import {
 import { formatDate, formatNumber } from "@/lib/utils/format"
 import { ModerationButtons } from "./moderation-buttons"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
+import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
@@ -42,8 +43,9 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
 
   const spotId = params.spot && params.spot !== "ALL" ? params.spot : undefined
 
-  const [{ feedback, totalPages }, summary, spots] = await Promise.all([
+  const [{ feedback, totalPages, pinMissing }, summary, spots] = await Promise.all([
     getFeedback({
+      pinId: params.highlight,
       spotId,
       search: params.search,
       rating: params.rating && params.rating !== "ALL" ? Number(params.rating) : "ALL",
@@ -69,6 +71,7 @@ export default async function AdminFeedbackPage({ searchParams }: PageProps) {
 
   return (
     <div>
+      {pinMissing && <RemovedRecordNotice what="review" />}
       <PageHeader
         title="Visitor Feedback"
         description={

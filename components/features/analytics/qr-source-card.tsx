@@ -12,7 +12,8 @@ interface QRSourceCardProps {
 export function QRSourceCard({ qrCount, manualCount, qrHeadcount, manualHeadcount }: QRSourceCardProps) {
   const total = qrCount + manualCount || 1
   const qrPct = Math.round((qrCount / total) * 100)
-  const manualPct = 100 - qrPct
+  // No visits yet: both 0%, not "Manual 100%"
+  const manualPct = qrCount + manualCount ? 100 - qrPct : 0
 
   return (
     <div className="space-y-4">

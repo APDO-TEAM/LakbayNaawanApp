@@ -6,7 +6,8 @@ interface MetricCardProps {
   title: string
   value: string | number
   subtitle?: string
-  icon: LucideIcon
+  /** Optional — the v4 dashboards use text-only tiles (Revision Report v4 §8). */
+  icon?: LucideIcon
   iconColor?: string
   iconBg?: string
   /** Last month vs the month before, e.g. from `trendFrom(series)`. */
@@ -35,7 +36,7 @@ function Sparkline({ data, color }: { data: number[]; color: string }) {
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ")
   const id = `spark-${color.replace("#", "")}`
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="absolute bottom-2 right-3 h-10 w-32" aria-hidden>
+    <svg viewBox={`0 0 ${w} ${h}`} className="absolute bottom-2 right-3 h-8 w-24" aria-hidden>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity="0.35" />
@@ -48,7 +49,7 @@ function Sparkline({ data, color }: { data: number[]; color: string }) {
   )
 }
 
-/** Dashboard stat card — icon tile, trend chip, sparkline (Revision Report v2 §8 concept). */
+/** Dashboard stat tile — label, value, trend chip and a faint sparkline (Revision Report v4 §8). */
 export function MetricCard({
   title,
   value,
@@ -62,21 +63,23 @@ export function MetricCard({
   className,
 }: MetricCardProps) {
   return (
-    <section aria-label={title} className={cn("relative overflow-hidden rounded-2xl border border-stone-200 bg-white p-4 sm:p-5", spark && spark.length > 1 && "pb-14 sm:pb-14", className)}>
+    <section aria-label={title} className={cn("relative overflow-hidden rounded-xl border border-stone-200 bg-white p-4", spark && spark.length > 1 && "pb-12", className)}>
       <div className="flex items-start gap-3">
-        <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", iconBg)}>
-          <Icon className={cn("h-6 w-6", iconColor)} />
-        </div>
+        {Icon && (
+          <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg", iconBg)}>
+            <Icon className={cn("h-5 w-5", iconColor)} />
+          </div>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-sm font-medium text-stone-600">{title}</p>
+            <p className="text-xs font-medium text-stone-500">{title}</p>
             {trend && (
               <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-semibold", trend.positive ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600")}>
                 {trend.positive ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}{trend.value}
               </span>
             )}
           </div>
-          <p className={cn("mt-1 font-bold text-stone-900 leading-tight break-words", String(value).length > 12 ? "text-lg sm:text-xl" : "text-2xl sm:text-3xl")}>{value}</p>
+          <p className={cn("mt-1 font-bold text-stone-900 leading-tight break-words", String(value).length > 12 ? "text-base sm:text-lg" : "text-2xl")}>{value}</p>
           {subtitle && <p className="mt-0.5 text-xs text-stone-500">{subtitle}</p>}
         </div>
       </div>

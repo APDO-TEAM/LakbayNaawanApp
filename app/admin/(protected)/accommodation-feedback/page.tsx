@@ -15,6 +15,7 @@ import {
 import { formatDate, formatNumber } from "@/lib/utils/format"
 import { AccommodationModerationButtons } from "./moderation-buttons"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
+import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 
 type AccommodationFeedbackItem = Awaited<ReturnType<typeof getAccommodationFeedback>>["feedback"][number]
 
@@ -37,7 +38,8 @@ export default async function AdminAccommodationFeedbackPage({ searchParams }: P
   const params = await searchParams
   const page = Number(params.page ?? "1")
 
-  const { feedback, total, totalPages } = await getAccommodationFeedback({
+  const { feedback, total, totalPages, pinMissing } = await getAccommodationFeedback({
+      pinId: params.highlight,
     search: params.search,
     rating: params.rating && params.rating !== "ALL" ? Number(params.rating) : "ALL",
     sentiment: params.sentiment && params.sentiment !== "ALL" ? (params.sentiment as FeedbackSentiment) : "ALL",
@@ -57,6 +59,7 @@ export default async function AdminAccommodationFeedbackPage({ searchParams }: P
 
   return (
     <div>
+      {pinMissing && <RemovedRecordNotice what="review" />}
       <PageHeader
         title="Accommodation Reviews"
         description={`${total} review${total !== 1 ? "s" : ""} — pending ones are hidden from the public accommodations page until approved`}

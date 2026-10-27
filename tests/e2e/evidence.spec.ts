@@ -467,6 +467,16 @@ test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, cho
   await page.locator("#password").fill(process.env.E2E_MULTI_MANAGER_PASSWORD!)
   await page.locator('button[type="submit"]').first().click()
   await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  // #127: Dashboard opens the Manager Dashboard (no redirect) for a manager with more than one establishment
+  await page.locator("aside nav").getByRole("link", { name: "Dashboard" }).click()
+  await expect(page.getByRole("heading", { level: 1, name: "Welcome, Manager E2E!" })).toBeVisible({ timeout: 60_000 })
+  await expect(page).toHaveURL(/\/manager$/)
+  await expect(page.getByText(/Here's an overview of your establishment/)).toBeVisible()
+  await expect(page.getByRole("region", { name: "Your establishments" }).getByRole("link", { name: /Seaside Test Inn/ })).toBeVisible()
+  for (const t of ["Average Rating", "Negative Feedback", "Feedback Sentiment", "Recent Feedback", "Recent Visitors"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
+  await page.waitForTimeout(1000)
+  await expect(page).toHaveURL(/\/manager$/) // still here, not My Establishments
+  await shot(page, "127-a-manager-dashboard", true)
 
   const nav = page.locator("aside nav")
   await nav.getByRole("link", { name: "My Establishments" }).click()
@@ -1340,6 +1350,66 @@ test("#115 navigation says Tourist Spots (link stays /destinations)", async ({ p
   await expect(page.getByRole("region", { name: "Explore Naawan's Tourist Spots" }).getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 })
   await imagesLoaded(page)
   await shot(page, "115-a-nav-tourist-spots")
+})
+
+test("#126 admin dashboard: personalized greeting, minimal uniform design", async ({ page }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  const adminHeading = page.getByRole("heading", { level: 1, name: /^Welcome, Admin/ })
+  await expect(adminHeading).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText("Here's an overview of Naawan's tourism performance.")).toBeVisible()
+  for (const t of ["Visitor Groups", "Total Headcount", "Active Spots", "Average Rating", "Total Feedback", "Generated Itineraries"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
+  for (const t of ["Visitor Trend (6 Months)", "Feedback Sentiment", "Visitor Source — QR vs Manual", "Top Destinations by Visits", "Visitor Demographics", "Peak Visiting Hours", "Visits by Day of Week", "Recent Visitors", "Recent Feedback", "Quick Actions"])
+    await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Visitor Groups", exact: true }).locator("svg.lucide")).toHaveCount(0) // text-only tiles
+  await expect(page.locator("header").getByRole("link", { name: /Notifications|unread notifications/ })).toBeVisible()
+  await expect(page.locator("header").getByRole("searchbox")).toHaveCount(0)
+  await page.locator(".recharts-surface").first().waitFor({ timeout: 20_000 }).catch(() => {})
+  await page.waitForTimeout(2000) // chart animations
+  await expect(page.getByRole("heading", { level: 1, name: "Welcome, Admin System!" })).toBeVisible()
+  await shot(page, "126-a-admin-dashboard")
+  await shot(page, "126-b-admin-dashboard-full", true)
+
+})
+
+test("#124 old notifications and old feedback records open without an error page", async ({ page }) => {
+  await adminLogin(page)
+  // An application notification whose application was since removed → the list, with a notice
+  await page.goto(`${BASE}/admin/applications/cm0removedapplication00`)
+  await expect(page).toHaveURL(/\/admin\/applications\?removed=1$/, { timeout: 60_000 })
+  await expect(page.getByRole("status").filter({ hasText: "The application from this notification is no longer available" })).toBeVisible()
+  await expect(page.getByText("Page Not Found")).toHaveCount(0)
+  await shot(page, "124-a-removed-application")
+
+  // A review notification for a removed review → the reviews list, with a notice
+  await page.goto(`${BASE}/admin/feedback?highlight=cm0removedreview0000000#fb-cm0removedreview0000000`)
+  await expect(page.getByRole("status").filter({ hasText: "The review from this notification is no longer available" })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText("Page Not Found")).toHaveCount(0)
+
+  // An old review (on a later page) opened from its notification is shown and highlighted on page 1
+  for (const list of ["/admin/feedback", "/admin/dining-feedback", "/admin/accommodation-feedback"]) {
+    await page.goto(`${BASE}${list}`)
+    const next = page.getByRole("link", { name: "Next" })
+    if (!(await next.count())) continue
+    await page.goto(`${BASE}${list}?page=99`)
+    let oldest = await page.locator('tr[id^="fb-"]').last().getAttribute("id")
+    if (!oldest) { await page.goto(`${BASE}${list}?page=2`); oldest = await page.locator('tr[id^="fb-"]').last().getAttribute("id") }
+    if (!oldest) continue
+    const id = oldest.slice(3)
+    await page.goto(`${BASE}${list}?highlight=${id}#fb-${id}`)
+    const row = page.locator(`tr#fb-${id}`)
+    await expect(row).toHaveAttribute("aria-current", "true", { timeout: 60_000 })
+    await row.scrollIntoViewIfNeeded()
+    await shot(page, `124-b-old-review-${list.split("/").pop()}`)
+  }
+
+  // Every notification on the admin Notifications page opens a real page
+  await page.goto(`${BASE}/admin/notifications`)
+  const links = await page.locator('a[href^="/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!).filter((h) => /^\/(admin|manager)\//.test(h) && !h.startsWith("/admin/notifications")))])
+  for (const href of links.slice(0, 15)) {
+    await page.goto(`${BASE}${href}`)
+    await expect(page.getByText("Page Not Found"), href).toHaveCount(0)
+  }
 })
 
 test("#87 one standard Back button replaces breadcrumbs (public, admin, manager)", async ({ page }) => {

@@ -12,6 +12,7 @@ import { ManagerAccommodationFeedbackReviewButton } from "@/components/features/
 import { ManagerAccommodationReplyForm } from "@/components/features/manager/accommodations/manager-accommodation-reply-form"
 import { formatDate } from "@/lib/utils/format"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
+import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 
 type FeedbackSentiment = "POSITIVE" | "NEUTRAL" | "NEGATIVE"
 type FeedbackItem = Awaited<ReturnType<typeof getAccommodationFeedback>>["feedback"][number]
@@ -62,7 +63,8 @@ export default async function ManagerAccommodationFeedbackPage({ searchParams }:
 
   const ratingFilter = params.rating && params.rating !== "ALL" ? Number(params.rating) : "ALL"
 
-  const { feedback, total, totalPages } = await getAccommodationFeedback({
+  const { feedback, total, totalPages, pinMissing } = await getAccommodationFeedback({
+      pinId: params.highlight,
     accommodationId: accommodation.id,
     search: params.search,
     rating: ratingFilter,
@@ -79,6 +81,7 @@ export default async function ManagerAccommodationFeedbackPage({ searchParams }:
 
   return (
     <div>
+      {pinMissing && <RemovedRecordNotice what="review" />}
       <PageHeader
         title="Accommodation Reviews"
         description={`${total} review${total !== 1 ? "s" : ""} for ${accommodation.name}`}

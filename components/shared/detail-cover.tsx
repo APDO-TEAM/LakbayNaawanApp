@@ -68,13 +68,14 @@ export function DetailCover({ photos, name, back, title, children, action, fallb
       )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-4 px-4 sm:px-6 lg:px-8 pb-5 sm:pb-7 [&>*]:pointer-events-auto">
-          <div className="min-w-0 max-w-2xl text-white [text-shadow:0_1px_8px_rgba(0,0,0,.45)]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-4 px-4 sm:px-6 lg:px-8 pb-5 sm:pb-7">
+          {/* The title doesn't take clicks, so clicking the photo behind it opens full screen */}
+          <div className="min-w-0 max-w-2xl text-white [text-shadow:0_1px_8px_rgba(0,0,0,.45)] [&_a]:pointer-events-auto">
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight">{title}</h1>
             {children}
           </div>
           {many && (
-            <div className="flex items-end gap-2">
+            <div className="pointer-events-auto flex items-end gap-2">
               <ul aria-label="Photos" className="hidden md:flex gap-2">
                 {images.slice(0, THUMBS).map((img, i) => (
                   <li key={img.id}>

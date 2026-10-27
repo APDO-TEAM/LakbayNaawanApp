@@ -13,6 +13,7 @@ import { FeedbackReviewButton } from "./feedback-review-button"
 import { ReplyForm } from "./reply-form"
 import { formatDate } from "@/lib/utils/format"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
+import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
@@ -66,7 +67,8 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
   const ratingFilter =
     params.rating && params.rating !== "ALL" ? Number(params.rating) : "ALL"
 
-  const { feedback, total, totalPages } = await getFeedback({
+  const { feedback, total, totalPages, pinMissing } = await getFeedback({
+      pinId: params.highlight,
     spotId: spot.id,
     search: params.search,
     rating: ratingFilter,
@@ -83,6 +85,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
 
   return (
     <div>
+      {pinMissing && <RemovedRecordNotice what="review" />}
       <PageHeader
         title="Visitor Feedback"
         description={`${total} review${total !== 1 ? "s" : ""} for ${spot.name}`}
