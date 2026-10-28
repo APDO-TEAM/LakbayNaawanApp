@@ -1,12 +1,12 @@
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import Image from "next/image"
 import { Loader2, Sparkles, CheckCircle2, Map as MapIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TripDetailsForm } from "@/components/features/itinerary/trip-details-form"
 import { ThemeSelector, THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
-import { GeneratedItineraryView, type SavedPlanDraft } from "@/components/features/itinerary/generated-itinerary"
+import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
 import { PlanChoice, type PlanMode } from "@/components/features/itinerary/plan-choice"
 import { CustomSpotPicker, type PlanPick, type PlanSpot } from "@/components/features/itinerary/custom-spot-picker"
 import { CustomDayPlanner } from "@/components/features/itinerary/custom-day-planner"
@@ -40,14 +40,6 @@ const CUSTOM_STEPS: { key: Step; label: string }[] = [
 // Create Your Own has no theme; the draft shows this label instead.
 const CUSTOM_THEME = "COMPLETE_CIRCUIT" as const
 const CUSTOM_PLAN_LABEL = { label: "Create Your Own Itinerary", desc: "Destinations and schedule you chose — routes, fares and costs worked out for you." }
-const DRAFT_KEY = "naawan-itinerary-draft"
-
-type StoredDraft = SavedPlanDraft & { mode: PlanMode; theme: ThemeValue; tripDetails: TripDetailsInput; savedAt: string }
-
-function readDraft(): StoredDraft | null {
-  try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as StoredDraft | null } catch { return null }
-}
-
 interface ItineraryBuilderProps {
   /** Full-bleed photo behind the "How would you like to plan…" entry (Revision Report v4 §3). */
   entryBackground?: string
@@ -60,8 +52,6 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
   const [hub, setHub] = useState<{ lat: number; lng: number } | null>(null)
   const [picks, setPicks] = useState<PlanPick[]>([])
   const [focusDay, setFocusDay] = useState<number | null>(null)
-  const [storedDraft, setStoredDraft] = useState<StoredDraft | null>(null)
-  const [draftNotice, setDraftNotice] = useState<string | null>(null)
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
   const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null)
@@ -72,12 +62,6 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
   // A freshly generated plan is always a draft the tourist reviews and edits;
   // the result view flips this to FINAL when they finalize it.
   const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>("DRAFT")
-
-  useEffect(() => {
-    // The saved draft lives in this browser only (Save as Draft)
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setStoredDraft(readDraft())
-  }, [])
 
   function top() { window.scrollTo({ top: 0, behavior: "smooth" }) }
 
@@ -102,7 +86,7 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
   }
 
   // Create Your Own → the same draft as the automated flow, built from the tourist's own picks
-  function buildCustom(draft?: Pick<SavedPlanDraft, "mealSelections" | "accommodationSelections">, details = tripDetails) {
+  function buildCustom(details = tripDetails) {
     if (!details) return
     setError(null)
     const order = new Map<number, number>()
@@ -115,43 +99,10 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
       const result = await recalculateItineraryAction({
         tripDetails: { ...details, theme: CUSTOM_THEME },
         arrangement,
-        mealSelections: draft?.mealSelections ?? [],
-        accommodationSelections: draft?.accommodationSelections ?? [],
+        mealSelections: [],
+        accommodationSelections: [],
       })
       if (!result.success) { setError(result.error); return }
-      setItinerary({ ...result.data, status: "DRAFT" })
-      setItineraryStatus("DRAFT")
-      setStep("result")
-      top()
-    })
-  }
-
-  function handleSaveDraft(d: SavedPlanDraft) {
-    if (!tripDetails) return
-    const stored: StoredDraft = { ...d, mode, theme: mode === "auto" ? theme : CUSTOM_THEME, tripDetails: { ...tripDetails, budget: d.budget }, savedAt: new Date().toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) }
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(stored))
-      setStoredDraft(stored)
-      setDraftNotice("Draft saved on this device. Open Itinerary again to continue it.")
-    } catch {
-      setDraftNotice("Couldn't save the draft in this browser.")
-    }
-  }
-
-  function handleResumeDraft() {
-    const d = storedDraft
-    if (!d) return
-    setMode(d.mode)
-    setTheme(d.theme)
-    setTripDetails(d.tripDetails)
-    setError(null)
-    startTransition(async () => {
-      const result = await recalculateItineraryAction({ tripDetails: { ...d.tripDetails, theme: d.theme }, arrangement: d.arrangement, mealSelections: d.mealSelections, accommodationSelections: d.accommodationSelections })
-      if (!result.success) { setError(result.error); return }
-      if (d.mode === "custom") {
-        setPicks([...d.arrangement].sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map(({ spotId, dayNumber }) => ({ spotId, dayNumber })))
-        getCustomPlanSpotsAction().then((res) => { if (res.success) { setPlanSpots(res.data.spots); setHub(res.data.hub) } })
-      }
       setItinerary({ ...result.data, status: "DRAFT" })
       setItineraryStatus("DRAFT")
       setStep("result")
@@ -207,9 +158,8 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
         {/* A subtle overlay keeps the heading readable */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/35" />
         <div className="relative mx-auto w-full max-w-6xl">
-          <PlanChoice onChoose={handleChoose} savedDraft={storedDraft ? { name: storedDraft.mode === "custom" ? "Create Your Own Itinerary" : "Automated Itinerary", savedAt: storedDraft.savedAt } : null} onResume={handleResumeDraft} />
+          <PlanChoice onChoose={handleChoose} />
           {error && <p className="mt-4 text-center text-sm font-semibold text-white">{error}</p>}
-          {isPending && <p role="status" className="mt-4 flex items-center justify-center gap-2 text-sm text-white"><Loader2 className="h-4 w-4 animate-spin" />Opening your saved draft…</p>}
         </div>
       </section>
     )}
@@ -233,9 +183,9 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
       )}
       {step !== "result" && mode === "auto" && (
         <div className="flex flex-col items-center gap-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-4 py-1.5 text-sm font-semibold text-violet-700">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1.5 text-sm font-semibold text-emerald-700">
             <Sparkles className="h-3.5 w-3.5" />
-            ✦ AI-Powered Itinerary Generator
+            AI-Powered Itinerary Generator
           </div>
           <h1 className="text-2xl font-bold text-stone-900 text-center">Automated Itinerary Builder</h1>
           <p className="text-sm text-stone-500 text-center max-w-lg">
@@ -356,9 +306,9 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
       {isPending && mode === "auto" && step === "theme" && (
         <div className="flex flex-col items-center justify-center py-20 space-y-6">
           <div className="relative flex h-20 w-20 items-center justify-center">
-            <div className="absolute inset-0 rounded-full border-4 border-violet-100" />
-            <div className="absolute inset-0 rounded-full border-4 border-violet-600 border-t-transparent animate-spin" />
-            <Sparkles className="h-8 w-8 text-violet-600" />
+            <div className="absolute inset-0 rounded-full border-4 border-emerald-100" />
+            <div className="absolute inset-0 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
+            <Sparkles className="h-8 w-8 text-emerald-600" />
           </div>
           <div className="text-center space-y-2">
             <h3 className="text-xl font-bold text-stone-900">Building Your Itinerary…</h3>
@@ -368,9 +318,9 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
           </div>
           <div className="flex flex-col gap-2 w-full max-w-xs">
             {["Finding matching destinations", "Calculating travel routes", "Generating AI tips", "Estimating costs"].map((label, i) => (
-              <div key={label} className="flex items-center gap-3 rounded-xl bg-violet-50 border border-violet-100 px-4 py-2.5">
-                <Loader2 className="h-4 w-4 text-violet-500 animate-spin shrink-0" style={{ animationDelay: `${i * 0.2}s` }} />
-                <span className="text-sm text-violet-700 font-medium">{label}</span>
+              <div key={label} className="flex items-center gap-3 rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-2.5">
+                <Loader2 className="h-4 w-4 text-emerald-500 animate-spin shrink-0" style={{ animationDelay: `${i * 0.2}s` }} />
+                <span className="text-sm text-emerald-700 font-medium">{label}</span>
               </div>
             ))}
           </div>
@@ -379,13 +329,11 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
 
       {step === "result" && itinerary && tripDetails && !isPending && (
         <>
-          {draftNotice && <p role="status" className="mb-3 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{draftNotice}</p>}
           <GeneratedItineraryView
             itinerary={itinerary}
             tripDetails={tripDetails}
             onStartOver={handleStartOver}
             onStatusChange={setItineraryStatus}
-            onChangeTheme={mode === "auto" ? () => { setPendingTheme(null); setStep("theme"); top() } : undefined}
             onEditDetails={() => { setStep("details"); top() }}
             planLabel={mode === "custom" ? CUSTOM_PLAN_LABEL : undefined}
             onEditDestinations={mode === "custom" ? (arr) => {
@@ -393,7 +341,6 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
               setStep("arrange")
               top()
             } : undefined}
-            onSaveDraft={handleSaveDraft}
           />
         </>
       )}
@@ -454,7 +401,7 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
               Cancel
             </Button>
             <Button
-              className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-semibold"
+              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
               onClick={handleConfirmGenerate}
               disabled={isPending}
             >
@@ -464,7 +411,7 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
                   Generating…
                 </>
               ) : (
-                "✦ Generate"
+                "Generate"
               )}
             </Button>
           </div>

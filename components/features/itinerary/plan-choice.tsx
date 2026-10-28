@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, CheckCircle2, History } from "lucide-react"
+import { ArrowRight, CheckCircle2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 export type PlanMode = "auto" | "custom"
@@ -25,7 +25,7 @@ const OPTIONS: { mode: PlanMode; badge: string; title: string; desc: string; poi
 ]
 
 /** "How would you like to plan your Naawan trip?" — the two-choice entry (Revision Report v3 §4.1). */
-export function PlanChoice({ onChoose, savedDraft, onResume }: { onChoose: (mode: PlanMode) => void; savedDraft?: { name: string; savedAt: string } | null; onResume?: () => void }) {
+export function PlanChoice({ onChoose }: { onChoose: (mode: PlanMode) => void }) {
   return (
     <section aria-label="Choose how to plan" className="space-y-6">
       {/* Over the Naawan sunset (Revision Report v4 §3) */}
@@ -62,13 +62,6 @@ export function PlanChoice({ onChoose, savedDraft, onResume }: { onChoose: (mode
           )
         })}
       </div>
-      {savedDraft && onResume && (
-        <div className="mx-auto flex w-fit flex-col sm:flex-row items-center justify-center gap-2 rounded-2xl bg-white/90 px-4 py-2 text-sm text-stone-700">
-          <History className="h-4 w-4 text-emerald-700" />
-          You have a saved draft: <strong>{savedDraft.name}</strong> ({savedDraft.savedAt})
-          <button type="button" onClick={onResume} className="font-semibold text-emerald-700 hover:underline">Continue your saved draft →</button>
-        </div>
-      )}
     </section>
   )
 }

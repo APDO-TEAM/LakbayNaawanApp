@@ -3,12 +3,12 @@
 import { useState, useTransition, useRef } from "react"
 import Link from "next/link"
 import {
-  Save, Share2, RotateCcw, Check, Loader2, MapPin,
-  CalendarDays, CheckCircle2, Map, Navigation,
-  AlertTriangle, Bus, UtensilsCrossed, ExternalLink,
-  FileImage, FileText, Car, CreditCard, Download,
-  Printer, Info, Home, Ticket, Pencil, Lightbulb, X,
-  ChevronRight, Briefcase, Mountain, Clock,
+  Save, Share2, Check, Loader2, MapPin,
+  CalendarDays, Map, Navigation,
+  AlertTriangle, Bus, ExternalLink,
+  Car, CreditCard, Download,
+  Printer, Home, Pencil, Lightbulb, X,
+  ChevronRight,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/shared/confirm-dialog"
@@ -60,24 +60,12 @@ interface GeneratedItineraryViewProps {
   onStartOver: () => void
   /** Lets the page around this view reflect the draft/finalized state. */
   onStatusChange?: (status: ItineraryStatus) => void
-  /** Back to the theme step to pick another theme (it asks to confirm before regenerating). */
-  onChangeTheme?: () => void
   /** Back to the trip-details step, keeping what was entered. */
   onEditDetails?: () => void
   /** Create Your Own: shown instead of the theme (Revision Report v3 §4.2). */
   planLabel?: { label: string; desc: string }
   /** Create Your Own: back to the day planner with the current destinations. */
   onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
-  /** Keeps the draft exactly as shown so it can be continued later (Save as Draft). */
-  onSaveDraft?: (draft: SavedPlanDraft) => void
-}
-
-/** Everything needed to rebuild a draft with the recalculate action. */
-export interface SavedPlanDraft {
-  budget: number
-  arrangement: ArrangementItem[]
-  mealSelections: MealSelection[]
-  accommodationSelections: AccommodationSelection[]
 }
 
 type ArrangementItem = {
@@ -103,11 +91,9 @@ export function GeneratedItineraryView({
   tripDetails,
   onStartOver,
   onStatusChange,
-  onChangeTheme,
   onEditDetails,
   planLabel,
   onEditDestinations,
-  onSaveDraft,
 }: GeneratedItineraryViewProps) {
   const [isPending, startTransition] = useTransition()
   const confirm = useConfirm()
@@ -125,6 +111,8 @@ export function GeneratedItineraryView({
   const [mapOpen, setMapOpen] = useState(false)
   const [selectedDay, setSelectedDay] = useState(1)
   const [savingImage, setSavingImage] = useState(false)
+  // While saving as PDF/PNG every day is shown expanded, so the file has the whole trip
+  const [exporting, setExporting] = useState(false)
   const [showAdjustHint, setShowAdjustHint] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
@@ -488,16 +476,24 @@ export function GeneratedItineraryView({
     printWindow.document.close()
   }
 
-  async function handleDownload(format: "png" | "jpg" | "pdf") {
+  async function handleDownload(format: "png" | "pdf") {
     const el = printRef.current
     if (!el) return
     setSavingImage(true)
+    setExporting(true)
+    // Let React render every day expanded before the capture
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))
     try {
       // html2canvas-pro (not the plain html2canvas package) — the original library
       // can't parse the oklch()/lab() color functions Tailwind CSS v4 emits by
       // default, and throws on every capture attempt against this app's styles.
       const { default: html2canvas } = await import("html2canvas-pro")
-      const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: "#f8f8f8", logging: false, windowWidth: 800 })
+      // The export is a clean copy of the final itinerary: no buttons, edit or navigation controls (v4 §5)
+      const canvas = await html2canvas(el, {
+        scale: 2, useCORS: true, backgroundColor: "#f8f8f8", logging: false, windowWidth: 800,
+        // <details> doesn't render reliably in the capture, so collapsed extras are left out too
+        ignoreElements: (node) => (node.tagName === "BUTTON" && !node.hasAttribute("data-export-keep")) || node.tagName === "DETAILS" || node.hasAttribute?.("data-export-hide"),
+      })
 
       if (format === "pdf") {
         const { default: jsPDF } = await import("jspdf")
@@ -519,15 +515,14 @@ export function GeneratedItineraryView({
       } else {
         const link = document.createElement("a")
         link.download = `${exportFileName}.${format}`
-        link.href = format === "jpg"
-          ? canvas.toDataURL("image/jpeg", 0.92)
-          : canvas.toDataURL("image/png")
+        link.href = canvas.toDataURL("image/png")
         link.click()
       }
     } catch (err) {
       console.error("[download] failed:", err)
       handlePrint()
     }
+    setExporting(false)
     setSavingImage(false)
   }
 
@@ -549,7 +544,6 @@ export function GeneratedItineraryView({
       disabled={isRecalculating}
       className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2 font-semibold"
     >
-      <CheckCircle2 className="h-4 w-4" />
       Finalize Itinerary
     </Button>
   )
@@ -559,18 +553,15 @@ export function GeneratedItineraryView({
       {/* ── Page header ─────────────────────────────────────────── */}
       <div className="print-hidden flex items-center justify-between gap-4 mb-4 flex-wrap xl:flex-nowrap">
         <div className="flex items-center gap-3">
-          <span className="text-3xl">🌴</span>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-xl font-bold text-stone-900">Your Naawan Adventure Itinerary</h2>
               {isDraft ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
-                  <Pencil className="h-3 w-3" />
+                <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
                   Draft Itinerary
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-emerald-800">
-                  <CheckCircle2 className="h-3 w-3" />
+                <span className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-emerald-800">
                   Finalized
                 </span>
               )}
@@ -578,62 +569,23 @@ export function GeneratedItineraryView({
             <p className="text-sm text-stone-500">Explore the best of Naawan, Misamis Oriental</p>
           </div>
         </div>
-        {/* Draft → Final steps, in the header like the concept (Revision Report v2 §2) */}
-        <ol aria-label="Itinerary steps" className="hidden xl:flex items-center gap-2 text-xs font-medium">
-          {["Review & edit draft", "Finalize", "Save / Print / Download"].map((label, i) => {
-            const active = isDraft ? i === 0 : i > 0
-            return (
-              <li key={label} className="flex items-center gap-2">
-                {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-stone-300" />}
-                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1", active ? (isDraft ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800") : "text-stone-500")}>
-                  <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold", active ? (isDraft ? "bg-amber-700 text-white" : "bg-emerald-700 text-white") : "border border-stone-300")}>{i + 1}</span>
-                  {label}
-                </span>
-              </li>
-            )
-          })}
-        </ol>
         <div className="flex flex-wrap gap-2 shrink-0">
+          {/* Draft: only New Plan and one Finalize (Revision Report v4 §4) */}
           {isDraft ? (
-            <>
-              {onEditDestinations && (
-                <Button variant="outline" size="sm" className="rounded-xl gap-2" disabled={isRecalculating}
-                  onClick={() => onEditDestinations(currentArrangement().map(({ spotId, dayNumber, order }) => ({ spotId, dayNumber, order })))}>
-                  <Pencil className="h-4 w-4" />
-                  Edit Destinations
-                </Button>
-              )}
-              {onSaveDraft && (
-                <Button variant="outline" size="sm" className="rounded-xl gap-2" disabled={isRecalculating}
-                  onClick={() => onSaveDraft({ budget: budgetOverride, arrangement: currentArrangement(), mealSelections: currentMealSelections(), accommodationSelections: currentAccommodationSelections() })}>
-                  <Save className="h-4 w-4" />
-                  Save as Draft
-                </Button>
-              )}
-              {finalizeButton}
-            </>
+            finalizeButton
           ) : (
             <>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="rounded-xl gap-2" disabled={savingImage}>
                     {savingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    Download
+                    Save As
                   </Button>
                 </DropdownMenuTrigger>
+                {/* Only PDF and PNG (Revision Report v4 §5) */}
                 <DropdownMenuContent align="start">
-                  <DropdownMenuItem onClick={() => handleDownload("png")}>
-                    <FileImage className="mr-2 h-4 w-4" />
-                    Download as PNG
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleDownload("jpg")}>
-                    <FileImage className="mr-2 h-4 w-4" />
-                    Download as JPG
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleDownload("pdf")}>
-                    <FileText className="mr-2 h-4 w-4" />
-                    Download as PDF
-                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleDownload("pdf")}>Save as PDF</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleDownload("png")}>Save as PNG</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <Button variant="outline" size="sm" className="rounded-xl gap-2" onClick={handlePrint}>
@@ -641,11 +593,11 @@ export function GeneratedItineraryView({
                 Print
               </Button>
               {saved ? (
-                <Button size="sm" onClick={handleCopyLink} className="rounded-xl bg-violet-600 hover:bg-violet-700 text-white gap-2">
+                <Button size="sm" onClick={handleCopyLink} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2">
                   {copied ? <><Check className="h-4 w-4" />Copied!</> : <><Share2 className="h-4 w-4" />Copy Link</>}
                 </Button>
               ) : (
-                <Button size="sm" onClick={() => setSaveOpen(true)} className="rounded-xl bg-violet-600 hover:bg-violet-700 text-white gap-2">
+                <Button size="sm" onClick={() => setSaveOpen(true)} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2">
                   <Save className="h-4 w-4" />
                   Save
                 </Button>
@@ -656,51 +608,32 @@ export function GeneratedItineraryView({
               </Button>
             </>
           )}
-          <Button variant="outline" size="sm" className="rounded-xl gap-2" onClick={onStartOver}>
-            <RotateCcw className="h-4 w-4" />
+          <Button variant="outline" size="sm" className="rounded-xl" onClick={onStartOver}>
             New Plan
           </Button>
         </div>
       </div>
 
-      {/* ── Selected theme + trip stats (concept) ───────────────── */}
-      <div className="print-hidden mb-5 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4">
-        {themeConfig && (
-          <div className="flex items-center gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 flex-wrap">
-            <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", themeConfig.iconBg)}>
-              <themeConfig.icon className="h-7 w-7" style={{ color: themeConfig.color }} />
-            </span>
-            <div className="flex-1 min-w-0">
-              <p className="text-base font-bold text-stone-900">
-                {planLabel ? "Plan" : "Selected Theme"}: <span className="text-emerald-700">{themeConfig.label}</span>
-              </p>
-              <p className="text-xs text-stone-500">{themeConfig.desc}</p>
-            </div>
-            {isDraft && onChangeTheme && (
-              <Button variant="outline" size="sm" className="rounded-xl gap-1.5 bg-white" onClick={onChangeTheme}>
-                <Pencil className="h-3.5 w-3.5" />
-                Change Theme
-              </Button>
-            )}
+      {/* ── One compact summary: theme (info only) | Duration | Destinations | Distance | Cost (v4 §4) */}
+      <dl aria-label="Trip stats" className="print-hidden mb-5 grid grid-cols-2 sm:grid-cols-5 divide-stone-100 rounded-2xl border border-stone-200 bg-white sm:divide-x">
+        {[
+          { label: planLabel ? "Plan" : "Theme", value: themeConfig?.label ?? itinerary.theme },
+          { label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
+          { label: "Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
+          { label: "Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
+          { label: "Estimated Cost", value: formatCurrency(itinerary.totalEstimatedCost) },
+        ].map(({ label, value }) => (
+          <div key={label} className="px-4 py-3">
+            <dd className="text-base font-bold leading-tight text-stone-900">{value}</dd>
+            <dt className="text-xs text-stone-500">{label}</dt>
           </div>
-        )}
-        <dl aria-label="Trip stats" className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl border border-stone-200 bg-white px-3 py-3">
-          {[
-            { icon: CalendarDays, tone: "bg-violet-50 text-violet-600", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}`, label: "Duration" },
-            { icon: MapPin, tone: "bg-orange-50 text-orange-600", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}`, label: "Total Destinations" },
-            { icon: Navigation, tone: "bg-sky-50 text-sky-600", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km`, label: "Total Distance" },
-            { icon: CreditCard, tone: "bg-fuchsia-50 text-fuchsia-600", value: formatCurrency(itinerary.totalEstimatedCost), label: "Estimated Cost" },
-          ].map(({ icon: Icon, tone, value, label }) => (
-            <div key={label} className="flex items-center gap-2.5 px-1">
-              <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", tone)}><Icon className="h-4.5 w-4.5" style={{ height: 18, width: 18 }} /></span>
-              <div className="min-w-0">
-                <dd className="text-sm font-bold text-stone-900 truncate">{value}</dd>
-                <dt className="text-[11px] text-stone-500">{label}</dt>
-              </div>
-            </div>
-          ))}
-        </dl>
-      </div>
+        ))}
+      </dl>
+      {isDraft && onEditDetails && (
+        <p className="print-hidden -mt-3 mb-4 text-right">
+          <button type="button" onClick={onEditDetails} className="text-xs font-semibold text-emerald-700 hover:underline">Edit trip details</button>
+        </p>
+      )}
 
       {/* ── Two-column layout ────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
@@ -711,12 +644,12 @@ export function GeneratedItineraryView({
           {/* 1. Trip Summary — on screen it's the stats strip + sidebar; kept here for Print */}
           <div className="hidden print-only rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">1</span>
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">1</span>
               <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Trip Summary</h3>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 divide-y sm:divide-y-0 divide-x divide-stone-100">
               <div className="p-4 text-center">
-                <CalendarDays className="h-5 w-5 text-violet-400 mx-auto mb-1" />
+                <CalendarDays className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
                 <p className="text-[10px] text-stone-400 font-medium uppercase">Duration</p>
                 <p className="text-sm font-bold text-stone-900 mt-0.5">
                   {itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}
@@ -746,7 +679,7 @@ export function GeneratedItineraryView({
                 {itinerary.hasOwnVehicle ? (
                   <Car className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
                 ) : (
-                  <Bus className="h-5 w-5 text-violet-400 mx-auto mb-1" />
+                  <Bus className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
                 )}
                 <p className="text-[10px] text-stone-400 font-medium uppercase">Transportation</p>
                 <p className="text-sm font-bold text-stone-900 mt-0.5 truncate px-1">
@@ -754,9 +687,9 @@ export function GeneratedItineraryView({
                 </p>
               </div>
               <div className="p-4 text-center border-t border-l border-stone-100">
-                <CreditCard className="h-5 w-5 text-violet-400 mx-auto mb-1" />
+                <CreditCard className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
                 <p className="text-[10px] text-stone-400 font-medium uppercase">Est. Total Cost</p>
-                <p className="text-sm font-bold text-violet-700 mt-0.5">{formatCurrency(itinerary.totalEstimatedCost)}</p>
+                <p className="text-sm font-bold text-emerald-700 mt-0.5">{formatCurrency(itinerary.totalEstimatedCost)}</p>
                 <p className="text-[10px] text-stone-400">For entire trip</p>
               </div>
             </div>
@@ -779,17 +712,14 @@ export function GeneratedItineraryView({
 
           {/* 2. Transportation Details */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">2</span>
-              <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Transportation Details</h3>
+            <div className="px-5 py-3 border-b border-stone-100">
+              <h3 className="text-sm font-bold text-stone-900">Transportation Details</h3>
             </div>
 
             {itinerary.hasOwnVehicle ? (
-              <div className="p-5 flex items-center justify-between">
+              <div className="px-5 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100">
-                    <Car className="h-6 w-6 text-emerald-600" />
-                  </div>
+                  <Car className="h-5 w-5 text-stone-500" />
                   <div>
                     <p className="font-bold text-stone-900">Private Vehicle</p>
                     <p className="text-xs text-stone-500">Tourist&apos;s own vehicle — transport fees not included</p>
@@ -798,26 +728,20 @@ export function GeneratedItineraryView({
                 <span className="text-sm font-bold text-emerald-600">₱0</span>
               </div>
             ) : (
-              <div className="p-5 space-y-3">
+              <div className="px-5 py-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-100">
-                      <Bus className="h-6 w-6 text-violet-600" />
-                    </div>
+                    <Bus className="h-5 w-5 text-stone-500" />
                     <div>
                       <p className="font-bold text-stone-900">Local Transport</p>
                       <p className="text-xs text-stone-500">Priced from registered transportation fare routes</p>
                     </div>
                   </div>
-                  <span className="text-sm font-bold text-violet-700">{formatCurrency(itinerary.totalTransportCost)}</span>
+                  <span className="text-sm font-bold text-stone-900">{formatCurrency(itinerary.totalTransportCost)}</span>
                 </div>
-                <div className="flex items-center gap-2 rounded-xl bg-violet-50 border border-violet-100 px-4 py-3">
-                  <CheckCircle2 className="h-4 w-4 text-violet-500 shrink-0" />
-                  <p className="text-xs text-violet-700">
-                    Fares between destinations come from the tourism office&apos;s registered fare routes — not estimated.
-                    Any leg without a registered fare is flagged in the notes below and excluded from this total.
-                  </p>
-                </div>
+                <p className="text-xs text-stone-500">
+                  Fares come from the Tourism Office&apos;s registered fare routes. Legs without a registered fare say &ldquo;Fare Not Available&rdquo; and aren&apos;t in this total.
+                </p>
               </div>
             )}
           </div>
@@ -825,25 +749,28 @@ export function GeneratedItineraryView({
           {/* 3. Day-by-day timeline: destinations, activities, meals, and stays */}
           <div ref={timelineRef} className="scroll-mt-6 rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">3</span>
-                <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Day-by-Day Timeline</h3>
-              </div>
+              <h3 className="text-base font-bold text-stone-900">Day-by-Day Timeline</h3>
+              {isDraft && onEditDestinations && !isRecalculating && (
+                <button type="button" className="print-hidden text-xs font-semibold text-emerald-700 hover:underline"
+                  onClick={() => onEditDestinations(currentArrangement().map(({ spotId, dayNumber, order }) => ({ spotId, dayNumber, order })))}>
+                  Edit Destinations
+                </button>
+              )}
               {isRecalculating && (
-                <span className="flex items-center gap-1.5 text-xs font-medium text-violet-600">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Updating times &amp; budget…
                 </span>
               )}
             </div>
             {showAdjustHint && isDraft && (
-              <div className="print-hidden mx-5 mt-3 flex items-start gap-2 rounded-xl bg-violet-50 border border-violet-200 px-4 py-2.5 text-xs text-violet-800">
-                <Lightbulb className="h-3.5 w-3.5 shrink-0 mt-0.5 text-violet-600" />
+              <div className="print-hidden mx-5 mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800">
+                <Lightbulb className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600" />
                 <span className="flex-1">
                   Tip: remove a stop or uncheck an activity below to lower the cost — you can also switch a meal or
                   place to stay to a cheaper option with its <span className="font-semibold">Change</span> button.
                 </span>
-                <button type="button" onClick={() => setShowAdjustHint(false)} aria-label="Dismiss tip" className="text-violet-500 hover:text-violet-800">
+                <button type="button" onClick={() => setShowAdjustHint(false)} aria-label="Dismiss tip" className="text-emerald-500 hover:text-emerald-800">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -875,7 +802,7 @@ export function GeneratedItineraryView({
                     startingLocation={day.dayNumber === 1 ? itinerary.startingLocation : undefined}
                     originTravelGuide={day.dayNumber === 1 ? itinerary.originTravelGuide : undefined}
                     theme={themeConfig ? { label: themeConfig.label, icon: themeConfig.icon, desc: themeConfig.desc } : undefined}
-                    isExpanded={selectedDay === day.dayNumber}
+                    isExpanded={exporting || selectedDay === day.dayNumber}
                     onToggle={() => setSelectedDay(selectedDay === day.dayNumber ? (day.dayNumber > 1 ? day.dayNumber - 1 : day.dayNumber + 1) : day.dayNumber)}
                     cottageState={cottageState}
                     editState={editState}
@@ -892,12 +819,11 @@ export function GeneratedItineraryView({
 
           {/* Naawan Travel Guide — one Google Maps route per day, never mixing days (Revision Report v3 §4.2–4.3) */}
           <section aria-label="Naawan Travel Guide" className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
-              <Navigation className="h-4 w-4 text-emerald-600" />
-              <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Naawan Travel Guide</h3>
+            <div className="px-5 py-3 border-b border-stone-100">
+              <h3 className="text-sm font-bold text-stone-900">Naawan Travel Guide</h3>
             </div>
-            <div className="p-5 space-y-4">
-              <div className="rounded-xl bg-emerald-50/60 border border-emerald-100 px-4 py-3 text-sm text-stone-700">
+            <div className="px-5 py-4 space-y-3">
+              <div className="text-sm text-stone-700">
                 <p><span className="font-semibold text-stone-900">Starting point:</span> {itinerary.startingLocation}</p>
                 <p className="mt-1 text-xs text-stone-600">
                   {itinerary.hasOwnVehicle
@@ -911,7 +837,7 @@ export function GeneratedItineraryView({
                   if (dayStops.length === 0) return null
                   const fares = dayStops.reduce((sum, st) => sum + st.transportCostFromPrevious, 0)
                   return (
-                    <li key={day.dayNumber} className="rounded-xl border border-stone-200 px-4 py-3">
+                    <li key={day.dayNumber} className="rounded-xl border border-stone-100 bg-stone-50/60 px-4 py-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-bold text-stone-900">Day {day.dayNumber} route</p>
                         <a href={buildGoogleMapsUrl(dayStops)} target="_blank" rel="noopener noreferrer"
@@ -936,38 +862,22 @@ export function GeneratedItineraryView({
 
           {/* AI generation notes */}
           {itinerary.generationNotes.length > 0 && (
-            <div className="bg-sky-50 rounded-2xl border border-sky-200 p-4 print-hidden">
-              <div className="flex items-center gap-2 mb-2">
-                <Info className="h-4 w-4 text-sky-600" />
-                <p className="text-sm font-semibold text-sky-800">Itinerary Notes</p>
-              </div>
-              <ul className="space-y-1">
+            <details className="rounded-2xl border border-stone-200 bg-white px-5 py-3 print-hidden">
+              <summary className="cursor-pointer text-sm font-bold text-stone-900">Itinerary Notes ({itinerary.generationNotes.length})</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-4">
                 {itinerary.generationNotes.map((note: string, i: number) => (
-                  <li key={i} className="text-xs text-sky-700">{note}</li>
+                  <li key={i} className="text-xs text-stone-600">{note}</li>
                 ))}
               </ul>
-            </div>
+            </details>
           )}
 
           {/* Bottom actions */}
           <div className="flex flex-wrap gap-3 print-hidden">
-            <Button
-              className="rounded-xl bg-green-800 hover:bg-green-900 text-white"
-              onClick={() => setMapOpen(true)}
-            >
+            <Button variant="outline" className="rounded-xl" onClick={() => setMapOpen(true)}>
               <Map className="mr-2 h-4 w-4" />
               View Map
             </Button>
-            {isDraft && (
-              <Button
-                onClick={() => setFinalizeOpen(true)}
-                disabled={isRecalculating}
-                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-              >
-                <CheckCircle2 className="mr-2 h-4 w-4" />
-                Finalize Itinerary
-              </Button>
-            )}
             {saved && !isDraft && (
               <Button asChild variant="outline" className="rounded-xl">
                 <Link href={`/itinerary/${saved.shareToken}`} target="_blank">
@@ -981,37 +891,10 @@ export function GeneratedItineraryView({
 
         {/* ── RIGHT: Sticky sidebar ─────────────────────────────── */}
         <div className="space-y-4 lg:sticky lg:top-6 print-hidden">
-          <section aria-label="Trip Summary" className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-stone-100">
-              <h3 className="flex items-center gap-2 text-base font-bold text-stone-900"><Briefcase className="h-5 w-5 text-violet-600" />Trip Summary</h3>
-              {isDraft && onEditDetails && (
-                <Button variant="outline" size="sm" className="h-8 rounded-lg gap-1.5" onClick={onEditDetails}><Pencil className="h-3.5 w-3.5" />Edit Details</Button>
-              )}
-            </div>
-            <dl className="divide-y divide-stone-50 px-5 py-2 text-sm">
-              {[
-                { icon: Mountain, label: "Theme", value: themeConfig?.label ?? itinerary.theme },
-                { icon: CalendarDays, label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
-                { icon: MapPin, label: "Total Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
-                { icon: Navigation, label: "Total Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
-                { icon: Clock, label: "Estimated Travel Time", value: formatTravelTime(totalTravelMinutes) },
-                { icon: MapPin, label: "Starting Point", value: itinerary.startingLocation },
-                { icon: CreditCard, label: "Estimated Total Cost", value: formatCurrency(itinerary.totalEstimatedCost) },
-              ].map(({ icon: Icon, label, value }) => (
-                <div key={label} className="flex items-center justify-between gap-3 py-1.5">
-                  <dt className="flex items-center gap-2 text-stone-600"><Icon className="h-4 w-4 text-violet-500" />{label}</dt>
-                  <dd className="text-right font-semibold text-stone-900 truncate max-w-[55%]">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
           {/* 4. Final Cost Breakdown */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-100 text-violet-700 text-xs font-bold">4</span>
-              <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">
-                {isDraft ? "Cost Breakdown (Draft)" : "Final Cost Breakdown"}
-              </h3>
+            <div className="px-5 py-3 border-b border-stone-100">
+              <h3 className="text-base font-bold text-stone-900">{isDraft ? "Trip Cost (Draft)" : "Trip Cost"}</h3>
             </div>
 
             <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
@@ -1027,11 +910,37 @@ export function GeneratedItineraryView({
             </div>
 
             <div className="p-5 space-y-3">
+              {/* Main categories first; the itemized lists are under View Full Cost Breakdown (v4 §4) */}
+              <dl aria-label="Cost categories" className="space-y-1.5 text-sm">
+                {[
+                  { label: "Entrance Fees", value: itinerary.totalEntranceCost, tag: "Confirmed" },
+                  ...(anyCottageAvailable || cottageTotal > 0 ? [{ label: "Cottage Rental", value: cottageTotal, tag: cottageTotal > 0 ? "Estimated" : "Not selected" }] : []),
+                  { label: "Transportation", value: itinerary.hasOwnVehicle ? 0 : itinerary.totalTransportCost, tag: "Confirmed" },
+                  ...(anyActivitiesAvailable || selectedActivities.length > 0 ? [{ label: "Activities", value: itinerary.totalActivityCost, tag: "Confirmed" }] : []),
+                  ...(meals.length > 0 ? [{ label: "Meals", value: itinerary.totalMealCost, tag: "Estimated" }] : []),
+                  ...(checkins.length > 0 ? [{ label: "Accommodation", value: itinerary.totalAccommodationCost, tag: "Estimated" }] : []),
+                  { label: "Other Expenses", value: itinerary.otherExpenses.total, tag: "Estimated" },
+                ].map(({ label, value, tag }) => (
+                  <div key={label} className="flex items-center justify-between gap-2">
+                    <dt className="flex items-center gap-2 text-stone-700">
+                      {label}
+                      <span className={cn("rounded-full px-1.5 py-0.5 text-[9px] font-semibold",
+                        tag === "Confirmed" ? "bg-emerald-50 text-emerald-700" : tag === "Estimated" ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-500")}>{tag}</span>
+                    </dt>
+                    <dd className="font-semibold text-stone-900">{tag === "Not selected" ? "—" : formatCurrency(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <details className="group/cost rounded-xl border border-stone-200">
+                <summary className="flex cursor-pointer list-none items-center justify-center gap-1 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">
+                  View Full Cost Breakdown<ChevronRight className="h-4 w-4 transition-transform group-open/cost:rotate-90" />
+                </summary>
+                <div className="space-y-3 border-t border-stone-100 p-3">
               {/* A. Entrance Fees */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-orange-100 text-orange-700 text-[10px] font-bold">A</span>
                     <span className="text-xs font-bold text-stone-700">Entrance Fees</span>
                     <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
                   </div>
@@ -1067,7 +976,6 @@ export function GeneratedItineraryView({
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">B</span>
                       <span className="text-xs font-bold text-stone-700">Cottage Rental</span>
                       <span className="text-[10px] text-stone-400">(Optional)</span>
                     </div>
@@ -1109,7 +1017,6 @@ export function GeneratedItineraryView({
               <div className="border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">C</span>
                     <span className="text-xs font-bold text-stone-700">Transportation</span>
                     <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
                   </div>
@@ -1138,9 +1045,6 @@ export function GeneratedItineraryView({
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100">
-                        <Ticket className="h-3 w-3 text-rose-700" />
-                      </span>
                       <span className="text-xs font-bold text-stone-700">Activities</span>
                       <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
                     </div>
@@ -1169,9 +1073,6 @@ export function GeneratedItineraryView({
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100">
-                        <UtensilsCrossed className="h-3 w-3 text-emerald-700" />
-                      </span>
                       <span className="text-xs font-bold text-stone-700">Meals</span>
                       <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
                     </div>
@@ -1188,9 +1089,6 @@ export function GeneratedItineraryView({
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-100">
-                        <Home className="h-3 w-3 text-sky-700" />
-                      </span>
                       <span className="text-xs font-bold text-stone-700">Accommodation</span>
                       <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
                     </div>
@@ -1211,7 +1109,6 @@ export function GeneratedItineraryView({
               <div className="border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">D</span>
                     <span className="text-xs font-bold text-stone-700">Other Expenses</span>
                     <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
                   </div>
@@ -1237,6 +1134,9 @@ export function GeneratedItineraryView({
                 </div>
               </div>
 
+                </div>
+              </details>
+
               {/* Confirmed vs Estimated split */}
               <div className="border-t border-stone-100 pt-3 flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-stone-500">
@@ -1256,10 +1156,10 @@ export function GeneratedItineraryView({
               {/* Grand Total */}
               <div className={cn(
                 "rounded-xl border-2 p-4 mt-1",
-                remaining >= 0 ? "border-violet-200 bg-violet-50" : "border-red-200 bg-red-50"
+                remaining >= 0 ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
               )}>
                 <p className="text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">Grand Total (Estimated)</p>
-                <p className={cn("text-2xl font-extrabold", remaining >= 0 ? "text-violet-700" : "text-red-700")}>
+                <p className={cn("text-2xl font-extrabold", remaining >= 0 ? "text-emerald-700" : "text-red-700")}>
                   {formatCurrency(uiGrandTotal)}
                 </p>
                 <p className="text-xs text-stone-500 mt-1">
@@ -1299,10 +1199,7 @@ export function GeneratedItineraryView({
 
           {/* Important Notes */}
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Info className="h-4 w-4 text-amber-600 shrink-0" />
-              <p className="text-xs font-bold text-amber-800 uppercase tracking-wide">Important Notes</p>
-            </div>
+            <p className="mb-2 text-xs font-bold text-amber-900">Important Notes</p>
             <ul className="space-y-1.5 text-xs text-amber-700">
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Prices may change without prior notice.</li>
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Bring extra budget for emergencies.</li>
@@ -1311,8 +1208,7 @@ export function GeneratedItineraryView({
             </ul>
           </div>
           {isDraft && (
-            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-              <Lightbulb className="h-5 w-5 text-amber-500 mt-0.5 shrink-0" />
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
               <div>
                 <p className="text-sm font-bold text-amber-900">You can edit your itinerary!</p>
                 <p className="text-xs text-amber-800 leading-relaxed mt-0.5">
@@ -1429,7 +1325,7 @@ export function GeneratedItineraryView({
             <div className="flex gap-2 pt-1">
               <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setBudgetDialogOpen(false)}>Cancel</Button>
               <Button
-                className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white"
+                className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
                 onClick={applyBudgetIncrease}
                 disabled={!Number(budgetDraft) || Number(budgetDraft) <= 0}
               >
@@ -1460,7 +1356,7 @@ export function GeneratedItineraryView({
             <p className="text-xs text-stone-500">A shareable link will be created. No login required.</p>
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setSaveOpen(false)} disabled={isPending}>Cancel</Button>
-              <Button className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white" onClick={handleSave} disabled={isPending || !itineraryName.trim()}>
+              <Button className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleSave} disabled={isPending || !itineraryName.trim()}>
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
               </Button>
             </div>
@@ -1473,7 +1369,7 @@ export function GeneratedItineraryView({
         <DialogContent className="sm:max-w-lg p-0 overflow-hidden max-h-[90vh] flex flex-col">
           <DialogHeader className="px-4 pt-4 pb-3 border-b border-stone-100 shrink-0">
             <DialogTitle className="flex items-center gap-2 text-sm">
-              <Map className="h-4 w-4 text-violet-600" />
+              <Map className="h-4 w-4 text-emerald-600" />
               Day {selectedDay} Route · {currentDayStops.length} stop{currentDayStops.length !== 1 ? "s" : ""}
             </DialogTitle>
           </DialogHeader>
@@ -1523,7 +1419,7 @@ export function GeneratedItineraryView({
               </div>
               <div className="p-3 text-center">
                 <p className="text-[10px] text-stone-400 uppercase font-medium">Cost</p>
-                <p className="text-sm font-bold text-violet-700">{formatCurrency(currentDayStops.reduce((sum, s) => sum + s.entranceCost, 0))}</p>
+                <p className="text-sm font-bold text-emerald-700">{formatCurrency(currentDayStops.reduce((sum, s) => sum + s.entranceCost, 0))}</p>
               </div>
             </div>
           </div>

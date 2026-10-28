@@ -70,21 +70,21 @@ function TripSummarySidebar({
     <div className="space-y-4">
       {/* Trip Summary card */}
       <div className="rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
-        <div className="flex items-center gap-2 px-5 py-3 border-b border-stone-100 bg-violet-50">
-          <Sparkles className="h-4 w-4 text-violet-600" />
-          <p className="flex-1 text-sm font-bold text-violet-800 uppercase tracking-wide">Trip Summary</p>
+        <div className="flex items-center gap-2 px-5 py-3 border-b border-stone-100 bg-emerald-50">
+          <Sparkles className="h-4 w-4 text-emerald-600" />
+          <p className="flex-1 text-sm font-bold text-emerald-800 uppercase tracking-wide">Trip Summary</p>
           <MapPinned aria-hidden className="h-8 w-8 text-rose-500" strokeWidth={1.8} />
         </div>
         <div className="px-5 py-4 space-y-3">
           {[
-            { icon: <CalendarDays className="h-3.5 w-3.5 text-violet-400" />, label: "Start Date", value: formatDateDisplay(startDate) },
-            { icon: <svg className="h-3.5 w-3.5 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>, label: "Days", value: `${numberOfDays} day${numberOfDays !== 1 ? "s" : ""}` },
-            { icon: <Users className="h-3.5 w-3.5 text-violet-400" />, label: "Travelers", value: `${totalTravelers} (${adultCount}A${childCount ? `, ${childCount}C` : ""}${seniorCount ? `, ${seniorCount}S` : ""})` },
-            { icon: <Wallet className="h-3.5 w-3.5 text-violet-400" />, label: "Budget", value: budget > 0 ? formatCurrency(budget) : "—" },
-            { icon: <UtensilsCrossed className="h-3.5 w-3.5 text-violet-400" />, label: "Meal Suggestions", value: includeMeals ? "Yes" : "No" },
-            { icon: <Car className="h-3.5 w-3.5 text-violet-400" />, label: "Transport", value: transportLabel },
-            { icon: <Home className="h-3.5 w-3.5 text-violet-400" />, label: "Cottage Recommendation", value: includeCottage ? "Enabled" : "Disabled" },
-            { icon: <Home className="h-3.5 w-3.5 text-violet-400" />, label: "Overnight Stay", value: includeAccommodation ? "Enabled" : "Disabled" },
+            { icon: <CalendarDays className="h-3.5 w-3.5 text-emerald-400" />, label: "Start Date", value: formatDateDisplay(startDate) },
+            { icon: <svg className="h-3.5 w-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>, label: "Days", value: `${numberOfDays} day${numberOfDays !== 1 ? "s" : ""}` },
+            { icon: <Users className="h-3.5 w-3.5 text-emerald-400" />, label: "Travelers", value: `${totalTravelers} (${adultCount}A${childCount ? `, ${childCount}C` : ""}${seniorCount ? `, ${seniorCount}S` : ""})` },
+            { icon: <Wallet className="h-3.5 w-3.5 text-emerald-400" />, label: "Budget", value: budget > 0 ? formatCurrency(budget) : "—" },
+            { icon: <UtensilsCrossed className="h-3.5 w-3.5 text-emerald-400" />, label: "Meal Suggestions", value: includeMeals ? "Yes" : "No" },
+            { icon: <Car className="h-3.5 w-3.5 text-emerald-400" />, label: "Transport", value: transportLabel },
+            { icon: <Home className="h-3.5 w-3.5 text-emerald-400" />, label: "Cottage Recommendation", value: includeCottage ? "Enabled" : "Disabled" },
+            { icon: <Home className="h-3.5 w-3.5 text-emerald-400" />, label: "Overnight Stay", value: includeAccommodation ? "Enabled" : "Disabled" },
           ].map(({ icon, label, value }) => (
             <div key={label} className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs text-stone-500">
@@ -109,11 +109,11 @@ function TripSummarySidebar({
       )}
 
       {/* Estimated Total Budget */}
-      <div className="relative rounded-2xl border border-violet-200 bg-violet-50 p-5 overflow-hidden">
-        <Wallet aria-hidden className="absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-violet-300" strokeWidth={1.5} />
-        <p className="text-xs font-bold text-violet-600 uppercase tracking-wide mb-2">Est. Total Budget</p>
-        <p className="text-3xl font-extrabold text-violet-700">{estimatedTotal > 0 ? formatCurrency(estimatedTotal) : "—"}</p>
-        <p className="text-xs text-violet-500 mt-0.5">(Estimated)</p>
+      <div className="relative rounded-2xl border border-emerald-200 bg-emerald-50 p-5 overflow-hidden">
+        <Wallet aria-hidden className="absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-emerald-300" strokeWidth={1.5} />
+        <p className="text-xs font-bold text-emerald-600 uppercase tracking-wide mb-2">Est. Total Budget</p>
+        <p className="text-3xl font-extrabold text-emerald-700">{estimatedTotal > 0 ? formatCurrency(estimatedTotal) : "—"}</p>
+        <p className="text-xs text-emerald-500 mt-0.5">(Estimated)</p>
       </div>
 
       {/* Tip */}
@@ -375,7 +375,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                           step={1}
                           value={field.value ?? 1}
                           onChange={(e) => field.onChange(Number(e.target.value))}
-                          className="w-full h-2 rounded-full appearance-none bg-stone-200 accent-violet-600 cursor-pointer"
+                          className="w-full h-2 rounded-full appearance-none bg-stone-200 accent-emerald-600 cursor-pointer"
                           style={{
                             background: `linear-gradient(to right, #7c3aed ${(((field.value ?? 1) - 1) / 6) * 100}%, #e7e5e4 ${(((field.value ?? 1) - 1) / 6) * 100}%)`
                           }}
@@ -725,18 +725,18 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                   className={cn(
                     "flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 transition-all cursor-pointer",
                     !hasOwnVehicle
-                      ? "border-violet-500 bg-violet-50 text-violet-700"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                       : "border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300"
                   )}
                 >
-                  <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl", !hasOwnVehicle ? "bg-violet-100" : "bg-stone-100")}>
+                  <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl", !hasOwnVehicle ? "bg-emerald-100" : "bg-stone-100")}>
                     <Users className="h-5 w-5" />
                   </div>
                   <div className="text-center">
                     <p className="text-sm font-semibold leading-tight">Use local transport</p>
                     <p className="text-[11px] opacity-70 mt-0.5">Priced from registered fare routes</p>
                   </div>
-                  {!hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-violet-600" />}
+                  {!hasOwnVehicle && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
                 </button>
 
                 <button
@@ -763,8 +763,8 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
               {/* Preferred transport type */}
               {!hasOwnVehicle && (
                 <div className="space-y-2">
-                  <p className="text-xs text-violet-700 bg-violet-50 border border-violet-100 rounded-xl px-3 py-2.5 flex items-center gap-2">
-                    <span className="text-violet-400">ℹ</span>
+                  <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2.5 flex items-center gap-2">
+                    <span className="text-emerald-400">ℹ</span>
                     Fares between destinations come from registered transportation routes, not estimates.
                   </p>
                   <p className="text-xs font-bold text-stone-600 uppercase tracking-wide">Preferred Transport Type (optional)</p>
@@ -777,7 +777,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
                         className={cn(
                           "rounded-xl border-2 px-3 py-2 text-xs font-semibold transition-all capitalize",
                           preferredTransport === type
-                            ? "border-violet-500 bg-violet-50 text-violet-700"
+                            ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                             : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
                         )}
                       >
@@ -802,7 +802,7 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
             </Button>
             <Button
               type="submit"
-              className="flex-1 rounded-xl bg-violet-600 hover:bg-violet-700 text-white h-12 text-base font-semibold"
+              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-12 text-base font-semibold"
               size="lg"
               disabled={!!locationError}
             >

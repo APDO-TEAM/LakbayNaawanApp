@@ -40,7 +40,7 @@ async function fillRestAndGenerate(page: Page, theme: RegExp = /Complete Tourism
   await switchFor(page, "Staying Overnight?").click()
   await page.click('button[type="submit"]')
   await page.getByRole("button", { name: theme }).click()
-  await page.getByRole("button", { name: /✦ Generate/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Generate", exact: true }).click()
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
 }
 
@@ -124,7 +124,7 @@ test("#2 + #93 timeline, draft/finalize, Naawan Travel Guide with per-day routes
   await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
   await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
   await expect(page.getByText("Finalized").first()).toBeVisible()
-  await expect(page.getByRole("button", { name: /Download/ }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Save As" })).toBeVisible() // PDF / PNG (v4 §5)
   await page.getByText("Finalized").first().scrollIntoViewIfNeeded()
   await page.mouse.wheel(0, -200)
   await shot(page, "02-b-finalized")
@@ -151,8 +151,9 @@ test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, conf
   await fillRestAndGenerate(page, /Nature & Waterfalls/i)
 
   // One theme for the whole trip — no per-day category label
-  await expect(page.getByText("Selected Theme:")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Change Theme" })).toBeVisible()
+  // v4 §4: the theme is information only — no Change Theme
+  await expect(page.getByRole("list", { name: "Trip stats" }).or(page.locator('dl[aria-label="Trip stats"]')).getByText("Nature & Waterfalls")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Change Theme" })).toHaveCount(0)
   await expect(page.getByText(/Day \d – /)).toHaveCount(0)
   const day1 = page.locator("div.rounded-2xl.border-emerald-200").first()
   await expect(day1.getByText("Nature & Waterfalls")).toBeVisible()
@@ -161,11 +162,12 @@ test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, conf
   await expect(day1.getByRole("button", { name: "Change Dining" }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: "Move earlier" })).toHaveCount(0) // arrows moved into the ⋮ menu
   await expect(page.getByText("You can edit your itinerary!")).toBeVisible()
-  // Concept layout: no big hero on the result, steps in the header, stats strip, sidebar Trip Summary
+  // v4 §4: one compact summary, no repeated Trip Summary, no step chips
   await expect(page.getByText("Explore · Plan · Experience")).toHaveCount(0)
-  await expect(page.getByRole("list", { name: "Itinerary steps" })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Itinerary steps" })).toHaveCount(0)
   await expect(page.getByRole("definition").filter({ hasText: /Places?$/ }).first()).toBeVisible()
-  await expect(page.getByRole("region", { name: "Trip Summary" }).getByRole("button", { name: "Edit Details" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Trip Summary" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Edit trip details" })).toBeVisible()
   await page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }).scrollIntoViewIfNeeded()
   await page.mouse.wheel(0, -120)
   await page.waitForTimeout(500)
@@ -215,14 +217,61 @@ test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, conf
   await page.getByText("Finalized").first().scrollIntoViewIfNeeded()
   await shot(page, "42-h-finalized")
 
-  // Change Theme goes back to the theme step, which confirms before regenerating
+  // Back to Edit returns to the draft — still no Change Theme (v4 §4)
   await page.getByRole("button", { name: /Back to Edit/ }).first().click()
-  await page.getByRole("button", { name: "Change Theme" }).click()
-  await expect(page.getByText("Step 2: Choose Your Theme")).toBeVisible()
-  await page.getByRole("button", { name: /Mountain Adventure/i }).click()
-  await expect(page.getByRole("dialog").getByText("Confirm Your Theme")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "Change Theme" })).toHaveCount(0)
+})
+
+test("#121/#122 draft itinerary: compact, timeline-first, fewer icons; final saves as PDF or PNG only", async ({ page }) => {
+  await openAutomated(page)
+  await pickDateAndDays(page, 2)
+  await fillRestAndGenerate(page)
+  // Only New Plan and one Finalize; no Save as Draft, Change Theme or step chips
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "New Plan" })).toBeVisible()
+  for (const gone of ["Save as Draft", "Change Theme"]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0)
+  // One compact summary: Theme | Duration | Destinations | Distance | Estimated Cost, no icons
+  const stats = page.locator('dl[aria-label="Trip stats"]')
+  for (const t of ["Theme", "Duration", "Destinations", "Distance", "Estimated Cost"]) await expect(stats.getByText(t, { exact: true })).toBeVisible()
+  await expect(stats.locator("svg")).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Trip Summary" })).toHaveCount(0)
+  // Travel lines: Distance | Travel Time | Registered Fare / Fare Not Available
+  await expect(page.getByLabel("Travel to this stop").first()).toContainText(/km\s*\|\s*~\d+ min\s*\|\s*(₱[\d,.]+ \(Registered Fare\)|Fare Not Available)/)
+  // Activities are collapsible
+  const acts = page.locator("details").filter({ hasText: /^Activities \(\d+\)/ }).first()
+  if (await acts.count()) {
+    await expect(acts).not.toHaveAttribute("open", "")
+    await acts.locator("summary").click()
+    await expect(acts).toHaveAttribute("open", "")
+  }
+  // Trip cost: main categories, details under View Full Cost Breakdown
+  const cats = page.getByRole("definition").or(page.locator('dl[aria-label="Cost categories"]'))
+  await expect(page.locator('dl[aria-label="Cost categories"]').getByText("Entrance Fees")).toBeVisible()
+  await expect(page.getByText("View Full Cost Breakdown")).toBeVisible()
+  await expect(page.getByText("Subtotal").first()).toBeHidden()
+  await page.getByText("View Full Cost Breakdown").click()
+  await expect(page.getByText("Subtotal").first()).toBeVisible()
+  await page.getByText("View Full Cost Breakdown").click()
+  void cats
+  await page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }).scrollIntoViewIfNeeded()
+  await imagesLoaded(page)
+  await shot(page, "121-a-draft-top")
+  await shot(page, "121-b-draft-full", true)
+
+  // #122: the final itinerary saves as PDF or PNG only, without controls
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  await page.getByRole("button", { name: "Save As" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Save as PDF", "Save as PNG"])
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
-  await shot(page, "42-i-theme-confirm")
+  await shot(page, "122-a-save-as-menu")
+  const [png] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PNG" }).click()])
+  expect(png.suggestedFilename()).toMatch(/\.png$/)
+  await png.saveAs(`${OUT}/122-b-exported.png`)
+  await page.getByRole("button", { name: "Save As" }).click()
+  const [pdf] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PDF" }).click()])
+  expect(pdf.suggestedFilename()).toMatch(/\.pdf$/)
 })
 
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
@@ -999,15 +1048,14 @@ test("#92 Itinerary: choose Automated or Create Your Own; build your own plan, a
   // Steps 4–7 on the same draft as the automated flow
   await planner.getByRole("button", { name: /Continue to Dining, Stay/ }).click()
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
-  await expect(page.getByText(/^Plan: Create Your Own Itinerary$/)).toBeVisible()
+  await expect(page.locator('dl[aria-label="Trip stats"]').getByText("Create Your Own Itinerary")).toBeVisible()
   await expect(page.getByRole("button", { name: "Change Theme" })).toHaveCount(0)
   await expect(page.getByText(/over budget/).first()).toBeVisible() // ₱800 budget for 2 days
   await expect(page.getByRole("button", { name: /Increase Budget/ }).first()).toBeVisible()
   for (const d of [1, 2]) await expect(page.getByRole("link", { name: new RegExp(`Day ${d}.*Google Maps|Open Day ${d}`) }).first()).toBeVisible()
   await imagesLoaded(page)
   await shot(page, "92-e-draft", true)
-  await page.getByRole("button", { name: "Save as Draft" }).click()
-  await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Save as Draft" })).toHaveCount(0) // v4 §4
 
   // Back to Destinations keeps the picks
   await page.getByRole("button", { name: "Edit Destinations" }).click()
@@ -1021,14 +1069,6 @@ test("#92 Itinerary: choose Automated or Create Your Own; build your own plan, a
   await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
   await expect(page.getByText("Finalized", { exact: true }).first()).toBeVisible()
   await shot(page, "92-f-final")
-
-  // Saved draft can be continued later
-  await page.goto(`${BASE}/itinerary`)
-  await page.getByRole("button", { name: /Continue your saved draft/ }).click()
-  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
-  await expect(page.getByText(/^Plan: Create Your Own Itinerary$/)).toBeVisible()
-  await shot(page, "92-g-resumed-draft")
-  await page.evaluate(() => localStorage.removeItem("naawan-itinerary-draft"))
 })
 
 test("#120 Itinerary entry: full sunset background, heading and two clean cards only", async ({ page }) => {
