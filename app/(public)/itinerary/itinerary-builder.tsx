@@ -1,8 +1,7 @@
 "use client"
 
-import type React from "react"
-
 import { useEffect, useState, useTransition } from "react"
+import Image from "next/image"
 import { Loader2, Sparkles, CheckCircle2, Map as MapIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TripDetailsForm } from "@/components/features/itinerary/trip-details-form"
@@ -50,13 +49,11 @@ function readDraft(): StoredDraft | null {
 }
 
 interface ItineraryBuilderProps {
-  /** Page hero — shown on the form steps, hidden on the result so the itinerary comes first (v2 §2 concept). */
-  hero?: React.ReactNode
-  /** Background decorations behind the builder. */
-  decor?: React.ReactNode
+  /** Full-bleed photo behind the "How would you like to plan…" entry (Revision Report v4 §3). */
+  entryBackground?: string
 }
 
-export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
+export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
   const [step, setStep] = useState<Step>("choose")
   const [mode, setMode] = useState<PlanMode>("auto")
   const [planSpots, setPlanSpots] = useState<PlanSpot[] | null>(null)
@@ -204,17 +201,25 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
 
   return (
     <>
-    {step !== "result" && hero}
+    {step === "choose" && (
+      <section className="relative flex min-h-[calc(100vh-4rem)] items-center overflow-hidden px-4 py-12 sm:py-16">
+        {entryBackground && <Image src={entryBackground} alt="" fill priority sizes="100vw" quality={90} className="object-cover" />}
+        {/* A subtle overlay keeps the heading readable */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/35" />
+        <div className="relative mx-auto w-full max-w-6xl">
+          <PlanChoice onChoose={handleChoose} savedDraft={storedDraft ? { name: storedDraft.mode === "custom" ? "Create Your Own Itinerary" : "Automated Itinerary", savedAt: storedDraft.savedAt } : null} onResume={handleResumeDraft} />
+          {error && <p className="mt-4 text-center text-sm font-semibold text-white">{error}</p>}
+          {isPending && <p role="status" className="mt-4 flex items-center justify-center gap-2 text-sm text-white"><Loader2 className="h-4 w-4 animate-spin" />Opening your saved draft…</p>}
+        </div>
+      </section>
+    )}
+    {step !== "choose" && (
     <div className="relative">
-    {decor}
     <div id="builder" className="relative px-4 py-8 sm:py-10">
-    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" || step === "spots" ? "max-w-7xl" : step === "details" || step === "arrange" || step === "choose" ? "max-w-6xl" : "max-w-4xl")}>
-      {step === "choose" && <PlanChoice onChoose={handleChoose} savedDraft={storedDraft ? { name: storedDraft.mode === "custom" ? "Create Your Own Itinerary" : "Automated Itinerary", savedAt: storedDraft.savedAt } : null} onResume={handleResumeDraft} />}
-      {step === "choose" && error && <p className="text-center text-sm text-red-600">{error}</p>}
-      {step === "choose" && isPending && <p role="status" className="flex items-center justify-center gap-2 text-sm text-stone-600"><Loader2 className="h-4 w-4 animate-spin" />Opening your saved draft…</p>}
+    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" || step === "spots" ? "max-w-7xl" : step === "details" || step === "arrange" ? "max-w-6xl" : "max-w-4xl")}>
 
       {/* Purple pill badge */}
-      {step !== "result" && step !== "choose" && mode === "custom" && (
+      {step !== "result" && mode === "custom" && (
         <div className="flex flex-col items-center gap-3">
           <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-1.5 text-sm font-semibold text-amber-800">
             <MapIcon className="h-3.5 w-3.5" />
@@ -226,7 +231,7 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
           </p>
         </div>
       )}
-      {step !== "result" && step !== "choose" && mode === "auto" && (
+      {step !== "result" && mode === "auto" && (
         <div className="flex flex-col items-center gap-3">
           <div className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-4 py-1.5 text-sm font-semibold text-violet-700">
             <Sparkles className="h-3.5 w-3.5" />
@@ -240,7 +245,7 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
       )}
 
       {/* Stepper */}
-      {step !== "result" && step !== "choose" && (
+      {step !== "result" && (
         <div className="print:hidden">
           <div className={cn("relative flex items-center justify-between mx-auto", mode === "custom" ? "max-w-lg" : "max-w-xs")}>
             {/* Dashed connector lines */}
@@ -468,6 +473,7 @@ export function ItineraryBuilder({ hero, decor }: ItineraryBuilderProps) {
     </div>
     </div>
     </div>
+    )}
     </>
   )
 }

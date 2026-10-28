@@ -28,17 +28,20 @@ const OPTIONS: { mode: PlanMode; badge: string; title: string; desc: string; poi
 export function PlanChoice({ onChoose, savedDraft, onResume }: { onChoose: (mode: PlanMode) => void; savedDraft?: { name: string; savedAt: string } | null; onResume?: () => void }) {
   return (
     <section aria-label="Choose how to plan" className="space-y-6">
-      <div className="text-center">
-        <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.25em] text-stone-600">Plan · Explore · Experience</p>
-        <h1 className="mt-2 text-2xl sm:text-4xl font-bold text-stone-900">How would you like to plan your Naawan trip?</h1>
-        <p className="mt-2 text-stone-500">Choose the option that fits your travel style.</p>
+      {/* Over the Naawan sunset (Revision Report v4 §3) */}
+      <div className="text-center text-white [text-shadow:0_2px_12px_rgba(0,0,0,.35)]">
+        <p className="text-xs sm:text-base font-medium uppercase tracking-[0.35em] text-white/90">Plan · Explore · Experience</p>
+        <h1 className="mx-auto mt-3 max-w-3xl text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight">
+          How would you like to plan your <span className="text-emerald-200">Naawan</span> trip?
+        </h1>
+        <p className="mt-3 text-base sm:text-xl text-white/95">Choose the option that fits your travel style.</p>
       </div>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="mx-auto grid max-w-5xl gap-5 md:grid-cols-2">
         {OPTIONS.map((o) => {
           const auto = o.mode === "auto"
           return (
             <article key={o.mode} aria-label={o.title}
-              className={cn("flex flex-col rounded-3xl border p-6 sm:p-8 shadow-sm", auto ? "border-emerald-100 bg-gradient-to-br from-emerald-50/80 to-white" : "border-amber-100 bg-gradient-to-br from-amber-50/80 to-white")}>
+              className="flex flex-col rounded-3xl bg-white/95 p-6 sm:p-8 shadow-2xl shadow-black/20 backdrop-blur-sm">
               <span className={cn("w-fit rounded-full px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider", auto ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")}>{o.badge}</span>
               <h2 className="mt-3 text-2xl sm:text-3xl font-bold text-stone-900">{o.title}</h2>
               <p className="mt-2 text-stone-600">{o.desc}</p>
@@ -60,7 +63,7 @@ export function PlanChoice({ onChoose, savedDraft, onResume }: { onChoose: (mode
         })}
       </div>
       {savedDraft && onResume && (
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-sm text-stone-600">
+        <div className="mx-auto flex w-fit flex-col sm:flex-row items-center justify-center gap-2 rounded-2xl bg-white/90 px-4 py-2 text-sm text-stone-700">
           <History className="h-4 w-4 text-emerald-700" />
           You have a saved draft: <strong>{savedDraft.name}</strong> ({savedDraft.savedAt})
           <button type="button" onClick={onResume} className="font-semibold text-emerald-700 hover:underline">Continue your saved draft →</button>

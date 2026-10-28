@@ -1031,10 +1031,31 @@ test("#92 Itinerary: choose Automated or Create Your Own; build your own plan, a
   await page.evaluate(() => localStorage.removeItem("naawan-itinerary-draft"))
 })
 
+test("#120 Itinerary entry: full sunset background, heading and two clean cards only", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  const choice = page.getByRole("region", { name: "Choose how to plan" })
+  await expect(choice.getByRole("heading", { level: 1, name: "How would you like to plan your Naawan trip?" })).toBeVisible({ timeout: 60_000 })
+  await expect(choice.getByText("Choose the option that fits your travel style.")).toBeVisible()
+  await expect(page.locator('img[src*="itinerary-sunset"]')).toHaveCount(1)
+  for (const [card, badge, cta] of [["Automated Itinerary", "Recommended", /Generate My Itinerary/], ["Create Your Own Itinerary", "Flexible", /Create My Itinerary/]] as const) {
+    const a = choice.getByRole("article", { name: card })
+    await expect(a.getByText(badge, { exact: true })).toBeVisible()
+    await expect(a.getByRole("button", { name: cta })).toBeVisible()
+  }
+  // The old crowded hero is gone
+  for (const t of ["Plan Your Perfect", "Cost Transparency", "Personalized Trip", "Naawan is Home"]) await expect(page.getByText(t)).toHaveCount(0)
+  await expect(page.locator("figure")).toHaveCount(0) // no floating photos
+  await imagesLoaded(page)
+  await shot(page, "120-a-itinerary-entry")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(choice.getByRole("button", { name: /Create My Itinerary/ })).toBeVisible({ timeout: 60_000 })
+  await imagesLoaded(page)
+  await shot(page, "120-b-mobile", true)
+})
+
 test("#56 Itinerary page: compact hero, builder first, summary sidebar, themes with confirm", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
-  await expect(page.getByText("Explore · Plan · Experience")).toBeVisible()
-  for (const f of ["Automated Itinerary", "Cost Transparency", "Personalized Trip"]) await expect(page.getByText(f, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/Automate My Itinerary/)).toHaveCount(0) // oversized hero CTA removed
   await page.getByRole("button", { name: /Generate My Itinerary/ }).click()
   await expect(page.getByRole("heading", { name: "Automated Itinerary Builder" })).toBeVisible()
