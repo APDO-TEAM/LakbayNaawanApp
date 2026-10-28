@@ -9,7 +9,6 @@ import {
   UtensilsCrossed,
   Users,
   BarChart2,
-  QrCode,
   UserCog,
   Settings,
   Tag,
@@ -98,7 +97,6 @@ const ADMIN_NAV: NavEntry[] = [
     group: "System",
     icon: Settings,
     items: [
-      { href: "/admin/qr-codes", label: "QR Codes", icon: QrCode },
       { href: "/admin/users", label: "Users", icon: UserCog },
       { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/audit-logs", label: "Audit Logs", icon: FileText },
@@ -137,7 +135,6 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
           { href: "/manager/reports", label: "Reports", icon: FileBarChart },
         ]
       : []),
-    ...(hasSpot || hasAccommodation ? [{ href: "/manager/qr-codes", label: "QR Codes", icon: QrCode }] : []),
     ...(hasDining ? [{ href: "/manager/dining/feedback", label: "Dining Reviews", icon: MessageSquare }] : []),
     ...(hasAccommodation ? [{ href: "/manager/accommodations/feedback", label: "Accommodation Reviews", icon: MessageSquare }] : []),
     { href: "/manager/notifications", label: "Notifications", icon: Bell },

@@ -8,7 +8,6 @@ import { AmenityIcon } from "@/components/shared/amenity-icon"
 import { cn } from "@/lib/utils"
 import { getManagerAccommodation } from "@/lib/auth/ownership"
 import { getAccommodationById, getAccommodationReviewToken } from "@/lib/services/accommodations.service"
-import { AccommodationReviewQRCard } from "@/components/features/accommodations/accommodation-review-qr-card"
 import { getAmenities } from "@/lib/services/amenities.service"
 import { getAccommodationFeedback } from "@/lib/services/accommodation-feedback.service"
 import { ACCOMMODATION_STATUS_LABELS } from "@/lib/validations/accommodation.schema"
@@ -21,6 +20,7 @@ import { ManagerAccommodationImageManager } from "@/components/features/manager/
 import { ManagerAccommodationSectionForm, type ManagerAccommodationValues } from "@/components/features/manager/accommodations/manager-accommodation-section-form"
 import { ManagerRoomsPanel } from "@/components/features/manager/accommodations/manager-rooms-panel"
 import { formatDate } from "@/lib/utils/format"
+import { EstablishmentQRSection } from "@/components/features/qr/establishment-qr-section"
 
 export const metadata: Metadata = {
   title: "Accommodation Management",
@@ -225,7 +225,7 @@ export default async function ManagerAccommodationPage({ searchParams }: Manager
           <ManagerAccommodationSectionForm accommodationId={accommodation.id} section="contact" initial={initial} />
         </TabsContent>
         <TabsContent value="reviews" className="mt-4 space-y-4">
-          {reviewToken && <AccommodationReviewQRCard accommodationId={accommodation.id} />}
+          {reviewToken && <EstablishmentQRSection member={{ accommodationId: accommodation.id }} />}
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-semibold text-stone-900">Reviews ({reviews.total})</h2>

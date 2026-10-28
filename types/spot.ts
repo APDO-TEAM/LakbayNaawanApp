@@ -47,7 +47,6 @@ export interface TouristSpotCard {
   visitCount: number
   status: SpotStatus
   category: SpotCategory | null
-  isCertified: boolean
 }
 
 export interface TouristSpotDetail extends TouristSpotCard {

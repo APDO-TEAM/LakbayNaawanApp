@@ -14,7 +14,6 @@ import {
   addSpotImage,
   deleteSpotImage,
   setCoverImage,
-  setSpotCertified,
 } from "@/lib/services/tourist-spots.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
 import { deleteImage } from "@/lib/services/storage.service"
@@ -162,21 +161,6 @@ export async function archiveSpotAction(id: string): Promise<ActionResult<void>>
   return { success: true, data: undefined }
 }
 
-export async function setSpotCertifiedAction(id: string, isCertified: boolean): Promise<ActionResult<void>> {
-  const session = await requireAdmin()
-  const spot = await setSpotCertified(id, isCertified)
-  await writeAuditLog({
-    userId: session.user.id,
-    action: isCertified ? "ASSIGN" : "UNASSIGN",
-    entity: "TouristSpot",
-    entityId: id,
-    newValues: { isCertified, name: spot.name },
-  })
-  revalidatePath("/admin/destinations")
-  revalidatePath(`/admin/destinations/${id}/edit`)
-  revalidatePath("/destinations")
-  return { success: true, data: undefined }
-}
 
 export async function restoreSpotAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()

@@ -11,6 +11,7 @@ import { AdminCottageRates } from "@/components/features/admin/destinations/admi
 import { EntranceFeeScheduleManager } from "@/components/features/admin/destinations/entrance-fee-schedule-manager"
 import { getFeeSchedules } from "@/lib/services/fee-schedule.service"
 import type { SpotStatus } from "@/types/spot"
+import { EstablishmentQRSection } from "@/components/features/qr/establishment-qr-section"
 
 type SpotAmenityItem = NonNullable<Awaited<ReturnType<typeof getSpotById>>>["amenities"][number]
 type SpotDiningItem = NonNullable<Awaited<ReturnType<typeof getSpotById>>>["diningOptions"][number]
@@ -92,6 +93,7 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
         diningOptions={diningOptions}
         managers={managers}
       />
+      <EstablishmentQRSection member={{ spotId: id }} />
     </div>
   )
 }

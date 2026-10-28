@@ -5,7 +5,7 @@ import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 import { DetailCover } from "@/components/shared/detail-cover"
 import { SectionTabs } from "@/components/shared/section-tabs"
 import Image from "next/image"
-import { MapPin, BedDouble, Users, Star, BadgeCheck, Building2, Sparkles, ChevronDown } from "lucide-react"
+import { MapPin, BedDouble, Users, Star, Building2, Sparkles, ChevronDown } from "lucide-react"
 import { getAccommodationBySlug } from "@/lib/services/accommodations.service"
 import { getAccommodationFeedback } from "@/lib/services/accommodation-feedback.service"
 import { AmenityIcon } from "@/components/shared/amenity-icon"
@@ -104,12 +104,7 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
         name={place.name}
         back={{ href: "/accommodations", label: "Stay" }}
         action={<ShareButton title={place.name} className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-stone-800 shadow-lg hover:bg-stone-50" />}
-        title={
-          <span className="inline-flex items-center gap-2">
-            {place.name}
-            <BadgeCheck className="h-7 w-7 shrink-0 text-emerald-300" role="img" aria-label="Verified by the Naawan Tourism Office" />
-          </span>
-        }
+        title={place.name}
       >
         <p className="mt-1.5 flex items-center gap-1.5 text-sm sm:text-base text-white/95"><MapPin className="h-4 w-4" />{location}</p>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90">

@@ -1412,6 +1412,53 @@ test("#124 old notifications and old feedback records open without an error page
   }
 })
 
+test("#123/#125 no certification; QR codes live in each establishment's page (no QR Codes module)", async ({ page }) => {
+  await adminLogin(page)
+  // #123: no Mark Certified in the admin menu, no Certified badges in public
+  await page.goto(`${BASE}/admin/destinations`)
+  await page.getByRole("row", { name: /BEAT Naawan Resort/ }).getByRole("button", { name: "Actions" }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitem", { name: "Edit" })).toBeVisible()
+  await expect(menu.getByText(/Mark Certified|Remove Certification/)).toHaveCount(0)
+  await shot(page, "123-a-admin-menu-no-certified")
+  await page.keyboard.press("Escape")
+  for (const url of ["/destinations", "/destinations/beat-naawan-resort", "/accommodations/beat-naawan-resort", "/"]) {
+    await page.goto(`${BASE}${url}`)
+    await expect(page.getByText(/Certified/i)).toHaveCount(0)
+    await expect(page.getByLabel(/Certified Tourism|Verified by the Naawan/)).toHaveCount(0)
+  }
+  await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+  await imagesLoaded(page)
+  await shot(page, "123-b-public-no-certified")
+
+  // #125: no QR Codes in the sidebar; the old link goes to the establishments
+  const nav = page.locator("aside nav")
+  await page.goto(`${BASE}/admin`)
+  await expect(nav.getByRole("link", { name: "QR Codes" })).toHaveCount(0)
+  await page.goto(`${BASE}/admin/qr-codes`)
+  await expect(page).toHaveURL(/\/admin\/destinations$/, { timeout: 60_000 })
+  // Inside the establishment: Visitor Check-In QR + Review QR, with download and copy link
+  await page.getByRole("row", { name: /BEAT Naawan Resort/ }).getByRole("button", { name: "Actions" }).click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  const qr = page.getByRole("region", { name: "QR Codes" })
+  await expect(qr.getByText("Visitor Check-In QR")).toBeVisible({ timeout: 60_000 })
+  await expect(qr.getByRole("region", { name: "Review QR Code" })).toBeVisible()
+  await expect(qr.getByRole("link", { name: /Download/ }).first()).toBeVisible()
+  const dl = await page.request.get(`${BASE}${await qr.getByRole("link", { name: /Download/ }).first().getAttribute("href")}`)
+  expect(dl.headers()["content-type"]).toBe("image/png")
+  await qr.scrollIntoViewIfNeeded()
+  await shot(page, "125-a-spot-qr-section")
+  // Dining: Review QR only (dining has no check-in)
+  await page.goto(`${BASE}/admin/dining`)
+  await page.getByRole("row", { name: /BARNS & BREWS/ }).getByRole("button", { name: "Actions" }).click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  const dqr = page.getByRole("region", { name: "QR Codes" })
+  await expect(dqr.getByRole("region", { name: "Review QR Code" })).toBeVisible({ timeout: 60_000 })
+  await expect(dqr.getByText("Visitor Check-In QR")).toHaveCount(0)
+  await dqr.scrollIntoViewIfNeeded()
+  await shot(page, "125-b-dining-qr-section")
+})
+
 test("#87 one standard Back button replaces breadcrumbs (public, admin, manager)", async ({ page }) => {
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
   await expect(page.getByRole("link", { name: "Back to Destinations" })).toBeVisible({ timeout: 60_000 })
@@ -1577,7 +1624,7 @@ test("#23/#49/#57 Stay page (hero, chips, sort, grid/list/map), accommodation de
 
   await page.getByRole("article", { name: "BEAT Naawan Resort" }).getByRole("link", { name: /View Details/ }).click()
   await expect(page.getByRole("heading", { name: "BEAT Naawan Resort", level: 1 })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("img", { name: "Verified by the Naawan Tourism Office" })).toBeVisible()
+  await expect(page.getByRole("img", { name: "Verified by the Naawan Tourism Office" })).toHaveCount(0) // v4 §6: no certification badges
   await expect(page.getByRole("link", { name: "Back to Stay" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible()
   for (const r of ["Amenities", "Room Accommodations", "Contact Information", "Location", "Accommodation Information", "Reviews"])

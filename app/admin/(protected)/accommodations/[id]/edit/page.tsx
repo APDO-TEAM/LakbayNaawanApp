@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/shared/page-header"
 import { getAccommodationById, getAccommodationReviewToken } from "@/lib/services/accommodations.service"
-import { AccommodationReviewQRCard } from "@/components/features/accommodations/accommodation-review-qr-card"
 import { getAmenities } from "@/lib/services/amenities.service"
 import { getAvailableManagers, getSpotOptions } from "@/lib/services/tourist-spots.service"
 import { AccommodationForm } from "@/components/features/admin/accommodations/accommodation-form"
@@ -10,6 +9,7 @@ import { AccommodationImageManager } from "@/components/features/admin/accommoda
 import { RoomTypeManager } from "@/components/features/admin/accommodations/room-type-manager"
 import type { AccommodationInput } from "@/lib/validations/accommodation.schema"
 import type { AccommodationStatus } from "@prisma/client"
+import { EstablishmentQRSection } from "@/components/features/qr/establishment-qr-section"
 
 type AccommodationAmenityItem = NonNullable<Awaited<ReturnType<typeof getAccommodationById>>>["amenities"][number]
 
@@ -68,7 +68,7 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
 
       <AccommodationImageManager accommodationId={id} images={accommodation.images} />
 
-      {reviewToken && <AccommodationReviewQRCard accommodationId={id} />}
+      {reviewToken && <EstablishmentQRSection member={{ accommodationId: id }} />}
       <RoomTypeManager accommodationId={id} initialRoomTypes={accommodation.roomTypes} />
 
       <AccommodationForm

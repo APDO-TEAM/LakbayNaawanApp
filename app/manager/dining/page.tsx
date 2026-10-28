@@ -3,7 +3,6 @@ import Link from "next/link"
 import { UtensilsCrossed, Star, ExternalLink, MessageSquare } from "lucide-react"
 import { getManagerDining } from "@/lib/auth/ownership"
 import { getDiningById, getDiningReviewToken } from "@/lib/services/dining.service"
-import { DiningReviewQRCard } from "@/components/features/dining/dining-review-qr-card"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -12,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ManagerDiningForm } from "@/components/features/manager/dining/manager-dining-form"
 import { ManagerDiningImageManager } from "@/components/features/manager/dining/manager-dining-image-manager"
+import { EstablishmentQRSection } from "@/components/features/qr/establishment-qr-section"
 
 type DiningTagItem = NonNullable<Awaited<ReturnType<typeof getDiningById>>>["tags"][number]
 
@@ -114,7 +114,7 @@ export default async function ManagerDiningPage({ searchParams }: ManagerDiningP
 
       <ManagerDiningImageManager diningId={dining.id} images={dining.images} />
 
-      {reviewToken && <DiningReviewQRCard diningId={dining.id} />}
+      {reviewToken && <EstablishmentQRSection member={{ diningId: dining.id }} />}
 
       <div>
         <h2 className="text-xl font-semibold text-stone-900 mb-4">Edit Information</h2>

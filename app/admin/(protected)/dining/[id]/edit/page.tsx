@@ -2,13 +2,13 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/shared/page-header"
 import { getDiningById, getDiningReviewToken } from "@/lib/services/dining.service"
-import { DiningReviewQRCard } from "@/components/features/dining/dining-review-qr-card"
 import { getDiningTags } from "@/lib/services/dining-tags.service"
 import { getAvailableManagers } from "@/lib/services/tourist-spots.service"
 import { DiningForm } from "@/components/features/admin/dining/dining-form"
 import { getPhysicalPlaceOptions } from "@/lib/services/review-place.service"
 import { DiningImageManager } from "@/components/features/admin/dining/dining-image-manager"
 import type { DiningCategory, DiningAvailability } from "@prisma/client"
+import { EstablishmentQRSection } from "@/components/features/qr/establishment-qr-section"
 
 type DiningTagItem = NonNullable<Awaited<ReturnType<typeof getDiningById>>>["tags"][number]
 
@@ -72,7 +72,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
 
       <DiningImageManager diningId={id} images={dining.images} />
 
-      {reviewToken && <DiningReviewQRCard diningId={id} />}
+      {reviewToken && <EstablishmentQRSection member={{ diningId: id }} />}
 
       <DiningForm
         mode="edit"

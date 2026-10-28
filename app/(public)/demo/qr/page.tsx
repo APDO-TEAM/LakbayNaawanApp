@@ -264,9 +264,9 @@ export default async function QRDemoPage() {
             </Link>
           </Button>
           <Button asChild variant="outline" className="rounded-xl h-11">
-            <Link href="/admin/qr-codes">
+            <Link href="/admin/destinations">
               <QrCode className="mr-2 h-4 w-4" />
-              QR Code Manager
+              Establishment QR Codes
             </Link>
           </Button>
           <Button asChild variant="outline" className="rounded-xl h-11">

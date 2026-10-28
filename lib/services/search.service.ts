@@ -40,7 +40,6 @@ async function searchDestinations(query: string) {
       reviewCount: true,
       visitCount: true,
       status: true,
-      isCertified: true,
       category: { select: { id: true, name: true, icon: true, color: true } },
     },
     orderBy: [{ featured: "desc" }, { visitCount: "desc" }],

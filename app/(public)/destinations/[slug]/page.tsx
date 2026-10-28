@@ -21,7 +21,6 @@ import {
   ThumbsUp,
   ThumbsDown,
   Minus,
-  BadgeCheck,
   UtensilsCrossed,
   ChevronDown,
   Home,
@@ -149,7 +148,6 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
       category: s.category
         ? { id: s.category.id, name: s.category.name, icon: s.category.icon, color: s.category.color }
         : null,
-      isCertified: s.isCertified,
     }))
 
   const adultFee = getStartingAdultFee(feeSchedules, spot.adultFee ?? spot.entryFee)
@@ -205,7 +203,6 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
         <p className="mt-1.5 flex items-center gap-1.5 text-sm sm:text-base text-white/95"><MapPin className="h-4 w-4" />{spot.address}</p>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90">
           {spot.category && <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white" style={{ backgroundColor: spot.category.color }}>{spot.category.name}</span>}
-          {spot.isCertified && <span className="inline-flex items-center gap-1 text-xs font-semibold"><BadgeCheck className="h-4 w-4 text-emerald-300" />Certified Tourism of Naawan</span>}
           {spot.rating > 0 && <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-medium text-white">{spot.rating.toFixed(1)}</span>({spot.reviewCount} reviews)</span>}
           {spot.visitCount > 0 && <span className="flex items-center gap-1"><Users className="h-4 w-4" />{spot.visitCount.toLocaleString()} visitors</span>}
           <span className="flex items-center gap-1 border-white/40 sm:border-l sm:pl-4"><Banknote className="h-4 w-4" />{feeLabel}</span>
