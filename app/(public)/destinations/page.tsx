@@ -5,7 +5,6 @@ import { getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getCategories } from "@/lib/services/categories.service"
 import { DestinationCard } from "@/components/shared/destination-card"
 import { EmptyState } from "@/components/shared/empty-state"
-import { Button } from "@/components/ui/button"
 import { DestinationsSearch, CategoryChips, SortSelect } from "./destinations-filter"
 import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
@@ -40,13 +39,12 @@ export default async function DestinationsPage({
   searchParams,
 }: DestinationsPageProps) {
   const params = await searchParams
-  const page = Number(params.page ?? "1")
   const minRating = params.minRating ? Number(params.minRating) : undefined
   const freeOnly = params.freeOnly === "1"
   const sort = (params.sort ?? "featured") as SortOption
 
   const view = params.view === "list" ? "list" : "grid"
-  const [{ spots, total, totalPages }, categories] = await Promise.all([
+  const [{ spots, total }, categories] = await Promise.all([
     getPublishedSpots({
       search: params.search,
       categoryId: params.categoryId,
@@ -54,8 +52,9 @@ export default async function DestinationsPage({
       minRating,
       freeOnly,
       sort,
-      page,
-      pageSize: 12,
+      // Every record in one continuous scroll — no pagination (Revision Report v4 §2)
+      page: 1,
+      pageSize: 500,
     }),
     getCategories(),
   ])
@@ -135,32 +134,6 @@ export default async function DestinationsPage({
                 <DestinationCard key={spot.id} spot={spot} layout={view} />
               ))}
             </div>
-
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-10">
-                {page > 1 && (
-                  <Button asChild variant="outline" className="rounded-xl">
-                    <Link
-                      href={`?${new URLSearchParams({ ...params, page: String(page - 1) })}`}
-                    >
-                      Previous
-                    </Link>
-                  </Button>
-                )}
-                <span className="text-sm text-stone-500">
-                  Page {page} of {totalPages}
-                </span>
-                {page < totalPages && (
-                  <Button asChild variant="outline" className="rounded-xl">
-                    <Link
-                      href={`?${new URLSearchParams({ ...params, page: String(page + 1) })}`}
-                    >
-                      Next
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            )}
           </>
         )}
       </div>

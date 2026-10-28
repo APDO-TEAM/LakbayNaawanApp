@@ -3,20 +3,24 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, MapPin, Map, CalendarDays, UtensilsCrossed, Hotel, Sparkles, UserPlus } from "lucide-react"
+import { Menu, X, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
 import { cn } from "@/lib/utils"
 
+// Text-only, bold items (Revision Report v4 §1.1); Register keeps its icon
 const NAV_LINKS = [
-  { href: "/destinations", label: "Tourist Spots", icon: MapPin },
-  { href: "/dining", label: "Dining", icon: UtensilsCrossed },
-  { href: "/accommodations", label: "Stay", icon: Hotel },
-  { href: "/activities", label: "Activities", icon: Sparkles },
-  { href: "/map", label: "Map", icon: Map },
-  { href: "/itinerary", label: "Itinerary", icon: CalendarDays },
+  { href: "/destinations", label: "Tourist Spots" },
+  { href: "/dining", label: "Dining" },
+  { href: "/accommodations", label: "Accommodation" },
+  { href: "/activities", label: "Activities" },
+  { href: "/map", label: "Map" },
+  { href: "/itinerary", label: "Itinerary" },
 ]
+
+/** The section the current page belongs to, so detail pages keep their item highlighted. */
+const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
 
 export function Navbar() {
   const [open, setOpen] = useState(false)
@@ -59,30 +63,31 @@ export function Navbar() {
             not spread across the bar — matches the provided mockup. */}
         <div className="hidden md:flex items-center gap-4">
           <nav className="flex items-center gap-1" aria-label="Main navigation">
-            {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  "flex items-center gap-1.5 px-3.5 py-2.5 text-base font-semibold rounded-xl transition-colors",
-                  pathname === href
-                    ? transparent
-                      ? "text-emerald-300"
-                      : "text-emerald-600"
-                    : transparent
-                    ? "text-white/90 hover:text-white hover:bg-white/10"
-                    : "text-stone-700 hover:text-stone-900 hover:bg-stone-100"
-                )}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Link>
-            ))}
+            {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => {
+              const active = isActive(pathname, href)
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "px-3.5 py-2 text-base font-bold rounded-xl transition-colors",
+                    active
+                      ? "bg-emerald-50 text-emerald-700"
+                      : transparent
+                      ? "text-white hover:bg-white/10"
+                      : "text-stone-800 hover:text-emerald-700 hover:bg-stone-50"
+                  )}
+                >
+                  {label}
+                </Link>
+              )
+            })}
           </nav>
 
           <Button
             asChild
-            className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+            className="rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
           >
             <Link href="/register">
               <UserPlus className="mr-1.5 h-4 w-4" />
@@ -119,19 +124,19 @@ export function Navbar() {
               </Button>
             </div>
             <nav className="flex flex-col gap-1 p-4" aria-label="Mobile navigation">
-              {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => (
+              {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => (
                 <Link
                   key={href}
                   href={href}
                   onClick={() => setOpen(false)}
+                  aria-current={isActive(pathname, href) ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-4 rounded-xl px-5 py-4 text-lg font-semibold transition-colors",
-                    pathname === href
+                    "rounded-xl px-5 py-4 text-lg font-bold transition-colors",
+                    isActive(pathname, href)
                       ? "bg-emerald-50 text-emerald-700"
                       : "text-stone-800 hover:bg-stone-50 hover:text-stone-900"
                   )}
                 >
-                  <Icon className="h-5 w-5 shrink-0" />
                   {label}
                 </Link>
               ))}

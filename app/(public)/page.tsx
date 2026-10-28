@@ -13,8 +13,6 @@ import {
   Route,
   CalendarDays,
   QrCode,
-  UtensilsCrossed,
-  Hotel,
   Compass,
   ArrowRight,
   Map as MapIcon,
@@ -135,7 +133,7 @@ export default async function HomePage() {
   const firstCover = (items: { coverImage?: string | null }[] | undefined) => items?.find((i) => i.coverImage)?.coverImage ?? null
   const EXPLORE: { href: string; label: string; text: string; icon: LucideIcon | typeof RunnerIcon; tone: string; image: string | null }[] = [
     { href: "/dining", label: "Dining", text: "Local flavors & great food", icon: Utensils, tone: "text-orange-500", image: firstCover(ok(diningResult)?.establishments) },
-    { href: "/accommodations", label: "Stay", text: "Relaxing stays for every traveler", icon: BedDouble, tone: "text-violet-500", image: firstCover(ok(stayResult)?.accommodations) },
+    { href: "/accommodations", label: "Accommodation", text: "Relaxing stays for every traveler", icon: BedDouble, tone: "text-violet-500", image: firstCover(ok(stayResult)?.accommodations) },
     { href: "/activities", label: "Activities", text: "Fun activities & experiences", icon: RunnerIcon, tone: "text-sky-600", image: ok(activitiesResult)?.find((a) => a.cardImage)?.cardImage ?? null },
     { href: "/map", label: "Map", text: "Explore with interactive map", icon: MapIcon, tone: "text-amber-500", image: rawSpots.find((sp) => sp.coverImage && sp !== rawSpots[0])?.coverImage ?? null },
     { href: "/itinerary", label: "Itinerary", text: "Plan your perfect trip", icon: CalendarDays, tone: "text-rose-500", image: "/naawan-cover.jpg" },
@@ -151,9 +149,9 @@ export default async function HomePage() {
   const polaroids = pickPolaroids(rawSpots)
 
   const HERO_QUICK_LINKS = [
-    { href: "/destinations", label: "Destinations", icon: MapPin },
-    { href: "/dining", label: "Dining", icon: UtensilsCrossed },
-    { href: "/accommodations", label: "Stays", icon: Hotel },
+    { href: "/destinations", label: "Tourist Spots", icon: MapPin },
+    { href: "/dining", label: "Dining", icon: Utensils },
+    { href: "/accommodations", label: "Accommodation", icon: BedDouble },
     { href: "/itinerary", label: "Itinerary", icon: Compass },
   ]
 
@@ -202,21 +200,19 @@ export default async function HomePage() {
           </form>
 
           {/* Quick links */}
-          <div className="mt-8 flex flex-wrap justify-center gap-6 sm:gap-10">
+          {/* White outline icons and text right on the sunset, with thin dividers (Revision Report v4 §1.2) */}
+          <nav aria-label="Quick navigation" className="mt-8 flex justify-center divide-x divide-white/60">
             {HERO_QUICK_LINKS.map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
-                className="group flex flex-col items-center gap-2 text-white transition-colors"
+                className="group flex w-24 sm:w-44 flex-col items-center gap-2 px-2 text-white [filter:drop-shadow(0_1px_4px_rgba(0,0,0,.45))]"
               >
-                {/* Slightly more visible quick links (Revision Report v3 §2.1) */}
-                <span className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-white/90 text-emerald-700 shadow-lg ring-1 ring-white/60 transition group-hover:bg-white group-hover:scale-105">
-                  <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
-                </span>
-                <span className="text-sm sm:text-base font-semibold [text-shadow:0_1px_6px_rgba(0,0,0,.55)] group-hover:underline underline-offset-4 decoration-2">{label}</span>
+                <Icon className="h-8 w-8 sm:h-10 sm:w-10 stroke-[1.75] transition-transform group-hover:-translate-y-0.5" />
+                <span className="text-sm sm:text-lg font-semibold leading-tight text-center group-hover:underline underline-offset-4 decoration-2">{label}</span>
               </Link>
             ))}
-          </div>
+          </nav>
         </div>
 
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 animate-bounce">
@@ -272,7 +268,7 @@ export default async function HomePage() {
 
             {featuredSpots.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {featuredSpots.map((spot: TouristSpotCard) => <DestinationCard key={spot.id} spot={spot} cta="arrow" />)}
+                {featuredSpots.map((spot: TouristSpotCard) => <DestinationCard key={spot.id} spot={spot} />)}
               </div>
             ) : (
               <div className="text-center py-16 text-stone-400">

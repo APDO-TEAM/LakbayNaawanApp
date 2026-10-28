@@ -58,26 +58,20 @@ export default async function ActivityDetailPage({ params }: ActivityDetailPageP
             {offerings.map((o) => {
               const photo = o.photoUrls[0] ?? o.photoUrl ?? o.spot.coverImage
               return (
-                <div key={o.id} className="flex flex-col bg-white rounded-2xl border border-stone-100 overflow-hidden">
-                  <Link href={`/activities/${activity.slug}/${o.spot.slug}`} className="relative block h-44 bg-stone-100">
+                // The whole card opens this activity at that tourist spot (Revision Report v4 §2)
+                <Link key={o.id} href={`/activities/${activity.slug}/${o.spot.slug}`} aria-label={o.spot.name}
+                  className="group flex flex-col bg-white rounded-2xl border border-stone-100 overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
+                  <div className="relative block h-44 bg-stone-100">
                     {photo && <Image src={photo} alt={`${activity.name} at ${o.spot.name}`} fill className="object-cover" sizes="(max-width: 640px) 100vw, 33vw" />}
-                  </Link>
+                  </div>
                   <div className="flex flex-1 flex-col p-4">
-                    <h3 className="font-bold text-stone-900"><Link href={`/activities/${activity.slug}/${o.spot.slug}`} className="hover:text-emerald-700">{o.spot.name}</Link></h3>
+                    <h3 className="font-bold text-stone-900 group-hover:text-emerald-700">{o.spot.name}</h3>
                     {(o.spot.barangay || o.spot.address) && (
                       <p className="flex items-center gap-1 text-xs text-stone-500 mt-0.5"><MapPin className="h-3 w-3" />{o.spot.barangay ? `Brgy. ${o.spot.barangay}, Naawan` : o.spot.address}</p>
                     )}
                     <p className="text-sm text-stone-600 mt-2 line-clamp-3">{o.description || o.spot.shortDesc}</p>
-                    <div className="mt-4 grid grid-cols-2 gap-2">
-                      <Link href={`/activities/${activity.slug}/${o.spot.slug}`} className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
-                        {activity.name} Details
-                      </Link>
-                      <Link href={`/destinations/${o.spot.slug}`} className="inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
-                        View Destination
-                      </Link>
-                    </div>
                   </div>
-                </div>
+                </Link>
               )
             })}
           </div>

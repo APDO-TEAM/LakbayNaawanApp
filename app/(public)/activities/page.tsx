@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import Image from "next/image"
-import { Sparkles, MapPin, ArrowRight, LayoutGrid } from "lucide-react"
+import { Sparkles, MapPin, LayoutGrid } from "lucide-react"
 import { getActiveAdvertisements } from "@/lib/services/activities.service"
 import { getPublicActivitiesWithSpots } from "@/lib/services/activity-offerings.service"
 import { ActivityIcon } from "@/components/shared/activity-icon"
@@ -89,7 +89,8 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {shown.map((activity) => (
-              <div key={activity.id} className="flex flex-col bg-white rounded-2xl border border-stone-100 overflow-hidden shadow-sm hover:shadow-md hover:border-emerald-100 transition-all">
+              // The whole card opens the tourist spots offering this activity (Revision Report v4 §2)
+              <Link key={activity.id} href={`/activities/${activity.slug}`} aria-label={activity.name} className="group flex flex-col bg-white rounded-2xl border border-stone-100 overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-emerald-100 transition-all">
                 <div className="relative h-44 bg-emerald-50 overflow-hidden">
                   {activity.cardImage ? (
                     <Image src={activity.cardImage} alt={activity.name} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" />
@@ -101,7 +102,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                   <span className="absolute -top-9 left-5 flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full border-4 border-white bg-white text-emerald-600 shadow-md">
                     <ActivityIcon icon={activity.icon} className="h-9 w-9" />
                   </span>
-                  <h3 className="font-bold text-stone-900 text-lg leading-tight mb-1">{activity.name}</h3>
+                  <h3 className="font-bold text-stone-900 text-lg leading-tight mb-1 group-hover:text-emerald-700">{activity.name}</h3>
                   {activity.description && <p className="text-sm text-stone-500 line-clamp-2 mb-3">{activity.description}</p>}
                   <p className="mt-auto flex items-start gap-1.5 text-xs text-stone-600">
                     <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-emerald-600" />
@@ -111,11 +112,8 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
                       {activity.spotCount > 3 && ` +${activity.spotCount - 3} more`}
                     </span>
                   </p>
-                  <Link href={`/activities/${activity.slug}`} className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
-                    View Tourist Spots <ArrowRight className="h-4 w-4" />
-                  </Link>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}

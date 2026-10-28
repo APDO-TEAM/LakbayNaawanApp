@@ -8,7 +8,6 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { FilterSelect } from "@/components/shared/filter-select"
-import { NamedIcon } from "@/components/shared/named-icon"
 import { BroadLeaf, PalmFrond } from "@/components/features/home/decor"
 import { cn } from "@/lib/utils"
 import type { DiningCategory } from "@prisma/client"
@@ -176,28 +175,29 @@ function DiningCard({ place, list }: { place: DiningItem; list: boolean }) {
   const tag = place.tags[0]
   const badge = tag?.name ?? (meals[0] ? MEAL_CONFIG[meals[0]].label : null)
   const badgeColor = tag ? TAG_BADGE[tag.name] ?? "bg-emerald-600" : meals[0] ? MEAL_CONFIG[meals[0]].badge : "bg-emerald-600"
-  const BadgeIcon = !tag && meals[0] ? MEAL_CONFIG[meals[0]].icon : null
   const hasLinks = place.googleMapsUrl || place.facebookUrl || place.contactPhone
   return (
-    <article aria-label={place.name} className={cn("group flex bg-white rounded-2xl overflow-hidden shadow-md shadow-stone-900/5 hover:shadow-lg transition-all", list ? "flex-col sm:flex-row" : "flex-col")}>
-      {/* The card body links to the page; the action links stay outside so <a> never nests inside <a>. */}
-      <Link href={`/dining/${place.slug}`} className={cn("relative block shrink-0 overflow-hidden bg-stone-100", list ? "aspect-[16/10] sm:aspect-auto sm:w-72" : "aspect-[16/10]")}>
+    <article aria-label={place.name} className={cn("group relative flex bg-white rounded-2xl overflow-hidden shadow-md shadow-stone-900/5 hover:shadow-lg hover:-translate-y-0.5 transition-all", list ? "flex-col sm:flex-row" : "flex-col")}>
+      {/* The whole card opens the dining page (Revision Report v4 §2): one link stretched over the
+          card; the Map / Facebook / Call actions sit above it so <a> never nests inside <a>. */}
+      <Link href={`/dining/${place.slug}`} aria-label={place.name} className="absolute inset-0 z-0" />
+      <div className={cn("pointer-events-none relative block shrink-0 overflow-hidden bg-stone-100", list ? "aspect-[16/10] sm:aspect-auto sm:w-72" : "aspect-[16/10]")}>
         {place.coverImage ? (
           <Image src={place.coverImage} alt={place.name} fill className="object-cover group-hover:scale-105 transition-transform duration-300" sizes="(max-width: 640px) 100vw, (max-width: 1280px) 33vw, 25vw" />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-orange-50"><UtensilsCrossed className="h-10 w-10 text-orange-200" /></div>
         )}
         {badge && (
-          <span className={cn("absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-sm", badgeColor)}>
-            {BadgeIcon ? <BadgeIcon className="h-3.5 w-3.5" /> : <NamedIcon name={tag?.icon} className="h-3.5 w-3.5" />}{badge}
+          <span className={cn("absolute top-3 left-3 inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-sm", badgeColor)}>
+            {badge}
           </span>
         )}
-      </Link>
-      <div className="flex flex-1 flex-col p-4">
-        <Link href={`/dining/${place.slug}`} className="block">
+      </div>
+      <div className="pointer-events-none relative flex flex-1 flex-col p-4">
+        <div className="block">
           <h3 className="font-bold text-stone-900 text-base leading-tight group-hover:text-emerald-700">{place.name}</h3>
           <div className="mt-1.5 flex items-center gap-3 text-sm text-stone-500">
-            <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-semibold text-amber-600">{place.rating.toFixed(1)}</span>({place.reviewCount})</span>
+            <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-semibold text-amber-600">{place.rating.toFixed(1)}</span></span>
             <span className="flex min-w-0 items-center gap-1"><MapPin className="h-4 w-4 shrink-0" /><span className="truncate">{place.barangay || place.address || "Naawan"}</span></span>
           </div>
           {place.tags.length > 0 && (
@@ -209,9 +209,9 @@ function DiningCard({ place, list }: { place: DiningItem; list: boolean }) {
             <p className="mt-2 text-sm"><span className="font-semibold text-stone-900">₱{place.priceMin} - ₱{place.priceMax}</span> <span className="text-stone-500">per person</span></p>
           )}
           <p className="mt-2 text-sm text-stone-500 line-clamp-2">{place.shortDesc}</p>
-        </Link>
+        </div>
         {hasLinks && (
-          <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
+          <div className="pointer-events-auto relative z-10 mt-auto flex w-fit flex-wrap items-center gap-1.5 pt-3">
             {place.googleMapsUrl && (
               <a href={place.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
                 <MapPin className="h-3 w-3" />View on Map

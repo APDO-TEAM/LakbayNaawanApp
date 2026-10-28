@@ -160,29 +160,31 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
           <div className={view === "map" ? "grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start" : undefined}>
             <div className={view === "list" ? "space-y-4" : view === "map" ? "grid grid-cols-1 sm:grid-cols-2 gap-5" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"}>
               {places.map((place) => {
-                const { icon: TypeIcon, badge } = typeStyle(place.accommodationType)
+                const { badge } = typeStyle(place.accommodationType)
                 const list = view === "list"
                 return (
+                  // The whole card opens the accommodation (Revision Report v4 §2)
                   <article key={place.id} aria-label={place.name}
-                    className={cn("group flex bg-white rounded-2xl overflow-hidden shadow-md shadow-stone-900/5 hover:shadow-lg transition-all", list ? "flex-col sm:flex-row" : "flex-col")}>
-                    <Link href={`/accommodations/${place.slug}`} className={cn("relative block bg-stone-100 shrink-0 overflow-hidden", list ? "aspect-[16/10] sm:aspect-auto sm:w-72" : "aspect-[16/10]")}>
+                    className="group bg-white rounded-2xl overflow-hidden shadow-md shadow-stone-900/5 hover:shadow-lg hover:-translate-y-0.5 transition-all">
+                    <Link href={`/accommodations/${place.slug}`} className={cn("flex h-full", list ? "flex-col sm:flex-row" : "flex-col")}>
+                    <div className={cn("relative block bg-stone-100 shrink-0 overflow-hidden", list ? "aspect-[16/10] sm:aspect-auto sm:w-72" : "aspect-[16/10]")}>
                       {place.coverImage ? (
                         <Image src={place.coverImage} alt={place.name} fill className="object-cover group-hover:scale-105 transition-transform duration-300" sizes="(max-width: 640px) 100vw, (max-width: 1280px) 33vw, 25vw" />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center bg-emerald-50"><Hotel className="h-10 w-10 text-emerald-200" /></div>
                       )}
                       {place.accommodationType && (
-                        <span className={cn("absolute top-3 left-3 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-sm", badge)}>
-                          <TypeIcon className="h-3.5 w-3.5" />{place.accommodationType}
+                        <span className={cn("absolute top-3 left-3 inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-sm", badge)}>
+                          {place.accommodationType}
                         </span>
                       )}
-                    </Link>
+                    </div>
                     <div className="flex flex-1 flex-col p-4">
                       <h3 className="font-bold text-stone-900 text-lg leading-tight">
-                        <Link href={`/accommodations/${place.slug}`} className="hover:text-emerald-700">{place.name}</Link>
+                        <span className="group-hover:text-emerald-700">{place.name}</span>
                       </h3>
                       <div className="mt-1.5 flex items-center gap-3 text-sm text-stone-500">
-                        <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-semibold text-amber-600">{place.rating.toFixed(1)}</span>({place.reviewCount})</span>
+                        <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-semibold text-amber-600">{place.rating.toFixed(1)}</span></span>
                         <span className="flex min-w-0 items-center gap-1"><MapPin className="h-4 w-4 shrink-0" /><span className="truncate">{place.barangay ? `${place.barangay}, Naawan` : "Naawan"}</span></span>
                       </div>
                       {place.shortDesc && <p className="mt-2 text-sm text-stone-600 line-clamp-3">{place.shortDesc}</p>}
@@ -200,12 +202,9 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
                         <p className="text-stone-900">
                           {place.from != null ? <><span className="text-lg font-bold">{formatCurrency(place.from)}</span> <span className="text-sm text-stone-500">/ night</span></> : <span className="text-sm text-stone-400">Contact for rates</span>}
                         </p>
-                        <Link href={`/accommodations/${place.slug}`}
-                          className="mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-100 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white transition-colors">
-                          View Details <ArrowRight className="h-4 w-4" />
-                        </Link>
                       </div>
                     </div>
+                    </Link>
                   </article>
                 )
               })}

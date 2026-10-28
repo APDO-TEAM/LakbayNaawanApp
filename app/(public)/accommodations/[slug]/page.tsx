@@ -102,7 +102,7 @@ export default async function AccommodationDetailPage({ params }: AccommodationD
       <DetailCover
         photos={photos}
         name={place.name}
-        back={{ href: "/accommodations", label: "Stay" }}
+        back={{ href: "/accommodations", label: "Accommodations" }}
         action={<ShareButton title={place.name} className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-stone-800 shadow-lg hover:bg-stone-50" />}
         title={place.name}
       >
