@@ -9,12 +9,17 @@ export interface UserListItem {
   status: UserStatus
   createdAt: Date
   managedSpots: { id: string; name: string }[]
+  managedDining: { id: string; name: string }[]
+  managedAccommodations: { id: string; name: string }[]
 }
+
+export type EstablishmentType = "TOURIST_SPOT" | "DINING" | "ACCOMMODATION"
 
 export interface GetUsersParams {
   search?: string
   role?: UserRole | "ALL"
   status?: UserStatus | "ALL"
+  establishmentType?: EstablishmentType | "ALL"
   page?: number
   pageSize?: number
 }
@@ -23,6 +28,7 @@ export async function getUsers({
   search,
   role,
   status,
+  establishmentType,
   page = 1,
   pageSize = 20,
 }: GetUsersParams = {}): Promise<{
@@ -42,6 +48,10 @@ export async function getUsers({
         : {},
       role && role !== "ALL" ? { role } : {},
       status && status !== "ALL" ? { status } : {},
+      // Managers with at least one establishment of that type
+      establishmentType === "TOURIST_SPOT" ? { managedSpots: { some: {} } } : {},
+      establishmentType === "DINING" ? { managedDining: { some: {} } } : {},
+      establishmentType === "ACCOMMODATION" ? { managedAccommodations: { some: {} } } : {},
     ],
   }
 
@@ -55,7 +65,9 @@ export async function getUsers({
         role: true,
         status: true,
         createdAt: true,
-        managedSpots: { select: { id: true, name: true } },
+        managedSpots: { select: { id: true, name: true }, orderBy: { name: "asc" } },
+        managedDining: { select: { id: true, name: true }, orderBy: { name: "asc" } },
+        managedAccommodations: { select: { id: true, name: true }, orderBy: { name: "asc" } },
       },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,

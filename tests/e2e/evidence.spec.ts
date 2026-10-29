@@ -1094,6 +1094,62 @@ test("#133/#139 Back to Itinerary Options in the builder; Activities in the home
   }
 })
 
+test("#138 Admin Users: establishment type and all assigned establishments, filters, no Add User", async ({ page }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/users`)
+  const table = page.getByRole("table")
+  await expect(table.getByRole("columnheader")).toHaveText(["User", "Role", "Establishment Type", "Assigned Establishment(s)", "Status", "Joined", "Actions"], { timeout: 60_000 })
+  await expect(page.getByText("Assigned Spot", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Add User/i })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /Add User/i })).toHaveCount(0)
+  await expect(page.getByRole("tab")).toHaveCount(0) // no All Establishments | Tourist Spots | … navigation
+  await expect(table.locator("svg")).toHaveCount(await table.getByRole("button", { name: "Delete user" }).count()) // no avatars or pins; only the delete action has an icon
+  await shot(page, "138-a-users-page", true)
+
+  const row = (email: string) => table.getByRole("row").filter({ hasText: email })
+  // Dining and Accommodation managers show their establishments, not "—"
+  await page.getByRole("textbox", { name: "Search" }).fill("Kaffé Posteca")
+  await expect(row("manager.kaffposteca@lakbaynaawan.ph")).toContainText("Dining")
+  await expect(row("manager.kaffposteca@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Kaffé Posteca"])
+  await page.getByRole("textbox", { name: "Search" }).fill("rosewood")
+  await expect(row("manager.rosewood@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Rosewood"])
+  // FRATEOS Naawan and La Concepcion Beach Resort appear with their managers; multi-type managers list every establishment
+  await page.getByRole("textbox", { name: "Search" }).fill("bolyok")
+  await expect(row("manager.bolyokspring@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Bolyok Spring", "FRATEOS Naawan"])
+  await expect(row("manager.bolyokspring@lakbaynaawan.ph")).toContainText("Tourist SpotDining")
+  await page.getByRole("textbox", { name: "Search" }).fill("manager.redgs")
+  await expect(row("manager.redgsgreenvillage@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["REDGS Green Village Camping Site & Wellness Hub", "La Concepcion Beach Resort"])
+  await shot(page, "138-b-multiple-establishments")
+  await page.getByRole("textbox", { name: "Search" }).fill("laconcepcion")
+  await expect(row("manager.laconcepcionbeachresort@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["La Concepcion Beach Resort"])
+
+  // Establishment Type filter, alone and combined with search
+  await page.goto(`${BASE}/admin/users`)
+  await page.getByRole("combobox", { name: "Establishment Type" }).click()
+  await page.getByRole("option", { name: "Dining" }).click()
+  await expect(page).toHaveURL(/type=DINING/)
+  await expect(table.getByRole("row").filter({ hasText: "FRATEOS Naawan" })).toHaveCount(1)
+  await expect(table.getByRole("row").filter({ hasText: "admin@lakbaynaawan.ph" })).toHaveCount(0)
+  for (const r of await table.locator("tbody tr").all()) await expect(r).toContainText("Dining")
+  await shot(page, "138-c-filter-dining")
+  await page.getByRole("textbox", { name: "Search" }).fill("cafe")
+  await expect(page).toHaveURL(/search=cafe/)
+  await expect(table.locator("tbody tr")).toHaveCount(3) // The Barn, BARNS & BREWS and Yubi Yuba Cafe managers
+  await page.goto(`${BASE}/admin/users?type=ACCOMMODATION`)
+  await expect(table.locator("tbody tr").filter({ hasText: "Accommodation" })).toHaveCount(await table.locator("tbody tr").count())
+  await expect(table.getByRole("row").filter({ hasText: "manager.thebarncafe@lakbaynaawan.ph" })).toHaveCount(0)
+
+  // Role and Status filters offer only the listed options
+  await page.getByRole("combobox", { name: "Role" }).click()
+  await expect(page.getByRole("option")).toHaveText(["All Roles", "Admin", "Manager"])
+  await page.keyboard.press("Escape")
+  await page.getByRole("combobox", { name: "Status" }).click()
+  await expect(page.getByRole("option")).toHaveText(["All Statuses", "Active", "Inactive"])
+  await page.getByRole("option", { name: "Inactive" }).click()
+  await expect(page).toHaveURL(/status=INACTIVE/)
+  await expect(page.getByText("No users found")).toBeVisible()
+})
+
 test("#120 Itinerary entry: full sunset background, heading and two clean cards only", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   const choice = page.getByRole("region", { name: "Choose how to plan" })

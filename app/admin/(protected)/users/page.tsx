@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { getUsers } from "@/lib/services/users.service"
+import { getUsers, type EstablishmentType } from "@/lib/services/users.service"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { PageHeader } from "@/components/shared/page-header"
 import { UsersTable } from "./users-table"
@@ -14,6 +14,7 @@ interface UsersPageProps {
     search?: string
     role?: string
     status?: string
+    type?: string
     page?: string
   }>
 }
@@ -27,6 +28,7 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
     search: params.search,
     role: (params.role as "ALL" | undefined) ?? "ALL",
     status: (params.status as "ALL" | undefined) ?? "ALL",
+    establishmentType: (params.type as EstablishmentType | undefined) ?? "ALL",
     page,
     pageSize: 20,
   })

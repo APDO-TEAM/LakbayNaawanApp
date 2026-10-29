@@ -2,7 +2,6 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { useCallback } from "react"
-import { Search, ChevronLeft, ChevronRight, MapPin } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -21,14 +20,33 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { EmptyState } from "@/components/shared/empty-state"
-import { getRoleBadgeColor, getStatusBadgeColor } from "@/lib/auth/permissions"
 import { formatDate } from "@/lib/utils/format"
 import type { UserListItem } from "@/lib/services/users.service"
-import type { UserRole, UserStatus } from "@/types/user"
+import type { UserStatus } from "@/types/user"
 import { Users } from "lucide-react"
 import { UserRowActions } from "@/components/features/admin/users/user-row-actions"
+
+const STATUS_BADGE: Record<UserStatus, string> = {
+  ACTIVE: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  INACTIVE: "bg-stone-50 text-stone-600 border-stone-200",
+  BANNED: "bg-red-50 text-red-700 border-red-200",
+}
+
+const badge = "text-xs font-medium rounded-full px-2.5 py-0.5 whitespace-nowrap"
+
+function titleCase(value: string) {
+  return value.charAt(0) + value.slice(1).toLowerCase()
+}
+
+/** A manager's establishments grouped by type, in Tourist Spot → Dining → Accommodation order. */
+function establishmentGroups(user: UserListItem) {
+  return [
+    { type: "Tourist Spot", items: user.managedSpots },
+    { type: "Dining", items: user.managedDining },
+    { type: "Accommodation", items: user.managedAccommodations },
+  ].filter((g) => g.items.length > 0)
+}
 
 interface UsersTableProps {
   users: UserListItem[]
@@ -69,38 +87,25 @@ export function UsersTable({
   const search = searchParams.get("search") ?? ""
   const role = searchParams.get("role") ?? "ALL"
   const status = searchParams.get("status") ?? "ALL"
-
-  function getInitials(name: string | null, email: string) {
-    if (name) {
-      return name
-        .split(" ")
-        .map((n: string) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    }
-    return email[0].toUpperCase()
-  }
+  const type = searchParams.get("type") ?? "ALL"
 
   return (
     <div className="space-y-4">
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
-          <Input
-            placeholder="Search by name or email…"
-            className="pl-9"
-            defaultValue={search}
-            onChange={(e) => updateParams({ search: e.target.value || undefined })}
-          />
-        </div>
+        <Input
+          aria-label="Search"
+          placeholder="Search by name or email…"
+          className="flex-1 sm:max-w-sm"
+          defaultValue={search}
+          onChange={(e) => updateParams({ search: e.target.value || undefined })}
+        />
 
         <Select
           value={role}
           onValueChange={(v) => updateParams({ role: v })}
         >
-          <SelectTrigger className="w-full sm:w-36">
+          <SelectTrigger aria-label="Role" className="w-full sm:w-36">
             <SelectValue placeholder="Role" />
           </SelectTrigger>
           <SelectContent>
@@ -111,17 +116,31 @@ export function UsersTable({
         </Select>
 
         <Select
+          value={type}
+          onValueChange={(v) => updateParams({ type: v })}
+        >
+          <SelectTrigger aria-label="Establishment Type" className="w-full sm:w-56">
+            <SelectValue placeholder="Establishment Type" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Establishment Types</SelectItem>
+            <SelectItem value="TOURIST_SPOT">Tourist Spot</SelectItem>
+            <SelectItem value="DINING">Dining</SelectItem>
+            <SelectItem value="ACCOMMODATION">Accommodation</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select
           value={status}
           onValueChange={(v) => updateParams({ status: v })}
         >
-          <SelectTrigger className="w-full sm:w-36">
+          <SelectTrigger aria-label="Status" className="w-full sm:w-40">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All Statuses</SelectItem>
             <SelectItem value="ACTIVE">Active</SelectItem>
             <SelectItem value="INACTIVE">Inactive</SelectItem>
-            <SelectItem value="BANNED">Banned</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -141,84 +160,76 @@ export function UsersTable({
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600">User</TableHead>
                 <TableHead className="text-stone-600">Role</TableHead>
+                <TableHead className="text-stone-600">Establishment Type</TableHead>
+                <TableHead className="text-stone-600">Assigned Establishment(s)</TableHead>
                 <TableHead className="text-stone-600">Status</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">
-                  Assigned Spot
-                </TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">
-                  Joined
-                </TableHead>
+                <TableHead className="text-stone-600">Joined</TableHead>
                 <TableHead className="text-right text-stone-600">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users.map((user: UserListItem) => (
-                <TableRow
-                  key={user.id}
-                  className="hover:bg-stone-50 transition-colors"
-                >
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <Avatar className="h-8 w-8 shrink-0">
-                        <AvatarFallback className="bg-stone-100 text-stone-600 text-xs font-semibold">
-                          {getInitials(user.name, user.email)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-stone-900 truncate">
-                          {user.name ?? "—"}
-                        </p>
-                        <p className="text-xs text-stone-500 truncate">
-                          {user.email}
-                        </p>
-                      </div>
-                    </div>
-                  </TableCell>
+              {users.map((user: UserListItem) => {
+                const groups = establishmentGroups(user)
+                const establishments = groups.flatMap((g) => g.items)
+                return (
+                  <TableRow key={user.id} className="align-top hover:bg-stone-50 transition-colors">
+                    <TableCell className="py-3">
+                      <p className="text-sm font-medium text-stone-900">{user.name ?? "—"}</p>
+                      <p className="text-xs text-stone-500">{user.email}</p>
+                    </TableCell>
 
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={`text-xs rounded-full ${getRoleBadgeColor(user.role as UserRole)}`}
-                    >
-                      {user.role}
-                    </Badge>
-                  </TableCell>
+                    <TableCell className="py-3">
+                      <Badge variant="outline" className={`${badge} border-stone-200 text-stone-700`}>
+                        {titleCase(user.role)}
+                      </Badge>
+                    </TableCell>
 
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={`text-xs rounded-full ${getStatusBadgeColor(user.status as UserStatus)}`}
-                    >
-                      {user.status}
-                    </Badge>
-                  </TableCell>
+                    <TableCell className="py-3">
+                      {groups.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {groups.map((g) => (
+                            <Badge key={g.type} variant="outline" className={`${badge} border-emerald-200 bg-emerald-50 text-emerald-800`}>
+                              {g.type}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-sm text-stone-400">—</span>
+                      )}
+                    </TableCell>
 
-                  <TableCell className="hidden md:table-cell">
-                    {user.managedSpots.length > 0 ? (
-                      <div className="flex items-center gap-1.5 text-sm text-stone-600">
-                        <MapPin className="h-3.5 w-3.5 text-stone-400 shrink-0" />
-                        <span className="truncate max-w-[160px]">
-                          {user.managedSpots[0].name}
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-stone-400">—</span>
-                    )}
-                  </TableCell>
+                    <TableCell className="py-3 whitespace-normal min-w-44 max-w-64">
+                      {establishments.length > 0 ? (
+                        <ul className="space-y-0.5 text-sm text-stone-700">
+                          {establishments.map((e) => (
+                            <li key={e.id}>{e.name}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-sm text-stone-400">—</span>
+                      )}
+                    </TableCell>
 
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-500">
-                    {formatDate(user.createdAt)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <UserRowActions
-                      id={user.id}
-                      label={user.name ?? user.email}
-                      isSelf={user.id === currentUserId}
-                      managedSpotNames={user.managedSpots.map((s) => s.name)}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
+                    <TableCell className="py-3">
+                      <Badge variant="outline" className={`${badge} ${STATUS_BADGE[user.status]}`}>
+                        {titleCase(user.status)}
+                      </Badge>
+                    </TableCell>
+
+                    <TableCell className="py-3 text-sm text-stone-500 whitespace-nowrap">
+                      {formatDate(user.createdAt)}
+                    </TableCell>
+                    <TableCell className="py-2 text-right">
+                      <UserRowActions
+                        id={user.id}
+                        label={user.name ?? user.email}
+                        isSelf={user.id === currentUserId}
+                        establishmentNames={establishments.map((e) => e.name)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         )}
@@ -241,7 +252,7 @@ export function UsersTable({
                 updateParams({ page: String(currentPage - 1) })
               }
             >
-              <ChevronLeft className="h-4 w-4" />
+              Previous
             </Button>
             <span className="text-xs font-medium text-stone-700">
               {currentPage} / {totalPages}
@@ -255,7 +266,7 @@ export function UsersTable({
                 updateParams({ page: String(currentPage + 1) })
               }
             >
-              <ChevronRight className="h-4 w-4" />
+              Next
             </Button>
           </div>
         </div>
