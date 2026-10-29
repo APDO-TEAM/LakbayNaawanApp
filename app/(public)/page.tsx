@@ -152,6 +152,7 @@ export default async function HomePage() {
     { href: "/destinations", label: "Tourist Spots", icon: MapPin },
     { href: "/dining", label: "Dining", icon: Utensils },
     { href: "/accommodations", label: "Accommodation", icon: BedDouble },
+    { href: "/activities", label: "Activities", icon: RunnerIcon },
     { href: "/itinerary", label: "Itinerary", icon: Compass },
   ]
 
@@ -206,7 +207,7 @@ export default async function HomePage() {
               <Link
                 key={href}
                 href={href}
-                className="group flex w-24 sm:w-44 flex-col items-center gap-2 px-2 text-white [filter:drop-shadow(0_1px_4px_rgba(0,0,0,.45))]"
+                className="group flex w-[4.5rem] sm:w-40 flex-col items-center gap-2 px-1.5 sm:px-2 text-white [filter:drop-shadow(0_1px_4px_rgba(0,0,0,.45))]"
               >
                 <Icon className="h-8 w-8 sm:h-10 sm:w-10 stroke-[1.75] transition-transform group-hover:-translate-y-0.5" />
                 <span className="text-sm sm:text-lg font-semibold leading-tight text-center group-hover:underline underline-offset-4 decoration-2">{label}</span>

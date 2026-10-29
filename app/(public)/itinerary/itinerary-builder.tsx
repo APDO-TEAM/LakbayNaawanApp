@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react"
 import Image from "next/image"
-import { Loader2, Sparkles, CheckCircle2, Map as MapIcon } from "lucide-react"
+import { Loader2, Sparkles, CheckCircle2, ArrowLeft, Map as MapIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TripDetailsForm } from "@/components/features/itinerary/trip-details-form"
 import { ThemeSelector, THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
@@ -168,6 +168,14 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
     <div id="builder" className="relative px-4 py-8 sm:py-10">
     <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" || step === "spots" ? "max-w-7xl" : step === "details" || step === "arrange" ? "max-w-6xl" : "max-w-4xl")}>
 
+      {/* ← Back to the Automated / Create Your Own choice, upper-left like every page (Revision Report v3 §1.1) */}
+      {step === "details" && (
+        <button type="button" onClick={() => { setStep("choose"); top() }}
+          className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-800 shadow-sm transition hover:border-emerald-300 hover:bg-stone-50 hover:text-emerald-800">
+          <ArrowLeft className="h-4 w-4" />Back to Itinerary Options
+        </button>
+      )}
+
       {/* Purple pill badge */}
       {step !== "result" && mode === "custom" && (
         <div className="flex flex-col items-center gap-3">
@@ -243,11 +251,6 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
           defaultValues={tripDetails ?? undefined}
           onNext={handleDetailsNext}
         />
-      )}
-      {step === "details" && (
-        <div className="text-center">
-          <button type="button" onClick={() => { setStep("choose"); top() }} className="text-sm font-semibold text-stone-500 hover:text-stone-800 hover:underline">← Choose a different way to plan</button>
-        </div>
       )}
 
       {step === "spots" && tripDetails && (

@@ -1071,6 +1071,29 @@ test("#92 Itinerary: choose Automated or Create Your Own; build your own plan, a
   await shot(page, "92-f-final")
 })
 
+test("#133/#139 Back to Itinerary Options in the builder; Activities in the home quick navigation", async ({ page }) => {
+  // #139
+  await page.goto(`${BASE}/`)
+  const quick = page.getByRole("navigation", { name: "Quick navigation" })
+  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Itinerary"])
+  await expect(quick.getByRole("link", { name: "Activities" }).locator("svg")).toHaveCount(1)
+  await quick.scrollIntoViewIfNeeded()
+  await shot(page, "139-a-quick-nav-activities")
+  await quick.getByRole("link", { name: "Activities" }).click()
+  await expect(page).toHaveURL(/\/activities$/, { timeout: 60_000 })
+
+  // #133: both builders have a Back button at the top that returns to the choice
+  for (const cta of [/Generate My Itinerary/, /Create My Itinerary/]) {
+    await page.goto(`${BASE}/itinerary`)
+    await page.getByRole("button", { name: cta }).click()
+    const back = page.getByRole("button", { name: "Back to Itinerary Options" })
+    await expect(back).toBeVisible()
+    if (cta.source.startsWith("Generate")) await shot(page, "133-a-back-button")
+    await back.click()
+    await expect(page.getByRole("heading", { name: "How would you like to plan your Naawan trip?" })).toBeVisible()
+  }
+})
+
 test("#120 Itinerary entry: full sunset background, heading and two clean cards only", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   const choice = page.getByRole("region", { name: "Choose how to plan" })
@@ -1220,7 +1243,7 @@ test("#89 Home: stats without icons, visible quick links, spacing below the hero
   const stats = page.getByRole("region", { name: "Naawan in numbers" })
   for (const l of ["Destinations", "Total Visitors", "Itineraries Made", "Avg. Rating"]) await expect(stats.getByText(l, { exact: true })).toBeVisible()
   await expect(stats.locator("svg")).toHaveCount(0)
-  for (const l of ["Tourist Spots", "Dining", "Accommodation", "Itinerary"]) await expect(page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: l, exact: true }).locator("svg")).toHaveCount(1)
+  for (const l of ["Tourist Spots", "Dining", "Accommodation", "Activities", "Itinerary"]) await expect(page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: l, exact: true }).locator("svg")).toHaveCount(1)
   await shot(page, "89-a-home-hero")
   await stats.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await page.waitForTimeout(400)
@@ -1524,7 +1547,7 @@ test("#123/#125 no certification; QR codes live in each establishment's page (no
 test("#117/#118 public navbar: text-only, bold, active highlight, Accommodation; minimal home quick navigation", async ({ page }) => {
   await page.goto(`${BASE}/`)
   const quick = page.getByRole("navigation", { name: "Quick navigation" })
-  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Itinerary"])
+  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Itinerary"]) // #139
   // White outline icons straight on the photo — no white boxes behind them
   await expect(quick.locator(".bg-white\\/90, .rounded-2xl")).toHaveCount(0)
   await quick.scrollIntoViewIfNeeded()
