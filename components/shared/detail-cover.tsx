@@ -14,7 +14,7 @@ const THUMBS = 4
  * its only photo gallery: arrows, thumbnails at the bottom-right, a 1 / N counter,
  * +N / View All Photos, and a full-screen viewer (Revision Report v3 §3.1–3.2).
  */
-export function DetailCover({ photos, name, back, title, children, action, fallback = "linear-gradient(135deg,#047857cc,#0284c788)" }: {
+export function DetailCover({ photos, name, back, title, children, action, cta, fallback = "linear-gradient(135deg,#047857cc,#0284c788)" }: {
   photos: string[]
   /** Used for alt text and the section label. */
   name: string
@@ -24,6 +24,8 @@ export function DetailCover({ photos, name, back, title, children, action, fallb
   children?: ReactNode
   /** Shown at the upper-right, e.g. Share. */
   action?: ReactNode
+  /** The page's main action, at the bottom-right level with the title, e.g. View Destination (#137). */
+  cta?: ReactNode
   /** Background when there are no photos. */
   fallback?: string
 }) {
@@ -74,8 +76,11 @@ export function DetailCover({ photos, name, back, title, children, action, fallb
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight">{title}</h1>
             {children}
           </div>
-          {many && (
-            <div className="pointer-events-auto flex items-end gap-2">
+          {(many || cta) && (
+            <div className="pointer-events-auto flex flex-col items-end gap-3">
+            {cta}
+            {many && (
+            <div className="flex items-end gap-2">
               <ul aria-label="Photos" className="hidden md:flex gap-2">
                 {images.slice(0, THUMBS).map((img, i) => (
                   <li key={img.id}>
@@ -102,6 +107,8 @@ export function DetailCover({ photos, name, back, title, children, action, fallb
               <span aria-label="Photo position" className="rounded-full bg-black/55 px-3 py-1.5 text-sm font-semibold text-white tabular-nums">
                 {index + 1} / {images.length}
               </span>
+            </div>
+            )}
             </div>
           )}
         </div>

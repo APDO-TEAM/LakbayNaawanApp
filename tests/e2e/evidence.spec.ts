@@ -790,11 +790,11 @@ test("#20 manager Activities Offered: pick official activity, own photo, edit, r
 test("#21 public activities: spot counts, spots per activity, destination activity details", async ({ page }) => {
   await page.goto(`${BASE}/activities`)
   const swimming = page.getByRole("link", { name: "Swimming", exact: true }).filter({ has: page.getByRole("heading", { name: "Swimming", exact: true }) })
-  await expect(swimming.getByText(/\d+ tourist spots?/)).toBeVisible()
+  await expect(swimming.getByText(/\d+ tourist spots?/i)).toBeVisible()
   await expect(swimming.getByText(/BEAT Naawan Resort/)).toBeVisible()
   // Activities no destination offers yet aren't listed
   await expect(page.getByRole("heading", { name: "Trekking", exact: true })).toHaveCount(0)
-  await expect(page.getByText(/Pick an activity to see where you can do it/)).toBeVisible()
+  await expect(page.getByText(/Pick an activity to see where you can do it/)).toHaveCount(0) // #137: title only
   await shot(page, "21-a-activities-page")
 
   await swimming.click() // the whole card (v4 §2)
@@ -854,7 +854,7 @@ test("#45 Activities page: hero, activity filters, cover fallback", async ({ pag
   expect(total).toBeGreaterThan(1)
   await expect(filters.getByRole("link")).toHaveCount(total + 1)
   // Every card shows a photo (admin cover, or a destination's own photo)
-  await expect(page.locator("div.h-44 img")).toHaveCount(total)
+  await expect(cards.locator("img")).toHaveCount(total)
   await imagesLoaded(page)
   await shot(page, "45-a-all-activities")
 
@@ -1148,6 +1148,86 @@ test("#138 Admin Users: establishment type and all assigned establishments, filt
   await page.getByRole("option", { name: "Inactive" }).click()
   await expect(page).toHaveURL(/status=INACTIVE/)
   await expect(page.getByText("No users found")).toBeVisible()
+})
+
+test("#137 Activities pages: clean hero, plain filters and cards, title-only covers, prominent View Destination", async ({ page }) => {
+  // Part 1: landing
+  await page.goto(`${BASE}/activities`)
+  const hero = page.getByRole("region", { name: "Activities" })
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Activities", { timeout: 60_000 })
+  await expect(hero.locator("p, svg")).toHaveCount(0) // no description, no icon
+  const filters = page.getByRole("navigation", { name: "Filter activities" })
+  await expect(filters.getByRole("link")).toHaveText(["All Activities", "Boating", "Picnic", "Sightseeing", "Swimming"])
+  await expect(filters.locator("svg")).toHaveCount(0)
+  await expect(filters.getByRole("link", { name: "All Activities" })).toHaveClass(/bg-emerald-800/)
+  await expect(page.getByText("4 activities in Naawan")).toBeVisible()
+  const cards = page.locator('a[href^="/activities/"]:has(h3)')
+  await expect(cards).toHaveCount(4)
+  await expect(cards.locator("svg")).toHaveCount(0) // no overlapping circle icons
+  const boating = cards.filter({ has: page.getByRole("heading", { name: "Boating", exact: true }) })
+  await expect(boating.getByText("1 Tourist Spot", { exact: true })).toBeVisible()
+  await expect(boating.getByText("BEAT Naawan Resort")).toBeVisible()
+  // Three equal columns, equal image heights
+  const boxes = await Promise.all((await cards.locator("img").all()).slice(0, 3).map((i) => i.boundingBox()))
+  expect(new Set(boxes.map((b) => Math.round(b!.y))).size).toBe(1)
+  expect(new Set(boxes.map((b) => Math.round(b!.height))).size).toBe(1)
+  // Activities no tourist spot offers are not public
+  for (const n of ["Trekking", "Beach", "Camping"]) await expect(page.getByRole("heading", { name: n, exact: true })).toHaveCount(0)
+  await imagesLoaded(page)
+  await shot(page, "137-a-activities-landing")
+
+  // Part 2: selected activity
+  await boating.click()
+  await expect(page).toHaveURL(/\/activities\/boating$/, { timeout: 60_000 })
+  let cover = page.getByRole("region", { name: "Boating cover" })
+  await expect(cover.getByRole("heading", { level: 1 })).toHaveText("Boating", { timeout: 60_000 })
+  await expect(cover.getByRole("link", { name: "Back to Activities" })).toBeVisible()
+  await expect(cover.locator("h1 svg, p")).toHaveCount(0) // no icon, no long description
+  const section = page.getByRole("region", { name: "Where to go boating in Naawan" })
+  await expect(section.getByRole("heading", { name: "Where to go boating in Naawan" })).toBeVisible()
+  await expect(section.getByText("1 Tourist Spot", { exact: true })).toBeVisible()
+  const spot = section.getByRole("link", { name: "BEAT Naawan Resort", exact: true })
+  await expect(spot.getByText("Brgy. Maputi, Naawan")).toBeVisible()
+  await expect(spot.locator("svg")).toHaveCount(0)
+  await imagesLoaded(page)
+  await shot(page, "137-b-boating")
+
+  // Part 3: activity at the tourist spot
+  await spot.click()
+  await expect(page).toHaveURL(/\/activities\/boating\/beat-naawan-resort$/, { timeout: 60_000 })
+  cover = page.getByRole("region", { name: "Boating at BEAT Naawan Resort cover" })
+  await expect(cover.getByRole("heading", { level: 1 })).toHaveText("Boating", { timeout: 60_000 })
+  await expect(cover.getByText("at BEAT Naawan Resort")).toBeVisible()
+  await expect(cover.getByText("Brgy. Maputi, Naawan, Misamis Oriental")).toBeVisible()
+  await expect(cover.getByRole("link", { name: "Back to Boating" })).toBeVisible()
+  const view = cover.getByRole("link", { name: "View Destination" })
+  await expect(view).toHaveClass(/bg-emerald-600/)
+  // Bottom-right of the hero, level with the title
+  const [v, h, c] = await Promise.all([view.boundingBox(), cover.getByRole("heading", { level: 1 }).boundingBox(), cover.boundingBox()])
+  expect(v!.x + v!.width).toBeGreaterThan(c!.x + c!.width * 0.75)
+  expect(v!.y).toBeGreaterThan(h!.y - 60)
+  expect(v!.height).toBeGreaterThanOrEqual(44)
+  await expect(page.getByRole("region", { name: "About this activity" }).locator("svg")).toHaveCount(0)
+  await expect(page.getByRole("complementary", { name: "Location and contact" }).getByRole("heading", { name: "Location & Contact" })).toBeVisible()
+  await imagesLoaded(page)
+  await shot(page, "137-c-boating-at-beat")
+  await shot(page, "137-d-boating-at-beat-full", true)
+
+  // Many photos: the button sits above the thumbnails
+  await page.goto(`${BASE}/activities/swimming/beat-naawan-resort`)
+  await expect(page.getByRole("region", { name: "Swimming at BEAT Naawan Resort cover" }).getByRole("link", { name: "View Destination" })).toBeVisible({ timeout: 60_000 })
+  await imagesLoaded(page)
+  await shot(page, "137-e-swimming-at-beat")
+
+  await page.goto(`${BASE}/activities/boating/beat-naawan-resort`)
+  await page.getByRole("region", { name: "Boating at BEAT Naawan Resort cover" }).getByRole("link", { name: "View Destination" }).click()
+  await expect(page).toHaveURL(/\/destinations\/beat-naawan-resort$/, { timeout: 60_000 })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/activities`)
+  await expect(cards).toHaveCount(4, { timeout: 60_000 })
+  await imagesLoaded(page)
+  await shot(page, "137-f-mobile")
 })
 
 test("#120 Itinerary entry: full sunset background, heading and two clean cards only", async ({ page }) => {

@@ -4,9 +4,8 @@ import Link from "next/link"
 import { DetailCover } from "@/components/shared/detail-cover"
 import { SectionTabs } from "@/components/shared/section-tabs"
 import Image from "next/image"
-import { MapPin, ArrowRight, Phone, Globe, FileText, Search, Users, Clock, ShoppingBag, DoorOpen, ShieldCheck } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { getPublicOfferingDetail, getPublicOfferingsForActivity } from "@/lib/services/activity-offerings.service"
-import { ActivityIcon } from "@/components/shared/activity-icon"
 import { LocationMapPreview } from "@/components/features/accommodations/location-map-preview"
 
 interface PageProps {
@@ -25,13 +24,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 const DETAILS = [
-  { key: "whatToExpect", label: "What to Expect", icon: Search },
-  { key: "suitableFor", label: "Suitable For", icon: Users },
-  { key: "bestTimeToVisit", label: "Best Time to Visit", icon: Clock },
-  { key: "whatToBring", label: "What to Bring", icon: ShoppingBag },
-  { key: "accessInfo", label: "Entrance / Access Information", icon: DoorOpen },
-  { key: "safetyReminders", label: "Safety Reminders", icon: ShieldCheck },
+  { key: "whatToExpect", label: "What to Expect" },
+  { key: "suitableFor", label: "Suitable For" },
+  { key: "bestTimeToVisit", label: "Best Time to Visit" },
+  { key: "whatToBring", label: "What to Bring" },
+  { key: "accessInfo", label: "Entrance / Access Information" },
+  { key: "safetyReminders", label: "Safety Reminders" },
 ] as const
+
+const card = "rounded-2xl border border-stone-100 bg-white shadow-md shadow-stone-900/5"
 
 /** "Swimming at BEAT Naawan Resort" — what the manager entered for this activity at this spot (Revision Report v2 §5.3/5.4). */
 export default async function ActivityAtSpotPage({ params }: PageProps) {
@@ -51,21 +52,21 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
   ]
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <div className="min-h-screen bg-[#fbf7f0]">
       <DetailCover
         photos={photos}
         name={`${o.activity.name} at ${o.spot.name}`}
         back={{ href: `/activities/${o.activity.slug}`, label: o.activity.name }}
         fallback="linear-gradient(135deg,#7c3aedcc,#0ea5e999)"
-        action={
-          <Link href={`/destinations/${o.spot.slug}`} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-emerald-700">
-            View Destination <ArrowRight className="h-4 w-4" />
+        cta={
+          <Link href={`/destinations/${o.spot.slug}`} className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-7 py-3.5 text-base font-semibold text-white shadow-xl shadow-black/30 ring-1 ring-white/20 transition-colors hover:bg-emerald-700">
+            View Destination <ArrowRight className="h-5 w-5" />
           </Link>
         }
-        title={<span className="flex items-center gap-3"><ActivityIcon icon={o.activity.icon} className="h-8 w-8 sm:h-10 sm:w-10" />{o.activity.name}</span>}
+        title={o.activity.name}
       >
-        <p className="mt-1 text-lg font-semibold text-white">at {o.spot.name}</p>
-        {location && <p className="mt-1 flex items-center gap-1.5 text-sm sm:text-base text-white/95"><MapPin className="h-4 w-4" />{location}</p>}
+        <p className="mt-1 text-xl sm:text-2xl font-semibold text-white">at {o.spot.name}</p>
+        {location && <p className="mt-1.5 text-sm sm:text-base text-white/90">{location}</p>}
       </DetailCover>
 
       <SectionTabs label="Activity sections" tabs={tabs} />
@@ -73,38 +74,37 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div id="overview" className="scroll-mt-32 lg:col-span-2 space-y-4">
-            <section className="rounded-2xl border border-stone-100 bg-white p-5" aria-label="About this activity">
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900 mb-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><FileText className="h-4 w-4" /></span>About This Activity</h2>
+            <section className={`${card} p-5 sm:p-6`} aria-label="About this activity">
+              <h2 className="text-lg font-semibold text-stone-900 mb-3">About This Activity</h2>
               <p className="text-stone-600 leading-relaxed whitespace-pre-line">{o.description || o.activity.description || `Enjoy ${o.activity.name.toLowerCase()} at ${o.spot.name}.`}</p>
             </section>
             {details.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {details.map((d) => (
-                  <div key={d.key} className="flex gap-3 rounded-2xl border border-stone-100 bg-white p-4">
-                    <d.icon className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
-                    <div>
-                      <h3 className="font-semibold text-stone-900">{d.label}</h3>
-                      <p className="text-sm text-stone-600 whitespace-pre-line">{o[d.key]}</p>
-                    </div>
+                  <div key={d.key} className={`${card} p-5`}>
+                    <h3 className="font-semibold text-emerald-800">{d.label}</h3>
+                    <p className="mt-1 text-sm text-stone-600 whitespace-pre-line">{o[d.key]}</p>
                   </div>
                 ))}
               </div>
             )}
           </div>
 
-          <aside id="location" className="scroll-mt-32 space-y-3 rounded-2xl border border-stone-100 bg-white p-5 self-start" aria-label="Location and contact">
-            <h2 className="font-semibold text-stone-900">Location &amp; Contact</h2>
+          <aside id="location" className={`scroll-mt-32 space-y-4 p-5 sm:p-6 self-start ${card}`} aria-label="Location and contact">
+            <h2 className="text-lg font-semibold text-stone-900">Location &amp; Contact</h2>
             <LocationMapPreview lat={o.spot.lat} lng={o.spot.lng} label={o.spot.name} />
-            <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"><MapPin className="h-4 w-4" />View on Google Maps</a>
-            {location && <p className="flex items-start gap-2 text-sm text-stone-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />{location}</p>}
-            {o.spot.contactPhone && <a href={`tel:${o.spot.contactPhone}`} className="flex items-center gap-2 text-sm text-stone-600 hover:text-emerald-700"><Phone className="h-4 w-4 text-stone-400" />{o.spot.contactPhone}</a>}
-            {o.spot.facebookUrl && <a href={o.spot.facebookUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100"><Globe className="h-4 w-4" />Visit Facebook Page</a>}
+            <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">View on Google Maps</a>
+            <dl className="space-y-3 border-t border-stone-100 pt-4 text-sm">
+              {location && <div><dt className="text-xs font-medium uppercase tracking-wide text-stone-400">Address</dt><dd className="text-stone-700">{location}</dd></div>}
+              {o.spot.contactPhone && <div><dt className="text-xs font-medium uppercase tracking-wide text-stone-400">Phone</dt><dd><a href={`tel:${o.spot.contactPhone}`} className="text-stone-700 hover:text-emerald-700">{o.spot.contactPhone}</a></dd></div>}
+            </dl>
+            {o.spot.facebookUrl && <a href={o.spot.facebookUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 hover:border-emerald-300 hover:text-emerald-700">Visit Facebook Page</a>}
           </aside>
         </div>
 
 
         {others.length > 0 && (
-          <section id="others" className="scroll-mt-32 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-5" aria-label={`Other tourist spots offering ${o.activity.name}`}>
+          <section id="others" className={`scroll-mt-32 p-5 sm:p-6 ${card}`} aria-label={`Other tourist spots offering ${o.activity.name}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-lg font-semibold text-stone-900">Other Tourist Spots Offering {o.activity.name}</h2>
@@ -116,13 +116,13 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
               {others.slice(0, 3).map((x) => {
                 const photo = x.photoUrls[0] ?? x.photoUrl ?? x.spot.coverImage
                 return (
-                  <div key={x.id} className="flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-white">
-                    <Link href={`/activities/${o.activity.slug}/${x.spot.slug}`} className="relative block h-36 bg-stone-100">
+                  <div key={x.id} className="flex flex-col overflow-hidden rounded-xl border border-stone-100 bg-white">
+                    <Link href={`/activities/${o.activity.slug}/${x.spot.slug}`} className="relative block aspect-[16/10] bg-stone-100">
                       {photo && <Image src={photo} alt={x.spot.name} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover" />}
                     </Link>
                     <div className="flex flex-1 flex-col p-3">
                       <Link href={`/activities/${o.activity.slug}/${x.spot.slug}`} className="font-semibold text-stone-900 hover:text-emerald-700">{x.spot.name}</Link>
-                      {x.spot.barangay && <p className="flex items-center gap-1 text-xs text-stone-500"><MapPin className="h-3 w-3" />Brgy. {x.spot.barangay}, Naawan</p>}
+                      {x.spot.barangay && <p className="text-xs text-stone-500">Brgy. {x.spot.barangay}, Naawan</p>}
                       <p className="mt-1 text-sm text-stone-600 line-clamp-2">{x.description || x.spot.shortDesc}</p>
                       <Link href={`/destinations/${x.spot.slug}`} className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">View Destination <ArrowRight className="h-4 w-4" /></Link>
                     </div>
