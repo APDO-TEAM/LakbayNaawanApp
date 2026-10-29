@@ -2,13 +2,14 @@
 
 import { useTransition } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import Link from "next/link"
 import { Bell, Check, CheckCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { markNotificationReadAction, markAllReadAction } from "./actions"
-import { linkForPanel } from "@/lib/utils/notification-links"
+import { linkForPanel, NOTIFICATIONS_CHANGED } from "@/lib/utils/notification-links"
+
+const announce = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
 
 interface Notification {
   id: string
@@ -42,6 +43,7 @@ export function NotificationsList({
   function handleMarkAllRead() {
     startTransition(async () => {
       await markAllReadAction()
+      announce()
       router.refresh()
     })
   }
@@ -49,6 +51,7 @@ export function NotificationsList({
   function handleMarkRead(id: string) {
     startTransition(async () => {
       await markNotificationReadAction(id)
+      announce()
       router.refresh()
     })
   }
@@ -87,31 +90,33 @@ export function NotificationsList({
             // stretched over the card so the Mark-as-read button can sit on top of it.
             <div
               key={notif.id}
+              data-notification={notif.isRead ? "read" : "unread"}
               className={cn(
                 "relative flex items-start gap-4 rounded-2xl border p-4 transition-all",
-                notif.isRead ? "bg-white border-stone-200" : "bg-sky-50/50 border-sky-200",
-                href && "cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/40 hover:shadow-sm"
+                notif.isRead ? "bg-white border-stone-200" : "bg-emerald-50/70 border-emerald-200",
+                href && "cursor-pointer hover:border-emerald-300 hover:shadow-sm"
               )}
             >
-              <div className={cn("mt-0.5 h-2.5 w-2.5 rounded-full shrink-0 mt-1.5", notif.isRead ? "bg-transparent" : "bg-sky-500")} />
+              <div aria-hidden className={cn("h-2.5 w-2.5 rounded-full shrink-0 mt-1.5", notif.isRead ? "bg-transparent" : "bg-emerald-600")} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
                   {href ? (
-                    <Link
-                      href={href}
-                      onClick={() => { if (!notif.isRead) void markNotificationReadAction(notif.id) }}
-                      className="text-sm font-semibold text-stone-900 after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+                    // Marks it read on the way to the record (a full load, so the bell is fresh there)
+                    <a
+                      href={`/api/notifications/${notif.id}/open`}
+                      className={cn("text-sm after:absolute after:inset-0 after:rounded-2xl after:content-['']", notif.isRead ? "font-medium text-stone-700" : "font-bold text-stone-900")}
                     >
                       {notif.title}
-                    </Link>
+                    </a>
                   ) : (
-                    <p className="text-sm font-semibold text-stone-900">{notif.title}</p>
+                    <p className={cn("text-sm", notif.isRead ? "font-medium text-stone-700" : "font-bold text-stone-900")}>{notif.title}</p>
                   )}
+                  {!notif.isRead && <span className="sr-only">(unread)</span>}
                   <Badge variant="outline" className={`text-[10px] rounded-full ${TYPE_COLORS[notif.type] ?? ""}`}>
                     {notif.type}
                   </Badge>
                 </div>
-                <p className="text-sm text-stone-600 leading-relaxed">{notif.message}</p>
+                <p className={cn("text-sm leading-relaxed", notif.isRead ? "text-stone-500" : "text-stone-700")}>{notif.message}</p>
                 <p className="text-xs text-stone-400 mt-2">
                   {new Date(notif.createdAt).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })}
                 </p>

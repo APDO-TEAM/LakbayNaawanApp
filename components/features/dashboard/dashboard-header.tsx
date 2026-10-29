@@ -33,12 +33,13 @@ export function DashboardHeader({ onMenuOpen, user, unreadCount = 0 }: Dashboard
 
       {/* Notification bell */}
       <div className="relative">
-        <Button variant="ghost" size="icon" asChild aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : "Notifications"}>
+        <Button variant="outline" size="icon" asChild aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : "Notifications"}
+          className="h-10 w-10 rounded-full border-stone-200 hover:border-emerald-300 hover:bg-emerald-50">
           <Link href={notifHref}>
-            <Bell className="h-5 w-5 text-stone-600" />
+            <Bell className="h-[22px] w-[22px] text-stone-800" strokeWidth={2.2} />
             {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
-                {unreadCount > 9 ? "9+" : unreadCount}
+              <span data-testid="unread-badge" className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             )}
           </Link>

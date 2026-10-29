@@ -1230,6 +1230,65 @@ test("#137 Activities pages: clean hero, plain filters and cards, title-only cov
   await shot(page, "137-f-mobile")
 })
 
+test("#136 Notifications: stale ones removed, no duplicates, specific links, unread badge and state, per-user", async ({ page }) => {
+  test.skip(!process.env.E2E_NOTIF_FIXTURE, "needs tests/e2e/support/fixture136.ts create (SMTP_HOST= to skip email)")
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  const bell = page.locator("header").getByRole("link", { name: /unread notifications|^Notifications$/ })
+  await expect(bell).toHaveAccessibleName("1 unread notifications", { timeout: 60_000 }) // the stale one isn't counted
+  await expect(bell.getByTestId("unread-badge")).toHaveText("1")
+  await shot(page, "136-a-bell-badge")
+
+  await bell.click()
+  await expect(page).toHaveURL(/\/admin\/notifications$/)
+  const list = page.locator("[data-notification]")
+  // Deleted applications' notifications are gone; the review notification is stored once, newest first
+  await expect(page.getByText("E2E Stale Stay")).toHaveCount(0)
+  await expect(page.getByText("E2E Test Stay (delete me)")).toHaveCount(0)
+  const review = list.filter({ hasText: "E2E Reviewer left a 5-star review" })
+  await expect(review).toHaveCount(1)
+  await expect(list.first()).toContainText("E2E Reviewer left a 5-star review")
+  await expect(review).toHaveAttribute("data-notification", "unread")
+  await expect(review).toHaveClass(/bg-emerald-50/)
+  await expect(list.filter({ hasText: "New Accommodation Review Received" }).first()).toBeVisible() // other types stay listed
+  await expect(list.locator("xpath=self::*[@data-notification='read']").first()).toHaveClass(/bg-white/)
+  const times = await list.locator("p.text-xs").allTextContents()
+  const parsed = times.map((t) => Date.parse(t.replace(",", "")))
+  expect(parsed.every((t, i) => i === 0 || !(t > parsed[i - 1]))).toBe(true)
+  await shot(page, "136-b-admin-list")
+
+  // Opens that exact review, marks it read, and the bell updates
+  await review.getByRole("link").click()
+  await expect(page).toHaveURL(/\/admin\/feedback\?highlight=/, { timeout: 60_000 })
+  await expect(page.locator('tr[aria-current="true"]')).toHaveCount(1)
+  await expect(bell).toHaveAccessibleName("Notifications", { timeout: 15_000 })
+  await expect(bell.getByTestId("unread-badge")).toHaveCount(0)
+  await shot(page, "136-c-opened-review")
+  await page.goto(`${BASE}/admin/notifications`)
+  await expect(list.filter({ hasText: "E2E Reviewer left a 5-star review" })).toHaveAttribute("data-notification", "read")
+
+  // Manager: only their own notifications; the rejection opens their application
+  await page.context().clearCookies()
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator("#email").fill("e2e.notif.manager@lakbaynaawan.test")
+  await page.locator("#password").fill("E2eNotifPass1")
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await expect(bell).toHaveAccessibleName("1 unread notifications", { timeout: 60_000 })
+  await bell.click()
+  await expect(page).toHaveURL(/\/manager\/notifications$/, { timeout: 60_000 })
+  await expect(list).toHaveCount(1)
+  await expect(page.getByText("E2E Reviewer")).toHaveCount(0)
+  const rejected = list.filter({ hasText: "Application Rejected" })
+  await expect(rejected).toContainText("The business permit photo is unreadable.")
+  await shot(page, "136-d-manager-list")
+  await rejected.getByRole("link").click()
+  await expect(page).toHaveURL(/\/manager\/establishments\/applications\/[^/]+$/, { timeout: 60_000 })
+  await expect(page.getByText("Harbor Test Cafe (e2e 136)").first()).toBeVisible()
+  await expect(bell).toHaveAccessibleName("Notifications", { timeout: 15_000 })
+  await shot(page, "136-e-manager-opened-application")
+})
+
 test("#120 Itinerary entry: full sunset background, heading and two clean cards only", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   const choice = page.getByRole("region", { name: "Choose how to plan" })
@@ -1626,9 +1685,11 @@ test("#124 old notifications and old feedback records open without an error page
 
   // Every notification on the admin Notifications page opens a real page
   await page.goto(`${BASE}/admin/notifications`)
-  const links = await page.locator('a[href^="/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!).filter((h) => /^\/(admin|manager)\//.test(h) && !h.startsWith("/admin/notifications")))])
+  const links = await page.locator('a[href^="/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!).filter((h) => h.startsWith("/api/notifications/")))])
+  expect(links.length).toBeGreaterThan(0) // each opens through /api/notifications/<id>/open (#136)
   for (const href of links.slice(0, 15)) {
     await page.goto(`${BASE}${href}`)
+    await expect(page, href).toHaveURL(/\/admin\//)
     await expect(page.getByText("Page Not Found"), href).toHaveCount(0)
   }
 })

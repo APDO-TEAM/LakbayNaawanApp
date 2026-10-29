@@ -1,6 +1,5 @@
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
-import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import type { VisitType } from "@/lib/validations/visitor-log.schema"
 
 export interface CreateVisitorLogData {
@@ -156,22 +155,7 @@ export async function createVisitorLog(data: CreateVisitorLogData) {
     ...(spotId ? [prisma.touristSpot.update({ where: { id: spotId }, data: { visitCount: { increment: headcount } } })] : []),
   ])
 
-  // Notify the establishment's manager of the new visitor group
-  const [spot, stay] = await Promise.all([
-    spotId ? prisma.touristSpot.findUnique({ where: { id: spotId }, select: { managerId: true } }) : null,
-    accommodationId ? prisma.accommodation.findUnique({ where: { id: accommodationId }, select: { managerId: true } }) : null,
-  ])
-  const managerId = spot?.managerId ?? stay?.managerId
-  if (managerId) {
-    const leader = data.visitorName?.trim() || "a group"
-    await notifyAdminsAndManager(managerId, {
-      title: "New visitor check-in",
-      message: `${leader} checked in at ${establishmentName(log)} (group of ${headcount}).`,
-      type: "INFO",
-      link: `/manager/visitors`,
-    })
-  }
-
+  // The callers send the one notification: QR check-in (admins + managers) or manual log (admins) (#136)
   return log
 }
 

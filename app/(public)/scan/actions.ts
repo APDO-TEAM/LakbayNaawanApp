@@ -55,7 +55,7 @@ export async function submitVisitorLogAction(
     source: "QR",
   })
 
-  await notifyAdminsAndManager(place.managerIds[0] ?? null, {
+  await notifyAdminsAndManager(place.managerIds, {
     title: "New Visitor Check-in",
     message: `${parsed.data.visitorName ?? "A visitor"} (group of ${parsed.data.groupSize}) checked in at ${place.name} — ${VISIT_TYPE_LABELS[visitType]}.`,
     type: "SUCCESS",

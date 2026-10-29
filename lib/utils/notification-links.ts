@@ -18,5 +18,8 @@ export function linkForPanel(link: string, panel: "admin" | "manager"): string {
   return link
 }
 
+/** Window event fired after notifications are marked read, so the header bell re-counts. */
+export const NOTIFICATIONS_CHANGED = "notifications-changed"
+
 /** "?highlight=<id>#fb-<id>": the feedback page marks and scrolls to that review (Revision Report v3 §11). */
 export const highlightQuery = (id: string) => `?highlight=${encodeURIComponent(id)}#fb-${id}`

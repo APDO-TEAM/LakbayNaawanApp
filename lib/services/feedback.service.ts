@@ -1,6 +1,4 @@
 import { prisma } from "@/lib/db/prisma"
-import { highlightQuery } from "@/lib/utils/notification-links"
-import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import type { FeedbackSentiment } from "@prisma/client"
 
 export function calculateSentiment(rating: number): FeedbackSentiment {
@@ -70,23 +68,7 @@ export async function createFeedback(data: CreateFeedbackData) {
 
   await recomputeSpotRating(data.spotId)
 
-  // Notify admins + manager on negative feedback
-  if (sentiment === "NEGATIVE") {
-    const spot = await prisma.touristSpot.findUnique({
-      where: { id: data.spotId },
-      select: { name: true, managerId: true },
-    })
-    if (spot) {
-      const reviewer = data.visitorName?.trim() || "Anonymous"
-      await notifyAdminsAndManager(spot.managerId, {
-        title: "Negative feedback received",
-        message: `${spot.name} received a ${data.rating}-star review from ${reviewer}.`,
-        type: "WARNING",
-        link: `/admin/feedback${highlightQuery(feedback.id)}`,
-      })
-    }
-  }
-
+  // The submit action sends the one "New/Negative Feedback Received" notification (#136)
   return feedback
 }
 

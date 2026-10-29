@@ -9,6 +9,7 @@ async function main() {
     await s3.send(new DeleteObjectCommand({ Bucket: process.env.SUPABASE_S3_PRIVATE_BUCKET!, Key: a.businessPermitKey }))
     if (a.createdEntityId) await prisma.accommodation.deleteMany({ where: { id: a.createdEntityId } })
   }
+  await prisma.notification.deleteMany({ where: { link: { in: apps.map((a) => `/admin/applications/${a.id}`) } } })
   await prisma.establishmentApplication.deleteMany({ where: { name: "E2E Test Stay (delete me)" } })
   const u = await prisma.user.findUnique({ where: { email: "e2e.applicant@lakbaynaawan.test" } })
   if (u) { await prisma.auditLog.deleteMany({ where: { userId: u.id } }); await prisma.notification.deleteMany({ where: { userId: u.id } }); await prisma.user.delete({ where: { id: u.id } }) }

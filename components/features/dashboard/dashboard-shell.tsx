@@ -31,6 +31,7 @@ import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/shared/logo"
 import { DashboardHeader } from "./dashboard-header"
+import { NOTIFICATIONS_CHANGED } from "@/lib/utils/notification-links"
 import { BackButton } from "@/components/shared/back-button"
 import { cn } from "@/lib/utils"
 
@@ -267,9 +268,12 @@ export function DashboardShell({
     }
 
     const interval = setInterval(pollUnreadCount, 20_000)
+    // Opening or marking a notification read updates the bell right away (#136)
+    window.addEventListener(NOTIFICATIONS_CHANGED, pollUnreadCount)
     return () => {
       cancelled = true
       clearInterval(interval)
+      window.removeEventListener(NOTIFICATIONS_CHANGED, pollUnreadCount)
     }
   }, [])
 

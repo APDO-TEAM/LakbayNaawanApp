@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
-import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
+import { createNotification, notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import { hash } from "bcryptjs"
 import type { ApplicationEstablishmentType, ApplicationStatus } from "@prisma/client"
 import { slugify } from "@/lib/utils/format"
@@ -225,6 +225,17 @@ export async function createApplication(data: EstablishmentApplicationInput) {
 
 export const applicationLink = (id: string) => `/admin/applications/${id}`
 
+// The applicant's own view of the application; a failed notification must not undo the review.
+async function notifyApplicant(userId: string, data: { title: string; message: string; type: "SUCCESS" | "WARNING"; applicationId: string }) {
+  await createNotification({
+    userId,
+    title: data.title,
+    message: data.message,
+    type: data.type,
+    link: `/manager/establishments/applications/${data.applicationId}`,
+  }).catch((err) => console.error("[applications] failed to notify applicant", err))
+}
+
 /** Applications no admin has opened yet ("New"). */
 export async function countNewApplications() {
   return prisma.establishmentApplication.count({ where: { seenByAdminAt: null, status: { in: ["PENDING", "UNDER_REVIEW"] } } })
@@ -444,6 +455,13 @@ export async function approveApplication(
       })
   const emailSent = emailResult.sent
 
+  await notifyApplicant(managerId, {
+    title: "Application Approved",
+    message: `${application.name} was approved. You can now manage it from your dashboard.`,
+    type: "SUCCESS",
+    applicationId,
+  })
+
   await prisma.establishmentApplication.update({
     where: { id: applicationId },
     data: {
@@ -480,6 +498,17 @@ export async function rejectApplication(applicationId: string, reviewerId: strin
       reviewedAt: new Date(),
     },
   })
+
+  // Only an applicant who already has a manager account can see a notification
+  const applicant = await prisma.user.findUnique({ where: { email: application.applicantEmail }, select: { id: true } })
+  if (applicant) {
+    await notifyApplicant(applicant.id, {
+      title: "Application Rejected",
+      message: `${application.name} was not approved. Reason: ${reason}`,
+      type: "WARNING",
+      applicationId,
+    })
+  }
 
   await sendApplicationRejectedEmail({
     to: application.applicantEmail,
