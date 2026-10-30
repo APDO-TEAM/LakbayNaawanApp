@@ -274,6 +274,35 @@ test("#121/#122 draft itinerary: compact, timeline-first, fewer icons; final sav
   expect(pdf.suggestedFilename()).toMatch(/\.pdf$/)
 })
 
+test("#135 Save as PNG / PDF: dedicated itinerary layout, one image, A4 pages per day", async ({ page }) => {
+  const { readFileSync } = await import("fs")
+  await openAutomated(page)
+  await pickDateAndDays(page, 2)
+  await fillRestAndGenerate(page)
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+
+  // PNG: one complete image of the export layout (794 css px wide at 2x), not the 1440px page
+  await page.getByRole("button", { name: "Save As" }).click()
+  const [png] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PNG" }).click()])
+  expect(png.suggestedFilename()).toMatch(/\.png$/)
+  await png.saveAs(`${OUT}/135-a-itinerary.png`)
+  const head = readFileSync(`${OUT}/135-a-itinerary.png`)
+  const [w, h] = [head.readUInt32BE(16), head.readUInt32BE(20)]
+  expect(w).toBe(1588)
+  expect(h).toBeGreaterThan(1500)
+  // The export layout is only mounted while saving
+  await expect(page.getByLabel("Itinerary export")).toHaveCount(0)
+
+  // PDF: A4 pages, Day 2 starts a new page
+  await page.getByRole("button", { name: "Save As" }).click()
+  const [pdf] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PDF" }).click()])
+  expect(pdf.suggestedFilename()).toMatch(/\.pdf$/)
+  await pdf.saveAs(`${OUT}/135-b-itinerary.pdf`)
+  const pages = (readFileSync(`${OUT}/135-b-itinerary.pdf`, "latin1").match(/\/Type \/Page[^s]/g) ?? []).length
+  expect(pages).toBe(2) // Day 1 | Day 2 + Accommodation + Cost + Notes
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)

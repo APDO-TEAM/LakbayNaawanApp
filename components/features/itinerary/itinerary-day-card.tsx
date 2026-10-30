@@ -60,7 +60,7 @@ export interface EditState {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function estimateTravelMinutes(distanceKm: number | null): number {
+export function estimateTravelMinutes(distanceKm: number | null): number {
   if (!distanceKm || distanceKm === 0) return 15
   return Math.max(10, Math.round(distanceKm * 4))
 }

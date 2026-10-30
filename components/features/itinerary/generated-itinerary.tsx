@@ -30,6 +30,7 @@ import { ItineraryDayCard, DayTabs } from "./itinerary-day-card"
 import type { CottageState, EditState } from "./itinerary-day-card"
 import { ItineraryMapPreview } from "./itinerary-map-preview"
 import { AddStopDialog } from "./add-stop-dialog"
+import { ItineraryExport } from "./itinerary-export"
 import { THEMES } from "./theme-selector"
 import type {
   GeneratedItinerary,
@@ -111,8 +112,9 @@ export function GeneratedItineraryView({
   const [mapOpen, setMapOpen] = useState(false)
   const [selectedDay, setSelectedDay] = useState(1)
   const [savingImage, setSavingImage] = useState(false)
-  // While saving as PDF/PNG every day is shown expanded, so the file has the whole trip
+  // While saving as PDF/PNG the dedicated export layout is mounted off-screen (#135)
   const [exporting, setExporting] = useState(false)
+  const exportRef = useRef<HTMLDivElement>(null)
   const [showAdjustHint, setShowAdjustHint] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
@@ -476,45 +478,65 @@ export function GeneratedItineraryView({
     printWindow.document.close()
   }
 
+  // Save as PNG / PDF from the dedicated export layout, never a screenshot of this page (#135):
+  // PNG is one complete image; PDF is A4 pages cut only between blocks, each day after Day 1 on a new page.
   async function handleDownload(format: "png" | "pdf") {
-    const el = printRef.current
-    if (!el) return
     setSavingImage(true)
     setExporting(true)
-    // Let React render every day expanded before the capture
+    // Let React mount the export layout before the capture
     await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))
+    const el = exportRef.current
     try {
+      if (!el) throw new Error("export layout not mounted")
       // html2canvas-pro (not the plain html2canvas package) — the original library
       // can't parse the oklch()/lab() color functions Tailwind CSS v4 emits by
       // default, and throws on every capture attempt against this app's styles.
       const { default: html2canvas } = await import("html2canvas-pro")
-      // The export is a clean copy of the final itinerary: no buttons, edit or navigation controls (v4 §5)
-      const canvas = await html2canvas(el, {
-        scale: 2, useCORS: true, backgroundColor: "#f8f8f8", logging: false, windowWidth: 800,
-        // <details> doesn't render reliably in the capture, so collapsed extras are left out too
-        ignoreElements: (node) => (node.tagName === "BUTTON" && !node.hasAttribute("data-export-keep")) || node.tagName === "DETAILS" || node.hasAttribute?.("data-export-hide"),
-      })
+      const scale = 2
+      const canvas = await html2canvas(el, { scale, useCORS: true, backgroundColor: "#ffffff", logging: false, windowWidth: el.offsetWidth })
 
       if (format === "pdf") {
         const { default: jsPDF } = await import("jspdf")
-        const imgData = canvas.toDataURL("image/jpeg", 0.92)
-        const pageWidthMm = 210 // A4 portrait
-        const imgHeightMm = (canvas.height * pageWidthMm) / canvas.width
         const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
-        let heightLeftMm = imgHeightMm
-        let positionMm = 0
-        doc.addImage(imgData, "JPEG", 0, positionMm, pageWidthMm, imgHeightMm)
-        heightLeftMm -= 297 // A4 page height in mm
-        while (heightLeftMm > 0) {
-          positionMm = heightLeftMm - imgHeightMm
-          doc.addPage()
-          doc.addImage(imgData, "JPEG", 0, positionMm, pageWidthMm, imgHeightMm)
-          heightLeftMm -= 297
+        const pxPerMm = el.offsetWidth / 210
+        const marginMm = 10
+        const usable = (297 - marginMm * 2) * pxPerMm
+        // A page may be shrunk to 85% rather than leave a near-empty page for a short last block
+        const maxPage = usable / 0.85
+        const elTop = el.getBoundingClientRect().top
+        const blocks = Array.from(el.querySelectorAll<HTMLElement>("[data-export-block]")).map((b) => {
+          const r = b.getBoundingClientRect()
+          return { top: r.top - elTop, bottom: r.bottom - elTop, newPage: b.hasAttribute("data-export-break") }
+        })
+        // Page ranges in CSS px: a page ends before the block that would not fit, or before a new day
+        const pages: { start: number; end: number }[] = []
+        let start = 0
+        let end = 0
+        for (const b of blocks) {
+          if (end > start && (b.newPage || b.bottom - start > maxPage)) {
+            pages.push({ start, end })
+            start = b.top
+          }
+          end = b.bottom
         }
+        pages.push({ start, end: el.offsetHeight })
+        pages.forEach((pg, i) => {
+          const slice = document.createElement("canvas")
+          slice.width = canvas.width
+          slice.height = Math.ceil((pg.end - pg.start) * scale)
+          const ctx = slice.getContext("2d")!
+          ctx.fillStyle = "#ffffff"
+          ctx.fillRect(0, 0, slice.width, slice.height)
+          ctx.drawImage(canvas, 0, -pg.start * scale)
+          if (i > 0) doc.addPage()
+          const fit = Math.min(1, usable / (pg.end - pg.start))
+          const widthMm = 210 * fit
+          doc.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", (210 - widthMm) / 2, marginMm, widthMm, ((pg.end - pg.start) / pxPerMm) * fit)
+        })
         doc.save(`${exportFileName}.pdf`)
       } else {
         const link = document.createElement("a")
-        link.download = `${exportFileName}.${format}`
+        link.download = `${exportFileName}.png`
         link.href = canvas.toDataURL("image/png")
         link.click()
       }
@@ -550,6 +572,11 @@ export function GeneratedItineraryView({
 
   return (
     <div ref={printRef}>
+      {exporting && (
+        <div aria-hidden className="print-hidden pointer-events-none fixed left-[-10000px] top-0">
+          <ItineraryExport ref={exportRef} itinerary={itinerary} themeLabel={themeConfig?.label ?? itinerary.theme} planLabel={planLabel?.label} />
+        </div>
+      )}
       {/* ── Page header ─────────────────────────────────────────── */}
       <div className="print-hidden flex items-center justify-between gap-4 mb-4 flex-wrap xl:flex-nowrap">
         <div className="flex items-center gap-3">
@@ -802,7 +829,7 @@ export function GeneratedItineraryView({
                     startingLocation={day.dayNumber === 1 ? itinerary.startingLocation : undefined}
                     originTravelGuide={day.dayNumber === 1 ? itinerary.originTravelGuide : undefined}
                     theme={themeConfig ? { label: themeConfig.label, icon: themeConfig.icon, desc: themeConfig.desc } : undefined}
-                    isExpanded={exporting || selectedDay === day.dayNumber}
+                    isExpanded={selectedDay === day.dayNumber}
                     onToggle={() => setSelectedDay(selectedDay === day.dayNumber ? (day.dayNumber > 1 ? day.dayNumber - 1 : day.dayNumber + 1) : day.dayNumber)}
                     cottageState={cottageState}
                     editState={editState}

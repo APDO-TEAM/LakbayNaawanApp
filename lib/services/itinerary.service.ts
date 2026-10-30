@@ -71,6 +71,10 @@ export interface GeneratedStop {
   transportCostFromPrevious: number
   transportFromLabel: string
   distanceFromPreviousKm: number | null
+  /** The ride for the leg into this stop (registered route's type, else the preferred one); unset on saved plans and own-vehicle trips. */
+  transportTypeFromPrevious?: TransportType | null
+  /** Whether transportCostFromPrevious is a registered Transportation Fare Route fare (#135). */
+  fareRegistered?: boolean
   notes: string | null
   availableCottages: CottageOption[]
   // Activities offered at this destination the tourist can opt into (shown
@@ -246,6 +250,8 @@ function haversineKm(
 
 // ─── Helper: estimate transport cost ─────────────────────────────────────────
 
+type LegTransport = { cost: number; distanceKm: number | null; transportType: TransportType | null; fareRegistered: boolean }
+
 // Only used for the very first leg (starting location -> first stop), since
 // the tourist's starting point is a free map pick, not a registered spot —
 // there's no route to look up. Every other leg (spot -> spot) must come from
@@ -257,7 +263,7 @@ function estimateStartingLegCost(
   toLng: number,
   preferredTransport: TransportType | null,
   notes: string[]
-): { cost: number; distanceKm: number | null } {
+): LegTransport {
   let distanceKm: number | null = null
 
   if (fromLat !== null && fromLng !== null) {
@@ -268,11 +274,11 @@ function estimateStartingLegCost(
     const ratePerKm = preferredTransport === "HABAL_HABAL" ? 12 : preferredTransport === "VAN" ? 8 : 10
     const estimated = Math.max(20, distanceKm * ratePerKm)
     notes.push(`Starting leg transport estimated at ₱${ratePerKm}/km (your starting point isn't a registered destination).`)
-    return { cost: Math.round(estimated * 100) / 100, distanceKm }
+    return { cost: Math.round(estimated * 100) / 100, distanceKm, transportType: preferredTransport, fareRegistered: false }
   }
 
   notes.push("Starting leg transport cost unavailable.")
-  return { cost: 0, distanceKm: null }
+  return { cost: 0, distanceKm: null, transportType: preferredTransport, fareRegistered: false }
 }
 
 // Between two registered destinations, transportation must come from an
@@ -292,7 +298,7 @@ function resolveLegTransport(
   fromName: string,
   toName: string,
   notes: string[]
-): { cost: number; distanceKm: number | null } {
+): LegTransport {
   const distanceKm = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 10) / 10
   const key = [fromSpotId, toSpotId].sort().join("|")
   const candidates = routesByPair.get(key)
@@ -302,11 +308,11 @@ function resolveLegTransport(
       ? candidates.find((r) => r.transportType === preferredTransport)
       : undefined
     const chosen = preferred ?? candidates[0]
-    return { cost: chosen.fare, distanceKm }
+    return { cost: chosen.fare, distanceKm, transportType: chosen.transportType, fareRegistered: true }
   }
 
   notes.push(`No registered transportation fare from "${fromName}" to "${toName}" — this leg is not included in the cost estimate.`)
-  return { cost: 0, distanceKm }
+  return { cost: 0, distanceKm, transportType: preferredTransport, fareRegistered: false }
 }
 
 // ─── Helper: resolve entrance fee per traveler type ──────────────────────────
@@ -1065,6 +1071,8 @@ export async function generateItinerary(
     transportCost: number
     transportFromLabel: string
     distanceKm: number | null
+    transportType: TransportType | null
+    fareRegistered: boolean
   }[] = []
 
   // Departing from the Naawan Bus Terminal (no custom pin) means the first
@@ -1123,6 +1131,8 @@ export async function generateItinerary(
 
       let transportCost = 0
       let distanceKm: number | null = null
+      let transportType: TransportType | null = null
+      let fareRegistered = false
       const transportFromLabel = curSpotName
       if (!input.hasOwnVehicle) {
         const result = curSpotId
@@ -1138,6 +1148,8 @@ export async function generateItinerary(
             : estimateStartingLegCost(curLat, curLng, best.lat, best.lng, preferredTransport, notes)
         transportCost = result.cost
         distanceKm = result.distanceKm
+        transportType = result.transportType
+        fareRegistered = result.fareRegistered
       } else {
         distanceKm = curLat !== null && curLng !== null
           ? Math.round(haversineKm(curLat, curLng, best.lat, best.lng) * 10) / 10
@@ -1157,6 +1169,8 @@ export async function generateItinerary(
         transportCost,
         transportFromLabel,
         distanceKm,
+        transportType,
+        fareRegistered,
       })
 
       dayTime = addMinutes(dayTime, stopDuration + TRAVEL_BUFFER_MINUTES)
@@ -1230,6 +1244,8 @@ export async function generateItinerary(
         transportCostFromPrevious: cs.transportCost,
         transportFromLabel: cs.transportFromLabel,
         distanceFromPreviousKm: cs.distanceKm,
+        transportTypeFromPrevious: cs.transportType,
+        fareRegistered: cs.fareRegistered,
         notes: aiNotes[cs.spot.name] ?? cs.spot.travelTips ?? null,
         availableCottages: cottagesBySpotId[cs.spot.id] ?? [],
         availableActivities: activitiesBySpot.get(cs.spot.id) ?? [],
@@ -1552,6 +1568,8 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
 
       let transportCost = 0
       let distanceKm: number | null = null
+      let transportType: TransportType | null = null
+      let fareRegistered = false
       const transportFromLabel = curSpotName
       if (!tripDetails.hasOwnVehicle) {
         const result = curSpotId
@@ -1561,6 +1579,8 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
             : estimateStartingLegCost(curLat, curLng, spot.lat, spot.lng, preferredTransport, notes)
         transportCost = result.cost
         distanceKm = result.distanceKm
+        transportType = result.transportType
+        fareRegistered = result.fareRegistered
       } else {
         distanceKm = curLat != null && curLng != null ? Math.round(haversineKm(curLat, curLng, spot.lat, spot.lng) * 10) / 10 : null
       }
@@ -1581,6 +1601,8 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
             transportCostFromPrevious: transportCost,
             transportFromLabel,
             distanceFromPreviousKm: distanceKm,
+            transportTypeFromPrevious: transportType,
+            fareRegistered,
             // Keep the tip the tourist was already shown (e.g. the AI tip from
             // generation) instead of swapping it out on every edit.
             notes: item.notes ?? spot.travelTips ?? null,
