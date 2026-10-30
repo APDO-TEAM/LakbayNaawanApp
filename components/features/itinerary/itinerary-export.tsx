@@ -1,8 +1,7 @@
 import { forwardRef } from "react"
 import type { GeneratedItinerary, GeneratedStop, TimelineEntry, AccommodationRecommendation } from "@/lib/services/itinerary.service"
-import { allCheckins, formatTime12, stopsOfDay } from "@/lib/services/itinerary-timeline"
+import { allCheckins, estimateTravelMinutes, formatTime12, stopsOfDay } from "@/lib/services/itinerary-timeline"
 import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
-import { estimateTravelMinutes } from "./itinerary-day-card"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 
 /**
@@ -186,9 +185,8 @@ function ExportStop({ stop, it }: { stop: GeneratedStop; it: GeneratedItinerary 
   const location = stop.spot.barangay ? `Brgy. ${stop.spot.barangay}, Naawan` : stop.spot.address
   const activities = stop.availableActivities.filter((a) => stop.selectedActivityIds.includes(a.id)).map((a) => a.name)
   const ride = it.hasOwnVehicle ? "Own vehicle" : stop.transportTypeFromPrevious ? TRANSPORT_TYPE_LABELS[stop.transportTypeFromPrevious] : "Local transport"
-  const fare = it.hasOwnVehicle ? null : stop.fareRegistered || (stop.fareRegistered == null && stop.transportCostFromPrevious > 0)
-    ? formatCurrency(stop.transportCostFromPrevious)
-    : stop.transportCostFromPrevious > 0 ? `~${formatCurrency(stop.transportCostFromPrevious)} (estimated)` : "Fare Not Registered"
+  // No registered fare → none is shown or estimated (#134)
+  const fare = it.hasOwnVehicle ? null : (stop.fareRegistered ?? stop.transportCostFromPrevious > 0) ? formatCurrency(stop.transportCostFromPrevious) : "Fare Not Registered"
   return (
     <>
       {/* The leg into this stop, between destinations */}

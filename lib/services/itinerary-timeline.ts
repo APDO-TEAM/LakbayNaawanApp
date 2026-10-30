@@ -38,6 +38,12 @@ export const MEAL_TYPES: readonly MealType[] = ["Breakfast", "Lunch", "Dinner"] 
 
 // ─── Time helpers ────────────────────────────────────────────────────────────
 
+/** Rough ride time for a leg, used wherever a leg's "~N min" is shown. */
+export function estimateTravelMinutes(distanceKm: number | null): number {
+  if (!distanceKm || distanceKm === 0) return 15
+  return Math.max(10, Math.round(distanceKm * 4))
+}
+
 export function toMinutes(time24: string): number {
   const [h, m] = time24.split(":").map(Number)
   return h * 60 + m

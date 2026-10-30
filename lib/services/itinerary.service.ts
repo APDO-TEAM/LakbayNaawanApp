@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { recordMissingFareRoutes, type MissingLeg } from "@/lib/services/transport-route.service"
 import type { GenerateItineraryInput, SaveItineraryInput, RecalculateItineraryInput } from "@/lib/validations/itinerary.schema"
 import { savedMealSchema, savedAccommodationSchema } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
@@ -251,11 +252,26 @@ function haversineKm(
 // ─── Helper: estimate transport cost ─────────────────────────────────────────
 
 type LegTransport = { cost: number; distanceKm: number | null; transportType: TransportType | null; fareRegistered: boolean }
+type RouteLookup = Map<string, { fare: number; transportType: TransportType }[]>
+
+/** Active routes keyed "fromId|toId"; a reverse-route fare fills B->A only where B->A has no fare of that type. */
+function buildRouteLookup(rows: { fromSpotId: string; toSpotId: string; transportType: TransportType; fare: number; isBidirectional: boolean }[]): RouteLookup {
+  const lookup: RouteLookup = new Map()
+  const add = (key: string, r: { fare: number; transportType: TransportType }) => {
+    const list = lookup.get(key) ?? []
+    if (!list.some((x) => x.transportType === r.transportType)) list.push({ fare: r.fare, transportType: r.transportType })
+    lookup.set(key, list)
+  }
+  for (const r of rows) add(`${r.fromSpotId}|${r.toSpotId}`, r)
+  for (const r of rows) if (r.isBidirectional) add(`${r.toSpotId}|${r.fromSpotId}`, r)
+  return lookup
+}
 
 // Only used for the very first leg (starting location -> first stop), since
 // the tourist's starting point is a free map pick, not a registered spot —
-// there's no route to look up. Every other leg (spot -> spot) must come from
-// a registered TransportRoute; see resolveLegTransport() below.
+// there's no route to look up, so the leg has a distance but no fare. Every
+// other leg (spot -> spot) must come from a registered TransportRoute; see
+// resolveLegTransport() below.
 function estimateStartingLegCost(
   fromLat: number | null,
   fromLng: number | null,
@@ -270,22 +286,16 @@ function estimateStartingLegCost(
     distanceKm = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 10) / 10
   }
 
-  if (distanceKm !== null) {
-    const ratePerKm = preferredTransport === "HABAL_HABAL" ? 12 : preferredTransport === "VAN" ? 8 : 10
-    const estimated = Math.max(20, distanceKm * ratePerKm)
-    notes.push(`Starting leg transport estimated at ₱${ratePerKm}/km (your starting point isn't a registered destination).`)
-    return { cost: Math.round(estimated * 100) / 100, distanceKm, transportType: preferredTransport, fareRegistered: false }
-  }
-
-  notes.push("Starting leg transport cost unavailable.")
-  return { cost: 0, distanceKm: null, transportType: preferredTransport, fareRegistered: false }
+  // Your own starting point isn't a registered destination, so there's no official fare —
+  // and none is invented from the distance (#134)
+  notes.push("No registered fare from your starting point to the first destination — ask the driver before the ride.")
+  return { cost: 0, distanceKm, transportType: preferredTransport, fareRegistered: false }
 }
 
 // Between two registered destinations, transportation must come from an
-// admin-registered TransportRoute — never guessed by distance. Routes are
-// treated as undirected (A->B fare applies to B->A too), matching how a
-// real tricycle/habal-habal fare board works, so admins don't have to
-// register every pair twice.
+// admin-registered TransportRoute — never guessed by distance. A route marked
+// "Use same fare for reverse route" also prices B->A, unless B->A has its own
+// fare (#134). Keys are "fromId|toId", built by buildRouteLookup().
 function resolveLegTransport(
   fromSpotId: string,
   toSpotId: string,
@@ -294,14 +304,14 @@ function resolveLegTransport(
   toLat: number,
   toLng: number,
   preferredTransport: TransportType | null,
-  routesByPair: Map<string, { fare: number; transportType: TransportType }[]>,
+  routesByPair: RouteLookup,
   fromName: string,
   toName: string,
-  notes: string[]
+  notes: string[],
+  missing?: MissingLeg[]
 ): LegTransport {
   const distanceKm = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 10) / 10
-  const key = [fromSpotId, toSpotId].sort().join("|")
-  const candidates = routesByPair.get(key)
+  const candidates = routesByPair.get(`${fromSpotId}|${toSpotId}`)
 
   if (candidates && candidates.length > 0) {
     const preferred = preferredTransport
@@ -312,6 +322,7 @@ function resolveLegTransport(
   }
 
   notes.push(`No registered transportation fare from "${fromName}" to "${toName}" — this leg is not included in the cost estimate.`)
+  missing?.push({ fromSpotId, toSpotId, distanceKm, transportType: preferredTransport })
   return { cost: 0, distanceKm, transportType: preferredTransport, fareRegistered: false }
 }
 
@@ -1030,15 +1041,10 @@ export async function generateItinerary(
       fromSpotId: { in: routeLookupIds },
       toSpotId: { in: routeLookupIds },
     },
-    select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true },
+    select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true, isBidirectional: true },
   })
-  const routesByPair = new Map<string, { fare: number; transportType: TransportType }[]>()
-  for (const r of routeRows) {
-    const key = [r.fromSpotId, r.toSpotId].sort().join("|")
-    const list = routesByPair.get(key) ?? []
-    list.push({ fare: r.fare, transportType: r.transportType })
-    routesByPair.set(key, list)
-  }
+  const routesByPair = buildRouteLookup(routeRows)
+  const missingLegs: MissingLeg[] = []
 
   // 3. Build the route stop by stop — nearest-neighbor from the current
   // position, filtered by what's actually feasible (open at the estimated
@@ -1138,12 +1144,12 @@ export async function generateItinerary(
         const result = curSpotId
           ? resolveLegTransport(
               curSpotId, best.id, curLat!, curLng!, best.lat, best.lng,
-              preferredTransport, routesByPair, curSpotName, best.name, notes
+              preferredTransport, routesByPair, curSpotName, best.name, notes, missingLegs
             )
           : startedFromHub && hubSpot
             ? resolveLegTransport(
                 hubSpot.id, best.id, hubSpot.lat, hubSpot.lng, best.lat, best.lng,
-                preferredTransport, routesByPair, hubSpot.name, best.name, notes
+                preferredTransport, routesByPair, hubSpot.name, best.name, notes, missingLegs
               )
             : estimateStartingLegCost(curLat, curLng, best.lat, best.lng, preferredTransport, notes)
         transportCost = result.cost
@@ -1297,6 +1303,9 @@ export async function generateItinerary(
   }
 
   const originTravelGuide = await fetchOriginTravelGuide(input.originCity)
+  // Legs into the stops actually in the plan go to "Routes Needing Fare Information" (#134)
+  const planned = new Set(chosenStops.map((cs) => cs.spot.id))
+  await recordMissingFareRoutes(missingLegs.filter((l) => planned.has(l.toSpotId)))
 
   return {
     theme: input.theme as ItineraryTheme,
@@ -1520,15 +1529,10 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
   const routeLookupIds = hubSpot ? [...spotIds, hubSpot.id] : spotIds
   const routeRows = await prisma.transportRoute.findMany({
     where: { isActive: true, fromSpotId: { in: routeLookupIds }, toSpotId: { in: routeLookupIds } },
-    select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true },
+    select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true, isBidirectional: true },
   })
-  const routesByPair = new Map<string, { fare: number; transportType: TransportType }[]>()
-  for (const r of routeRows) {
-    const key = [r.fromSpotId, r.toSpotId].sort().join("|")
-    const list = routesByPair.get(key) ?? []
-    list.push({ fare: r.fare, transportType: r.transportType })
-    routesByPair.set(key, list)
-  }
+  const routesByPair = buildRouteLookup(routeRows)
+  const missingLegs: MissingLeg[] = []
 
   const stopDuration = baseStopDurationMinutes(tripDetails.pace)
   const preferredTransport = (tripDetails.preferredTransport as TransportType | undefined) ?? null
@@ -1573,9 +1577,9 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
       const transportFromLabel = curSpotName
       if (!tripDetails.hasOwnVehicle) {
         const result = curSpotId
-          ? resolveLegTransport(curSpotId, spot.id, curLat!, curLng!, spot.lat, spot.lng, preferredTransport, routesByPair, curSpotName, spot.name, notes)
+          ? resolveLegTransport(curSpotId, spot.id, curLat!, curLng!, spot.lat, spot.lng, preferredTransport, routesByPair, curSpotName, spot.name, notes, missingLegs)
           : startedFromHub && hubSpot
-            ? resolveLegTransport(hubSpot.id, spot.id, hubSpot.lat, hubSpot.lng, spot.lat, spot.lng, preferredTransport, routesByPair, hubSpot.name, spot.name, notes)
+            ? resolveLegTransport(hubSpot.id, spot.id, hubSpot.lat, hubSpot.lng, spot.lat, spot.lng, preferredTransport, routesByPair, hubSpot.name, spot.name, notes, missingLegs)
             : estimateStartingLegCost(curLat, curLng, spot.lat, spot.lng, preferredTransport, notes)
         transportCost = result.cost
         distanceKm = result.distanceKm
@@ -1644,6 +1648,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
   }
 
   const totals = computeTimelineTotals(days, groupSize, tripDetails.budget)
+  await recordMissingFareRoutes(missingLegs)
 
   if (totals.budgetStatus === "OVER_BUDGET") {
     notes.push(

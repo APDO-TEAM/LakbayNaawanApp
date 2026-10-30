@@ -237,7 +237,7 @@ test("#121/#122 draft itinerary: compact, timeline-first, fewer icons; final sav
   await expect(stats.locator("svg")).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Trip Summary" })).toHaveCount(0)
   // Travel lines: Distance | Travel Time | Registered Fare / Fare Not Available
-  await expect(page.getByLabel("Travel to this stop").first()).toContainText(/km\s*\|\s*~\d+ min\s*\|\s*(₱[\d,.]+ \(Registered Fare\)|Fare Not Available)/)
+  await expect(page.getByLabel("Travel to this stop").first()).toContainText(/•\s*[\d.—]+ km\s*•\s*~\d+ min\s*•\s*(₱[\d,.]+ \(Registered Fare\)|Fare Not Registered)/)
   // Activities are collapsible
   const acts = page.locator("details").filter({ hasText: /^Activities \(\d+\)/ }).first()
   if (await acts.count()) {
@@ -301,6 +301,69 @@ test("#135 Save as PNG / PDF: dedicated itinerary layout, one image, A4 pages pe
   await pdf.saveAs(`${OUT}/135-b-itinerary.pdf`)
   const pages = (readFileSync(`${OUT}/135-b-itinerary.pdf`, "latin1").match(/\/Type \/Page[^s]/g) ?? []).length
   expect(pages).toBe(2) // Day 1 | Day 2 + Accommodation + Cost + Notes
+})
+
+test("#134 fares: reverse route, Fare Not Registered between destinations, Routes Needing Fare Information, Set Fare", async ({ page }) => {
+  test.skip(!process.env.E2E_FARE_FIXTURE, "writes a test fare — run tests/e2e/support/cleanup134.ts before and after")
+  // A plan whose legs are: Bus Terminal → Berteri (Bajaj ₱24), Berteri → BEAT (reverse of BEAT → Berteri, ₱15), BEAT → Joehanz (none)
+  await page.goto(`${BASE}/itinerary`)
+  await page.getByRole("region", { name: "Choose how to plan" }).getByRole("button", { name: /Create My Itinerary/ }).click({ timeout: 60_000 })
+  await pickDateAndDays(page, 1)
+  await page.fill('input[name="startingLocation"]', "Naawan Bus Terminal")
+  await page.fill("#budget", "5000")
+  await page.click('button[type="submit"]')
+  const picker = page.getByRole("region", { name: "Select Tourist Spots" })
+  for (const spot of ["Berteri Resort", "BEAT Naawan Resort", "Joehanz Swimming Pool"]) {
+    await picker.getByRole("button", { name: `Add ${spot}` }).click({ timeout: 60_000 })
+    const day = picker.getByRole("group", { name: `Add ${spot} to which day?` })
+    if (await day.count()) await day.getByRole("button", { name: "Day 1" }).click()
+  }
+  await picker.getByRole("button", { name: "Continue" }).click()
+  const planner = page.getByRole("region", { name: "Arrange Day-by-Day Itinerary" })
+  await expect(planner.getByRole("region", { name: "Day 1" }).getByRole("listitem").first()).toHaveAccessibleName(/^1\. Berteri Resort/)
+  await planner.getByRole("button", { name: /Continue to Dining, Stay/ }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+
+  const legs = page.getByLabel("Travel to this stop")
+  await expect(legs).toHaveCount(3)
+  await expect(legs.nth(0)).toHaveText(/^Bajaj\s*•\s*[\d.]+ km\s*•\s*~\d+ min\s*•\s*₱24\.00 \(Registered Fare\)$/)
+  await expect(legs.nth(1)).toHaveText(/^Tricycle\s*•\s*[\d.]+ km\s*•\s*~\d+ min\s*•\s*₱15\.00 \(Registered Fare\)$/) // reverse route
+  await expect(legs.nth(2)).toHaveText(/^Local transport\s*•\s*[\d.]+ km\s*•\s*~\d+ min\s*•\s*Fare Not Registered$/)
+  await legs.nth(0).scrollIntoViewIfNeeded()
+  await shot(page, "134-a-fares-between-destinations")
+  await legs.nth(2).scrollIntoViewIfNeeded()
+  await shot(page, "134-a2-reverse-and-not-registered")
+
+  // Admin: the leg without a fare is listed, Set Fare opens the form filled in
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/transport-routes?tab=missing`)
+  const tabs = page.getByRole("navigation", { name: "Fare route lists" })
+  await expect(tabs.getByRole("link", { name: /Routes Needing Fare Information/ })).toHaveAttribute("aria-current", "page", { timeout: 60_000 })
+  const list = page.getByRole("region", { name: "Routes Needing Fare Information" })
+  for (const h of ["From Location", "To Location", "Distance", "Estimated Travel Time", "Transport Type", "Status", "Action"]) await expect(list.getByRole("columnheader", { name: h })).toBeVisible()
+  const row = list.getByRole("row").filter({ hasText: "BEAT Naawan Resort" }).filter({ hasText: "Joehanz Swimming Pool" })
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText(/[\d.]+ km/)
+  await expect(row).toContainText("Not Registered")
+  await expect(list.getByRole("row").filter({ hasText: "Berteri Resort" }).filter({ hasText: "BEAT Naawan Resort" })).toHaveCount(0) // priced by the reverse route
+  await shot(page, "134-b-routes-needing-fare")
+
+  await row.getByRole("link", { name: "Set Fare" }).click()
+  await expect(page).toHaveURL(/\/admin\/transport-routes\/new\?from=.+&to=.+/, { timeout: 60_000 })
+  const comboboxes = page.getByRole("combobox")
+  await expect(comboboxes.nth(0)).toHaveText("BEAT Naawan Resort")
+  await expect(comboboxes.nth(1)).toHaveText("Joehanz Swimming Pool")
+  await expect(page.getByLabel("Use same fare for reverse route")).toBeChecked()
+  await page.locator("#fare").fill("7.77")
+  await shot(page, "134-c-set-fare-prefilled")
+  await page.getByRole("button", { name: "Add Route" }).click()
+  await expect(page).toHaveURL(/\/admin\/transport-routes$/, { timeout: 60_000 })
+  const registered = page.getByRole("row").filter({ hasText: "₱7.77" })
+  await expect(registered).toContainText("BEAT Naawan Resort")
+  await expect(registered).toContainText("Both ways")
+  await shot(page, "134-d-registered")
+  await page.goto(`${BASE}/admin/transport-routes?tab=missing`)
+  await expect(page.getByRole("region", { name: "Routes Needing Fare Information" }).getByRole("row").filter({ hasText: "Joehanz Swimming Pool" }).filter({ hasText: "BEAT Naawan Resort" })).toHaveCount(0)
 })
 
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {

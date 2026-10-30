@@ -19,7 +19,7 @@ import type {
   OriginTravelGuide,
   TimelineEntry,
 } from "@/lib/services/itinerary.service"
-import { ACTIVITY_DURATION_MINUTES, stopsOfDay } from "@/lib/services/itinerary-timeline"
+import { ACTIVITY_DURATION_MINUTES, estimateTravelMinutes, stopsOfDay } from "@/lib/services/itinerary-timeline"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +30,12 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { formatCurrency } from "@/lib/utils/format"
+import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
+
+// Plans saved before #134 have no fareRegistered; for them any fare > 0 came from a route
+const isRegisteredFare = (stop: GeneratedStop) => stop.fareRegistered ?? stop.transportCostFromPrevious > 0
+const legRide = (stop: GeneratedStop, ownVehicle?: boolean) =>
+  ownVehicle ? "Own vehicle" : stop.transportTypeFromPrevious ? TRANSPORT_TYPE_LABELS[stop.transportTypeFromPrevious] : "Local transport"
 import { cn } from "@/lib/utils"
 
 export interface CottageState {
@@ -60,10 +66,6 @@ export interface EditState {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-export function estimateTravelMinutes(distanceKm: number | null): number {
-  if (!distanceKm || distanceKm === 0) return 15
-  return Math.max(10, Math.round(distanceKm * 4))
-}
 
 function addMinutesToTime12(time12: string, minutes: number): string {
   const m = time12.match(/(\d+):(\d+)\s*(AM|PM)/i)
@@ -539,9 +541,10 @@ interface ExpandedDayProps {
   onCollapse: () => void
   cottageState?: CottageState
   editState?: EditState
+  hasOwnVehicle?: boolean
 }
 
-function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide, theme, onCollapse, cottageState, editState }: ExpandedDayProps) {
+function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide, theme, onCollapse, cottageState, editState, hasOwnVehicle }: ExpandedDayProps) {
   const { dayNumber, timeline } = day
   const { stops, totalDist, totalTravel, totalEntrance, totalActivities } = dayStats(day)
   const dateStr = getDayDate(date, dayNumber)
@@ -620,17 +623,21 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
                   <div className="w-9 shrink-0 flex items-center justify-center">
                     <Car className="h-3.5 w-3.5 text-stone-400" />
                   </div>
-                  {/* One compact travel line: Distance | Travel Time | Registered Fare / Fare Not Available (v4 §4) */}
-                  <p aria-label="Travel to this stop" className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl bg-stone-50 border border-stone-100 px-3 py-2 text-xs text-stone-600">
-                    <span className="truncate">From {stop.transportFromLabel}</span>
-                    <span className="text-stone-300">|</span>
+                  {/* Between destinations: Transport Type • Distance • Travel Time • Registered Fare / Fare Not Registered (#134) */}
+                  <p aria-label="Travel to this stop" title={`From ${stop.transportFromLabel}`} className="flex-1 min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-xl bg-stone-50 border border-stone-100 px-3 py-2 text-xs text-stone-600">
+                    <span className="font-semibold text-stone-800">{legRide(stop, hasOwnVehicle)}</span>
+                    <span className="text-stone-300">•</span>
                     <span>{stop.distanceFromPreviousKm != null ? `${stop.distanceFromPreviousKm.toFixed(1)} km` : "— km"}</span>
-                    <span className="text-stone-300">|</span>
+                    <span className="text-stone-300">•</span>
                     <span>~{estimateTravelMinutes(stop.distanceFromPreviousKm)} min</span>
-                    <span className="text-stone-300">|</span>
-                    {stop.transportCostFromPrevious > 0
-                      ? <span className="font-semibold text-emerald-700">{formatCurrency(stop.transportCostFromPrevious)} <span className="font-normal text-stone-500">(Registered Fare)</span></span>
-                      : <span className="text-amber-700">Fare Not Available</span>}
+                    {!hasOwnVehicle && (
+                      <>
+                        <span className="text-stone-300">•</span>
+                        {isRegisteredFare(stop)
+                          ? <span className="font-semibold text-emerald-700">{formatCurrency(stop.transportCostFromPrevious)} <span className="font-normal text-stone-500">(Registered Fare)</span></span>
+                          : <span className="font-semibold text-amber-700">Fare Not Registered</span>}
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -877,6 +884,8 @@ interface ItineraryDayCardProps {
   onToggle: () => void
   cottageState?: CottageState
   editState?: EditState
+  /** Own vehicle: legs show the ride without a fare. */
+  hasOwnVehicle?: boolean
 }
 
 export function ItineraryDayCard({
@@ -890,6 +899,7 @@ export function ItineraryDayCard({
   onToggle,
   cottageState,
   editState,
+  hasOwnVehicle,
 }: ItineraryDayCardProps) {
   if (!isExpanded) {
     return <CollapsedDayRow day={day} groupSize={groupSize} date={date} theme={theme} onClick={onToggle} />
@@ -906,6 +916,7 @@ export function ItineraryDayCard({
       onCollapse={onToggle}
       cottageState={cottageState}
       editState={editState}
+      hasOwnVehicle={hasOwnVehicle}
     />
   )
 }

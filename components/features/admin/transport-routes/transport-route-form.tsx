@@ -50,6 +50,7 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
     resolver: zodResolver(transportRouteSchema) as any,
     defaultValues: {
       transportType: "TRICYCLE",
+      isBidirectional: true,
       isActive: true,
       ...defaultValues,
     },
@@ -175,6 +176,23 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
               {...register("fare", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
             />
             {err("fare") && <p className="text-xs text-red-600">{err("fare")}</p>}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+          <input
+            id="isBidirectional"
+            type="checkbox"
+            className="h-4 w-4 rounded border-stone-300 text-emerald-600"
+            {...register("isBidirectional")}
+          />
+          <div>
+            <label htmlFor="isBidirectional" className="text-sm font-medium text-stone-900 cursor-pointer">
+              Use same fare for reverse route
+            </label>
+            <p className="text-xs text-stone-500">
+              The fare also applies from the To location back to the From location. Turn this off if the reverse direction has a different official fare, then register it separately.
+            </p>
           </div>
         </div>
 

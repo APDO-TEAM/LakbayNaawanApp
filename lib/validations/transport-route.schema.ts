@@ -17,6 +17,7 @@ export const transportRouteSchema = z
     toSpotId: z.string().min(1, "Select a To location"),
     transportType: z.enum(TRANSPORT_TYPES),
     fare: z.number().min(0, "Fare can't be negative"),
+    isBidirectional: z.boolean().default(true),
     isActive: z.boolean().default(true),
   })
   .refine((data) => data.fromSpotId !== data.toSpotId, {

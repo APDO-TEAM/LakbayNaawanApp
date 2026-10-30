@@ -29,6 +29,7 @@ export default async function EditTransportRoutePage({ params }: EditTransportRo
     toSpotId: route.toSpotId,
     transportType: route.transportType,
     fare: route.fare,
+    isBidirectional: route.isBidirectional,
     isActive: route.isActive,
   }
 

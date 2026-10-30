@@ -767,7 +767,7 @@ export function GeneratedItineraryView({
                   <span className="text-sm font-bold text-stone-900">{formatCurrency(itinerary.totalTransportCost)}</span>
                 </div>
                 <p className="text-xs text-stone-500">
-                  Fares come from the Tourism Office&apos;s registered fare routes. Legs without a registered fare say &ldquo;Fare Not Available&rdquo; and aren&apos;t in this total.
+                  Fares come from the Tourism Office&apos;s registered fare routes. Legs without a registered fare say &ldquo;Fare Not Registered&rdquo; and aren&apos;t in this total.
                 </p>
               </div>
             )}
@@ -833,6 +833,7 @@ export function GeneratedItineraryView({
                     onToggle={() => setSelectedDay(selectedDay === day.dayNumber ? (day.dayNumber > 1 ? day.dayNumber - 1 : day.dayNumber + 1) : day.dayNumber)}
                     cottageState={cottageState}
                     editState={editState}
+                    hasOwnVehicle={itinerary.hasOwnVehicle}
                   />
                 ))}
               </div>
