@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/prisma"
 import { recordMissingFareRoutes, type MissingLeg } from "@/lib/services/transport-route.service"
-import type { GenerateItineraryInput, SaveItineraryInput, RecalculateItineraryInput } from "@/lib/validations/itinerary.schema"
+import type { GenerateItineraryInput, RecalculateItineraryInput } from "@/lib/validations/itinerary.schema"
 import { savedMealSchema, savedAccommodationSchema } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
@@ -18,8 +18,6 @@ import {
   firstStopCursor,
   formatTime12,
   lunchAfterStopIndex,
-  type SavedAccommodationEntry,
-  type SavedMealEntry,
 } from "@/lib/services/itinerary-timeline"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -1680,62 +1678,6 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     accommodationOptions,
     originTravelGuide: await fetchOriginTravelGuide(tripDetails.originCity),
   }
-}
-
-// ─── Save itinerary ───────────────────────────────────────────────────────────
-
-export async function saveItinerary(
-  input: SaveItineraryInput,
-  userId: string | null
-): Promise<{ id: string; shareToken: string }> {
-  const itinerary = await prisma.itinerary.create({
-    data: {
-      name: input.name,
-      userId: userId ?? undefined,
-      theme: input.tripDetails ? (input.theme as ItineraryTheme) : "COMPLETE_CIRCUIT",
-      startDate: new Date(input.tripDetails.startDate),
-      startingLocation: input.tripDetails.startingLocation,
-      originCity: input.tripDetails.originCity,
-      numberOfDays: input.tripDetails.numberOfDays,
-      groupSize:
-        input.tripDetails.adultCount + input.tripDetails.childCount + input.tripDetails.seniorCount,
-      adultCount: input.tripDetails.adultCount,
-      childCount: input.tripDetails.childCount,
-      seniorCount: input.tripDetails.seniorCount,
-      budget: input.tripDetails.budget,
-      preferredTransport:
-        (input.tripDetails.preferredTransport as TransportType | undefined) ?? undefined,
-      includeMeals: input.tripDetails.includeMeals,
-      pace: input.tripDetails.pace,
-      totalEntranceCost: input.totalEntranceCost,
-      totalTransportCost: input.totalTransportCost,
-      totalMealCost: input.totalMealCost,
-      totalEstimatedCost: input.totalEstimatedCost,
-      budgetStatus: input.budgetStatus as BudgetStatus,
-      generationNotes: input.generationNotes,
-      savedMeals: input.savedMeals satisfies SavedMealEntry[],
-      savedAccommodation: input.savedAccommodation satisfies SavedAccommodationEntry[],
-      isPublic: true,
-      stops: {
-        create: input.stops.map((s) => ({
-          spotId: s.spotId,
-          dayNumber: s.dayNumber,
-          order: s.order,
-          estimatedArrivalTime: s.estimatedArrivalTime,
-          estimatedDurationMinutes: s.estimatedDurationMinutes,
-          entranceCost: s.entranceCost,
-          transportCostFromPrevious: s.transportCostFromPrevious,
-          distanceFromPreviousKm: s.distanceFromPreviousKm,
-          notes: s.notes,
-          selectedActivityIds: s.selectedActivityIds,
-          activityCost: s.activityCost,
-        })),
-      },
-    },
-    select: { id: true, shareToken: true },
-  })
-
-  return itinerary
 }
 
 // ─── Fetch public itinerary ───────────────────────────────────────────────────

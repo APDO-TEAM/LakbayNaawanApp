@@ -366,6 +366,47 @@ test("#134 fares: reverse route, Fare Not Registered between destinations, Route
   await expect(page.getByRole("region", { name: "Routes Needing Fare Information" }).getByRole("row").filter({ hasText: "Joehanz Swimming Pool" }).filter({ hasText: "BEAT Naawan Resort" })).toHaveCount(0)
 })
 
+test("#142 final itinerary: only Save As (PNG/PDF), Back to Edit and New Plan — no Save, share link or Print", async ({ page }) => {
+  await openAutomated(page)
+  await pickDateAndDays(page, 1)
+  await fillRestAndGenerate(page)
+  const draftBadge = page.getByText("Draft Itinerary", { exact: true })
+  await expect(draftBadge).toBeVisible()
+
+  // Finalize asks first; Cancel keeps the draft
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  const confirm = page.getByRole("dialog")
+  await expect(confirm.getByText("Finalize your itinerary?")).toBeVisible()
+  await confirm.getByRole("button", { name: "Keep Editing" }).click()
+  await expect(draftBadge).toBeVisible()
+  await expect(page.getByText("Finalized", { exact: true })).toHaveCount(0)
+
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.getByText("Finalized", { exact: true }).first()).toBeVisible()
+
+  // Only three actions
+  const header = page.locator("div", { has: page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }) }).filter({ has: page.getByRole("button", { name: "New Plan" }) }).last()
+  await expect(header.getByRole("button")).toHaveText(["Save As", "Back to Edit", "New Plan"])
+  for (const gone of [/^Save$/, /Copy Link/, /^Print$/, /Save as Draft/, /View Saved/]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /View Saved/ })).toHaveCount(0)
+  await page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }).scrollIntoViewIfNeeded()
+  await shot(page, "142-a-final-actions")
+  await page.getByRole("button", { name: "Save As" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Save as PDF", "Save as PNG"])
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "142-b-save-as-menu")
+  const [png] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PNG" }).click()])
+  expect(png.suggestedFilename()).toMatch(/\.png$/)
+
+  // Back to Edit → editable draft; New Plan → start over
+  await page.getByRole("button", { name: "Back to Edit" }).click()
+  await expect(draftBadge).toBeVisible()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ })).toHaveCount(1)
+  await page.getByRole("button", { name: "New Plan" }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ })).toHaveCount(0, { timeout: 30_000 })
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)

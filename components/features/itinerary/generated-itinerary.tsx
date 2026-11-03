@@ -1,13 +1,12 @@
 "use client"
 
 import { useState, useTransition, useRef } from "react"
-import Link from "next/link"
 import {
-  Save, Share2, Check, Loader2, MapPin,
+  Loader2, MapPin,
   CalendarDays, Map, Navigation,
   AlertTriangle, Bus, ExternalLink,
   Car, CreditCard, Download,
-  Printer, Home, Pencil, Lightbulb, X,
+  Home, Pencil, Lightbulb, X,
   ChevronRight,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -43,13 +42,10 @@ import {
   allCheckins,
   allMeals,
   allStops,
-  computeBudgetStatus,
-  snapshotAccommodation,
-  snapshotMeals,
   stopsOfDay,
 } from "@/lib/services/itinerary-timeline"
 import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
-import { saveItineraryAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
+import { recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
@@ -96,7 +92,6 @@ export function GeneratedItineraryView({
   planLabel,
   onEditDestinations,
 }: GeneratedItineraryViewProps) {
-  const [isPending, startTransition] = useTransition()
   const confirm = useConfirm()
   const [itinerary, setItinerary] = useState<GeneratedItinerary>({ ...initialItinerary, status: "DRAFT" })
   const [isRecalculating, startRecalculate] = useTransition()
@@ -104,11 +99,7 @@ export function GeneratedItineraryView({
   const [addStopDay, setAddStopDay] = useState<number | null>(null)
   const [changeStop, setChangeStop] = useState<GeneratedStop | null>(null)
   const [finalizeOpen, setFinalizeOpen] = useState(false)
-  const [saveOpen, setSaveOpen] = useState(false)
-  const [itineraryName, setItineraryName] = useState("My Naawan Trip")
-  const [saved, setSaved] = useState<{ id: string; shareToken: string } | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
   const [selectedDay, setSelectedDay] = useState(1)
   const [savingImage, setSavingImage] = useState(false)
@@ -190,8 +181,6 @@ export function GeneratedItineraryView({
         return
       }
       setItinerary({ ...result.data, status: "DRAFT" })
-      // The plan changed, so any earlier saved link no longer matches it.
-      setSaved(null)
     })
   }
 
@@ -391,96 +380,12 @@ export function GeneratedItineraryView({
   const remaining = budgetOverride - uiGrandTotal
   const budgetWasIncreased = budgetOverride !== itinerary.budget
 
-  function handleSave() {
-    setSaveError(null)
-    startTransition(async () => {
-      // Recompute the final total/status including the cottage the tourist picked
-      // after generation — the itinerary object's own totalEstimatedCost/budgetStatus
-      // don't include cottage selection, so saving those as-is would silently
-      // understate the total and could show "Within Budget" even when the
-      // cottage pushes the trip over.
-      const finalTotal = uiGrandTotal
-      const finalBudgetStatus = computeBudgetStatus(finalTotal, budgetOverride)
-
-      const payload = {
-        name: itineraryName,
-        tripDetails: {
-          startDate: itinerary.startDate,
-          startingLocation: itinerary.startingLocation,
-          originCity: itinerary.originTravelGuide?.originCity,
-          numberOfDays: itinerary.numberOfDays,
-          adultCount: itinerary.adultCount,
-          childCount: itinerary.childCount,
-          seniorCount: itinerary.seniorCount,
-          budget: budgetOverride,
-          includeMeals: meals.length > 0,
-          includeAccommodation: checkins.length > 0,
-          pace: itinerary.pace,
-        },
-        theme: itinerary.theme,
-        stops: stops.map((s: GeneratedStop) => ({
-          spotId: s.spot.id,
-          dayNumber: s.dayNumber,
-          order: s.order,
-          estimatedArrivalTime: s.estimatedArrivalTime,
-          estimatedDurationMinutes: s.estimatedDurationMinutes,
-          entranceCost: s.entranceCost,
-          transportCostFromPrevious: s.transportCostFromPrevious,
-          distanceFromPreviousKm: s.distanceFromPreviousKm ?? undefined,
-          notes: s.notes ?? undefined,
-          selectedActivityIds: s.selectedActivityIds,
-          activityCost: s.activityCost,
-        })),
-        savedMeals: snapshotMeals(itinerary.days, itinerary.groupSize),
-        savedAccommodation: snapshotAccommodation(itinerary.days),
-        totalEntranceCost: itinerary.totalEntranceCost,
-        totalTransportCost: itinerary.totalTransportCost,
-        totalActivityCost: itinerary.totalActivityCost,
-        totalMealCost: itinerary.totalMealCost,
-        totalAccommodationCost: itinerary.totalAccommodationCost,
-        totalEstimatedCost: finalTotal,
-        budgetStatus: finalBudgetStatus,
-        generationNotes:
-          itinerary.generationNotes.length > 0
-            ? itinerary.generationNotes.join(" | ")
-            : undefined,
-      }
-
-      const result = await saveItineraryAction(payload)
-      if (!result.success) {
-        setSaveError(result.error)
-        return
-      }
-      setSaved(result.data)
-      setSaveOpen(false)
-    })
-  }
-
-  function handleCopyLink() {
-    if (!saved) return
-    const url = `${window.location.origin}/itinerary/${saved.shareToken}`
-    navigator.clipboard.writeText(url).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2500)
-    })
-  }
-
   const exportFileName = `Naawan-Itinerary-${itinerary.numberOfDays}Days-${itinerary.startDate ?? "trip"}`
-
-  function handlePrint() {
-    const el = printRef.current
-    if (!el) return
-    const styleLinks = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map((l) => l.outerHTML).join("\n")
-    const styleBlocks = Array.from(document.querySelectorAll("style")).map((s) => `<style>${s.innerHTML}</style>`).join("\n")
-    const printWindow = window.open("", "_blank", "width=900,height=700")
-    if (!printWindow) return
-    printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>${exportFileName}</title>${styleLinks}${styleBlocks}<style>@page{margin:1.2cm;size:A4 portrait}body{background:white;font-family:sans-serif;padding:0;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.print-hidden{display:none!important}.print-only{display:block!important}*{box-shadow:none!important}</style></head><body><div class="p-6 space-y-6 max-w-2xl mx-auto">${el.innerHTML}</div><script>window.onload=function(){setTimeout(function(){window.print();window.close();},500)};<\/script></body></html>`)
-    printWindow.document.close()
-  }
 
   // Save as PNG / PDF from the dedicated export layout, never a screenshot of this page (#135):
   // PNG is one complete image; PDF is A4 pages cut only between blocks, each day after Day 1 on a new page.
   async function handleDownload(format: "png" | "pdf") {
+    setExportError(null)
     setSavingImage(true)
     setExporting(true)
     // Let React mount the export layout before the capture
@@ -542,7 +447,7 @@ export function GeneratedItineraryView({
       }
     } catch (err) {
       console.error("[download] failed:", err)
-      handlePrint()
+      setExportError(`Couldn't save the ${format.toUpperCase()}. Please try again.`)
     }
     setExporting(false)
     setSavingImage(false)
@@ -597,7 +502,8 @@ export function GeneratedItineraryView({
           </div>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
-          {/* Draft: only New Plan and one Finalize (Revision Report v4 §4) */}
+          {/* Draft: only New Plan and one Finalize (Revision Report v4 §4). Final: only Save As, Back to Edit, New Plan —
+              itineraries are no longer saved, shared or printed (#142) */}
           {isDraft ? (
             finalizeButton
           ) : (
@@ -615,20 +521,6 @@ export function GeneratedItineraryView({
                   <DropdownMenuItem onClick={() => handleDownload("png")}>Save as PNG</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button variant="outline" size="sm" className="rounded-xl gap-2" onClick={handlePrint}>
-                <Printer className="h-4 w-4" />
-                Print
-              </Button>
-              {saved ? (
-                <Button size="sm" onClick={handleCopyLink} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2">
-                  {copied ? <><Check className="h-4 w-4" />Copied!</> : <><Share2 className="h-4 w-4" />Copy Link</>}
-                </Button>
-              ) : (
-                <Button size="sm" onClick={() => setSaveOpen(true)} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2">
-                  <Save className="h-4 w-4" />
-                  Save
-                </Button>
-              )}
               <Button variant="outline" size="sm" className="rounded-xl gap-2" onClick={handleBackToEdit}>
                 <Pencil className="h-4 w-4" />
                 Back to Edit
@@ -640,6 +532,10 @@ export function GeneratedItineraryView({
           </Button>
         </div>
       </div>
+
+      {exportError && (
+        <p role="alert" className="print-hidden -mt-2 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{exportError}</p>
+      )}
 
       {/* ── One compact summary: theme (info only) | Duration | Destinations | Distance | Cost (v4 §4) */}
       <dl aria-label="Trip stats" className="print-hidden mb-5 grid grid-cols-2 sm:grid-cols-5 divide-stone-100 rounded-2xl border border-stone-200 bg-white sm:divide-x">
@@ -906,14 +802,6 @@ export function GeneratedItineraryView({
               <Map className="mr-2 h-4 w-4" />
               View Map
             </Button>
-            {saved && !isDraft && (
-              <Button asChild variant="outline" className="rounded-xl">
-                <Link href={`/itinerary/${saved.shareToken}`} target="_blank">
-                  <ExternalLink className="mr-2 h-4 w-4" />
-                  View Saved
-                </Link>
-              </Button>
-            )}
           </div>
         </div>
 
@@ -1358,34 +1246,6 @@ export function GeneratedItineraryView({
                 disabled={!Number(budgetDraft) || Number(budgetDraft) <= 0}
               >
                 Update Budget
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ── Save dialog ──────────────────────────────────────────── */}
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Save Your Itinerary</DialogTitle>
-          </DialogHeader>
-          {saveError && <p className="text-sm text-red-600">{saveError}</p>}
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="itin-name">Itinerary Name</Label>
-              <Input
-                id="itin-name"
-                value={itineraryName}
-                onChange={(e) => setItineraryName(e.target.value)}
-                placeholder="My Naawan Trip"
-              />
-            </div>
-            <p className="text-xs text-stone-500">A shareable link will be created. No login required.</p>
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setSaveOpen(false)} disabled={isPending}>Cancel</Button>
-              <Button className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleSave} disabled={isPending || !itineraryName.trim()}>
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
               </Button>
             </div>
           </div>

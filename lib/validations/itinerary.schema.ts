@@ -120,38 +120,3 @@ export const savedAccommodationSchema = z.object({
   accommodationId: z.string().nullable(),
 })
 
-export const saveItinerarySchema = z.object({
-  name: z.string().min(2, "Name is required").max(120).default("My Naawan Trip"),
-  tripDetails: tripDetailsSchema,
-  theme: z.enum(ITINERARY_THEMES),
-  stops: z.array(
-    z.object({
-      spotId: z.string().min(1),
-      dayNumber: z.number().int().min(1),
-      order: z.number().int().min(1),
-      estimatedArrivalTime: z.string().optional(),
-      estimatedDurationMinutes: z.number().int().min(15).default(120),
-      entranceCost: z.number().min(0).default(0),
-      transportCostFromPrevious: z.number().min(0).default(0),
-      distanceFromPreviousKm: z.number().min(0).optional(),
-      notes: z.string().optional(),
-      selectedActivityIds: z.array(z.string().min(1)).max(50).default([]),
-      activityCost: z.number().min(0).default(0),
-    })
-  ),
-  // Snapshots of the finalized timeline's meal and stay entries, stored as
-  // plain JSON so the saved itinerary keeps showing them even if the
-  // referenced restaurant/accommodation is later edited or deleted.
-  savedMeals: z.array(savedMealSchema).max(100).default([]),
-  savedAccommodation: z.array(savedAccommodationSchema).max(20).default([]),
-  totalEntranceCost: z.number().min(0),
-  totalTransportCost: z.number().min(0),
-  totalActivityCost: z.number().min(0).default(0),
-  totalMealCost: z.number().min(0),
-  totalAccommodationCost: z.number().min(0).default(0),
-  totalEstimatedCost: z.number().min(0),
-  budgetStatus: z.enum(["WITHIN_BUDGET", "NEAR_LIMIT", "OVER_BUDGET"]),
-  generationNotes: z.string().optional(),
-})
-
-export type SaveItineraryInput = z.infer<typeof saveItinerarySchema>
