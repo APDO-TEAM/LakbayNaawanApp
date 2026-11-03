@@ -1894,6 +1894,7 @@ test("#124 old notifications and old feedback records open without an error page
 
   // Every notification on the admin Notifications page opens a real page
   await page.goto(`${BASE}/admin/notifications`)
+  await expect(page.locator('a[href^="/api/notifications/"]').first()).toBeVisible({ timeout: 60_000 })
   const links = await page.locator('a[href^="/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!).filter((h) => h.startsWith("/api/notifications/")))])
   expect(links.length).toBeGreaterThan(0) // each opens through /api/notifications/<id>/open (#136)
   for (const href of links.slice(0, 15)) {
