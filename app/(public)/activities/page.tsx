@@ -5,7 +5,8 @@ import { Sparkles } from "lucide-react"
 import { getActiveAdvertisements } from "@/lib/services/activities.service"
 import { getPublicActivitiesWithSpots } from "@/lib/services/activity-offerings.service"
 import { EmptyState } from "@/components/shared/empty-state"
-import { ResultsBar } from "@/components/shared/page-hero"
+import { PageHero, ResultsBar } from "@/components/shared/page-hero"
+import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = {
@@ -23,23 +24,13 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
     getPublicActivitiesWithSpots(),
     getActiveAdvertisements(),
   ])
-  // Banner: a beach/water activity photo (#137)
-  const heroImage =
-    (activities.find((a) => a.cardImage && /boat/i.test(a.name)) ?? activities.find((a) => a.cardImage && /swim|beach/i.test(a.name)) ?? activities.find((a) => a.cardImage))?.cardImage ?? "/naawan-cover.jpg"
   const selected = activities.find((a) => a.slug === type) ?? null
   const shown = selected ? [selected] : activities
 
   return (
     <div className="min-h-screen bg-[#fbf7f0]">
-      {/* Only the title on a wide activity photo — no description, icon or decoration (#137) */}
-      <section aria-label="Activities" className="relative overflow-hidden bg-emerald-950">
-        <Image src={heroImage} alt="" fill priority sizes="100vw" quality={90} className="object-cover object-[center_30%]" />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/30 to-black/10" />
-        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-[#fbf7f0]" />
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 pb-24 sm:pt-28 sm:pb-32">
-          <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,.35)]">Activities</h1>
-        </div>
-      </section>
+      {/* The Naawan Town Hall, not one activity's photo, whatever activities are added (#147) */}
+      <PageHero image={TOWN_HALL_COVER} imagePosition={TOWN_HALL_COVER_POSITION} eyebrow="Explore · Experience · Enjoy" title="Activities" scriptTitle="in Naawan" />
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 pb-12 space-y-5">
         {activities.length > 0 && (

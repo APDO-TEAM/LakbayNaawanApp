@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { DetailCover } from "@/components/shared/detail-cover"
 import Image from "next/image"
-import { MapPin } from "lucide-react"
+import { ArrowRight, MapPin } from "lucide-react"
+import { ActivityHero, type ActivityPhoto } from "@/components/features/activities/activity-hero"
 import { getActivityBySlug } from "@/lib/services/activities.service"
 import { getPublicOfferingsForActivity } from "@/lib/services/activity-offerings.service"
 import { EmptyState } from "@/components/shared/empty-state"
@@ -33,21 +33,21 @@ export default async function ActivityDetailPage({ params }: ActivityDetailPageP
   const activity = await getActivityBySlug(slug)
   if (!activity || !activity.isActive) notFound()
   const offerings = await getPublicOfferingsForActivity(activity.id)
+  // Managers' photos of this activity, each kept with its tourist spot (#147)
+  const photos: ActivityPhoto[] = offerings.flatMap((o) =>
+    [...new Set(o.photoUrls.length ? o.photoUrls : o.photoUrl ? [o.photoUrl] : [])].map((url) => ({ url, spotName: o.spot.name }))
+  )
 
   return (
     <div className="min-h-screen bg-[#fbf7f0]">
-      <DetailCover
-        photos={activity.coverImage ? [activity.coverImage] : []}
-        name={activity.name}
-        back={{ href: "/activities", label: "Activities" }}
-        fallback="linear-gradient(135deg,#7c3aedcc,#0ea5e999)"
-        title={activity.name}
-      />
+      {/* Admin cover = hero; managers' photos = carousel (#147) */}
+      <ActivityHero name={activity.name} cover={activity.coverImage} photos={photos} />
 
       <section aria-label={`Where to go ${activity.name.toLowerCase()} in Naawan`} className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <div className="mb-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">Where to go {activity.name.toLowerCase()} in Naawan</h2>
-          <span className="text-sm font-medium text-stone-500">{offerings.length} Tourist Spot{offerings.length !== 1 ? "s" : ""}</span>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+            Where to go {activity.name.toLowerCase()} in Naawan <span className="font-semibold text-stone-400">({offerings.length})</span>
+          </h2>
         </div>
         {offerings.length === 0 ? (
           <EmptyState icon={MapPin} title="No tourist spots offer this right now" description="Check back soon." />
@@ -62,12 +62,20 @@ export default async function ActivityDetailPage({ params }: ActivityDetailPageP
                   <div className="relative aspect-[16/10] overflow-hidden bg-stone-100">
                     {photo && <Image src={photo} alt={`${activity.name} at ${o.spot.name}`} fill className="object-cover transition-transform duration-300 group-hover:scale-105" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" />}
                   </div>
-                  <div className="flex flex-1 flex-col p-5">
-                    <h3 className="text-lg font-bold leading-tight text-stone-900 group-hover:text-emerald-700">{o.spot.name}</h3>
-                    {(o.spot.barangay || o.spot.address) && (
-                      <p className="mt-1 text-sm text-stone-500">{o.spot.barangay ? `Brgy. ${o.spot.barangay}, Naawan` : o.spot.address}</p>
-                    )}
-                    <p className="mt-3 text-sm text-stone-600 line-clamp-3">{o.description || o.spot.shortDesc}</p>
+                  {/* Its own photo, name, location, and the way in (#147) */}
+                  <div className="flex flex-1 items-center gap-4 p-5">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-lg font-bold leading-tight text-stone-900 group-hover:text-emerald-700">{o.spot.name}</h3>
+                      {(o.spot.barangay || o.spot.address) && (
+                        <p className="mt-1.5 flex items-center gap-1.5 text-sm text-stone-600">
+                          <MapPin className="h-4 w-4 shrink-0 text-emerald-600" />
+                          <span className="truncate">{o.spot.barangay ? `Brgy. ${o.spot.barangay}, Naawan` : o.spot.address}</span>
+                        </p>
+                      )}
+                    </div>
+                    <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-600 group-hover:text-white">
+                      <ArrowRight className="h-5 w-5" />
+                    </span>
                   </div>
                 </Link>
               )

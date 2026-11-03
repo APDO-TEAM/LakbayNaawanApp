@@ -8,6 +8,8 @@ export interface GalleryImage {
   id: string
   url: string
   alt?: string | null
+  /** Shown in the full-screen viewer, e.g. the tourist spot a photo was taken at (#147). */
+  caption?: string | null
 }
 
 interface ImageGalleryProps {
@@ -138,6 +140,12 @@ export function PhotoLightbox({ images, index, alt, onIndex, onClose }: {
         >
           <ChevronRight className="h-5 w-5" />
         </button>
+      )}
+
+      {images[index].caption && (
+        <p className="absolute top-5 left-1/2 -translate-x-1/2 max-w-[70vw] truncate rounded-full bg-black/50 px-4 py-1.5 text-sm font-semibold text-white">
+          {images[index].caption}
+        </p>
       )}
 
       <div className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-4 py-1.5 text-sm text-white font-medium">
