@@ -1,8 +1,9 @@
 import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
+import { READ_OPERATIONS, retryReadOnce } from "@/lib/db/retry"
 
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
+  prisma: ReturnType<typeof createPrismaClient> | undefined
 }
 
 function createPrismaClient() {
@@ -31,6 +32,18 @@ function createPrismaClient() {
       process.env.NODE_ENV === "development"
         ? ["query", "error", "warn"]
         : ["error"],
+  }).$extends({
+    // A read on a connection that dropped is tried once more on a fresh one (#152)
+    query: {
+      $allModels: {
+        $allOperations({ model, operation, args, query }) {
+          if (!READ_OPERATIONS.has(operation)) return query(args)
+          return retryReadOnce(() => query(args), (err) =>
+            console.warn(`[db] ${model}.${operation} lost its connection, retrying once:`, err instanceof Error ? err.message.split("\n").filter(Boolean).pop() : err)
+          )
+        },
+      },
+    },
   })
 }
 
