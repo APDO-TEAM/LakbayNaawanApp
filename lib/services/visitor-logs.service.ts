@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
+import { saveOnce } from "@/lib/db/save-once"
 import type { VisitType } from "@/lib/validations/visitor-log.schema"
 
 export interface CreateVisitorLogData {
@@ -18,6 +19,8 @@ export interface CreateVisitorLogData {
   source?: string
   qrCodeId?: string
   userId?: string
+  /** The form's submission key, so it's saved once (#155). */
+  submissionKey?: string
 }
 
 export interface GetVisitorLogsParams {
@@ -131,9 +134,14 @@ export async function createVisitorLog(data: CreateVisitorLogData) {
     throw new Error("This visit type is not available for this establishment.")
   }
 
-  const [log] = await prisma.$transaction([
+  // The log and the spot's visit count are saved together, once (#155)
+  const { record: log, alreadySaved } = await saveOnce(
+    data.submissionKey,
+    (key) => prisma.visitorLog.findUnique({ where: { submissionKey: key }, select: LOG_SELECT }),
+    async () => (await prisma.$transaction([
     prisma.visitorLog.create({
       data: {
+        submissionKey: data.submissionKey,
         spotId,
         accommodationId,
         visitType: data.visitType,
@@ -153,10 +161,10 @@ export async function createVisitorLog(data: CreateVisitorLogData) {
       select: LOG_SELECT,
     }),
     ...(spotId ? [prisma.touristSpot.update({ where: { id: spotId }, data: { visitCount: { increment: headcount } } })] : []),
-  ])
+  ]))[0])
 
   // The callers send the one notification: QR check-in (admins + managers) or manual log (admins) (#136)
-  return log
+  return Object.assign(log, { alreadySaved })
 }
 
 /** The shared where-clause for Visitor Records and its summary stats. */

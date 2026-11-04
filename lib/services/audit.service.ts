@@ -22,3 +22,9 @@ export async function writeAuditLog(params: WriteAuditParams) {
     },
   })
 }
+
+/** The same entry written once, even when the action is retried after a dropped connection (#155). */
+export async function writeAuditLogOnce(params: WriteAuditParams) {
+  const done = await prisma.auditLog.findFirst({ where: { action: params.action, entity: params.entity, entityId: params.entityId }, select: { id: true } })
+  if (!done) await writeAuditLog(params)
+}

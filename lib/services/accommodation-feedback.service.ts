@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { saveOnce } from "@/lib/db/save-once"
 import type { FeedbackSentiment } from "@prisma/client"
 
 function calculateSentiment(rating: number): FeedbackSentiment {
@@ -14,6 +15,8 @@ export interface CreateAccommodationFeedbackData {
   photoUrls?: string[]
   visitorName?: string
   userId?: string
+  /** The form's submission key, so it's saved once (#155). */
+  submissionKey?: string
 }
 
 export interface GetAccommodationFeedbackParams {
@@ -67,8 +70,12 @@ async function recomputeAccommodationRating(accommodationId: string): Promise<vo
 export async function createAccommodationFeedback(data: CreateAccommodationFeedbackData) {
   const sentiment = calculateSentiment(data.rating)
 
-  return prisma.accommodationFeedback.create({
+  const { record, alreadySaved } = await saveOnce(
+    data.submissionKey,
+    (key) => prisma.accommodationFeedback.findUnique({ where: { submissionKey: key }, select: ACCOMMODATION_FEEDBACK_SELECT }),
+    () => prisma.accommodationFeedback.create({
     data: {
+      submissionKey: data.submissionKey,
       accommodationId: data.accommodationId,
       rating: data.rating,
       comment: data.comment,
@@ -79,7 +86,8 @@ export async function createAccommodationFeedback(data: CreateAccommodationFeedb
       isApproved: false,
     },
     select: ACCOMMODATION_FEEDBACK_SELECT,
-  })
+  }))
+  return Object.assign(record, { alreadySaved })
 }
 
 export async function getAccommodationFeedback({

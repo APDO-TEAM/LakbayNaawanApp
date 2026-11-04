@@ -1,6 +1,7 @@
 "use server"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
+import { submissionKey } from "@/lib/db/save-once"
 import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
@@ -22,7 +23,9 @@ type ActionResult<T = void> =
  */
 async function _submitDiningFeedbackAction(
   reviewToken: string,
-  formData: unknown
+  formData: unknown,
+  /** The form's submission key — the same when Submit is pressed again (#155). */
+  key?: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
@@ -50,7 +53,7 @@ async function _submitDiningFeedbackAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  const feedback = await createDiningFeedback({ diningId, ...parsed.data })
+  const feedback = await createDiningFeedback({ diningId, ...parsed.data , submissionKey: submissionKey(key) })
 
   const isNegative = parsed.data.rating <= 2
   await notifyAdminsAndManager(dining.managerId, {
@@ -58,7 +61,7 @@ async function _submitDiningFeedbackAction(
     message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${dining.name}. Pending approval.`,
     type: isNegative ? "WARNING" : "INFO",
     link: `/admin/dining-feedback${highlightQuery(feedback.id)}`,
-  })
+  }, { once: true }) // submitted twice after a dropped connection → still one notification (#155)
 
   revalidatePath(`/dining`)
   return { success: true, data: { id: feedback.id } }

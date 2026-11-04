@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { saveOnce } from "@/lib/db/save-once"
 import type { FeedbackSentiment } from "@prisma/client"
 
 export function calculateSentiment(rating: number): FeedbackSentiment {
@@ -15,6 +16,8 @@ export interface CreateFeedbackData {
   visitorName?: string
   source?: string
   userId?: string
+  /** The form's submission key, so it's saved once (#155). */
+  submissionKey?: string
 }
 
 export interface GetFeedbackParams {
@@ -50,8 +53,12 @@ const FEEDBACK_SELECT = {
 export async function createFeedback(data: CreateFeedbackData) {
   const sentiment = calculateSentiment(data.rating)
 
-  const feedback = await prisma.feedback.create({
+  const { record: feedback, alreadySaved } = await saveOnce(
+    data.submissionKey,
+    (key) => prisma.feedback.findUnique({ where: { submissionKey: key }, select: FEEDBACK_SELECT }),
+    () => prisma.feedback.create({
     data: {
+      submissionKey: data.submissionKey,
       spotId: data.spotId,
       rating: data.rating,
       comment: data.comment,
@@ -64,12 +71,12 @@ export async function createFeedback(data: CreateFeedbackData) {
       isApproved: false,
     },
     select: FEEDBACK_SELECT,
-  })
+  }))
 
   await recomputeSpotRating(data.spotId)
 
   // The submit action sends the one "New/Negative Feedback Received" notification (#136)
-  return feedback
+  return Object.assign(feedback, { alreadySaved })
 }
 
 async function recomputeSpotRating(spotId: string): Promise<void> {

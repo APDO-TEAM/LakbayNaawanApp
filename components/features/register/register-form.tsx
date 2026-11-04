@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { newSubmissionKey } from "@/lib/utils/submission-key"
 import type React from "react"
 import { useRouter } from "next/navigation"
 import { useForm, Controller, type Resolver } from "react-hook-form"
@@ -200,6 +201,8 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
+  // Same key when Submit is pressed again, so it's saved once (#155)
+  const [submission, setSubmission] = useState(newSubmissionKey)
   const [rooms, setRooms] = useState<RoomRow[]>([EMPTY_ROOM])
   const [sourceId, setSourceId] = useState(existingEstablishments[0]?.id ?? "")
   const [filledFrom, setFilledFrom] = useState<string | null>(null)
@@ -309,12 +312,13 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       // full form state can be sent as-is.
       if (data.establishmentType === "ACCOMMODATION") Object.assign(data, { rooms: filledRooms(rooms) })
       const result = managerContext
-        ? await submitManagerApplicationAction(data, { existingPermitApplicationId: useExistingPermit ? permitApplicationId : null })
-        : await submitApplicationAction(data as unknown as EstablishmentApplicationInput)
+        ? await submitManagerApplicationAction(data, { existingPermitApplicationId: useExistingPermit ? permitApplicationId : null }, submission)
+        : await submitApplicationAction(data as unknown as EstablishmentApplicationInput, submission)
       if (!result.success) {
         setSubmitError(result.error)
         return
       }
+      setSubmission(newSubmissionKey())
       setSubmitted(true)
     })
   }

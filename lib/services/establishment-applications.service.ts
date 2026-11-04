@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { saveOnce } from "@/lib/db/save-once"
 import { createNotification, notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import { hash } from "bcryptjs"
 import type { ApplicationEstablishmentType, ApplicationStatus } from "@prisma/client"
@@ -184,10 +185,14 @@ async function composeDescription(data: EstablishmentApplicationInput): Promise<
   return `${data.description}\n\n— Additional details provided by the applicant —\n${lines.join("\n")}`
 }
 
-export async function createApplication(data: EstablishmentApplicationInput) {
+export async function createApplication(data: EstablishmentApplicationInput, submissionKey?: string) {
   const description = await composeDescription(data)
-  const application = await prisma.establishmentApplication.create({
+  const { record: application, alreadySaved } = await saveOnce(
+    submissionKey,
+    (key) => prisma.establishmentApplication.findUnique({ where: { submissionKey: key }, select: { id: true } }),
+    () => prisma.establishmentApplication.create({
     data: {
+      submissionKey,
       establishmentType: data.establishmentType,
       name: data.name,
       description,
@@ -208,7 +213,7 @@ export async function createApplication(data: EstablishmentApplicationInput) {
       status: "PENDING",
     },
     select: { id: true },
-  })
+  }))
 
   // Tell every admin right away (bell badge + link to the application).
   // A notification failure must not lose the applicant's submission.
@@ -218,9 +223,9 @@ export async function createApplication(data: EstablishmentApplicationInput) {
     message: `${data.name} — submitted by ${data.applicantName} for admin review. Pending review.`,
     type: "INFO",
     link: applicationLink(application.id),
-  }).catch((err) => console.error("[applications] failed to notify admins", err))
+  }, { once: true }).catch((err) => console.error("[applications] failed to notify admins", err)) // once: submitted twice → one notification (#155)
 
-  return application
+  return Object.assign(application, { alreadySaved })
 }
 
 export const applicationLink = (id: string) => `/admin/applications/${id}`

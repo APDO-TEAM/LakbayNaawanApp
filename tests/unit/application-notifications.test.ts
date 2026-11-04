@@ -26,14 +26,14 @@ describe("new establishment application notifies admins (Revision Report v2 §7)
     expect(notify).toHaveBeenCalledWith(null, expect.objectContaining({
       title: "New Accommodation Application",
       link: "/admin/applications/app1",
-    }))
+    }), { once: true })
   })
 
   it("still saves the application if notifying fails", async () => {
     db.establishmentApplication.create.mockResolvedValue({ id: "app2" })
     notify.mockRejectedValueOnce(new Error("db down"))
     vi.spyOn(console, "error").mockImplementation(() => {})
-    await expect(createApplication(input)).resolves.toEqual({ id: "app2" })
+    await expect(createApplication(input)).resolves.toMatchObject({ id: "app2" })
   })
 
   it("opening it clears New and that admin's notification, not the status", async () => {

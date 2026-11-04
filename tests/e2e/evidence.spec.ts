@@ -486,7 +486,7 @@ test("#147 Activities: Town Hall cover; admin cover is the activity hero; manage
 })
 
 // Simulated dropped connections (lib/db/fault-injection.ts): the dev server must run with E2E_DB_FAULT_FILE
-async function dbFault(faults: { op: string; when: "before" | "after"; times?: number }[]) {
+async function dbFault(faults: { op: string; when: "before" | "after"; times?: number; skip?: number }[]) {
   const { writeFileSync } = await import("fs")
   writeFileSync(process.env.E2E_DB_FAULT_FILE!, JSON.stringify(faults.map((f) => ({ times: 1, ...f }))))
 }
@@ -523,6 +523,74 @@ test("#154 a save that loses the connection shows a clear message and keeps the 
   // Saved once (the #134 test may have its own ₱7.77 route on the list)
   await expect(page.getByRole("row").filter({ hasText: "Elson's Peak" }).filter({ hasText: "Kanapulan Falls" }).filter({ hasText: "₱7.77" })).toHaveCount(1)
   await shot(page, "154-b-saved-on-retry")
+})
+
+test("#155 reviews and check-ins survive a dropped connection and are never saved twice", async ({ page }) => {
+  test.skip(!process.env.E2E_DB_FAULT_FILE || !process.env.E2E_FIXTURES, "needs E2E_DB_FAULT_FILE; writes test reviews and a check-in")
+  const run = Date.now().toString(36)
+  const spotComment = `Lovely pools, came back twice. ${run} (E2E delete me)`
+  const stayComment = `Quiet room, friendly staff. ${run} (E2E delete me)`
+  const visitor = `Save Once ${run} (E2E delete me)`
+  await dbFault([])
+  await page.goto(`${BASE}/review/beat-naawan-resort`)
+  const main = page.locator("#main-content")
+  const list = main.getByRole("list", { name: "Services to review" })
+  await expect(list).toBeVisible({ timeout: 60_000 })
+
+  // 1. The review is written, then the connection drops before the answer → it's found, shown as sent, saved once
+  await list.getByRole("listitem").filter({ hasText: /^Tourist Spot/ }).click()
+  await main.getByRole("button", { name: "Rate 5 out of 5 stars" }).click()
+  await main.locator("#comment").fill(spotComment)
+  await main.locator("#visitorName").fill("E2E Guest")
+  await dbFault([{ op: "Feedback.create", when: "after" }])
+  await main.getByRole("button", { name: "Submit Review" }).click()
+  await expect(main.getByRole("heading", { name: "Review Submitted Successfully!" })).toBeVisible({ timeout: 60_000 })
+  await shot(page, "155-a-review-sent-despite-drop")
+
+  // 2. Written, and even the check afterwards fails → clear message; pressing Submit again → sent, still once
+  // The done screen lists the other services
+  await list.getByRole("listitem").filter({ hasText: "Accommodation" }).click()
+  await expect(main.getByRole("form", { name: "Accommodation Review" })).toBeVisible({ timeout: 30_000 })
+  await main.getByRole("button", { name: "Rate 4 out of 5 stars" }).click()
+  await main.locator("#comment").fill(stayComment)
+  await main.locator("#visitorName").fill(`Guest ${run}`)
+  await dbFault([
+    { op: "AccommodationFeedback.create", when: "after" },
+    { op: "AccommodationFeedback.findUnique", when: "before", skip: 1, times: 2 }, // the check after the drop (and its one retry)
+  ])
+  await main.getByRole("button", { name: "Submit Review" }).click()
+  await expect(main.getByText("Not saved — the connection was lost for a moment. Please try again.")).toBeVisible({ timeout: 60_000 })
+  await expect(main.locator("#comment")).toHaveValue(stayComment) // nothing typed is lost
+  await shot(page, "155-b-message-then-retry")
+  await main.getByRole("button", { name: "Submit Review" }).click()
+  await expect(main.getByRole("heading", { name: "Review Submitted Successfully!" })).toBeVisible({ timeout: 60_000 })
+
+  // 3. QR check-in: the connection drops before it's written → tried again automatically, saved once
+  await dbFault([{ op: "VisitorLog.create", when: "before" }])
+  await page.goto(`${BASE}/visit/beat-naawan-resort`)
+  await page.getByRole("radiogroup").getByRole("radio", { name: /^Tourist Spot Visit/ }).click({ timeout: 60_000 })
+  await page.getByRole("button", { name: "Next", exact: true }).click()
+  await page.locator("#visitorName").fill(visitor)
+  await page.locator("#groupSize").fill("2")
+  await page.locator("#maleCount").fill("1")
+  await page.locator("#femaleCount").fill("1")
+  await page.locator("#residence").fill("Cagayan de Oro City")
+  await page.getByRole("button", { name: /Submit Check-in/ }).click()
+  await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toBeVisible({ timeout: 60_000 })
+  await shot(page, "155-c-check-in-saved")
+  await dbFault([])
+
+  // Exactly one of each is stored, and one notification per review
+  await adminLogin(page)
+  for (const [url, text] of [["/admin/feedback", spotComment], ["/admin/accommodation-feedback", stayComment], ["/admin/visitors", visitor]] as const) {
+    await page.goto(`${BASE}${url}?search=${encodeURIComponent(run)}`)
+    await expect(page.locator("tbody tr").filter({ hasText: text.slice(0, 20) })).toHaveCount(1, { timeout: 30_000 })
+  }
+  await shot(page, "155-d-saved-once")
+  await page.goto(`${BASE}/admin/notifications`)
+  await expect(page.locator("[data-notification]").first()).toBeVisible({ timeout: 60_000 })
+  // One notification for the accommodation review, though it was submitted twice
+  await expect(page.locator("[data-notification]").filter({ hasText: "New Accommodation Review Received" }).filter({ hasText: `Guest ${run} left a 4-star review` })).toHaveCount(1)
 })
 
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {

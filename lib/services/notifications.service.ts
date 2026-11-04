@@ -48,11 +48,18 @@ export async function notifyAdminsAndManager(
     message: string
     type?: NotificationType
     link?: string
-  }
+  },
+  /** once: skip anyone who already has a notification with this record's link — a submission retried
+   *  after a dropped connection notifies exactly once, never zero times or twice (#155). */
+  options: { once?: boolean } = {}
 ) {
   const adminIds = await getAdminUserIds()
   const recipientIds = new Set(adminIds)
   for (const id of Array.isArray(managerId) ? managerId : [managerId]) if (id) recipientIds.add(id)
+  if (options.once && data.link) {
+    const notified = await prisma.notification.findMany({ where: { link: data.link, userId: { in: [...recipientIds] } }, select: { userId: true } })
+    for (const n of notified) recipientIds.delete(n.userId)
+  }
 
   await Promise.all(
     Array.from(recipientIds).map((userId) =>

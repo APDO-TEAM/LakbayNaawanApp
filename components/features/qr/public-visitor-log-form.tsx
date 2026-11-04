@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { newSubmissionKey } from "@/lib/utils/submission-key"
 import Link from "next/link"
 import { useForm } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
@@ -37,6 +38,8 @@ export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }
   const [isPending, startTransition] = useTransition()
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Same key when Submit is pressed again, so it's saved once (#155)
+  const [submission, setSubmission] = useState(newSubmissionKey)
   const choose = visitTypes.length > 1
   const [visitType, setVisitType] = useState<VisitType | null>(choose ? null : visitTypes[0])
   const [picked, setPicked] = useState(!choose)
@@ -51,10 +54,11 @@ export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }
   function onSubmit(data: unknown) {
     setError(null)
     startTransition(async () => {
-      const result = await submitVisitorLogAction(slug, { ...(data as object), visitType })
+      const result = await submitVisitorLogAction(slug, { ...(data as object), visitType }, submission)
       if (!result.success) {
         setError(result.error)
       } else {
+        setSubmission(newSubmissionKey()) // "Log another group" is a new submission
         setSubmitted(true)
       }
     })

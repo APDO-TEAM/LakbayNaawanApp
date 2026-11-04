@@ -457,6 +457,8 @@ model QRCode {
 
 model VisitorLog {
   id              String         @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
   // A check-in is at a tourist spot, an accommodation, or both when they are the
   // same physical place (Revision Report v3 §10) — one record either way.
   spotId          String?
@@ -498,6 +500,8 @@ model VisitorLog {
 
 model Feedback {
   id           String            @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
   spotId       String
   spot         TouristSpot       @relation(fields: [spotId], references: [id])
   userId       String?
@@ -721,6 +725,8 @@ model DiningImage {
 // mirrors the same shape (rating/comment/sentiment/moderation) for dining.
 model DiningFeedback {
   id           String              @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
   diningId     String
   dining       DiningEstablishment @relation(fields: [diningId], references: [id], onDelete: Cascade)
   userId       String?
@@ -813,6 +819,8 @@ model Accommodation {
 // separate: existing spot-feedback code and types stay untouched.
 model AccommodationFeedback {
   id              String            @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
   accommodationId String
   accommodation   Accommodation     @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
   userId          String?
@@ -883,6 +891,8 @@ enum ApplicationStatus {
 
 model EstablishmentApplication {
   id                          String                       @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
   establishmentType           ApplicationEstablishmentType
   name                        String
   description                 String

@@ -1,6 +1,7 @@
 "use server"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
+import { submissionKey } from "@/lib/db/save-once"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { createVisitorLog, resolveCheckInPlace, visitTypesFor } from "@/lib/services/visitor-logs.service"
@@ -15,7 +16,9 @@ type ActionResult<T = void> =
 
 async function _submitVisitorLogAction(
   slug: string,
-  formData: unknown
+  formData: unknown,
+  /** The form's submission key — the same when Submit is pressed again (#155). */
+  key?: unknown
 ): Promise<ActionResult<{ id: string }>> {
   // Rate limiting
   const headersList = await headers()
@@ -54,14 +57,15 @@ async function _submitVisitorLogAction(
     accommodationId: place.accommodationId,
     visitType,
     source: "QR",
+    submissionKey: submissionKey(key),
   })
 
   await notifyAdminsAndManager(place.managerIds, {
     title: "New Visitor Check-in",
     message: `${parsed.data.visitorName ?? "A visitor"} (group of ${parsed.data.groupSize}) checked in at ${place.name} — ${VISIT_TYPE_LABELS[visitType]}.`,
     type: "SUCCESS",
-    link: `/manager/visitors`,
-  })
+    link: `/manager/visitors?log=${log.id}`,
+  }, { once: true }) // one notification per check-in, even when submitted twice (#155)
 
   revalidatePath(`/admin/visitors`)
   revalidatePath(`/manager/visitors`)

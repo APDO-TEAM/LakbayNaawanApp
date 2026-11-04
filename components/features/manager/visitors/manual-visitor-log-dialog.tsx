@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { newSubmissionKey } from "@/lib/utils/submission-key"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
@@ -34,6 +35,8 @@ export function ManualVisitorLogDialog({ places }: ManualVisitorLogDialogProps) 
   const chosenType = place && place.visitTypes.length === 1 ? place.visitTypes[0] : visitType
   const [isPending, startTransition] = useTransition()
   const [serverError, setServerError] = useState<string | null>(null)
+  // Same key when Submit is pressed again, so it's saved once (#155)
+  const [submission, setSubmission] = useState(newSubmissionKey)
 
   const {
     register,
@@ -49,8 +52,9 @@ export function ManualVisitorLogDialog({ places }: ManualVisitorLogDialogProps) 
     setServerError(null)
     startTransition(async () => {
       if (!chosenType) { setServerError("Choose Tourist Spot Visit, Accommodation Stay, or Both."); return }
-      const result = await createManualLogAction(placeKey, { ...(data as object), visitType: chosenType })
+      const result = await createManualLogAction(placeKey, { ...(data as object), visitType: chosenType }, submission)
       if (!result.success) { setServerError(result.error); return }
+      setSubmission(newSubmissionKey())
       setOpen(false)
       reset()
       setVisitType(null)

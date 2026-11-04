@@ -1,6 +1,7 @@
 "use server"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
+import { submissionKey } from "@/lib/db/save-once"
 import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
@@ -38,7 +39,9 @@ async function _uploadReviewPhotoAction(formData: FormData): Promise<ActionResul
 
 async function _submitFeedbackAction(
   spotId: string,
-  formData: unknown
+  formData: unknown,
+  /** The form's submission key — the same when Submit is pressed again (#155). */
+  key?: unknown
 ): Promise<ActionResult<{ id: string }>> {
   // Rate limiting
   const headersList = await headers()
@@ -70,6 +73,7 @@ async function _submitFeedbackAction(
     spotId,
     ...parsed.data,
     source: "QR",
+    submissionKey: submissionKey(key),
   })
 
   const isNegative = parsed.data.rating <= 2
@@ -78,7 +82,7 @@ async function _submitFeedbackAction(
     message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${spot.name}. Pending approval.`,
     type: isNegative ? "WARNING" : "INFO",
     link: `/admin/feedback${highlightQuery(feedback.id)}`,
-  })
+  }, { once: true }) // submitted twice after a dropped connection → still one notification (#155)
 
   revalidatePath(`/admin/feedback`)
   return { success: true, data: { id: feedback.id } }

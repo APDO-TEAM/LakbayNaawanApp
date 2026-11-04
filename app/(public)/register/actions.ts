@@ -1,6 +1,7 @@
 "use server"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
+import { submissionKey } from "@/lib/db/save-once"
 import { headers } from "next/headers"
 import { createApplication } from "@/lib/services/establishment-applications.service"
 import { uploadPrivateDocument, uploadImage } from "@/lib/services/storage.service"
@@ -55,7 +56,11 @@ async function _uploadApplicationPhotoAction(formData: FormData): Promise<Action
   }
 }
 
-async function _submitApplicationAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
+async function _submitApplicationAction(
+  formData: unknown,
+  /** The form's submission key — the same when Submit is pressed again (#155). */
+  key?: unknown
+): Promise<ActionResult<{ id: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   const rl = rateLimit(`application-submit:${ip}`, RATE_LIMITS.FEEDBACK_SUBMISSION)
@@ -68,7 +73,7 @@ async function _submitApplicationAction(formData: unknown): Promise<ActionResult
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  const application = await createApplication(parsed.data)
+  const application = await createApplication(parsed.data, submissionKey(key))
   return { success: true, data: { id: application.id } }
 }
 

@@ -1,12 +1,13 @@
 "use server"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
+import { submissionKey } from "@/lib/db/save-once"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireManager } from "@/lib/auth/require-manager"
 import { verifySpotOwnership } from "@/lib/auth/ownership"
 import { createVisitorLog, getManagerCheckInPlaces } from "@/lib/services/visitor-logs.service"
-import { writeAuditLog } from "@/lib/services/audit.service"
+import { writeAuditLog, writeAuditLogOnce } from "@/lib/services/audit.service"
 import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import { visitorLogSchema, VISIT_TYPE_LABELS } from "@/lib/validations/visitor-log.schema"
 import { prisma } from "@/lib/db/prisma"
@@ -17,7 +18,9 @@ type ActionResult<T = void> =
 
 async function _createManualLogAction(
   placeKey: string,
-  formData: unknown
+  formData: unknown,
+  /** The form's submission key — the same when Submit is pressed again (#155). */
+  key?: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const session = await requireManager()
   const managerId = session.user.role === "ADMIN" ? null : session.user.id
@@ -45,9 +48,11 @@ async function _createManualLogAction(
     visitType,
     source: "MANUAL",
     userId: session.user.id,
+    submissionKey: submissionKey(key),
   })
 
-  await writeAuditLog({
+  // One audit entry and one notification per log, even when submitted twice (#155)
+  await writeAuditLogOnce({
     userId: session.user.id,
     action: "CREATE",
     entity: "VisitorLog",
@@ -59,8 +64,8 @@ async function _createManualLogAction(
     title: "Manual Visitor Log Added",
     message: `${parsed.data.visitorName ?? "A visitor"} (group of ${parsed.data.groupSize}) was manually logged at ${place.name} — ${VISIT_TYPE_LABELS[visitType]}.`,
     type: "INFO",
-    link: `/admin/visitors`,
-  })
+    link: `/admin/visitors?log=${log.id}`,
+  }, { once: true })
 
   revalidatePath("/manager/visitors")
   return { success: true, data: { id: log.id } }

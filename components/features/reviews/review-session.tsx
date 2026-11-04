@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { PhotoUploader } from "@/components/features/register/photo-uploader"
 import { cn } from "@/lib/utils"
+import { newSubmissionKey } from "@/lib/utils/submission-key"
 import { feedbackSchema, MAX_REVIEW_PHOTOS, MAX_REVIEW_PHOTO_MB } from "@/lib/validations/feedback.schema"
 import { submitFeedbackAction, uploadReviewPhotoAction } from "@/app/(public)/feedback/actions"
 import { submitAccommodationFeedbackAction } from "@/app/(public)/accommodations/[slug]/actions"
@@ -135,6 +136,8 @@ function ServiceReviewForm({ service, onBack, onDone }: { service: ReviewService
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [hovered, setHovered] = useState(0)
+  // Same key when Submit is pressed again, so it's saved once (#155)
+  const [submission, setSubmission] = useState(newSubmissionKey)
   const { register, handleSubmit, control, watch, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(feedbackSchema),
     defaultValues: { rating: 0, comment: "", visitorName: "", photoUrls: [] as string[] },
@@ -146,11 +149,11 @@ function ServiceReviewForm({ service, onBack, onDone }: { service: ReviewService
     setError(null)
     startTransition(async () => {
       const result =
-        service.kind === "SPOT" ? await submitFeedbackAction(service.target, data)
-        : service.kind === "ACCOMMODATION" ? await submitAccommodationFeedbackAction(service.target, data)
-        : await submitDiningFeedbackAction(service.target, data)
+        service.kind === "SPOT" ? await submitFeedbackAction(service.target, data, submission)
+        : service.kind === "ACCOMMODATION" ? await submitAccommodationFeedbackAction(service.target, data, submission)
+        : await submitDiningFeedbackAction(service.target, data, submission)
       if (!result.success) setError(result.error)
-      else onDone()
+      else { setSubmission(newSubmissionKey()); onDone() }
     })
   }
 
