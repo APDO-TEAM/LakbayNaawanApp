@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { verifySpotOwnership } from "@/lib/auth/ownership"
@@ -19,7 +20,7 @@ function revalidate(spotSlug?: string) {
   if (spotSlug) revalidatePath(`/destinations/${spotSlug}`)
 }
 
-export async function uploadOfferingPhotoAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
+async function _uploadOfferingPhotoAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
   await requireManager()
   const file = formData.get("image")
   if (!(file instanceof File)) return { success: false, error: "No file provided." }
@@ -32,7 +33,7 @@ export async function uploadOfferingPhotoAction(formData: FormData): Promise<Act
 }
 
 /** Manager picks an official activity for their spot — never creates a new activity type. */
-export async function addOfferingAction(spotId: string, formData: unknown): Promise<ActionResult<{ id: string }>> {
+async function _addOfferingAction(spotId: string, formData: unknown): Promise<ActionResult<{ id: string }>> {
   const session = await requireManager()
   if (!(await verifySpotOwnership(spotId))) return { success: false, error: NOT_YOURS }
   const parsed = activityOfferingSchema.safeParse(formData)
@@ -52,7 +53,7 @@ export async function addOfferingAction(spotId: string, formData: unknown): Prom
   return { success: true, data: { id: offering.id } }
 }
 
-export async function updateOfferingAction(offeringId: string, formData: unknown): Promise<ActionResult> {
+async function _updateOfferingAction(offeringId: string, formData: unknown): Promise<ActionResult> {
   const session = await requireManager()
   const current = await getOfferingById(offeringId)
   if (!current || !(await verifySpotOwnership(current.spotId))) return { success: false, error: NOT_YOURS }
@@ -68,7 +69,7 @@ export async function updateOfferingAction(offeringId: string, formData: unknown
   return { success: true, data: undefined }
 }
 
-export async function removeOfferingAction(offeringId: string): Promise<ActionResult> {
+async function _removeOfferingAction(offeringId: string): Promise<ActionResult> {
   const session = await requireManager()
   const current = await getOfferingById(offeringId)
   if (!current || !(await verifySpotOwnership(current.spotId))) return { success: false, error: NOT_YOURS }
@@ -78,3 +79,9 @@ export async function removeOfferingAction(offeringId: string): Promise<ActionRe
   revalidate(current.spot.slug)
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const uploadOfferingPhotoAction = friendlyDbErrors(_uploadOfferingPhotoAction)
+export const addOfferingAction = friendlyDbErrors(_addOfferingAction)
+export const updateOfferingAction = friendlyDbErrors(_updateOfferingAction)
+export const removeOfferingAction = friendlyDbErrors(_removeOfferingAction)

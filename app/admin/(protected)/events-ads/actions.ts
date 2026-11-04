@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
@@ -17,7 +18,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createActivityAdvertisementAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
+async function _createActivityAdvertisementAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
   const session = await requireAdmin()
   const parsed = activityAdvertisementSchema.safeParse(formData)
   if (!parsed.success) {
@@ -41,7 +42,7 @@ export async function createActivityAdvertisementAction(formData: unknown): Prom
   return { success: true, data: { id: ad.id } }
 }
 
-export async function updateActivityAdvertisementAction(
+async function _updateActivityAdvertisementAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -69,7 +70,7 @@ export async function updateActivityAdvertisementAction(
   return { success: true, data: undefined }
 }
 
-export async function toggleActivityAdvertisementAction(id: string, isActive: boolean): Promise<ActionResult<void>> {
+async function _toggleActivityAdvertisementAction(id: string, isActive: boolean): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await updateActivityAdvertisement(id, { isActive })
   await writeAuditLog({
@@ -85,7 +86,7 @@ export async function toggleActivityAdvertisementAction(id: string, isActive: bo
 }
 
 /** Uploads an event poster to storage; the form keeps the returned URL (Revision Report v3 §12.2). */
-export async function uploadEventAdImageAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
+async function _uploadEventAdImageAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
   await requireAdmin()
   const file = formData.get("image")
   if (!(file instanceof File) || file.size === 0) return { success: false, error: "Choose an image to upload." }
@@ -98,7 +99,7 @@ export async function uploadEventAdImageAction(formData: FormData): Promise<Acti
   }
 }
 
-export async function deleteActivityAdvertisementAction(id: string): Promise<ActionResult<void>> {
+async function _deleteActivityAdvertisementAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await deleteActivityAdvertisement(id)
   await writeAuditLog({
@@ -111,3 +112,10 @@ export async function deleteActivityAdvertisementAction(id: string): Promise<Act
   revalidatePath("/activities")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createActivityAdvertisementAction = friendlyDbErrors(_createActivityAdvertisementAction)
+export const updateActivityAdvertisementAction = friendlyDbErrors(_updateActivityAdvertisementAction)
+export const toggleActivityAdvertisementAction = friendlyDbErrors(_toggleActivityAdvertisementAction)
+export const uploadEventAdImageAction = friendlyDbErrors(_uploadEventAdImageAction)
+export const deleteActivityAdvertisementAction = friendlyDbErrors(_deleteActivityAdvertisementAction)

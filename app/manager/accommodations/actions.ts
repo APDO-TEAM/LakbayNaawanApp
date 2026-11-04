@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { verifyAccommodationOwnership } from "@/lib/auth/ownership"
@@ -26,7 +27,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function updateManagerAccommodationAction(
+async function _updateManagerAccommodationAction(
   accommodationId: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -53,7 +54,7 @@ export async function updateManagerAccommodationAction(
   return { success: true, data: undefined }
 }
 
-export async function managerUploadAccommodationImageAction(
+async function _managerUploadAccommodationImageAction(
   accommodationId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string; url: string }>> {
@@ -77,7 +78,7 @@ export async function managerUploadAccommodationImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function managerDeleteAccommodationImageAction(
+async function _managerDeleteAccommodationImageAction(
   imageId: string,
   imageUrl: string,
   accommodationId: string
@@ -91,7 +92,7 @@ export async function managerDeleteAccommodationImageAction(
   return { success: true, data: undefined }
 }
 
-export async function managerSetAccommodationCoverImageAction(
+async function _managerSetAccommodationCoverImageAction(
   accommodationId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
@@ -103,7 +104,7 @@ export async function managerSetAccommodationCoverImageAction(
   return { success: true, data: undefined }
 }
 
-export async function managerCreateRoomTypeAction(
+async function _managerCreateRoomTypeAction(
   accommodationId: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
@@ -133,7 +134,7 @@ async function roomInAccommodation(roomId: string, accommodationId: string) {
   return prisma.roomType.findFirst({ where: { id: roomId, accommodationId }, select: { id: true, imageUrls: true } })
 }
 
-export async function managerUploadRoomPhotoAction(accommodationId: string, formData: FormData): Promise<ActionResult<{ url: string }>> {
+async function _managerUploadRoomPhotoAction(accommodationId: string, formData: FormData): Promise<ActionResult<{ url: string }>> {
   await requireManager()
   if (!(await verifyAccommodationOwnership(accommodationId))) return { success: false, error: "Unauthorized." }
   const file = formData.get("image")
@@ -146,7 +147,7 @@ export async function managerUploadRoomPhotoAction(accommodationId: string, form
   }
 }
 
-export async function managerUpdateRoomTypeAction(
+async function _managerUpdateRoomTypeAction(
   id: string,
   accommodationId: string,
   formData: unknown
@@ -176,7 +177,7 @@ export async function managerUpdateRoomTypeAction(
   return { success: true, data: undefined }
 }
 
-export async function managerDeleteRoomTypeAction(
+async function _managerDeleteRoomTypeAction(
   id: string,
   accommodationId: string
 ): Promise<ActionResult<void>> {
@@ -198,7 +199,7 @@ export async function managerDeleteRoomTypeAction(
   return { success: true, data: undefined }
 }
 
-export async function markManagerAccommodationFeedbackReviewedAction(
+async function _markManagerAccommodationFeedbackReviewedAction(
   feedbackId: string
 ): Promise<ActionResult<void>> {
   const session = await requireManager()
@@ -225,7 +226,7 @@ export async function markManagerAccommodationFeedbackReviewedAction(
   return { success: true, data: undefined }
 }
 
-export async function setManagerAccommodationReplyAction(
+async function _setManagerAccommodationReplyAction(
   feedbackId: string,
   reply: string | null
 ): Promise<ActionResult<void>> {
@@ -252,3 +253,15 @@ export async function setManagerAccommodationReplyAction(
   revalidatePath("/manager/accommodations/feedback")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const updateManagerAccommodationAction = friendlyDbErrors(_updateManagerAccommodationAction)
+export const managerUploadAccommodationImageAction = friendlyDbErrors(_managerUploadAccommodationImageAction)
+export const managerDeleteAccommodationImageAction = friendlyDbErrors(_managerDeleteAccommodationImageAction)
+export const managerSetAccommodationCoverImageAction = friendlyDbErrors(_managerSetAccommodationCoverImageAction)
+export const managerCreateRoomTypeAction = friendlyDbErrors(_managerCreateRoomTypeAction)
+export const managerUploadRoomPhotoAction = friendlyDbErrors(_managerUploadRoomPhotoAction)
+export const managerUpdateRoomTypeAction = friendlyDbErrors(_managerUpdateRoomTypeAction)
+export const managerDeleteRoomTypeAction = friendlyDbErrors(_managerDeleteRoomTypeAction)
+export const markManagerAccommodationFeedbackReviewedAction = friendlyDbErrors(_markManagerAccommodationFeedbackReviewedAction)
+export const setManagerAccommodationReplyAction = friendlyDbErrors(_setManagerAccommodationReplyAction)

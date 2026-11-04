@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
 import { READ_OPERATIONS, retryReadOnce } from "@/lib/db/retry"
+import { withFaults } from "@/lib/db/fault-injection"
 
 const globalForPrisma = globalThis as unknown as {
   prisma: ReturnType<typeof createPrismaClient> | undefined
@@ -37,8 +38,9 @@ function createPrismaClient() {
     query: {
       $allModels: {
         $allOperations({ model, operation, args, query }) {
-          if (!READ_OPERATIONS.has(operation)) return query(args)
-          return retryReadOnce(() => query(args), (err) =>
+          const run = () => withFaults(model, operation, () => query(args))
+          if (!READ_OPERATIONS.has(operation)) return run()
+          return retryReadOnce(run, (err) =>
             console.warn(`[db] ${model}.${operation} lost its connection, retrying once:`, err instanceof Error ? err.message.split("\n").filter(Boolean).pop() : err)
           )
         },

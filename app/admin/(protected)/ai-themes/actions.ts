@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { setThemeAssignments } from "@/lib/services/itinerary-themes.service"
@@ -10,7 +11,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function updateThemeAssignmentsAction(
+async function _updateThemeAssignmentsAction(
   themeValue: ItineraryTheme,
   spotIds: string[]
 ): Promise<ActionResult<void>> {
@@ -30,3 +31,6 @@ export async function updateThemeAssignmentsAction(
   revalidatePath("/admin/ai-themes")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const updateThemeAssignmentsAction = friendlyDbErrors(_updateThemeAssignmentsAction)

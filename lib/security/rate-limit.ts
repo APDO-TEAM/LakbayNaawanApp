@@ -57,6 +57,10 @@ export function rateLimit(
   return { allowed: true, remaining: config.max - existing.count, resetAt: existing.resetAt }
 }
 
+// The e2e suite signs in many accounts from one machine within 15 minutes; a dev server may raise
+// the login limit with E2E_LOGIN_LIMIT. Production always keeps 5.
+const E2E_LOGIN_LIMIT = process.env.NODE_ENV === "production" ? 0 : Number(process.env.E2E_LOGIN_LIMIT) || 0
+
 // Preset configurations
 export const RATE_LIMITS = {
   /** QR visitor log submissions: 10 per IP per 10 minutes */
@@ -64,7 +68,7 @@ export const RATE_LIMITS = {
   /** QR feedback submissions: 5 per IP per 10 minutes */
   FEEDBACK_SUBMISSION: { windowMs: 10 * 60 * 1000, max: 5 },
   /** Login attempts: 5 per IP per 15 minutes */
-  LOGIN_ATTEMPT: { windowMs: 15 * 60 * 1000, max: 5 },
+  LOGIN_ATTEMPT: { windowMs: 15 * 60 * 1000, max: E2E_LOGIN_LIMIT || 5 },
   /** Export endpoint: 10 per IP per hour */
   EXPORT: { windowMs: 60 * 60 * 1000, max: 10 },
   /** Registration photo uploads: 20 per IP per 10 minutes */

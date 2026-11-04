@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { createVisitorLog, resolveCheckInPlace, visitTypesFor } from "@/lib/services/visitor-logs.service"
@@ -12,7 +13,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function submitVisitorLogAction(
+async function _submitVisitorLogAction(
   slug: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
@@ -66,3 +67,6 @@ export async function submitVisitorLogAction(
   revalidatePath(`/manager/visitors`)
   return { success: true, data: { id: log.id } }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const submitVisitorLogAction = friendlyDbErrors(_submitVisitorLogAction)

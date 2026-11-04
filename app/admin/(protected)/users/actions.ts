@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { deleteUser } from "@/lib/services/users.service"
@@ -9,7 +10,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function deleteUserAction(id: string): Promise<ActionResult<void>> {
+async function _deleteUserAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   if (session.user.id === id) {
     return { success: false, error: "You can't delete your own account." }
@@ -29,3 +30,6 @@ export async function deleteUserAction(id: string): Promise<ActionResult<void>> 
   revalidatePath("/admin/users")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const deleteUserAction = friendlyDbErrors(_deleteUserAction)

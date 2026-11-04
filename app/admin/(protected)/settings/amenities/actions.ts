@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { createAmenity, updateAmenity } from "@/lib/services/amenities.service"
@@ -10,7 +11,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createAmenityAction(formData: unknown): Promise<ActionResult<void>> {
+async function _createAmenityAction(formData: unknown): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   const parsed = amenitySchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
@@ -27,7 +28,7 @@ export async function createAmenityAction(formData: unknown): Promise<ActionResu
   return { success: true, data: undefined }
 }
 
-export async function updateAmenityAction(
+async function _updateAmenityAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -46,3 +47,7 @@ export async function updateAmenityAction(
   revalidatePath("/admin/settings/amenities")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createAmenityAction = friendlyDbErrors(_createAmenityAction)
+export const updateAmenityAction = friendlyDbErrors(_updateAmenityAction)

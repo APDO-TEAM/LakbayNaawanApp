@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { hash } from "bcryptjs"
 import { requireAdmin } from "@/lib/auth/require-admin"
@@ -27,7 +28,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createAccommodationAction(
+async function _createAccommodationAction(
   formData: unknown
 ): Promise<ActionResult<{
   id: string
@@ -112,7 +113,7 @@ export async function createAccommodationAction(
   }
 }
 
-export async function updateAccommodationAction(
+async function _updateAccommodationAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -147,7 +148,7 @@ export async function updateAccommodationAction(
   return { success: true, data: undefined }
 }
 
-export async function deleteAccommodationAction(id: string): Promise<ActionResult<void>> {
+async function _deleteAccommodationAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await deleteAccommodation(id)
   await writeAuditLog({
@@ -161,7 +162,7 @@ export async function deleteAccommodationAction(id: string): Promise<ActionResul
   return { success: true, data: undefined }
 }
 
-export async function assignAccommodationManagerAction(
+async function _assignAccommodationManagerAction(
   accommodationId: string,
   managerId: string | null
 ): Promise<ActionResult<void>> {
@@ -179,7 +180,7 @@ export async function assignAccommodationManagerAction(
   return { success: true, data: undefined }
 }
 
-export async function uploadAccommodationImageAction(
+async function _uploadAccommodationImageAction(
   accommodationId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string; url: string }>> {
@@ -207,7 +208,7 @@ export async function uploadAccommodationImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function addAccommodationImageUrlAction(
+async function _addAccommodationImageUrlAction(
   accommodationId: string,
   url: string
 ): Promise<ActionResult<{ id: string; url: string }>> {
@@ -217,7 +218,7 @@ export async function addAccommodationImageUrlAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function deleteAccommodationImageAction(
+async function _deleteAccommodationImageAction(
   imageId: string,
   imageUrl: string
 ): Promise<ActionResult<void>> {
@@ -228,7 +229,7 @@ export async function deleteAccommodationImageAction(
   return { success: true, data: undefined }
 }
 
-export async function setAccommodationCoverImageAction(
+async function _setAccommodationCoverImageAction(
   accommodationId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
@@ -239,7 +240,7 @@ export async function setAccommodationCoverImageAction(
   return { success: true, data: undefined }
 }
 
-export async function createRoomTypeAction(
+async function _createRoomTypeAction(
   accommodationId: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
@@ -260,7 +261,7 @@ export async function createRoomTypeAction(
   return { success: true, data: { id: roomType.id } }
 }
 
-export async function updateRoomTypeAction(
+async function _updateRoomTypeAction(
   id: string,
   accommodationId: string,
   formData: unknown
@@ -282,7 +283,7 @@ export async function updateRoomTypeAction(
   return { success: true, data: undefined }
 }
 
-export async function deleteRoomTypeAction(
+async function _deleteRoomTypeAction(
   id: string,
   accommodationId: string
 ): Promise<ActionResult<void>> {
@@ -297,3 +298,16 @@ export async function deleteRoomTypeAction(
   revalidatePath(`/admin/accommodations/${accommodationId}/edit`)
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createAccommodationAction = friendlyDbErrors(_createAccommodationAction)
+export const updateAccommodationAction = friendlyDbErrors(_updateAccommodationAction)
+export const deleteAccommodationAction = friendlyDbErrors(_deleteAccommodationAction)
+export const assignAccommodationManagerAction = friendlyDbErrors(_assignAccommodationManagerAction)
+export const uploadAccommodationImageAction = friendlyDbErrors(_uploadAccommodationImageAction)
+export const addAccommodationImageUrlAction = friendlyDbErrors(_addAccommodationImageUrlAction)
+export const deleteAccommodationImageAction = friendlyDbErrors(_deleteAccommodationImageAction)
+export const setAccommodationCoverImageAction = friendlyDbErrors(_setAccommodationCoverImageAction)
+export const createRoomTypeAction = friendlyDbErrors(_createRoomTypeAction)
+export const updateRoomTypeAction = friendlyDbErrors(_updateRoomTypeAction)
+export const deleteRoomTypeAction = friendlyDbErrors(_deleteRoomTypeAction)

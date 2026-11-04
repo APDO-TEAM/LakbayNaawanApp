@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
@@ -15,7 +16,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createTransportRouteAction(
+async function _createTransportRouteAction(
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const session = await requireAdmin()
@@ -36,7 +37,7 @@ export async function createTransportRouteAction(
   return { success: true, data: { id: route.id } }
 }
 
-export async function updateTransportRouteAction(
+async function _updateTransportRouteAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -58,7 +59,7 @@ export async function updateTransportRouteAction(
   return { success: true, data: undefined }
 }
 
-export async function setTransportRouteActiveAction(
+async function _setTransportRouteActiveAction(
   id: string,
   isActive: boolean
 ): Promise<ActionResult<void>> {
@@ -75,7 +76,7 @@ export async function setTransportRouteActiveAction(
   return { success: true, data: undefined }
 }
 
-export async function deleteTransportRouteAction(id: string): Promise<ActionResult<void>> {
+async function _deleteTransportRouteAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await deleteTransportRoute(id)
   await writeAuditLog({
@@ -87,3 +88,9 @@ export async function deleteTransportRouteAction(id: string): Promise<ActionResu
   revalidatePath("/admin/transport-routes")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createTransportRouteAction = friendlyDbErrors(_createTransportRouteAction)
+export const updateTransportRouteAction = friendlyDbErrors(_updateTransportRouteAction)
+export const setTransportRouteActiveAction = friendlyDbErrors(_setTransportRouteActiveAction)
+export const deleteTransportRouteAction = friendlyDbErrors(_deleteTransportRouteAction)

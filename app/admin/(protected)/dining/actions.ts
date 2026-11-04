@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { hash } from "bcryptjs"
 import { requireAdmin } from "@/lib/auth/require-admin"
@@ -24,7 +25,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createDiningAction(
+async function _createDiningAction(
   formData: unknown
 ): Promise<ActionResult<{
   id: string
@@ -109,7 +110,7 @@ export async function createDiningAction(
   }
 }
 
-export async function updateDiningAction(
+async function _updateDiningAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -143,7 +144,7 @@ export async function updateDiningAction(
   return { success: true, data: undefined }
 }
 
-export async function toggleDiningAvailabilityAction(
+async function _toggleDiningAvailabilityAction(
   id: string,
   availability: DiningAvailability
 ): Promise<ActionResult<void>> {
@@ -160,7 +161,7 @@ export async function toggleDiningAvailabilityAction(
   return { success: true, data: undefined }
 }
 
-export async function deleteDiningAction(id: string): Promise<ActionResult<void>> {
+async function _deleteDiningAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await deleteDining(id)
   await writeAuditLog({
@@ -173,7 +174,7 @@ export async function deleteDiningAction(id: string): Promise<ActionResult<void>
   return { success: true, data: undefined }
 }
 
-export async function uploadDiningImageAction(
+async function _uploadDiningImageAction(
   diningId: string,
   formData: FormData,
   imageType: "GENERAL" | "MENU" = "GENERAL"
@@ -204,7 +205,7 @@ export async function uploadDiningImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function addDiningImageUrlAction(
+async function _addDiningImageUrlAction(
   diningId: string,
   url: string,
   imageType: "GENERAL" | "MENU" = "GENERAL"
@@ -216,7 +217,7 @@ export async function addDiningImageUrlAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function deleteDiningImageAction(
+async function _deleteDiningImageAction(
   imageId: string,
   imageUrl: string
 ): Promise<ActionResult<void>> {
@@ -227,7 +228,7 @@ export async function deleteDiningImageAction(
   return { success: true, data: undefined }
 }
 
-export async function setDiningCoverImageAction(
+async function _setDiningCoverImageAction(
   diningId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
@@ -236,3 +237,13 @@ export async function setDiningCoverImageAction(
   revalidatePath(`/admin/dining/${diningId}/edit`)
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createDiningAction = friendlyDbErrors(_createDiningAction)
+export const updateDiningAction = friendlyDbErrors(_updateDiningAction)
+export const toggleDiningAvailabilityAction = friendlyDbErrors(_toggleDiningAvailabilityAction)
+export const deleteDiningAction = friendlyDbErrors(_deleteDiningAction)
+export const uploadDiningImageAction = friendlyDbErrors(_uploadDiningImageAction)
+export const addDiningImageUrlAction = friendlyDbErrors(_addDiningImageUrlAction)
+export const deleteDiningImageAction = friendlyDbErrors(_deleteDiningImageAction)
+export const setDiningCoverImageAction = friendlyDbErrors(_setDiningCoverImageAction)

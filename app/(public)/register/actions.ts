@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { headers } from "next/headers"
 import { createApplication } from "@/lib/services/establishment-applications.service"
 import { uploadPrivateDocument, uploadImage } from "@/lib/services/storage.service"
@@ -11,7 +12,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function uploadBusinessPermitAction(formData: FormData): Promise<ActionResult<{ key: string }>> {
+async function _uploadBusinessPermitAction(formData: FormData): Promise<ActionResult<{ key: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   const rl = rateLimit(`permit-upload:${ip}`, RATE_LIMITS.QR_SUBMISSION)
@@ -34,7 +35,7 @@ export async function uploadBusinessPermitAction(formData: FormData): Promise<Ac
   }
 }
 
-export async function uploadApplicationPhotoAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
+async function _uploadApplicationPhotoAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   if (!rateLimit(`application-photo:${ip}`, RATE_LIMITS.APPLICATION_PHOTO).allowed) {
@@ -54,7 +55,7 @@ export async function uploadApplicationPhotoAction(formData: FormData): Promise<
   }
 }
 
-export async function submitApplicationAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
+async function _submitApplicationAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   const rl = rateLimit(`application-submit:${ip}`, RATE_LIMITS.FEEDBACK_SUBMISSION)
@@ -70,3 +71,8 @@ export async function submitApplicationAction(formData: unknown): Promise<Action
   const application = await createApplication(parsed.data)
   return { success: true, data: { id: application.id } }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const uploadBusinessPermitAction = friendlyDbErrors(_uploadBusinessPermitAction)
+export const uploadApplicationPhotoAction = friendlyDbErrors(_uploadApplicationPhotoAction)
+export const submitApplicationAction = friendlyDbErrors(_submitApplicationAction)

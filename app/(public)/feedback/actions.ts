@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
@@ -16,7 +17,7 @@ type ActionResult<T = void> =
   | { success: false; error: string }
 
 /** An optional review photo (JPG/PNG/WebP, max 5 MB), stored before the review is submitted (Revision Report v3 §9.3). */
-export async function uploadReviewPhotoAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
+async function _uploadReviewPhotoAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
   if (!rateLimit(`review-photo:${ip}`, RATE_LIMITS.REVIEW_PHOTO).allowed) {
@@ -35,7 +36,7 @@ export async function uploadReviewPhotoAction(formData: FormData): Promise<Actio
   }
 }
 
-export async function submitFeedbackAction(
+async function _submitFeedbackAction(
   spotId: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
@@ -82,3 +83,7 @@ export async function submitFeedbackAction(
   revalidatePath(`/admin/feedback`)
   return { success: true, data: { id: feedback.id } }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const uploadReviewPhotoAction = friendlyDbErrors(_uploadReviewPhotoAction)
+export const submitFeedbackAction = friendlyDbErrors(_submitFeedbackAction)

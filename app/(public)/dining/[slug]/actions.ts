@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
@@ -19,7 +20,7 @@ type ActionResult<T = void> =
  * in /dining/review/<token> identifies the place, so a review can't be
  * posted for an establishment the visitor hasn't been to.
  */
-export async function submitDiningFeedbackAction(
+async function _submitDiningFeedbackAction(
   reviewToken: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
@@ -62,3 +63,6 @@ export async function submitDiningFeedbackAction(
   revalidatePath(`/dining`)
   return { success: true, data: { id: feedback.id } }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const submitDiningFeedbackAction = friendlyDbErrors(_submitDiningFeedbackAction)

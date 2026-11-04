@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { verifyDiningOwnership } from "@/lib/auth/ownership"
@@ -22,7 +23,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function updateManagerDiningAction(
+async function _updateManagerDiningAction(
   diningId: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -50,7 +51,7 @@ export async function updateManagerDiningAction(
   return { success: true, data: undefined }
 }
 
-export async function managerUploadDiningImageAction(
+async function _managerUploadDiningImageAction(
   diningId: string,
   formData: FormData,
   imageType: "GENERAL" | "MENU" = "GENERAL"
@@ -75,7 +76,7 @@ export async function managerUploadDiningImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function managerDeleteDiningImageAction(
+async function _managerDeleteDiningImageAction(
   imageId: string,
   imageUrl: string,
   diningId: string
@@ -89,7 +90,7 @@ export async function managerDeleteDiningImageAction(
   return { success: true, data: undefined }
 }
 
-export async function managerSetDiningCoverImageAction(
+async function _managerSetDiningCoverImageAction(
   diningId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
@@ -101,7 +102,7 @@ export async function managerSetDiningCoverImageAction(
   return { success: true, data: undefined }
 }
 
-export async function markManagerDiningFeedbackReviewedAction(
+async function _markManagerDiningFeedbackReviewedAction(
   feedbackId: string
 ): Promise<ActionResult<void>> {
   const session = await requireManager()
@@ -128,7 +129,7 @@ export async function markManagerDiningFeedbackReviewedAction(
   return { success: true, data: undefined }
 }
 
-export async function setManagerDiningReplyAction(
+async function _setManagerDiningReplyAction(
   feedbackId: string,
   reply: string | null
 ): Promise<ActionResult<void>> {
@@ -155,3 +156,11 @@ export async function setManagerDiningReplyAction(
   revalidatePath("/manager/dining/feedback")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const updateManagerDiningAction = friendlyDbErrors(_updateManagerDiningAction)
+export const managerUploadDiningImageAction = friendlyDbErrors(_managerUploadDiningImageAction)
+export const managerDeleteDiningImageAction = friendlyDbErrors(_managerDeleteDiningImageAction)
+export const managerSetDiningCoverImageAction = friendlyDbErrors(_managerSetDiningCoverImageAction)
+export const markManagerDiningFeedbackReviewedAction = friendlyDbErrors(_markManagerDiningFeedbackReviewedAction)
+export const setManagerDiningReplyAction = friendlyDbErrors(_setManagerDiningReplyAction)

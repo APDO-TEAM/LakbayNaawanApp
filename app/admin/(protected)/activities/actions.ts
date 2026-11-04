@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
@@ -19,7 +20,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createActivityListingAction(
+async function _createActivityListingAction(
   formData: unknown
 ): Promise<ActionResult<{ id: string; slug: string }>> {
   const session = await requireAdmin()
@@ -41,7 +42,7 @@ export async function createActivityListingAction(
   return { success: true, data: { id: activity.id, slug: activity.slug } }
 }
 
-export async function updateActivityListingAction(
+async function _updateActivityListingAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -67,7 +68,7 @@ export async function updateActivityListingAction(
   return { success: true, data: undefined }
 }
 
-export async function deleteActivityListingAction(id: string): Promise<ActionResult<void>> {
+async function _deleteActivityListingAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await deleteActivityListing(id)
   await writeAuditLog({
@@ -81,7 +82,7 @@ export async function deleteActivityListingAction(id: string): Promise<ActionRes
   return { success: true, data: undefined }
 }
 
-export async function uploadActivityImageAction(
+async function _uploadActivityImageAction(
   activityId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string; url: string }>> {
@@ -104,7 +105,7 @@ export async function uploadActivityImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function deleteActivityImageAction(
+async function _deleteActivityImageAction(
   activityId: string,
   imageId: string,
   imageUrl: string
@@ -116,7 +117,7 @@ export async function deleteActivityImageAction(
   return { success: true, data: undefined }
 }
 
-export async function setActivityCoverImageAction(
+async function _setActivityCoverImageAction(
   activityId: string,
   imageUrl: string
 ): Promise<ActionResult<void>> {
@@ -128,7 +129,7 @@ export async function setActivityCoverImageAction(
 }
 
 /** Cover photo chosen while creating an activity (before it has an id). */
-export async function uploadActivityCoverAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
+async function _uploadActivityCoverAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
   await requireAdmin()
   const file = formData.get("image")
   if (!(file instanceof File)) return { success: false, error: "No file provided." }
@@ -142,7 +143,7 @@ export async function uploadActivityCoverAction(formData: FormData): Promise<Act
 }
 
 /** Admin moderation of a place offering this activity: show/hide it. */
-export async function setOfferingActiveAction(activityId: string, offeringId: string, isActive: boolean): Promise<ActionResult<void>> {
+async function _setOfferingActiveAction(activityId: string, offeringId: string, isActive: boolean): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await updateOffering(offeringId, { isActive })
   await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "ActivityOffering", entityId: offeringId, newValues: { isActive } })
@@ -151,7 +152,7 @@ export async function setOfferingActiveAction(activityId: string, offeringId: st
   return { success: true, data: undefined }
 }
 
-export async function removeOfferingAction(activityId: string, offeringId: string): Promise<ActionResult<void>> {
+async function _removeOfferingAction(activityId: string, offeringId: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await deleteOffering(offeringId)
   await writeAuditLog({ userId: session.user.id, action: "DELETE", entity: "ActivityOffering", entityId: offeringId })
@@ -159,3 +160,14 @@ export async function removeOfferingAction(activityId: string, offeringId: strin
   revalidatePath("/activities")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createActivityListingAction = friendlyDbErrors(_createActivityListingAction)
+export const updateActivityListingAction = friendlyDbErrors(_updateActivityListingAction)
+export const deleteActivityListingAction = friendlyDbErrors(_deleteActivityListingAction)
+export const uploadActivityImageAction = friendlyDbErrors(_uploadActivityImageAction)
+export const deleteActivityImageAction = friendlyDbErrors(_deleteActivityImageAction)
+export const setActivityCoverImageAction = friendlyDbErrors(_setActivityCoverImageAction)
+export const uploadActivityCoverAction = friendlyDbErrors(_uploadActivityCoverAction)
+export const setOfferingActiveAction = friendlyDbErrors(_setOfferingActiveAction)
+export const removeOfferingAction = friendlyDbErrors(_removeOfferingAction)

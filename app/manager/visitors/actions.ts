@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireManager } from "@/lib/auth/require-manager"
@@ -14,7 +15,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createManualLogAction(
+async function _createManualLogAction(
   placeKey: string,
   formData: unknown
 ): Promise<ActionResult<{ id: string }>> {
@@ -81,7 +82,7 @@ const editLogSchema = z
     path: ["femaleCount"],
   })
 
-export async function editVisitorLogAction(
+async function _editVisitorLogAction(
   logId: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -136,3 +137,7 @@ export async function editVisitorLogAction(
   revalidatePath("/manager/visitors")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createManualLogAction = friendlyDbErrors(_createManualLogAction)
+export const editVisitorLogAction = friendlyDbErrors(_editVisitorLogAction)

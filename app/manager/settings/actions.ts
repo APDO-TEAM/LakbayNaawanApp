@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { requireManager } from "@/lib/auth/require-manager"
 import { signOut } from "@/lib/auth/auth"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
@@ -16,7 +17,7 @@ type ActionResult<T = void> = { success: true; data: T } | { success: false; err
 
 const TOO_MANY = "Too many attempts. Please wait 15 minutes and try again."
 
-export async function changePasswordAction(formData: unknown): Promise<ActionResult> {
+async function _changePasswordAction(formData: unknown): Promise<ActionResult> {
   const session = await requireManager()
   const parsed = changePasswordSchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
@@ -32,7 +33,7 @@ export async function changePasswordAction(formData: unknown): Promise<ActionRes
   return { success: true, data: undefined }
 }
 
-export async function requestEmailChangeAction(formData: unknown): Promise<ActionResult<{ emailStatus: EmailStatus }>> {
+async function _requestEmailChangeAction(formData: unknown): Promise<ActionResult<{ emailStatus: EmailStatus }>> {
   const session = await requireManager()
   const parsed = requestEmailChangeSchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
@@ -45,7 +46,7 @@ export async function requestEmailChangeAction(formData: unknown): Promise<Actio
   return { success: true, data: { emailStatus: result.emailStatus } }
 }
 
-export async function confirmEmailChangeAction(formData: unknown): Promise<ActionResult> {
+async function _confirmEmailChangeAction(formData: unknown): Promise<ActionResult> {
   const session = await requireManager()
   const parsed = confirmEmailChangeSchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
@@ -68,3 +69,8 @@ export async function confirmEmailChangeAction(formData: unknown): Promise<Actio
   await signOut({ redirectTo: "/admin/login?emailChanged=1" })
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const changePasswordAction = friendlyDbErrors(_changePasswordAction)
+export const requestEmailChangeAction = friendlyDbErrors(_requestEmailChangeAction)
+export const confirmEmailChangeAction = friendlyDbErrors(_confirmEmailChangeAction)

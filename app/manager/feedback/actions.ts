@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { verifySpotOwnership } from "@/lib/auth/ownership"
@@ -11,7 +12,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function markFeedbackReviewedAction(
+async function _markFeedbackReviewedAction(
   feedbackId: string
 ): Promise<ActionResult<void>> {
   const session = await requireManager()
@@ -39,7 +40,7 @@ export async function markFeedbackReviewedAction(
   return { success: true, data: undefined }
 }
 
-export async function setManagerReplyAction(
+async function _setManagerReplyAction(
   feedbackId: string,
   reply: string | null
 ): Promise<ActionResult<void>> {
@@ -66,3 +67,7 @@ export async function setManagerReplyAction(
   revalidatePath("/manager/feedback")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const markFeedbackReviewedAction = friendlyDbErrors(_markFeedbackReviewedAction)
+export const setManagerReplyAction = friendlyDbErrors(_setManagerReplyAction)

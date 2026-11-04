@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { verifySpotOwnership } from "@/lib/auth/ownership"
@@ -19,7 +20,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function updateManagerSpotAction(
+async function _updateManagerSpotAction(
   spotId: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -51,7 +52,7 @@ export async function updateManagerSpotAction(
 
 const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
 
-export async function upsertManagerCottageRatesAction(
+async function _upsertManagerCottageRatesAction(
   spotId: string,
   cottageRates: { label: string; amount: number; description?: string }[]
 ): Promise<ActionResult<void>> {
@@ -81,7 +82,7 @@ export async function upsertManagerCottageRatesAction(
   return { success: true, data: undefined }
 }
 
-export async function upsertManagerFeeSchedulesAction(
+async function _upsertManagerFeeSchedulesAction(
   spotId: string,
   schedules: unknown[]
 ): Promise<ActionResult<void>> {
@@ -110,7 +111,7 @@ export async function upsertManagerFeeSchedulesAction(
 }
 
 // Re-export image actions (they already do admin check — for manager we use a wrapper)
-export async function managerUploadImageAction(
+async function _managerUploadImageAction(
   spotId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string; url: string }>> {
@@ -121,7 +122,7 @@ export async function managerUploadImageAction(
   return uploadSpotImageAction(spotId, formData)
 }
 
-export async function managerDeleteImageAction(
+async function _managerDeleteImageAction(
   imageId: string,
   imageUrl: string,
   spotId: string
@@ -133,7 +134,7 @@ export async function managerDeleteImageAction(
   return deleteSpotImageAction(spotId, imageId, imageUrl)
 }
 
-export async function managerSetCoverAction(
+async function _managerSetCoverAction(
   spotId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
@@ -143,3 +144,11 @@ export async function managerSetCoverAction(
   }
   return setCoverImageAction(spotId, imageId)
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const updateManagerSpotAction = friendlyDbErrors(_updateManagerSpotAction)
+export const upsertManagerCottageRatesAction = friendlyDbErrors(_upsertManagerCottageRatesAction)
+export const upsertManagerFeeSchedulesAction = friendlyDbErrors(_upsertManagerFeeSchedulesAction)
+export const managerUploadImageAction = friendlyDbErrors(_managerUploadImageAction)
+export const managerDeleteImageAction = friendlyDbErrors(_managerDeleteImageAction)
+export const managerSetCoverAction = friendlyDbErrors(_managerSetCoverAction)

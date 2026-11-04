@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { prisma } from "@/lib/db/prisma"
@@ -14,7 +15,7 @@ type ActionResult<T = void> = { success: true; data: T } | { success: false; err
  * comes from the signed-in account (never the form), so approval links the
  * new listing to this same manager instead of creating another account.
  */
-export async function submitManagerApplicationAction(
+async function _submitManagerApplicationAction(
   formData: unknown,
   /** Approved application whose verified permit to reuse; omit to use the uploaded one. */
   options: { existingPermitApplicationId?: string | null }
@@ -52,3 +53,6 @@ export async function submitManagerApplicationAction(
   revalidatePath("/manager/establishments")
   return { success: true, data: { id: application.id } }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const submitManagerApplicationAction = friendlyDbErrors(_submitManagerApplicationAction)

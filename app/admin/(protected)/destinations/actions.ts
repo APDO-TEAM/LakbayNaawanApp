@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { hash } from "bcryptjs"
 import { requireAdmin, requireAdminOrManager } from "@/lib/auth/require-admin"
@@ -28,7 +29,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createSpotAction(
+async function _createSpotAction(
   formData: unknown
 ): Promise<ActionResult<{
   id: string
@@ -113,7 +114,7 @@ export async function createSpotAction(
   }
 }
 
-export async function updateSpotAction(
+async function _updateSpotAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -147,7 +148,7 @@ export async function updateSpotAction(
   return { success: true, data: undefined }
 }
 
-export async function archiveSpotAction(id: string): Promise<ActionResult<void>> {
+async function _archiveSpotAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await archiveSpot(id)
   await writeAuditLog({
@@ -162,7 +163,7 @@ export async function archiveSpotAction(id: string): Promise<ActionResult<void>>
 }
 
 
-export async function restoreSpotAction(id: string): Promise<ActionResult<void>> {
+async function _restoreSpotAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   await restoreSpot(id)
   await writeAuditLog({
@@ -175,7 +176,7 @@ export async function restoreSpotAction(id: string): Promise<ActionResult<void>>
   return { success: true, data: undefined }
 }
 
-export async function deleteSpotAction(id: string): Promise<ActionResult<void>> {
+async function _deleteSpotAction(id: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   try {
     const spot = await deleteSpot(id)
@@ -194,7 +195,7 @@ export async function deleteSpotAction(id: string): Promise<ActionResult<void>> 
   return { success: true, data: undefined }
 }
 
-export async function assignManagerAction(
+async function _assignManagerAction(
   spotId: string,
   managerId: string | null
 ): Promise<ActionResult<void>> {
@@ -211,7 +212,7 @@ export async function assignManagerAction(
   return { success: true, data: undefined }
 }
 
-export async function uploadSpotImageAction(
+async function _uploadSpotImageAction(
   spotId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string; url: string }>> {
@@ -239,7 +240,7 @@ export async function uploadSpotImageAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function addSpotImageUrlAction(
+async function _addSpotImageUrlAction(
   spotId: string,
   url: string
 ): Promise<ActionResult<{ id: string; url: string }>> {
@@ -249,7 +250,7 @@ export async function addSpotImageUrlAction(
   return { success: true, data: { id: image.id, url: image.url } }
 }
 
-export async function deleteSpotImageAction(
+async function _deleteSpotImageAction(
   spotId: string,
   imageId: string,
   imageUrl: string
@@ -261,7 +262,7 @@ export async function deleteSpotImageAction(
   return { success: true, data: undefined }
 }
 
-export async function setCoverImageAction(
+async function _setCoverImageAction(
   spotId: string,
   imageId: string
 ): Promise<ActionResult<void>> {
@@ -274,7 +275,7 @@ export async function setCoverImageAction(
 
 const COTTAGE_KEYWORDS = ["cottage", "room", "hut", "kubo"]
 
-export async function upsertAdminCottageRatesAction(
+async function _upsertAdminCottageRatesAction(
   spotId: string,
   cottageRates: { label: string; amount: number; description?: string }[]
 ): Promise<ActionResult<void>> {
@@ -303,7 +304,7 @@ export async function upsertAdminCottageRatesAction(
   return { success: true, data: undefined }
 }
 
-export async function replaceFeeSchedulesAction(
+async function _replaceFeeSchedulesAction(
   spotId: string,
   schedules: unknown[]
 ): Promise<ActionResult<void>> {
@@ -329,3 +330,17 @@ export async function replaceFeeSchedulesAction(
   revalidatePath("/destinations")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createSpotAction = friendlyDbErrors(_createSpotAction)
+export const updateSpotAction = friendlyDbErrors(_updateSpotAction)
+export const archiveSpotAction = friendlyDbErrors(_archiveSpotAction)
+export const restoreSpotAction = friendlyDbErrors(_restoreSpotAction)
+export const deleteSpotAction = friendlyDbErrors(_deleteSpotAction)
+export const assignManagerAction = friendlyDbErrors(_assignManagerAction)
+export const uploadSpotImageAction = friendlyDbErrors(_uploadSpotImageAction)
+export const addSpotImageUrlAction = friendlyDbErrors(_addSpotImageUrlAction)
+export const deleteSpotImageAction = friendlyDbErrors(_deleteSpotImageAction)
+export const setCoverImageAction = friendlyDbErrors(_setCoverImageAction)
+export const upsertAdminCottageRatesAction = friendlyDbErrors(_upsertAdminCottageRatesAction)
+export const replaceFeeSchedulesAction = friendlyDbErrors(_replaceFeeSchedulesAction)

@@ -1,5 +1,6 @@
 "use server"
 
+import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { createCategory, updateCategory } from "@/lib/services/categories.service"
@@ -10,7 +11,7 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export async function createCategoryAction(formData: unknown): Promise<ActionResult<void>> {
+async function _createCategoryAction(formData: unknown): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   const parsed = categorySchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
@@ -27,7 +28,7 @@ export async function createCategoryAction(formData: unknown): Promise<ActionRes
   return { success: true, data: undefined }
 }
 
-export async function updateCategoryAction(
+async function _updateCategoryAction(
   id: string,
   formData: unknown
 ): Promise<ActionResult<void>> {
@@ -46,3 +47,7 @@ export async function updateCategoryAction(
   revalidatePath("/admin/settings/categories")
   return { success: true, data: undefined }
 }
+
+// A dropped database connection gives the form a clear message instead of an error page (#154)
+export const createCategoryAction = friendlyDbErrors(_createCategoryAction)
+export const updateCategoryAction = friendlyDbErrors(_updateCategoryAction)

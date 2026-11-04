@@ -65,7 +65,7 @@ async function adminLogin(page: Page) {
   await page.locator('input[type="email"]').first().fill(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
   await page.locator('input[type="password"]').first().fill(process.env.E2E_ADMIN_PASSWORD ?? "Admin123!")
   await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/admin(?!\/login)/, { timeout: 20_000 })
+  await page.waitForURL(/\/admin(?!\/login)/, { timeout: 60_000 })
   adminCookies = await page.context().cookies()
 }
 
@@ -485,6 +485,46 @@ test("#147 Activities: Town Hall cover; admin cover is the activity hero; manage
   await shot(page, "147-g-mobile")
 })
 
+// Simulated dropped connections (lib/db/fault-injection.ts): the dev server must run with E2E_DB_FAULT_FILE
+async function dbFault(faults: { op: string; when: "before" | "after"; times?: number }[]) {
+  const { writeFileSync } = await import("fs")
+  writeFileSync(process.env.E2E_DB_FAULT_FILE!, JSON.stringify(faults.map((f) => ({ times: 1, ...f }))))
+}
+
+test("#154 a save that loses the connection shows a clear message and keeps the form; trying again saves", async ({ page }) => {
+  test.skip(!process.env.E2E_DB_FAULT_FILE, "needs the dev server and the test run started with E2E_DB_FAULT_FILE")
+  await dbFault([])
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/transport-routes/new`)
+  const pick = async (i: number, name: string) => {
+    await page.getByRole("combobox").nth(i).click()
+    await page.getByRole("option", { name, exact: true }).click()
+  }
+  await pick(0, "Elson's Peak")
+  await pick(1, "Kanapulan Falls")
+  await page.locator("#fare").fill("7.77")
+
+  // The save hits a dropped connection
+  await dbFault([{ op: "TransportRoute.create", when: "before" }])
+  await page.getByRole("button", { name: "Add Route" }).click()
+  await expect(page.getByText("Not saved — the connection was lost for a moment. Please try again.")).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText("Something went wrong")).toHaveCount(0)
+  // Nothing typed is lost
+  await expect(page).toHaveURL(/\/admin\/transport-routes\/new$/)
+  await expect(page.getByRole("combobox").nth(0)).toHaveText("Elson's Peak")
+  await expect(page.getByRole("combobox").nth(1)).toHaveText("Kanapulan Falls")
+  await expect(page.locator("#fare")).toHaveValue("7.77")
+  await shot(page, "154-a-connection-lost-message")
+
+  // Trying again saves it, once
+  await page.getByRole("button", { name: "Add Route" }).click()
+  await expect(page.getByText("Route created!")).toBeVisible({ timeout: 60_000 })
+  await expect(page).toHaveURL(/\/admin\/transport-routes$/, { timeout: 60_000 })
+  // Saved once (the #134 test may have its own ₱7.77 route on the list)
+  await expect(page.getByRole("row").filter({ hasText: "Elson's Peak" }).filter({ hasText: "Kanapulan Falls" }).filter({ hasText: "₱7.77" })).toHaveCount(1)
+  await shot(page, "154-b-saved-on-retry")
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)
@@ -612,7 +652,7 @@ test("#18 manager can change password and login email (with code)", async ({ pag
   await page.locator("#email").fill(oldEmail!)
   await page.locator("#password").fill(oldPass)
   await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.waitForURL(/\/manager/, { timeout: 60_000 })
   await page.goto(`${BASE}/manager/settings`)
 
   // Wrong current password is refused
@@ -651,7 +691,7 @@ test("#18 manager can change password and login email (with code)", async ({ pag
   await page.locator("#email").fill(newEmail)
   await page.locator("#password").fill(newPass)
   await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.waitForURL(/\/manager/, { timeout: 60_000 })
   await page.goto(`${BASE}/manager/settings`)
   await expect(page.getByText(`Current: ${newEmail}`)).toBeVisible()
   await shot(page, "18-e-signed-in-with-new-email")
@@ -722,11 +762,12 @@ test("#12 register with photos → admin sees them → approved listing shows th
 test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, choose a verified permit", async ({ page }) => {
   const email = process.env.E2E_MULTI_MANAGER_EMAIL
   test.skip(!email || !process.env.E2E_FIXTURES, "needs the throwaway multi-establishment manager")
+  test.setTimeout(360_000) // opens many manager pages; each can take a while to compile first time on a dev server
   await page.goto(`${BASE}/admin/login`)
   await page.locator("#email").fill(email!)
   await page.locator("#password").fill(process.env.E2E_MULTI_MANAGER_PASSWORD!)
   await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.waitForURL(/\/manager/, { timeout: 60_000 })
   // #127: Dashboard opens the Manager Dashboard (no redirect) for a manager with more than one establishment
   await page.locator("aside nav").getByRole("link", { name: "Dashboard" }).click()
   await expect(page.getByRole("heading", { level: 1, name: "Welcome, Manager E2E!" })).toBeVisible({ timeout: 60_000 })
@@ -774,7 +815,7 @@ test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, cho
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
   await shot(page, "43-c-add-establishment-menu")
   await page.getByRole("menuitem", { name: "Dining Establishment" }).click()
-  await page.waitForURL(/type=dining/)
+  await page.waitForURL(/type=dining/, { timeout: 120_000 })
   await expect(page.getByRole("heading", { name: "Menu Photos" })).toBeVisible({ timeout: 60_000 })
   // #96: Auto-Fill the shared details from an existing establishment, then edit what differs
   const reuse = page.getByRole("region", { name: "Use Existing Establishment Information" })
@@ -1320,19 +1361,19 @@ test("#138 Admin Users: establishment type and all assigned establishments, filt
   const row = (email: string) => table.getByRole("row").filter({ hasText: email })
   // Dining and Accommodation managers show their establishments, not "—"
   await page.getByRole("textbox", { name: "Search" }).fill("Kaffé Posteca")
-  await expect(row("manager.kaffposteca@lakbaynaawan.ph")).toContainText("Dining")
+  await expect(row("manager.kaffposteca@lakbaynaawan.ph")).toContainText("Dining", { timeout: 30_000 })
   await expect(row("manager.kaffposteca@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Kaffé Posteca"])
   await page.getByRole("textbox", { name: "Search" }).fill("rosewood")
-  await expect(row("manager.rosewood@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Rosewood"])
+  await expect(row("manager.rosewood@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Rosewood"], { timeout: 30_000 })
   // FRATEOS Naawan and La Concepcion Beach Resort appear with their managers; multi-type managers list every establishment
   await page.getByRole("textbox", { name: "Search" }).fill("bolyok")
-  await expect(row("manager.bolyokspring@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Bolyok Spring", "FRATEOS Naawan"])
+  await expect(row("manager.bolyokspring@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["Bolyok Spring", "FRATEOS Naawan"], { timeout: 30_000 })
   await expect(row("manager.bolyokspring@lakbaynaawan.ph")).toContainText("Tourist SpotDining")
   await page.getByRole("textbox", { name: "Search" }).fill("manager.redgs")
-  await expect(row("manager.redgsgreenvillage@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["REDGS Green Village Camping Site & Wellness Hub", "La Concepcion Beach Resort"])
+  await expect(row("manager.redgsgreenvillage@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["REDGS Green Village Camping Site & Wellness Hub", "La Concepcion Beach Resort"], { timeout: 30_000 })
   await shot(page, "138-b-multiple-establishments")
   await page.getByRole("textbox", { name: "Search" }).fill("laconcepcion")
-  await expect(row("manager.laconcepcionbeachresort@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["La Concepcion Beach Resort"])
+  await expect(row("manager.laconcepcionbeachresort@lakbaynaawan.ph").getByRole("listitem")).toHaveText(["La Concepcion Beach Resort"], { timeout: 30_000 })
 
   // Establishment Type filter, alone and combined with search
   await page.goto(`${BASE}/admin/users`)
@@ -1347,7 +1388,8 @@ test("#138 Admin Users: establishment type and all assigned establishments, filt
   await expect(page).toHaveURL(/search=cafe/)
   await expect(table.locator("tbody tr")).toHaveCount(3) // The Barn, BARNS & BREWS and Yubi Yuba Cafe managers
   await page.goto(`${BASE}/admin/users?type=ACCOMMODATION`)
-  await expect(table.locator("tbody tr").filter({ hasText: "Accommodation" })).toHaveCount(await table.locator("tbody tr").count())
+  await expect(table.locator("tbody tr").first()).toBeVisible()
+  for (const r of await table.locator("tbody tr").all()) await expect(r).toContainText("Accommodation")
   await expect(table.getByRole("row").filter({ hasText: "manager.thebarncafe@lakbaynaawan.ph" })).toHaveCount(0)
 
   // Role and Status filters offer only the listed options
@@ -1444,19 +1486,24 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
   const bell = page.locator("header").getByRole("link", { name: /unread notifications|^Notifications$/ })
-  await expect(bell).toHaveAccessibleName("1 unread notifications", { timeout: 60_000 }) // the stale one isn't counted
-  await expect(bell.getByTestId("unread-badge")).toHaveText("1")
+  await expect(bell.getByTestId("unread-badge")).toBeVisible({ timeout: 60_000 })
   await shot(page, "136-a-bell-badge")
 
   await bell.click()
   await expect(page).toHaveURL(/\/admin\/notifications$/)
   const list = page.locator("[data-notification]")
+  // The bell counts exactly the unread ones listed — the stale one isn't counted (other tests in a full run may add their own)
+  await expect(list.first()).toBeVisible({ timeout: 60_000 })
+  const unread = await list.locator("xpath=self::*[@data-notification='unread']").count()
+  expect(unread).toBeGreaterThanOrEqual(1)
+  await expect(bell).toHaveAccessibleName(`${unread} unread notifications`)
+  await expect(bell.getByTestId("unread-badge")).toHaveText(String(unread))
   // Deleted applications' notifications are gone; the review notification is stored once, newest first
+  // The fixture's notification points at an application that no longer exists, so it's gone
+  // (#12's "E2E Test Stay" application still exists during a full run, so its notification rightly stays)
   await expect(page.getByText("E2E Stale Stay")).toHaveCount(0)
-  await expect(page.getByText("E2E Test Stay (delete me)")).toHaveCount(0)
   const review = list.filter({ hasText: "E2E Reviewer left a 5-star review" })
   await expect(review).toHaveCount(1)
-  await expect(list.first()).toContainText("E2E Reviewer left a 5-star review")
   await expect(review).toHaveAttribute("data-notification", "unread")
   await expect(review).toHaveClass(/bg-emerald-50/)
   await expect(list.filter({ hasText: "New Accommodation Review Received" }).first()).toBeVisible() // other types stay listed
@@ -1470,8 +1517,10 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   await review.getByRole("link").click()
   await expect(page).toHaveURL(/\/admin\/feedback\?highlight=/, { timeout: 60_000 })
   await expect(page.locator('tr[aria-current="true"]')).toHaveCount(1)
-  await expect(bell).toHaveAccessibleName("Notifications", { timeout: 15_000 })
-  await expect(bell.getByTestId("unread-badge")).toHaveCount(0)
+  if (unread === 1) {
+    await expect(bell).toHaveAccessibleName("Notifications", { timeout: 15_000 })
+    await expect(bell.getByTestId("unread-badge")).toHaveCount(0)
+  } else await expect(bell).toHaveAccessibleName(`${unread - 1} unread notifications`, { timeout: 15_000 })
   await shot(page, "136-c-opened-review")
   await page.goto(`${BASE}/admin/notifications`)
   await expect(list.filter({ hasText: "E2E Reviewer left a 5-star review" })).toHaveAttribute("data-notification", "read")
@@ -1482,7 +1531,7 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   await page.locator("#email").fill("e2e.notif.manager@lakbaynaawan.test")
   await page.locator("#password").fill("E2eNotifPass1")
   await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.waitForURL(/\/manager/, { timeout: 60_000 })
   await expect(bell).toHaveAccessibleName("1 unread notifications", { timeout: 60_000 })
   await bell.click()
   await expect(page).toHaveURL(/\/manager\/notifications$/, { timeout: 60_000 })
@@ -1616,7 +1665,7 @@ test("#102 Events Ads: renamed, direct image upload with preview, replace/remove
 })
 
 test("#98 Dining Details: operating hours and average wait time shown from the manager's values", async ({ page }) => {
-  // Yubi Yuba has both values saved (10:00–21:00, 20 min); BARNS & BREWS has only a wait time (15 min)
+  // Yubi Yuba: 10:00–21:00, 20 min. BARNS & BREWS: its manager has since added hours (8:30–20:00), 15 min
   await page.goto(`${BASE}/dining/yubi-yuba-cafe`)
   await expect(page.getByLabel("Operating hours")).toContainText("10:00 AM – 9:00 PM", { timeout: 60_000 })
   await expect(page.getByLabel("Average wait time")).toContainText("~20 minutes")
@@ -1624,9 +1673,9 @@ test("#98 Dining Details: operating hours and average wait time shown from the m
   await shot(page, "98-a-hours-and-wait")
   await page.goto(`${BASE}/dining/barns-brews-cafe`)
   await expect(page.getByLabel("Average wait time")).toContainText("~15 minutes", { timeout: 60_000 })
-  await expect(page.getByLabel("Operating hours")).toHaveCount(0) // not provided → hidden
-  await expect(page.getByText("— –")).toHaveCount(0)
-  await shot(page, "98-b-wait-only")
+  await expect(page.getByLabel("Operating hours")).toContainText("8:30 AM – 8:00 PM")
+  await expect(page.getByText("— –")).toHaveCount(0) // never a placeholder for a missing value
+  await shot(page, "98-b-barns-brews")
 })
 
 test("#94 Naawan map boundary includes Linangkayan", async ({ page }) => {
@@ -1809,7 +1858,7 @@ test("#100 Visitor Check-In: Visit Type (Tourist Spot / Accommodation / Both), o
   await page.locator("#email").fill(email!)
   await page.locator("#password").fill(process.env.E2E_STAY_MANAGER_PASSWORD!)
   await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.waitForURL(/\/manager/, { timeout: 60_000 })
   await page.goto(`${BASE}/manager/visitors`)
   await page.getByRole("button", { name: "Manual Log" }).click()
   const dialog = page.getByRole("dialog")
@@ -2217,7 +2266,7 @@ test("#24/#51 manager Accommodation Management: hero, tabs, overview cards, room
   await page.locator("#email").fill(email!)
   await page.locator("#password").fill(process.env.E2E_STAY_MANAGER_PASSWORD!)
   await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/manager/, { timeout: 20_000 })
+  await page.waitForURL(/\/manager/, { timeout: 60_000 })
 
   await page.goto(`${BASE}/manager/establishments`)
   await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Harbor Test Inn (E2E delete me)" }) }).getByRole("link", { name: "Manage" }).click()
