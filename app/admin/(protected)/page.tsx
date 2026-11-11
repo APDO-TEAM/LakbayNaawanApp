@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Plus, Download } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Download } from "lucide-react"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   getAdminDashboardMetrics,
@@ -59,11 +58,8 @@ export default async function AdminDashboardPage() {
   // Minimal, uniform layout with the same blocks as the Manager Dashboard (Revision Report v4 §8)
   return (
     <div className="space-y-4">
-      <DashboardGreeting role="Admin" name={session.user.name} description="Here's an overview of Naawan's tourism performance.">
-        <Button asChild className="rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white" size="sm">
-          <Link href="/admin/destinations/new"><Plus className="mr-1.5 h-4 w-4" />Add Spot</Link>
-        </Button>
-      </DashboardGreeting>
+      {/* No Add Spot here; tourist spots are added from Tourist Spots (#169) */}
+      <DashboardGreeting role="Admin" name={session.user.name} description="Here's an overview of Naawan's tourism performance." />
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <MetricCard title="Visitor Groups" value={formatNumber(metrics.totalVisitorLogs)} subtitle={`${formatNumber(metrics.monthlyVisitorLogs)} this month`} trend={trendFrom(visitorSeries)} spark={visitorSeries} />

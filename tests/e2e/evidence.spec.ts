@@ -593,6 +593,18 @@ test("#155 reviews and check-ins survive a dropped connection and are never save
   await expect(page.locator("[data-notification]").filter({ hasText: "New Accommodation Review Received" }).filter({ hasText: `Guest ${run} left a 4-star review` })).toHaveCount(1)
 })
 
+test("#169 Admin Dashboard has no Add Spot button; Tourist Spots still adds spots", async ({ page }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("link", { name: /Add Spot/ })).toHaveCount(0)
+  await expect(page.getByText("Visitor Groups").first()).toBeVisible() // the rest of the dashboard is unchanged
+  await shot(page, "169-a-dashboard")
+  await page.goto(`${BASE}/admin/destinations`)
+  await expect(page.getByRole("link", { name: /Add (Tourist )?Spot/ }).first()).toBeVisible({ timeout: 60_000 })
+  await shot(page, "169-b-tourist-spots-add")
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)
