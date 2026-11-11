@@ -45,7 +45,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
         {!selected && ads.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {ads.map((ad: AdItem) => (
-              <Link key={ad.id} href={`/activities/${ad.activity.slug}`} className="relative rounded-2xl overflow-hidden h-40 group">
+              <Link key={ad.id} href={`/events/${ad.id}`} className="relative rounded-2xl overflow-hidden h-40 group">
                 <Image src={ad.imageUrl} alt={ad.title} fill className="object-cover group-hover:scale-105 transition-transform duration-300" sizes="(max-width: 640px) 100vw, 33vw" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
                 <div className="absolute bottom-0 left-0 right-0 p-4">

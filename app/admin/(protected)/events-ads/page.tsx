@@ -4,7 +4,7 @@ import { getActivityAdvertisements, getActivityListings } from "@/lib/services/a
 import { ActivityAdManager } from "@/components/features/admin/activities/activity-ad-manager"
 
 export const metadata: Metadata = {
-  title: "Events Ads",
+  title: "Events",
   description: "Manage scheduled event advertisements.",
 }
 
@@ -17,7 +17,7 @@ export default async function EventsAdsPage() {
   return (
     <div>
       <PageHeader
-        title="Events Ads"
+        title="Events"
         description="Create scheduled event posters — each one only shows publicly during its active date range."
       />
       <ActivityAdManager ads={ads} activities={activities} />

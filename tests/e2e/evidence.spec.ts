@@ -719,6 +719,44 @@ test("#166 Accounts Management: Activate/Deactivate managers with confirmation; 
   await freshCtx.close()
 })
 
+test("#158 Events: own list and details pages; the category is only a label", async ({ page }) => {
+  // The live event: Naawan Christmas Lighting Ceremony & Fireworks Display (Sightseeing)
+  await page.goto(`${BASE}/`)
+  await page.getByRole("navigation", { name: "Main navigation" }).or(page.locator("header nav").first()).getByRole("link", { name: "Events", exact: true }).first().click()
+  await expect(page).toHaveURL(/\/events$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Eventsin Naawan")
+  // (its title is typed in Unicode bold letters, so match by its category)
+  const card = page.locator('a[href^="/events/"]').filter({ hasText: "Sightseeing" }).first()
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await expect(card.getByText("Sightseeing", { exact: true })).toBeVisible() // category as a label
+  await expect(card).toContainText(/November|December/)
+  await imagesLoaded(page)
+  await shot(page, "158-a-events-page")
+
+  // Opens its own details, not the Sightseeing activity page
+  await card.click()
+  await expect(page).toHaveURL(/\/events\/[^/]+$/, { timeout: 60_000 })
+  await expect(page).not.toHaveURL(/sightseeing/)
+  const details = page.getByRole("article", { name: "Event details" })
+  await expect(details.getByText("When")).toBeVisible()
+  await expect(details.getByText("Sightseeing", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Back to Events" })).toBeVisible()
+  await imagesLoaded(page)
+  await shot(page, "158-b-event-details")
+  const eventUrl = page.url()
+
+  // The event on the Activities page also opens its details
+  await page.goto(`${BASE}/activities`)
+  const ad = page.locator('a[href^="/events/"]').first()
+  if (await ad.count()) {
+    await ad.click()
+    await expect(page).toHaveURL(eventUrl, { timeout: 60_000 })
+  }
+  // An unknown event shows the not-found page (status stays 200 while a page streams, as elsewhere)
+  await page.goto(`${BASE}/events/does-not-exist`)
+  await expect(page.getByText("Page Not Found")).toBeVisible({ timeout: 60_000 })
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)
@@ -1521,7 +1559,7 @@ test("#133/#139 Back to Itinerary Options in the builder; Activities in the home
   // #139
   await page.goto(`${BASE}/`)
   const quick = page.getByRole("navigation", { name: "Quick navigation" })
-  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Itinerary"])
+  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Events", "Itinerary"])
   await expect(quick.getByRole("link", { name: "Activities" }).locator("svg")).toHaveCount(1)
   await quick.scrollIntoViewIfNeeded()
   await shot(page, "139-a-quick-nav-activities")
@@ -1830,13 +1868,13 @@ test("#102 Events Ads: renamed, direct image upload with preview, replace/remove
   await adminLogin(page)
   await page.goto(`${BASE}/admin/activity-ads`) // old link redirects
   await expect(page).toHaveURL(/\/admin\/events-ads$/, { timeout: 60_000 })
-  await expect(page.getByRole("heading", { name: "Events Ads", level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Events", level: 1 })).toBeVisible() // #158
   await expect(page.locator("aside nav").getByRole("link", { name: "Events", exact: true })).toBeVisible() // #160
   await expect(page.getByText(/Activity Ads|Activity Advertisements/)).toHaveCount(0)
 
-  await page.getByRole("button", { name: /Add Event Ad/ }).first().click()
+  await page.getByRole("button", { name: /^Add Event$/ }).first().click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByText("Add Event Advertisement")).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Add Event" })).toBeVisible()
   await expect(dialog.getByText("Image URL")).toHaveCount(0)
   await dialog.locator("#ad-title").fill("E2E Fiesta (delete me)")
   await dialog.locator("#ad-image").setInputFiles(`${fx}/photo-1.jpg`)
@@ -1890,7 +1928,7 @@ test("#89 Home: stats without icons, visible quick links, spacing below the hero
   const stats = page.getByRole("region", { name: "Naawan in numbers" })
   for (const l of ["Destinations", "Total Visitors", "Itineraries Made", "Avg. Rating"]) await expect(stats.getByText(l, { exact: true })).toBeVisible()
   await expect(stats.locator("svg")).toHaveCount(0)
-  for (const l of ["Tourist Spots", "Dining", "Accommodation", "Activities", "Itinerary"]) await expect(page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: l, exact: true }).locator("svg")).toHaveCount(1)
+  for (const l of ["Tourist Spots", "Dining", "Accommodation", "Activities", "Events", "Itinerary"]) await expect(page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: l, exact: true }).locator("svg")).toHaveCount(1)
   await shot(page, "89-a-home-hero")
   await stats.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await page.waitForTimeout(400)
@@ -2197,14 +2235,14 @@ test("#123/#125 no certification; QR codes live in each establishment's page (no
 test("#117/#118 public navbar: text-only, bold, active highlight, Accommodation; minimal home quick navigation", async ({ page }) => {
   await page.goto(`${BASE}/`)
   const quick = page.getByRole("navigation", { name: "Quick navigation" })
-  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Itinerary"]) // #139
+  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Events", "Itinerary"]) // #139
   // White outline icons straight on the photo — no white boxes behind them
   await expect(quick.locator(".bg-white\\/90, .rounded-2xl")).toHaveCount(0)
   await quick.scrollIntoViewIfNeeded()
   await shot(page, "118-a-home-quick-nav")
 
   const nav = page.getByRole("navigation", { name: "Main navigation" })
-  await expect(nav.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Map", "Itinerary"])
+  await expect(nav.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Activities", "Events", "Map", "Itinerary"])
   await expect(nav.locator("svg")).toHaveCount(0) // no icons on the items
   await expect(page.locator("header").getByRole("link", { name: "Register" }).locator("svg")).toHaveCount(1) // Register keeps its icon
   const pages = [

@@ -153,6 +153,7 @@ export default async function HomePage() {
     { href: "/dining", label: "Dining", icon: Utensils },
     { href: "/accommodations", label: "Accommodation", icon: BedDouble },
     { href: "/activities", label: "Activities", icon: RunnerIcon },
+    { href: "/events", label: "Events", icon: CalendarDays },
     { href: "/itinerary", label: "Itinerary", icon: Compass },
   ]
 

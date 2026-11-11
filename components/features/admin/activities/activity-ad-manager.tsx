@@ -169,7 +169,7 @@ export function ActivityAdManager({ ads, activities }: ActivityAdManagerProps) {
   }
 
   async function handleDelete(ad: Ad) {
-    if (!(await confirm({ title: `Delete "${ad.title}"?`, description: "The event ad and its image are removed.", confirmLabel: "Delete Event Ad", tone: "danger" }))) return
+    if (!(await confirm({ title: `Delete "${ad.title}"?`, description: "The event and its image are removed.", confirmLabel: "Delete Event", tone: "danger" }))) return
     startTransition(async () => {
       await deleteActivityAdvertisementAction(ad.id)
       router.refresh()
@@ -179,10 +179,10 @@ export function ActivityAdManager({ ads, activities }: ActivityAdManagerProps) {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-stone-900">Events Ads</h2>
+        <h2 className="text-lg font-semibold text-stone-900">Events</h2>
         <Button size="sm" className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white" onClick={openCreate} disabled={activities.length === 0}>
           <Plus className="mr-1.5 h-4 w-4" />
-          Add Event Ad
+          Add Event
         </Button>
       </div>
 
@@ -191,7 +191,7 @@ export function ActivityAdManager({ ads, activities }: ActivityAdManagerProps) {
           icon={Megaphone}
           title="No events ads yet"
           description="Create a scheduled event ad with an uploaded poster."
-          actionLabel="Add Event Ad"
+          actionLabel="Add Event"
           onAction={openCreate}
           className="py-10"
         />
@@ -238,7 +238,7 @@ export function ActivityAdManager({ ads, activities }: ActivityAdManagerProps) {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{editAd ? "Edit" : "Add"} Event Advertisement</DialogTitle>
+            <DialogTitle>{editAd ? "Edit" : "Add"} Event</DialogTitle>
           </DialogHeader>
 
           {serverError && <p className="text-sm text-red-600">{serverError}</p>}

@@ -165,6 +165,28 @@ export async function getActiveAdvertisements() {
   })
 }
 
+// ─── Public Events (#158) ─────────────────────────────────────────────────────
+
+const PUBLIC_EVENT_SELECT = {
+  id: true, title: true, description: true, imageUrl: true, startAt: true, endAt: true,
+  // The category is only a label on the event
+  activity: { select: { name: true } },
+} as const
+
+/** Current and upcoming events, soonest first. */
+export async function getPublicEvents() {
+  return prisma.activityAdvertisement.findMany({
+    where: { isActive: true, endAt: { gte: new Date() } },
+    select: PUBLIC_EVENT_SELECT,
+    orderBy: { startAt: "asc" },
+  })
+}
+
+/** One event's own details; past active events stay viewable (shown as ended). */
+export async function getPublicEvent(id: string) {
+  return prisma.activityAdvertisement.findFirst({ where: { id, isActive: true }, select: PUBLIC_EVENT_SELECT })
+}
+
 export async function createActivityAdvertisement(data: {
   activityId: string
   imageUrl: string

@@ -15,6 +15,7 @@ const NAV_LINKS = [
   { href: "/dining", label: "Dining" },
   { href: "/accommodations", label: "Accommodation" },
   { href: "/activities", label: "Activities" },
+  { href: "/events", label: "Events" },
   { href: "/map", label: "Map" },
   { href: "/itinerary", label: "Itinerary" },
 ]
