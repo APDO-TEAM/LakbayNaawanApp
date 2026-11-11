@@ -224,7 +224,8 @@ export function UsersTable({
                         id={user.id}
                         label={user.name ?? user.email}
                         isSelf={user.id === currentUserId}
-                        establishmentNames={establishments.map((e) => e.name)}
+                        role={user.role}
+                        status={user.status}
                       />
                     </TableCell>
                   </TableRow>

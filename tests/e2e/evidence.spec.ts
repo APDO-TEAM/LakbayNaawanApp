@@ -649,6 +649,76 @@ test("#160 admin sidebar: Things to Do and Events stand alone; Itinerary Managem
   await shot(page, "160-c-itinerary-management")
 })
 
+test("#166 Accounts Management: Activate/Deactivate managers with confirmation; deactivated can't sign in, open session continues", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_ACCOUNT_FIXTURE, "needs tests/e2e/support/fixture166.ts create")
+  const email = "e2e.deactivate.manager@lakbaynaawan.test"
+  const password = "E2eDeactPass1"
+  const signIn = async (p: Page) => {
+    await p.goto(`${BASE}/admin/login`)
+    await p.locator("#email").fill(email)
+    await p.locator("#password").fill(password)
+    await p.locator('button[type="submit"]').first().click()
+  }
+  // The manager already has a session open
+  const managerCtx = await browser.newContext()
+  const manager = await managerCtx.newPage()
+  await signIn(manager)
+  await manager.waitForURL(/\/manager/, { timeout: 60_000 })
+
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/users`)
+  await expect(page.getByRole("heading", { level: 1, name: "Accounts Management" })).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator("aside nav").getByRole("link", { name: "Accounts", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0)
+  // Admin accounts have no Activate/Deactivate
+  const adminRow = page.getByRole("table").getByRole("row").filter({ hasText: "admin@lakbaynaawan.ph" })
+  await expect(adminRow.getByRole("button")).toHaveCount(0)
+  await page.getByRole("textbox", { name: "Search" }).fill("e2e.deactivate")
+  const row = page.getByRole("table").getByRole("row").filter({ hasText: email })
+  await expect(row).toContainText("Active", { timeout: 30_000 })
+  await shot(page, "166-a-accounts-management")
+
+  // Cancel changes nothing
+  await row.getByRole("button", { name: /^Deactivate/ }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Deactivate Account" })).toBeVisible()
+  await expect(dialog).toContainText("Are you sure you want to deactivate this Manager account?")
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "166-b-deactivate-confirm")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(row.getByRole("button", { name: /^Deactivate/ })).toBeVisible()
+
+  // Deactivate
+  await row.getByRole("button", { name: /^Deactivate/ }).click()
+  await dialog.getByRole("button", { name: "Deactivate", exact: true }).click()
+  await expect(row.getByRole("button", { name: /^Activate/ })).toBeVisible({ timeout: 30_000 })
+  await expect(row).toContainText("Inactive")
+  await shot(page, "166-c-deactivated")
+
+  // The open session continues; a new sign-in is refused
+  await manager.reload()
+  await expect(manager).toHaveURL(/\/manager/)
+  await expect(manager.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 })
+  const freshCtx = await browser.newContext()
+  const fresh = await freshCtx.newPage()
+  await signIn(fresh)
+  await fresh.waitForTimeout(4000)
+  await expect(fresh).toHaveURL(/\/admin\/login/)
+  await shot(fresh, "166-d-deactivated-cannot-sign-in")
+
+  // Activate → signs in again
+  await row.getByRole("button", { name: /^Activate/ }).click()
+  await expect(dialog.getByRole("heading", { name: "Activate Account" })).toBeVisible()
+  await expect(dialog).toContainText("Are you sure you want to activate this Manager account?")
+  await dialog.getByRole("button", { name: "Activate", exact: true }).click()
+  await expect(row.getByRole("button", { name: /^Deactivate/ })).toBeVisible({ timeout: 30_000 })
+  await expect(row).not.toContainText("Inactive")
+  await signIn(fresh)
+  await fresh.waitForURL(/\/manager/, { timeout: 60_000 })
+  await managerCtx.close()
+  await freshCtx.close()
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)
@@ -1479,7 +1549,7 @@ test("#138 Admin Users: establishment type and all assigned establishments, filt
   await expect(page.getByRole("button", { name: /Add User/i })).toHaveCount(0)
   await expect(page.getByRole("link", { name: /Add User/i })).toHaveCount(0)
   await expect(page.getByRole("tab")).toHaveCount(0) // no All Establishments | Tourist Spots | … navigation
-  await expect(table.locator("svg")).toHaveCount(await table.getByRole("button", { name: "Delete user" }).count()) // no avatars or pins; only the delete action has an icon
+  await expect(table.locator("svg")).toHaveCount(0) // no avatars, pins or icon buttons (Delete became Activate/Deactivate text buttons in #166)
   await shot(page, "138-a-users-page", true)
 
   const row = (email: string) => table.getByRole("row").filter({ hasText: email })

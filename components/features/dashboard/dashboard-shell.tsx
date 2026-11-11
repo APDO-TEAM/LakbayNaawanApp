@@ -99,7 +99,7 @@ const ADMIN_NAV: NavEntry[] = [
     group: "System",
     icon: Settings,
     items: [
-      { href: "/admin/users", label: "Users", icon: UserCog },
+      { href: "/admin/users", label: "Accounts", icon: UserCog },
       { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/audit-logs", label: "Audit Logs", icon: FileText },
       { href: "/admin/settings/categories", label: "Categories", icon: Tag },

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { UsersTable } from "./users-table"
 
 export const metadata: Metadata = {
-  title: "Users",
+  title: "Accounts Management",
   description: "Manage tourist, manager, and admin accounts.",
 }
 
@@ -36,8 +36,8 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
   return (
     <div>
       <PageHeader
-        title="Users"
-        description={`${total} registered user${total !== 1 ? "s" : ""}`}
+        title="Accounts Management"
+        description={`${total} registered account${total !== 1 ? "s" : ""}`}
       />
       <UsersTable
         users={users}

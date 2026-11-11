@@ -102,6 +102,10 @@ export async function getUserDeletionBlockers(id: string) {
   }
 }
 
-export async function deleteUser(id: string) {
-  return prisma.user.delete({ where: { id } })
+/** Manager accounts are deactivated, never deleted: their record and establishments stay (#166). */
+export async function setManagerStatus(id: string, status: "ACTIVE" | "INACTIVE") {
+  const user = await prisma.user.findUnique({ where: { id }, select: { role: true } })
+  if (!user) throw new Error("Account not found.")
+  if (user.role !== "MANAGER") throw new Error("Only Manager accounts can be activated or deactivated.")
+  return prisma.user.update({ where: { id }, data: { status }, select: { id: true, name: true, email: true, status: true } })
 }
