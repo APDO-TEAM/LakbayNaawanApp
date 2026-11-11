@@ -605,6 +605,50 @@ test("#169 Admin Dashboard has no Add Spot button; Tourist Spots still adds spot
   await shot(page, "169-b-tourist-spots-add")
 })
 
+test("#160 admin sidebar: Things to Do and Events stand alone; Itinerary Management group", async ({ page }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  const nav = page.locator("aside nav")
+  await expect(nav.getByRole("link", { name: "Dashboard" })).toBeVisible({ timeout: 60_000 })
+  // Top-level order, top to bottom
+  const entries = [
+    nav.getByRole("link", { name: "Dashboard" }),
+    nav.getByRole("button", { name: /^Establishments/ }),
+    nav.getByRole("link", { name: "Things to Do", exact: true }),
+    nav.getByRole("link", { name: "Events", exact: true }),
+    nav.getByRole("button", { name: /^Itinerary Management/ }),
+    nav.getByRole("button", { name: /^Visitors & Reviews/ }),
+    nav.getByRole("button", { name: /^Reports/ }),
+    nav.getByRole("button", { name: /^System/ }),
+  ]
+  const ys = []
+  for (const e of entries) ys.push((await e.boundingBox())!.y)
+  expect(ys).toEqual([...ys].sort((a, b) => a - b))
+  // The old group and labels are gone; Things to Do and Events are links, not groups
+  await expect(nav.getByRole("button", { name: /Activities & Itinerary/ })).toHaveCount(0)
+  await expect(nav.getByRole("link", { name: "Activities", exact: true })).toHaveCount(0)
+  await expect(nav.getByRole("link", { name: "Events Ads" })).toHaveCount(0)
+  await expect(nav.getByRole("button", { name: /^Things to Do|^Events/ })).toHaveCount(0)
+  // Itinerary Management holds exactly the two pages
+  const group = nav.getByRole("button", { name: /^Itinerary Management/ })
+  await expect(group).toHaveAttribute("aria-expanded", "true")
+  for (const l of ["Transport Fare Routes", "AI Itinerary Themes"]) await expect(nav.getByRole("link", { name: l })).toBeVisible()
+  await shot(page, "160-a-sidebar")
+
+  // Things to Do opens the existing category list directly; Events opens the events page
+  await nav.getByRole("link", { name: "Things to Do", exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/activities$/, { timeout: 60_000 })
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 60_000 })
+  await expect(nav.getByRole("link", { name: "Things to Do", exact: true })).toHaveAttribute("aria-current", "page")
+  await shot(page, "160-b-things-to-do")
+  await nav.getByRole("link", { name: "Events", exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/events-ads$/, { timeout: 60_000 })
+  await expect(nav.getByRole("link", { name: "Events", exact: true })).toHaveAttribute("aria-current", "page")
+  await page.goto(`${BASE}/admin/transport-routes`)
+  await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toHaveAttribute("aria-current", "page", { timeout: 60_000 })
+  await shot(page, "160-c-itinerary-management")
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)
@@ -1717,7 +1761,7 @@ test("#102 Events Ads: renamed, direct image upload with preview, replace/remove
   await page.goto(`${BASE}/admin/activity-ads`) // old link redirects
   await expect(page).toHaveURL(/\/admin\/events-ads$/, { timeout: 60_000 })
   await expect(page.getByRole("heading", { name: "Events Ads", level: 1 })).toBeVisible()
-  await expect(page.locator("aside nav").getByRole("link", { name: "Events Ads" })).toBeVisible()
+  await expect(page.locator("aside nav").getByRole("link", { name: "Events", exact: true })).toBeVisible() // #160
   await expect(page.getByText(/Activity Ads|Activity Advertisements/)).toHaveCount(0)
 
   await page.getByRole("button", { name: /Add Event Ad/ }).first().click()
@@ -2646,12 +2690,12 @@ test("#53 admin sidebar: all groups expanded and collapsible, active highlight; 
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
   const nav = page.locator("aside nav")
-  for (const g of ["Establishments", "Activities & Itinerary", "Visitors & Reviews", "Reports", "System"]) {
+  for (const g of ["Establishments", "Itinerary Management", "Visitors & Reviews", "Reports", "System"]) {
     await expect(nav.getByRole("button", { name: new RegExp(`^${g.replace("&", "\\&")}`) })).toBeVisible()
   }
   // Like the concept: every group is expanded
   await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
-  await expect(nav.getByRole("link", { name: "Activities", exact: true })).toBeVisible()
+  await expect(nav.getByRole("link", { name: "Things to Do", exact: true })).toBeVisible()
   await expect(nav.getByRole("link", { name: "Audit Logs" })).toBeVisible()
   // Dashboard cards: trend chip + sparkline, donut chart, visitor source
   await expect(page.getByRole("region", { name: "Feedback Sentiment" })).toBeVisible()
@@ -2661,10 +2705,10 @@ test("#53 admin sidebar: all groups expanded and collapsible, active highlight; 
   await shot(page, "53-a2-dashboard-full", true)
 
   // Each group collapses on its own; the others stay open
-  await nav.getByRole("button", { name: /^Activities & Itinerary/ }).click()
+  await nav.getByRole("button", { name: /^Itinerary Management/ }).click()
   await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toHaveCount(0)
   await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
-  await nav.getByRole("button", { name: /^Activities & Itinerary/ }).click()
+  await nav.getByRole("button", { name: /^Itinerary Management/ }).click()
   await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toBeVisible()
 
   // Navigating opens the page's group and highlights only that page

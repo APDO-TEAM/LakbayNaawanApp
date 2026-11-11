@@ -69,12 +69,13 @@ const ADMIN_NAV: NavEntry[] = [
       { href: "/admin/accommodations", label: "Accommodations", icon: Hotel },
     ],
   },
+  // Things to Do and Events stand alone; itinerary data has its own group (#160)
+  { href: "/admin/activities", label: "Things to Do", icon: Sparkles },
+  { href: "/admin/events-ads", label: "Events", icon: Megaphone },
   {
-    group: "Activities & Itinerary",
-    icon: Sparkles,
+    group: "Itinerary Management",
+    icon: Route,
     items: [
-      { href: "/admin/activities", label: "Activities", icon: Sparkles },
-      { href: "/admin/events-ads", label: "Events Ads", icon: Megaphone },
       { href: "/admin/transport-routes", label: "Transport Fare Routes", icon: Route },
       { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },
     ],
