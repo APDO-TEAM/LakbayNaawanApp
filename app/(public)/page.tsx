@@ -28,7 +28,7 @@ import { getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getAdminDashboardMetrics } from "@/lib/services/reports.service"
 import { getDiningEstablishments } from "@/lib/services/dining.service"
 import { getPublishedAccommodations } from "@/lib/services/accommodations.service"
-import { getPublicActivitiesWithSpots } from "@/lib/services/activity-offerings.service"
+import { getPublicEvents } from "@/lib/services/activities.service"
 import type { TouristSpotCard } from "@/types"
 
 type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
@@ -67,12 +67,12 @@ function formatStat(n: number): string {
 
 export default async function HomePage() {
   // Fetch real data in parallel — gracefully degrade on error
-  const [spotsResult, metricsResult, diningResult, stayResult, activitiesResult] = await Promise.allSettled([
+  const [spotsResult, metricsResult, diningResult, stayResult, eventsResult] = await Promise.allSettled([
     getPublishedSpots({ pageSize: 12, page: 1, sort: "featured" }),
     getAdminDashboardMetrics(),
     getDiningEstablishments({ availability: "AVAILABLE", pageSize: 3 }),
     getPublishedAccommodations({ pageSize: 3 }),
-    getPublicActivitiesWithSpots(),
+    getPublicEvents(),
   ])
   const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null)
 
@@ -134,7 +134,8 @@ export default async function HomePage() {
   const EXPLORE: { href: string; label: string; text: string; icon: LucideIcon | typeof RunnerIcon; tone: string; image: string | null }[] = [
     { href: "/dining", label: "Dining", text: "Local flavors & great food", icon: Utensils, tone: "text-orange-500", image: firstCover(ok(diningResult)?.establishments) },
     { href: "/accommodations", label: "Accommodation", text: "Relaxing stays for every traveler", icon: BedDouble, tone: "text-violet-500", image: firstCover(ok(stayResult)?.accommodations) },
-    { href: "/activities", label: "Activities", text: "Fun activities & experiences", icon: RunnerIcon, tone: "text-sky-600", image: ok(activitiesResult)?.find((a) => a.cardImage)?.cardImage ?? null },
+    // Things to Do live on each tourist spot; Events replace the old Activities card (#161)
+    { href: "/events", label: "Events", text: "Festivals & celebrations", icon: CalendarDays, tone: "text-sky-600", image: ok(eventsResult)?.[0]?.imageUrl ?? null },
     { href: "/map", label: "Map", text: "Explore with interactive map", icon: MapIcon, tone: "text-amber-500", image: rawSpots.find((sp) => sp.coverImage && sp !== rawSpots[0])?.coverImage ?? null },
     { href: "/itinerary", label: "Itinerary", text: "Plan your perfect trip", icon: CalendarDays, tone: "text-rose-500", image: "/naawan-cover.jpg" },
   ]
@@ -152,7 +153,6 @@ export default async function HomePage() {
     { href: "/destinations", label: "Tourist Spots", icon: MapPin },
     { href: "/dining", label: "Dining", icon: Utensils },
     { href: "/accommodations", label: "Accommodation", icon: BedDouble },
-    { href: "/activities", label: "Activities", icon: RunnerIcon },
     { href: "/events", label: "Events", icon: CalendarDays },
     { href: "/itinerary", label: "Itinerary", icon: Compass },
   ]

@@ -76,7 +76,7 @@ export function ActivityListingForm({ mode, activityId, defaultValues }: Activit
         setErrorMsg(result.error)
         return
       }
-      setSuccessMsg(mode === "create" ? "Activity created!" : "Changes saved.")
+      setSuccessMsg(mode === "create" ? "Category created!" : "Changes saved.")
       if (mode === "create") setTimeout(() => router.push("/admin/activities"), 1200)
     })
   }
@@ -102,7 +102,7 @@ export function ActivityListingForm({ mode, activityId, defaultValues }: Activit
         <Separator />
 
         <div className="space-y-1.5">
-          <Label htmlFor="name">Activity Name <span className="text-red-500">*</span></Label>
+          <Label htmlFor="name">Category Name <span className="text-red-500">*</span></Label>
           <Input id="name" placeholder="e.g. Swimming" {...register("name")} />
           {errors.name && <p className="text-xs text-red-600">{errors.name.message as string}</p>}
         </div>
@@ -169,7 +169,7 @@ export function ActivityListingForm({ mode, activityId, defaultValues }: Activit
           Cancel
         </Button>
         <Button type="submit" disabled={isPending || uploading} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white min-w-[140px]">
-          {isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving…</> : mode === "create" ? "Create Activity" : "Save Changes"}
+          {isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving…</> : mode === "create" ? "Create Category" : "Save Changes"}
         </Button>
       </div>
     </form>

@@ -507,11 +507,11 @@ export function TouristSpotForm({
               })}
             </div>
 
-            <h2 className="font-semibold text-stone-900 pt-2">Activities</h2>
+            <h2 className="font-semibold text-stone-900 pt-2">Things to Do</h2>
             <Separator />
             <p className="text-sm text-stone-500">
-              Activities are added by the destination&apos;s manager under <strong>Activities Offered</strong>, using the
-              official list in Admin → Activities. You can review where each activity is offered on its edit page.
+              Things to Do are added by the destination&apos;s manager under <strong>Things to Do Offered</strong>, using the
+              official categories in Admin → Things to Do. You can review where each one is offered on its edit page.
             </p>
 
             <h2 className="font-semibold text-stone-900 pt-2">Dining Options</h2>

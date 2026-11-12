@@ -592,7 +592,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Activities</Label>
+              <Label>Things to Do</Label>
               <ChipMultiSelect
                 options={activities}
                 selectedIds={selectedActivityIds}

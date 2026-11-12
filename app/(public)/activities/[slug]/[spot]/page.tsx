@@ -56,7 +56,7 @@ export default async function ActivityAtSpotPage({ params }: PageProps) {
       <DetailCover
         photos={photos}
         name={`${o.activity.name} at ${o.spot.name}`}
-        back={{ href: `/activities/${o.activity.slug}`, label: o.activity.name }}
+        back={{ href: `/destinations/${o.spot.slug}#things-to-do`, label: o.spot.name }}
         fallback="linear-gradient(135deg,#7c3aedcc,#0ea5e999)"
         cta={
           <Link href={`/destinations/${o.spot.slug}`} className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-7 py-3.5 text-base font-semibold text-white shadow-xl shadow-black/30 ring-1 ring-white/20 transition-colors hover:bg-emerald-700">

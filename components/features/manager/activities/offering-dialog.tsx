@@ -129,7 +129,7 @@ export function OfferingDialog({ open, onClose, spotId, spotName, available, edi
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit Activity Offered" : "Add Activity Offered"}</DialogTitle>
+          <DialogTitle>{editing ? "Edit Thing to Do" : "Add Thing to Do"}</DialogTitle>
           <DialogDescription>
             {chosen ? `Update how ${chosen.name} is experienced at ${spotName}.` : `Choose an official activity that ${spotName} offers.`}
           </DialogDescription>
@@ -143,17 +143,17 @@ export function OfferingDialog({ open, onClose, spotId, spotName, available, edi
               <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-sky-600"><ActivityIcon icon={editing.activity.icon} className="h-5 w-5" /></span>
                 <div>
-                  <p className="font-semibold text-stone-900">Activity: {editing.activity.name}</p>
-                  <p className="text-xs text-stone-500">This activity type is created by the Tourism Admin. You cannot change the activity type.</p>
+                  <p className="font-semibold text-stone-900">Thing to Do Category: {editing.activity.name}</p>
+                  <p className="text-xs text-stone-500">Categories are created by the Tourism Admin. You cannot change the category.</p>
                 </div>
               </div>
             ) : (
               <div className="space-y-1.5">
-                <p className="text-sm font-semibold text-stone-900">Activity <span className="text-red-500">*</span></p>
+                <p className="text-sm font-semibold text-stone-900">Thing to Do Category <span className="text-red-500">*</span></p>
                 {available.length === 0 ? (
-                  <p className="text-sm text-stone-500">Your spot already offers every official activity.</p>
+                  <p className="text-sm text-stone-500">Your spot already offers every official category.</p>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Official activity">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Thing to Do Category">
                     {available.map((a) => (
                       <button key={a.id} type="button" role="radio" aria-checked={activityId === a.id} onClick={() => setActivityId(a.id)}
                         className={cn("flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-sm transition-colors",
@@ -163,7 +163,7 @@ export function OfferingDialog({ open, onClose, spotId, spotName, available, edi
                     ))}
                   </div>
                 )}
-                <p className="text-xs text-stone-400">Only the Tourism Office can add new activity types.</p>
+                <p className="text-xs text-stone-400">Only the Tourism Office can add new categories.</p>
               </div>
             )}
 
@@ -218,7 +218,7 @@ export function OfferingDialog({ open, onClose, spotId, spotName, available, edi
         <div className="flex justify-between gap-2 pt-2">
           <Button variant="outline" className="rounded-xl" onClick={onClose} disabled={isPending}>Cancel</Button>
           <Button className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white" onClick={save} disabled={isPending || uploading || (!editing && !activityId)}>
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="mr-1.5 h-4 w-4" />{editing ? "Save Changes" : "Add Activity"}</>}
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="mr-1.5 h-4 w-4" />{editing ? "Save Changes" : "Add Thing to Do"}</>}
           </Button>
         </div>
       </DialogContent>

@@ -10,7 +10,7 @@ import { getOfferingsForSpot } from "@/lib/services/activity-offerings.service"
 import { OfferingsManager } from "@/components/features/manager/activities/offerings-manager"
 import { cn } from "@/lib/utils"
 
-export const metadata: Metadata = { title: "Activities Offered" }
+export const metadata: Metadata = { title: "Things to Do Offered" }
 
 export default async function ManagerActivitiesPage({ searchParams }: { searchParams: Promise<{ spotId?: string }> }) {
   await requireManager()
@@ -21,8 +21,8 @@ export default async function ManagerActivitiesPage({ searchParams }: { searchPa
   if (!spot) {
     return (
       <div>
-        <PageHeader title="Activities Offered" />
-        <EmptyState icon={Store} title="No tourist spot assigned" description="Activities are offered by tourist spots. Contact the Tourism Office if your spot is missing." className="mt-8" />
+        <PageHeader title="Things to Do Offered" />
+        <EmptyState icon={Store} title="No tourist spot assigned" description="Things to Do are offered by tourist spots. Contact the Tourism Office if your spot is missing." className="mt-8" />
       </div>
     )
   }
@@ -34,7 +34,7 @@ export default async function ManagerActivitiesPage({ searchParams }: { searchPa
 
   return (
     <div>
-      <PageHeader title="Activities Offered" description={`What visitors can do at ${spot.name}. Pick from the Tourism Office's official activities.`} />
+      <PageHeader title="Things to Do Offered" description={`What visitors can do at ${spot.name}. Pick from the Tourism Office's official categories.`} />
       {spots.length > 1 && (
         <div className="mb-4 flex flex-wrap gap-2">
           {spots.map((s) => (

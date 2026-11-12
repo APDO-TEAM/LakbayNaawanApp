@@ -33,7 +33,7 @@ export function OfferingsManager({ spotId, spotName, offerings, official }: {
     <div className="space-y-4">
       <div className="flex justify-end">
         <Button className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setDialog({ mode: "add" })}>
-          <Plus className="mr-1.5 h-4 w-4" />Add Activity Offered
+          <Plus className="mr-1.5 h-4 w-4" />Add Thing to Do
         </Button>
       </div>
 

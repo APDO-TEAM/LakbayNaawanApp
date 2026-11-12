@@ -20,7 +20,7 @@ import { ActivityTableActions } from "@/components/features/admin/activities/act
 type ActivityItem = Awaited<ReturnType<typeof getActivityListings>>["activities"][number]
 
 export const metadata: Metadata = {
-  title: "Activities",
+  title: "Things to Do",
   description: "Manage browsable activities in Naawan.",
 }
 
@@ -40,11 +40,11 @@ export default async function AdminActivitiesPage({ searchParams }: ActivitiesPa
 
   return (
     <div>
-      <PageHeader title="Activities" description={`${total} activit${total !== 1 ? "ies" : "y"} total`}>
+      <PageHeader title="Things to Do" description={`${total} categor${total !== 1 ? "ies" : "y"} total`}>
         <Button asChild className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
           <Link href="/admin/activities/new">
             <Plus className="mr-2 h-4 w-4" />
-            Add Activity
+            Add Category
           </Link>
         </Button>
       </PageHeader>

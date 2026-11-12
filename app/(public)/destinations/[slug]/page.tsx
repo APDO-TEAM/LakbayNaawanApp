@@ -163,7 +163,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
   const mapsUrl = mapsUrlFor(spot)
   const tabs = [
     { href: "#overview", label: "Overview" },
-    ...(offerings.length ? [{ href: "#activities", label: "Activities Offered" }] : []),
+    ...(offerings.length ? [{ href: "#things-to-do", label: "Things to Do" }] : []),
     ...(spotAccommodations.length ? [{ href: "#accommodation", label: "Accommodations" }] : []),
     ...(spot.amenities.length ? [{ href: "#amenities", label: "Amenities" }] : []),
     { href: "#location", label: "Location & Contact" },
@@ -233,7 +233,8 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               )}
             </section>
 
-            {/* Activities Offered — each opens an Activity Details panel */}
+            {/* Things to Do — each opens its details (#161); #activities kept for old links */}
+            <div id="things-to-do" className="scroll-mt-32" />
             <div id="activities" className="scroll-mt-32" />
             <ActivitiesOffered
               spotName={spot.name}

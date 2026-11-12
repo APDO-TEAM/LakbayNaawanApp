@@ -128,7 +128,7 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
         ...(hasAccommodation ? [{ href: "/manager/accommodations", label: "Accommodations", icon: Hotel, exact: true }] : []),
       ],
     },
-    ...(hasSpot ? [{ href: "/manager/activities", label: "Activities Offered", icon: Sparkles }] : []),
+    ...(hasSpot ? [{ href: "/manager/activities", label: "Things to Do Offered", icon: Sparkles }] : []),
     // Visitor Check-In covers tourist spots and accommodations, never dining (Revision Report v3 §10.1)
     ...(hasSpot || hasAccommodation ? [{ href: "/manager/visitors", label: "Visitors", icon: Users }] : []),
     ...(hasSpot

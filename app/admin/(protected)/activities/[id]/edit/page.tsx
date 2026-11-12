@@ -14,7 +14,7 @@ interface EditActivityPageProps {
 export async function generateMetadata({ params }: EditActivityPageProps): Promise<Metadata> {
   const { id } = await params
   const activity = await getActivityById(id)
-  return { title: activity ? `Edit: ${activity.name}` : "Edit Activity" }
+  return { title: activity ? `Edit: ${activity.name}` : "Edit Category" }
 }
 
 export default async function EditActivityPage({ params }: EditActivityPageProps) {
@@ -32,7 +32,7 @@ export default async function EditActivityPage({ params }: EditActivityPageProps
 
   return (
     <div className="space-y-8">
-      <PageHeader title={`Edit: ${activity.name}`} description="Update the details for this activity." />
+      <PageHeader title={`Edit: ${activity.name}`} description="Update this Things to Do category." />
 
       <ActivityImageManager activityId={id} images={activity.images} coverImage={activity.coverImage} />
 
