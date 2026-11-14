@@ -711,6 +711,45 @@ test("#161 Things to Do: renamed everywhere; no public Activities directory, old
   await shot(page, "161-b-admin-things-to-do")
 })
 
+test("#174 Admin login: blurred sunset, branding left, thin divider, sign-in card right; stacks on mobile", async ({ page }) => {
+  await page.goto(`${BASE}/admin/login`)
+  const brand = page.getByRole("img", { name: "Naawan is Home" })
+  const card = page.locator("form").locator("xpath=ancestor::div[contains(@class,'rounded-2xl')][1]")
+  await expect(brand).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("heading", { name: "Admin Portal" })).toBeVisible()
+  // The same fields and button as before
+  for (const sel of ["#email", "#password", 'button[type="submit"]']) await expect(page.locator(sel).first()).toBeVisible()
+  // Desktop: branding on the left, card on the right, level with each other, divider between
+  const [b, c] = await Promise.all([brand.boundingBox(), card.boundingBox()])
+  expect(b!.x + b!.width).toBeLessThan(c!.x)
+  expect(Math.abs(b!.y + b!.height / 2 - (c!.y + c!.height / 2))).toBeLessThan(60)
+  const divider = page.locator("div[aria-hidden].w-px")
+  await expect(divider).toBeVisible()
+  const d = await divider.boundingBox()
+  expect(d!.width).toBeLessThanOrEqual(2)
+  expect(d!.x).toBeGreaterThan(b!.x + b!.width)
+  expect(d!.x).toBeLessThan(c!.x)
+  // The background is the blurred sunset
+  expect(await page.locator('img[src*="itinerary-sunset"]').evaluate((el) => getComputedStyle(el).filter)).toMatch(/blur\(/)
+  await page.waitForLoadState("networkidle")
+  await shot(page, "174-a-admin-login-desktop")
+
+  // Tablet and phone: stacked, nothing cut off, the form still usable
+  for (const [w, h, name] of [[820, 1180, "tablet"], [390, 844, "mobile"]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    const [b2, c2] = await Promise.all([brand.boundingBox(), card.boundingBox()])
+    expect(b2!.y + b2!.height).toBeLessThanOrEqual(c2!.y + 1) // branding above the card
+    expect(c2!.x).toBeGreaterThanOrEqual(0)
+    expect(c2!.x + c2!.width).toBeLessThanOrEqual(w)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await expect(divider).toBeHidden()
+    await shot(page, `174-b-admin-login-${name}`)
+  }
+  // Signing in still works
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await adminLogin(page)
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)

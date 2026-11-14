@@ -11,7 +11,7 @@ git -C $REPO worktree add -q -B evidence-tmp-$N $W origin/evidence
 mkdir -p $W/issue-$N
 cp "$@" $W/issue-$N/
 git -C $W add -A
-git -C $W commit -qm "evidence: #$N" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C $W commit -qm "evidence: #$N" -m "Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
 git -C $W push -q origin HEAD:evidence
 git -C $REPO worktree remove --force $W
 git -C $REPO branch -D evidence-tmp-$N -q
