@@ -1,3 +1,4 @@
+import { PeakVisitorAnalytics, type PeakParams } from "@/components/features/analytics/peak-visitor-analytics"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Store } from "lucide-react"
@@ -34,7 +35,7 @@ function establishmentHref(e: ManagedEstablishmentSummary) {
  * (Revision Report v4 §9: it never redirects to My Establishments). Visitor analytics
  * cover tourist spots and accommodations; reviews cover all three types.
  */
-export default async function ManagerDashboardPage() {
+export default async function ManagerDashboardPage({ searchParams }: { searchParams: Promise<PeakParams> }) {
   const session = await requireManager()
   const role = session.user.role as UserRole
   const description = "Here's an overview of your establishment's performance."
@@ -55,6 +56,9 @@ export default async function ManagerDashboardPage() {
   }
 
   const d = await getManagerDashboard(session.user.id)
+  // Peak Visitor Analytics covers only this manager's own tourist spots (#167)
+  const mySpots = establishments.filter((e) => e.type === "SPOT").map((e) => ({ id: e.id, name: e.name }))
+  const peakParams = await searchParams
   const hasVisitors = establishments.some((e) => e.type !== "DINING")
   const visitorSeries = d.trend.map((t) => t.visitors)
 
@@ -122,6 +126,7 @@ export default async function ManagerDashboardPage() {
             topResidences={d.demographics.topResidences}
           />
           )}
+          {mySpots.length > 0 && <PeakVisitorAnalytics params={peakParams} spots={mySpots} all={false} />}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Panel title="Peak Visiting Hours" subtitle="Visitor groups by hour of day"><PeakHourChart data={d.peakHours} /></Panel>
             <Panel title="Visits by Day of Week" subtitle="Weekend vs weekday"><PeakDayChart data={d.peakDays} /></Panel>

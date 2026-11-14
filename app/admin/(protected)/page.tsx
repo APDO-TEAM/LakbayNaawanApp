@@ -1,3 +1,5 @@
+import { PeakVisitorAnalytics, type PeakParams } from "@/components/features/analytics/peak-visitor-analytics"
+import { prisma } from "@/lib/db/prisma"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Download } from "lucide-react"
@@ -33,8 +35,11 @@ export const metadata: Metadata = {
   title: "Admin Dashboard",
 }
 
-export default async function AdminDashboardPage() {
+export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<PeakParams> }) {
   const session = await requireAdmin()
+  const peakParams = await searchParams
+  // Published tourist spots for the Peak Visitor Analytics filter (#167)
+  const peakSpots = await prisma.touristSpot.findMany({ where: { status: "PUBLISHED" }, select: { id: true, name: true }, orderBy: { name: "asc" } })
   const [metrics, trend, destinations, feedbackSummary, demographics, itinerarySummary,
     { logs: recentLogs }, { feedback: recentFeedback }, peakHours, peakDays, monthly] = await Promise.all([
     getAdminDashboardMetrics(),
@@ -100,6 +105,9 @@ export default async function AdminDashboardPage() {
           topResidences={demographics.topResidences}
         />
       </Panel>
+
+      {/* When tourist spots receive the most visitors (#167) */}
+      <PeakVisitorAnalytics params={peakParams} spots={peakSpots} all />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Panel title="Peak Visiting Hours" subtitle="Visitor groups by hour of day (6AM–9PM)"><PeakHourChart data={peakHours} /></Panel>

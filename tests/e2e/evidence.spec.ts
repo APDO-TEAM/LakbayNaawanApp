@@ -750,6 +750,72 @@ test("#174 Admin login: blurred sunset, branding left, thin divider, sign-in car
   await adminLogin(page)
 })
 
+test("#167 Peak Visitor Analytics: busiest weekday/date/month, daily and monthly charts, period and spot filters; managers see only theirs", async ({ page, browser }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin?peak=custom&peakFrom=2026-08-01&peakTo=2026-08-31`)
+  const peak = page.getByRole("region", { name: "Peak Visitor Analytics" })
+  await expect(peak.getByRole("heading", { name: "Peak Visitor Analytics" })).toBeVisible({ timeout: 60_000 })
+  // Filters above the cards, cards above the charts
+  await expect(peak.getByRole("group", { name: "Period" }).getByRole("button")).toHaveText(["This Week", "This Month", "This Year", "Custom Date Range"])
+  await expect(peak.getByRole("button", { name: "Custom Date Range" })).toHaveAttribute("aria-pressed", "true")
+  for (const c of ["Busiest Weekday", "Busiest Date", "Busiest Month"]) await expect(peak.getByRole("group", { name: c })).toContainText(/\d+ visitors?/)
+  await expect(peak.getByRole("group", { name: "Busiest Month" })).toContainText("August 2026") // the only month in the range
+  await expect(peak.getByRole("group", { name: "Busiest Date" })).toContainText(/August \d+, 2026/)
+  for (const ch of ["Daily Visitor Trends", "Monthly Visitor Trends"]) await expect(peak.getByRole("img", { name: ch })).toBeVisible()
+  const [f, card, chart] = await Promise.all([
+    peak.getByRole("group", { name: "Period" }).boundingBox(),
+    peak.getByRole("group", { name: "Busiest Weekday" }).boundingBox(),
+    peak.getByRole("img", { name: "Daily Visitor Trends" }).boundingBox(),
+  ])
+  expect(f!.y).toBeLessThan(card!.y)
+  expect(card!.y).toBeLessThan(chart!.y)
+  await peak.scrollIntoViewIfNeeded()
+  await shot(page, "167-a-admin-august")
+
+  // A specific tourist spot
+  const spotSelect = peak.getByRole("combobox", { name: "Tourist Spot" })
+  await expect(spotSelect.locator("option").first()).toHaveText("All Tourist Spots")
+  await spotSelect.selectOption({ label: "BEAT Naawan Resort" })
+  await expect(page).toHaveURL(/peakSpot=/, { timeout: 60_000 })
+  await expect(peak).toContainText("BEAT Naawan Resort", { timeout: 60_000 })
+  const beatId = new URL(page.url()).searchParams.get("peakSpot")!
+  await shot(page, "167-b-admin-one-spot")
+
+  // This Year; and a period with no check-ins
+  await peak.getByRole("button", { name: "This Year" }).click()
+  await expect(page).toHaveURL(/peak=year/, { timeout: 60_000 })
+  await expect(peak.getByRole("button", { name: "This Year" })).toHaveAttribute("aria-pressed", "true")
+  await page.goto(`${BASE}/admin?peak=custom&peakFrom=2020-01-01&peakTo=2020-01-31`)
+  await expect(peak.getByRole("status")).toContainText("No Visitor Data Available", { timeout: 60_000 })
+
+  // Mobile: cards stack, nothing cut off
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/admin?peak=year`)
+  await peak.scrollIntoViewIfNeeded()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await shot(page, "167-c-admin-mobile")
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Manager: only their own tourist spot, even when another spot's id is in the URL
+  test.skip(!process.env.E2E_SPOT_MANAGER_EMAIL, "manager part needs the throwaway spot manager (fixture20)")
+  const ctx = await browser.newContext()
+  const mgr = await ctx.newPage()
+  await mgr.goto(`${BASE}/admin/login`)
+  await mgr.locator("#email").fill(process.env.E2E_SPOT_MANAGER_EMAIL!)
+  await mgr.locator("#password").fill(process.env.E2E_SPOT_MANAGER_PASSWORD!)
+  await mgr.locator('button[type="submit"]').first().click()
+  await mgr.waitForURL(/\/manager/, { timeout: 60_000 })
+  await mgr.goto(`${BASE}/manager?peak=year&peakSpot=${beatId}`)
+  const mine = mgr.getByRole("region", { name: "Peak Visitor Analytics" })
+  await expect(mine).toContainText("Test Cove (E2E delete me)", { timeout: 60_000 })
+  await expect(mine).not.toContainText("BEAT Naawan Resort")
+  await expect(mine.getByRole("combobox", { name: "Tourist Spot" })).toHaveCount(0) // one spot, nothing to pick
+  await expect(mine.getByRole("status")).toContainText("No Visitor Data Available") // the test spot has no check-ins
+  await mine.scrollIntoViewIfNeeded()
+  await shot(mgr, "167-d-manager-own-spot")
+  await ctx.close()
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)
