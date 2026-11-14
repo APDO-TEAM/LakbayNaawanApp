@@ -1,5 +1,6 @@
 import { PeakVisitorAnalytics, type PeakParams } from "@/components/features/analytics/peak-visitor-analytics"
 import { prisma } from "@/lib/db/prisma"
+import { getTourismFeedback } from "@/lib/services/tourism-feedback.service"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Download } from "lucide-react"
@@ -16,7 +17,6 @@ import {
   getMonthlyActivity,
 } from "@/lib/services/reports.service"
 import { getVisitorLogs, establishmentName } from "@/lib/services/visitor-logs.service"
-import { getFeedback } from "@/lib/services/feedback.service"
 import { MetricCard, trendFrom } from "@/components/features/analytics/metric-card"
 import { VisitorTrendChart } from "@/components/features/analytics/visitor-trend-chart"
 import { DestinationBarChart } from "@/components/features/analytics/destination-bar-chart"
@@ -25,11 +25,10 @@ import { DemographicSummaryCard } from "@/components/features/analytics/demograp
 import { QRSourceCard } from "@/components/features/analytics/qr-source-card"
 import { PeakHourChart } from "@/components/features/analytics/peak-hour-chart"
 import { PeakDayChart } from "@/components/features/analytics/peak-day-chart"
-import { DashboardGreeting, Panel, SentimentTag, SourceTag, ActivityRow } from "@/components/features/dashboard/dashboard-blocks"
+import { DashboardGreeting, Panel, SourceTag, ActivityRow } from "@/components/features/dashboard/dashboard-blocks"
 import { formatNumber, formatDate } from "@/lib/utils/format"
 
 type VisitorLog = Awaited<ReturnType<typeof getVisitorLogs>>["logs"][number]
-type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
 export const metadata: Metadata = {
   title: "Admin Dashboard",
@@ -49,7 +48,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     getDemographicSummary(),
     getItinerarySummary(),
     getVisitorLogs({ page: 1, pageSize: 5 }),
-    getFeedback({ page: 1, pageSize: 5 }),
+    getTourismFeedback({ page: 1, pageSize: 5 }).then((r) => ({ feedback: r.items })),
     getPeakHourData(),
     getPeakDayData(),
     getMonthlyActivity(6),
@@ -127,14 +126,17 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
             </ul>
           )}
         </Panel>
-        <Panel title="Recent Feedback" action={<Link href="/admin/feedback" className="text-xs font-semibold text-emerald-700 hover:underline">View all</Link>}>
+        {/* Naawan Tourism Feedback only; establishment reviews are their managers' (#165) */}
+        <Panel title="Naawan Tourism Feedback" action={<Link href="/admin/tourism-feedback" className="text-xs font-semibold text-emerald-700 hover:underline">View all</Link>}>
           {recentFeedback.length === 0 ? <p className="py-6 text-center text-sm text-stone-400">No feedback yet</p> : (
             <ul className="divide-y divide-stone-100">
-              {recentFeedback.map((fb: FeedbackItem) => (
-                <ActivityRow key={fb.id} initial={fb.visitorName ?? "A"}
-                  title={`${fb.visitorName ?? "Anonymous"} · ${fb.rating}★`}
-                  meta={fb.spot.name}
-                  right={<><SentimentTag sentiment={fb.sentiment} /><span className="text-[10px] text-stone-400">{formatDate(fb.createdAt)}</span></>} />
+              {recentFeedback.map((fb) => (
+                <li key={fb.id} className="py-2.5">
+                  <Link href={`/admin/tourism-feedback?highlight=${fb.id}#tf-${fb.id}`} className="block hover:text-emerald-800">
+                    <p className={`line-clamp-2 text-sm ${fb.isRead ? "text-stone-600" : "font-semibold text-stone-900"}`}>{fb.message}</p>
+                    <p className="mt-0.5 text-[10px] text-stone-400">{formatDate(fb.createdAt)}</p>
+                  </Link>
+                </li>
               ))}
             </ul>
           )}

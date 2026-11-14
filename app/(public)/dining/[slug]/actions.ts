@@ -7,7 +7,7 @@ import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/db/prisma"
 import { createDiningFeedback } from "@/lib/services/dining-feedback.service"
-import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
+import { notifyManagers } from "@/lib/services/notifications.service"
 import { diningFeedbackSchema } from "@/lib/validations/dining-feedback.schema"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 import { logger } from "@/lib/logger"
@@ -56,11 +56,11 @@ async function _submitDiningFeedbackAction(
   const feedback = await createDiningFeedback({ diningId, ...parsed.data , submissionKey: submissionKey(key) })
 
   const isNegative = parsed.data.rating <= 2
-  await notifyAdminsAndManager(dining.managerId, {
+  await notifyManagers(dining.managerId, {
     title: isNegative ? "Negative Dining Review Received" : "New Dining Review Received",
     message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${dining.name}. Pending approval.`,
     type: isNegative ? "WARNING" : "INFO",
-    link: `/admin/dining-feedback${highlightQuery(feedback.id)}`,
+    link: `/manager/dining/feedback${highlightQuery(feedback.id, { diningId })}`, // the manager handles it (#165)
   }, { once: true }) // submitted twice after a dropped connection → still one notification (#155)
 
   revalidatePath(`/dining`)

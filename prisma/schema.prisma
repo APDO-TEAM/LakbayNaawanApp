@@ -975,3 +975,16 @@ model TravelGuideStep {
   bookingUrl        String?
   createdAt         DateTime    @default(now())
 }
+
+// Feedback about Naawan Tourism from the public homepage (#165). Seen only by admins; separate
+// from establishment reviews, which their managers handle.
+model TourismFeedback {
+  id            String   @id @default(cuid())
+  message       String
+  isRead        Boolean  @default(false)
+  // One per form submission, so a retry never saves it twice (#155)
+  submissionKey String?  @unique
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}

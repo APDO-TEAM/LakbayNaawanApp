@@ -21,5 +21,9 @@ export function linkForPanel(link: string, panel: "admin" | "manager"): string {
 /** Window event fired after notifications are marked read, so the header bell re-counts. */
 export const NOTIFICATIONS_CHANGED = "notifications-changed"
 
-/** "?highlight=<id>#fb-<id>": the feedback page marks and scrolls to that review (Revision Report v3 §11). */
-export const highlightQuery = (id: string) => `?highlight=${encodeURIComponent(id)}#fb-${id}`
+/**
+ * "?highlight=<id>#fb-<id>": the feedback page marks and scrolls to that review (Revision Report v3 §11).
+ * `scope` names the establishment (e.g. { accommodationId }), so a manager of several opens the right one's reviews.
+ */
+export const highlightQuery = (id: string, scope: Record<string, string> = {}) =>
+  `?${new URLSearchParams({ highlight: id, ...scope })}#fb-${id}`

@@ -1,3 +1,4 @@
+import { ShareFeedback } from "@/components/features/home/share-feedback"
 import Link from "next/link"
 import Image from "next/image"
 import { Dancing_Script } from "next/font/google"
@@ -376,6 +377,9 @@ export default async function HomePage() {
             </p>
           </div>
         </section>
+
+        {/* Directly above the footer (#165) */}
+        <ShareFeedback />
       </div>
     </>
   )

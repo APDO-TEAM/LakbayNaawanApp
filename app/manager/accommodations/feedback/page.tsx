@@ -1,3 +1,4 @@
+import { ManagerReviewApproval } from "@/components/features/manager/reviews/review-approval"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Star, Hotel, MessageSquare } from "lucide-react"
@@ -158,7 +159,10 @@ export default async function ManagerAccommodationFeedbackPage({ searchParams }:
 
                   <ManagerAccommodationReplyForm feedbackId={fb.id} currentReply={fb.managerReply ?? null} />
                 </div>
-                {!fb.isReviewed && <ManagerAccommodationFeedbackReviewButton feedbackId={fb.id} />}
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                  <ManagerReviewApproval kind="ACCOMMODATION" id={fb.id} isApproved={fb.isApproved} />
+                  {!fb.isReviewed && <ManagerAccommodationFeedbackReviewButton feedbackId={fb.id} />}
+                </div>
               </div>
             </div>
           ))}

@@ -4,10 +4,9 @@ import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { submissionKey } from "@/lib/db/save-once"
 import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
-import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/db/prisma"
 import { createFeedback } from "@/lib/services/feedback.service"
-import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
+import { notifyManagers } from "@/lib/services/notifications.service"
 import { feedbackSchema, MAX_REVIEW_PHOTO_MB } from "@/lib/validations/feedback.schema"
 import { uploadImage } from "@/lib/services/storage.service"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
@@ -77,14 +76,13 @@ async function _submitFeedbackAction(
   })
 
   const isNegative = parsed.data.rating <= 2
-  await notifyAdminsAndManager(spot.managerId, {
+  await notifyManagers(spot.managerId, {
     title: isNegative ? "Negative Feedback Received" : "New Feedback Received",
     message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${spot.name}. Pending approval.`,
     type: isNegative ? "WARNING" : "INFO",
-    link: `/admin/feedback${highlightQuery(feedback.id)}`,
+    link: `/manager/feedback${highlightQuery(feedback.id, { spotId: spot.id })}`, // the manager handles it (#165)
   }, { once: true }) // submitted twice after a dropped connection → still one notification (#155)
 
-  revalidatePath(`/admin/feedback`)
   return { success: true, data: { id: feedback.id } }
 }
 

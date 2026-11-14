@@ -7,7 +7,7 @@ import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/db/prisma"
 import { createAccommodationFeedback } from "@/lib/services/accommodation-feedback.service"
-import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
+import { notifyManagers } from "@/lib/services/notifications.service"
 import { accommodationFeedbackSchema } from "@/lib/validations/accommodation-feedback.schema"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 import { logger } from "@/lib/logger"
@@ -57,11 +57,11 @@ async function _submitAccommodationFeedbackAction(
   const feedback = await createAccommodationFeedback({ accommodationId, ...parsed.data , submissionKey: submissionKey(key) })
 
   const isNegative = parsed.data.rating <= 2
-  await notifyAdminsAndManager(accommodation.managerId, {
+  await notifyManagers(accommodation.managerId, {
     title: isNegative ? "Negative Accommodation Review Received" : "New Accommodation Review Received",
     message: `${parsed.data.visitorName ?? "A visitor"} left a ${parsed.data.rating}-star review for ${accommodation.name}. Pending approval.`,
     type: isNegative ? "WARNING" : "INFO",
-    link: `/admin/accommodation-feedback${highlightQuery(feedback.id)}`,
+    link: `/manager/accommodations/feedback${highlightQuery(feedback.id, { accommodationId })}`, // the manager handles it (#165)
   }, { once: true }) // submitted twice after a dropped connection → still one notification (#155)
 
   revalidatePath(`/accommodations`)

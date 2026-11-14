@@ -76,6 +76,7 @@ const LINK_TARGETS: { pattern: RegExp; exists: (ids: string[]) => Promise<{ id: 
   { pattern: /^\/(?:admin|manager)\/feedback\?highlight=([^&#]+)/, exists: (ids) => prisma.feedback.findMany({ where: { id: { in: ids } }, select: { id: true } }) },
   { pattern: /^\/(?:admin\/accommodation-feedback|manager\/accommodations\/feedback)\?highlight=([^&#]+)/, exists: (ids) => prisma.accommodationFeedback.findMany({ where: { id: { in: ids } }, select: { id: true } }) },
   { pattern: /^\/(?:admin\/dining-feedback|manager\/dining\/feedback)\?highlight=([^&#]+)/, exists: (ids) => prisma.diningFeedback.findMany({ where: { id: { in: ids } }, select: { id: true } }) },
+  { pattern: /^\/admin\/tourism-feedback\?highlight=([^&#]+)/, exists: (ids) => prisma.tourismFeedback.findMany({ where: { id: { in: ids } }, select: { id: true } }) },
 ]
 
 async function pruneStaleNotifications(userId: string, onlyUnread = false) {
@@ -96,6 +97,19 @@ async function pruneStaleNotifications(userId: string, onlyUnread = false) {
     })
   )
   if (stale.length) await prisma.notification.deleteMany({ where: { id: { in: stale } } })
+}
+
+/** Only the establishment's manager(s): establishment reviews are theirs to handle, not admins' (#165). */
+export async function notifyManagers(
+  managerIds: string | (string | null)[] | null | undefined,
+  data: { title: string; message: string; type?: NotificationType; link?: string },
+  options: { once?: boolean } = {}
+) {
+  const ids = new Set((Array.isArray(managerIds) ? managerIds : [managerIds]).filter((m): m is string => !!m))
+  if (options.once && data.link && ids.size) {
+    for (const n of await prisma.notification.findMany({ where: { link: data.link, userId: { in: [...ids] } }, select: { userId: true } })) ids.delete(n.userId)
+  }
+  await Promise.all([...ids].map((userId) => createNotification({ userId, ...data })))
 }
 
 export async function getUnreadCount(userId: string): Promise<number> {

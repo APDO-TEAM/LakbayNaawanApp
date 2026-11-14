@@ -18,5 +18,7 @@ describe("linkForPanel", () => {
   })
   it("builds the highlight query and anchor", () => {
     expect(q).toBe("?highlight=abc123#fb-abc123")
+    // A manager of several inns opens the reviewed one's page (#165)
+    expect(highlightQuery("abc123", { accommodationId: "inn2" })).toBe("?highlight=abc123&accommodationId=inn2#fb-abc123")
   })
 })

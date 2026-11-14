@@ -449,32 +449,33 @@ test("#154 a save that loses the connection shows a clear message and keeps the 
   await shot(page, "154-b-saved-on-retry")
 })
 
-test("#155 reviews and check-ins survive a dropped connection and are never saved twice", async ({ page }) => {
-  test.skip(!process.env.E2E_DB_FAULT_FILE || !process.env.E2E_FIXTURES, "needs E2E_DB_FAULT_FILE; writes test reviews and a check-in")
+test("#155 reviews and check-ins survive a dropped connection and are never saved twice", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_DB_FAULT_FILE || !process.env.E2E_FIXTURES || !process.env.E2E_STAY_MANAGER_EMAIL, "needs E2E_DB_FAULT_FILE and the throwaway spot/stay managers (fixtures 20, 24)")
   const run = Date.now().toString(36)
-  const spotComment = `Lovely pools, came back twice. ${run} (E2E delete me)`
+  const firstComment = `Lovely pool, came back twice. ${run} (E2E delete me)`
   const stayComment = `Quiet room, friendly staff. ${run} (E2E delete me)`
   const visitor = `Save Once ${run} (E2E delete me)`
   await dbFault([])
-  await page.goto(`${BASE}/review/beat-naawan-resort`)
+  // Reviews go to the throwaway stay manager's own hidden inn, who counts them at the end (#165: admins no
+  // longer see establishment reviews; a hidden spot takes no reviews, and a real one would notify its real manager)
   const main = page.locator("#main-content")
-  const list = main.getByRole("list", { name: "Services to review" })
-  await expect(list).toBeVisible({ timeout: 60_000 })
+  const openStayReview = async () => {
+    await page.goto(`${BASE}/accommodations/review/e2e00000000000000000000000000024`)
+    await expect(main.getByRole("form", { name: "Accommodation Review" })).toBeVisible({ timeout: 60_000 })
+  }
 
   // 1. The review is written, then the connection drops before the answer → it's found, shown as sent, saved once
-  await list.getByRole("listitem").filter({ hasText: /^Tourist Spot/ }).click()
+  await openStayReview()
   await main.getByRole("button", { name: "Rate 5 out of 5 stars" }).click()
-  await main.locator("#comment").fill(spotComment)
+  await main.locator("#comment").fill(firstComment)
   await main.locator("#visitorName").fill("E2E Guest")
-  await dbFault([{ op: "Feedback.create", when: "after" }])
+  await dbFault([{ op: "AccommodationFeedback.create", when: "after" }])
   await main.getByRole("button", { name: "Submit Review" }).click()
   await expect(main.getByRole("heading", { name: "Review Submitted Successfully!" })).toBeVisible({ timeout: 60_000 })
   await shot(page, "155-a-review-sent-despite-drop")
 
   // 2. Written, and even the check afterwards fails → clear message; pressing Submit again → sent, still once
-  // The done screen lists the other services
-  await list.getByRole("listitem").filter({ hasText: "Accommodation" }).click()
-  await expect(main.getByRole("form", { name: "Accommodation Review" })).toBeVisible({ timeout: 30_000 })
+  await openStayReview()
   await main.getByRole("button", { name: "Rate 4 out of 5 stars" }).click()
   await main.locator("#comment").fill(stayComment)
   await main.locator("#visitorName").fill(`Guest ${run}`)
@@ -506,15 +507,30 @@ test("#155 reviews and check-ins survive a dropped connection and are never save
 
   // Exactly one of each is stored, and one notification per review
   await adminLogin(page)
-  for (const [url, text] of [["/admin/feedback", spotComment], ["/admin/accommodation-feedback", stayComment], ["/admin/visitors", visitor]] as const) {
-    await page.goto(`${BASE}${url}?search=${encodeURIComponent(run)}`)
-    await expect(page.locator("tbody tr").filter({ hasText: text.slice(0, 20) })).toHaveCount(1, { timeout: 30_000 })
+  await page.goto(`${BASE}/admin/visitors?search=${encodeURIComponent(run)}`)
+  await expect(page.locator("tbody tr").filter({ hasText: visitor.slice(0, 20) })).toHaveCount(1, { timeout: 30_000 })
+  const asManager = async (email: string, password: string) => {
+    const ctx = await browser.newContext()
+    const p = await ctx.newPage()
+    await p.goto(`${BASE}/admin/login`)
+    await p.locator("#email").fill(email)
+    await p.locator("#password").fill(password)
+    await p.locator('button[type="submit"]').first().click()
+    await p.waitForURL(/\/manager/, { timeout: 60_000 })
+    return { p, ctx }
   }
-  await shot(page, "155-d-saved-once")
-  await page.goto(`${BASE}/admin/notifications`)
-  await expect(page.locator("[data-notification]").first()).toBeVisible({ timeout: 60_000 })
+  const stay = await asManager(process.env.E2E_STAY_MANAGER_EMAIL!, process.env.E2E_STAY_MANAGER_PASSWORD!)
   // One notification for the accommodation review, though it was submitted twice
-  await expect(page.locator("[data-notification]").filter({ hasText: "New Accommodation Review Received" }).filter({ hasText: `Guest ${run} left a 4-star review` })).toHaveCount(1)
+  await stay.p.goto(`${BASE}/manager/notifications`)
+  const notif = stay.p.locator("[data-notification]").filter({ hasText: "New Accommodation Review Received" }).filter({ hasText: `Guest ${run} left a 4-star review` })
+  await expect(notif).toHaveCount(1, { timeout: 60_000 })
+  // It opens that inn's reviews: each review is there once
+  await notif.click()
+  await stay.p.waitForURL(/\/manager\/accommodations\/feedback/, { timeout: 60_000 })
+  await expect(stay.p.getByText(firstComment)).toHaveCount(1, { timeout: 60_000 })
+  await expect(stay.p.getByText(stayComment)).toHaveCount(1)
+  await shot(stay.p, "155-d-saved-once")
+  await stay.ctx.close()
 })
 
 test("#169 Admin Dashboard has no Add Spot button; Tourist Spots still adds spots", async ({ page }) => {
@@ -879,6 +895,97 @@ test("#175 responsive: no page wider than a phone or tablet, tablet menu, every 
   await expect(save).toBeInViewport()
   await shot(page, "175-d-dialog-phone")
   await dialog.getByRole("button", { name: "Cancel" }).click()
+})
+
+test("#165 feedback: homepage Share Your Feedback → admin only; establishment reviews → their manager", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES || !process.env.E2E_STAY_MANAGER_EMAIL, "needs the throwaway stay manager (fixture24) and tests/e2e/support/cleanup165.ts after")
+  const run = Date.now().toString(36)
+  const tourism = `Please add more benches at the boulevard. ${run} (E2E delete me)`
+  const review = `Clean rooms and a quiet street. ${run} (E2E delete me)`
+
+  // 1. Homepage: Share Your Feedback, directly above the footer; no sign-in; not empty
+  await page.goto(`${BASE}/`)
+  const section = page.getByRole("region", { name: "Share Your Feedback" })
+  await section.scrollIntoViewIfNeeded()
+  await expect(section.getByRole("heading", { name: "Share Your Feedback" })).toBeVisible({ timeout: 60_000 })
+  await expect(section.getByText("Help us improve Naawan Tourism. We'd love to hear your thoughts and suggestions.")).toBeVisible()
+  await expect(section.getByText("Your feedback will only be viewed by Naawan Tourism administrators.")).toBeVisible()
+  const [s, f] = await Promise.all([section.boundingBox(), page.locator("footer").first().boundingBox()])
+  expect(s!.y + s!.height).toBeLessThanOrEqual(f!.y + 1) // above the footer
+  await section.getByRole("button", { name: "Submit Feedback" }).click()
+  await expect(section.getByRole("alert")).toHaveText("Please write your feedback first.")
+  await section.getByPlaceholder("Write your feedback or suggestions here...").fill(tourism)
+  await expect(section.getByRole("alert")).toHaveCount(0) // typing clears the message
+  await shot(page, "165-a-share-your-feedback")
+  await section.getByRole("button", { name: "Submit Feedback" }).click()
+  await expect(section.getByRole("status")).toContainText("Thank you for your feedback!", { timeout: 60_000 })
+  await expect(page.getByText(tourism)).toHaveCount(0) // never shown publicly
+  await shot(page, "165-b-feedback-sent")
+
+  // 2. A review of the stay manager's own inn
+  await page.goto(`${BASE}/accommodations/review/e2e00000000000000000000000000024`)
+  const main = page.locator("#main-content")
+  await main.getByRole("button", { name: "Rate 4 out of 5 stars" }).click({ timeout: 60_000 })
+  await main.locator("#comment").fill(review)
+  await main.locator("#visitorName").fill(`Guest ${run}`)
+  await main.getByRole("button", { name: /Submit/ }).click()
+  await expect(page.getByRole("heading", { name: "Review Submitted Successfully!" })).toBeVisible({ timeout: 60_000 })
+
+  // 3. Admin: Naawan Tourism Feedback only — no establishment reviews anywhere
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  const nav = page.locator("aside nav")
+  await expect(nav.getByRole("link", { name: "Naawan Tourism Feedback" })).toBeVisible({ timeout: 60_000 })
+  for (const gone of ["Feedback", "Dining Reviews", "Accommodation Reviews"]) await expect(nav.getByRole("link", { name: gone, exact: true })).toHaveCount(0)
+  await expect(page.locator("main").getByText("Naawan Tourism Feedback", { exact: true }).first()).toBeVisible() // the dashboard panel
+  for (const old of ["/admin/feedback", "/admin/dining-feedback", "/admin/accommodation-feedback"]) {
+    await page.goto(`${BASE}${old}`)
+    await expect(page).toHaveURL(/\/admin\/tourism-feedback$/, { timeout: 60_000 })
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Naawan Tourism Feedback" })).toBeVisible()
+  const list = page.getByRole("list", { name: "Naawan Tourism Feedback" })
+  await expect(list.getByRole("listitem").first()).toContainText(run) // newest first
+  await expect(page.getByText(review)).toHaveCount(0)
+  await shot(page, "165-c-admin-tourism-feedback")
+  // Its notification opens that feedback; the review's doesn't reach admins
+  await page.goto(`${BASE}/admin/notifications`)
+  const notes = page.locator("[data-notification]")
+  await expect(notes.filter({ hasText: "New Naawan Tourism Feedback" }).filter({ hasText: run })).toHaveCount(1, { timeout: 60_000 })
+  await expect(notes.filter({ hasText: `Guest ${run}` })).toHaveCount(0)
+  await notes.filter({ hasText: run }).getByRole("link").click()
+  await expect(page).toHaveURL(/\/admin\/tourism-feedback\?highlight=/, { timeout: 60_000 })
+  const item = page.locator('[aria-current="true"][id^="tf-"]')
+  await expect(item).toContainText(run)
+  await item.getByRole("button", { name: "Mark as Read" }).click()
+  await expect(item).toHaveAttribute("data-feedback", "read", { timeout: 30_000 })
+
+  // 4. The inn's manager: only their reviews, Approve / Hide, and the notification
+  const ctx = await browser.newContext()
+  const mgr = await ctx.newPage()
+  await mgr.goto(`${BASE}/admin/login`)
+  await mgr.locator("#email").fill(process.env.E2E_STAY_MANAGER_EMAIL!)
+  await mgr.locator("#password").fill(process.env.E2E_STAY_MANAGER_PASSWORD!)
+  await mgr.locator('button[type="submit"]').first().click()
+  await mgr.waitForURL(/\/manager/, { timeout: 60_000 })
+  await mgr.goto(`${BASE}/manager/notifications`)
+  const note = mgr.locator("[data-notification]").filter({ hasText: `Guest ${run} left a 4-star review` })
+  await expect(note).toHaveCount(1, { timeout: 60_000 })
+  await expect(mgr.getByText("New Naawan Tourism Feedback")).toHaveCount(0)
+  // The notification opens the reviewed inn's reviews, though the manager has two inns
+  await note.click()
+  await mgr.waitForURL(/\/manager\/accommodations\/feedback\?.*accommodationId=/, { timeout: 60_000 })
+  const card = mgr.locator("div.rounded-2xl", { hasText: review }).last()
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await expect(mgr.getByText(review)).toHaveCount(1)
+  await expect(mgr.getByText("Harbor Review Inn (E2E delete me)").first()).toBeVisible() // the reviewed inn's page
+  await card.getByRole("button", { name: "Approve Review" }).click()
+  await mgr.getByRole("dialog").getByRole("button", { name: "Approve Review" }).click()
+  await expect(card.getByRole("button", { name: /Hide/ })).toBeVisible({ timeout: 30_000 })
+  await shot(mgr, "165-d-manager-approved")
+  await card.getByRole("button", { name: /Hide/ }).click()
+  await mgr.getByRole("dialog").getByRole("button", { name: "Hide" }).click()
+  await expect(card.getByRole("button", { name: "Approve Review" })).toBeVisible({ timeout: 30_000 })
+  await ctx.close()
 })
 
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
@@ -1252,32 +1359,13 @@ test("#14 dining reviews only through the establishment's QR code", async ({ pag
   await expect(page.getByText("Page Not Found")).toBeVisible()
   await expect(page.locator("#comment")).toHaveCount(0)
 
-  // #101: the whole notification card opens that exact review, highlighted (no "View →")
-  await page.goto(`${BASE}/admin/notifications`)
-  await expect(page.getByText("View →")).toHaveCount(0)
-  const notif = page.locator("div.rounded-2xl", { hasText: "E2E Guest left a 5-star review" }).first()
-  await expect(notif).toHaveClass(/cursor-pointer/)
-  await notif.hover()
-  await shot(page, "101-a-notification-card-hover")
-  await notif.click({ position: { x: 320, y: 58 } }) // anywhere on the card, away from the title
-  await expect(page).toHaveURL(/\/admin\/dining-feedback\?highlight=[^#]+#fb-/, { timeout: 60_000 })
-  const highlighted = page.locator('[aria-current="true"][id^="fb-"]')
-  await expect(highlighted).toHaveCount(1)
-  await expect(highlighted).toContainText("E2E delete me")
-  await shot(page, "101-b-opened-highlighted-review")
-
-  // Moderation, then it shows publicly
-  await page.goto(`${BASE}/admin/dining-feedback`)
-  const row = page.getByRole("row", { name: new RegExp("E2E delete me") }).first()
-  await row.getByRole("button", { name: "Approve Review" }).click()
-  await confirmPanel(page, "Approve Review")
-  await expect(row.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: 20_000 })
-  await expect(row.getByRole("button", { name: "Hide" })).toBeVisible()
-  const slug = reviewUrl && (await page.request.get(reviewUrl.replace(/^https?:\/\/[^/]+/, BASE)).then((r) => r.text())).match(/href="\/dining\/([^"]+)"/)![1]
+  // #165: the review waits for its establishment's manager; it isn't public until approved
+  // (admins no longer get review notifications or manage reviews; #165 tests the manager's Approve)
+  const slug = (await page.request.get(reviewUrl.replace(/^https?:\/\/[^/]+/, BASE)).then((r) => r.text())).match(/href="\/dining\/([^"]+)"/)![1]
   await page.goto(`${BASE}/dining/${slug}#reviews`)
-  await expect(page.locator("#reviews").getByText(comment)).toBeVisible()
-  await page.locator("#reviews").scrollIntoViewIfNeeded()
-  await shot(page, "14-d-approved-review-public")
+  await expect(page.getByText(comment)).toHaveCount(0)
+  await page.goto(`${BASE}/admin/notifications`)
+  await expect(page.locator("[data-notification]").filter({ hasText: "E2E Guest left a 5-star review" })).toHaveCount(0)
 })
 
 // Creates and then deletes a throwaway activity through the UI.
@@ -1769,7 +1857,7 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   // The fixture's notification points at an application that no longer exists, so it's gone
   // (#12's "E2E Test Stay" application still exists during a full run, so its notification rightly stays)
   await expect(page.getByText("E2E Stale Stay")).toHaveCount(0)
-  const review = list.filter({ hasText: "E2E Reviewer left a 5-star review" })
+  const review = list.filter({ hasText: "E2E Reviewer: the boulevard lights are lovely." })
   await expect(review).toHaveCount(1)
   await expect(review).toHaveAttribute("data-notification", "unread")
   await expect(review).toHaveClass(/bg-emerald-50/)
@@ -1782,15 +1870,15 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
 
   // Opens that exact review, marks it read, and the bell updates
   await review.getByRole("link").click()
-  await expect(page).toHaveURL(/\/admin\/feedback\?highlight=/, { timeout: 60_000 })
-  await expect(page.locator('tr[aria-current="true"]')).toHaveCount(1)
+  await expect(page).toHaveURL(/\/admin\/tourism-feedback\?highlight=/, { timeout: 60_000 }) // #165
+  await expect(page.locator('[aria-current="true"][id^="tf-"]')).toHaveCount(1)
   if (unread === 1) {
     await expect(bell).toHaveAccessibleName("Notifications", { timeout: 15_000 })
     await expect(bell.getByTestId("unread-badge")).toHaveCount(0)
   } else await expect(bell).toHaveAccessibleName(`${unread - 1} unread notifications`, { timeout: 15_000 })
   await shot(page, "136-c-opened-review")
   await page.goto(`${BASE}/admin/notifications`)
-  await expect(list.filter({ hasText: "E2E Reviewer left a 5-star review" })).toHaveAttribute("data-notification", "read")
+  await expect(list.filter({ hasText: "E2E Reviewer: the boulevard lights are lovely." })).toHaveAttribute("data-notification", "read")
 
   // Manager: only their own notifications; the rejection opens their application
   await page.context().clearCookies()
@@ -2129,6 +2217,8 @@ test("#100 Visitor Check-In: Visit Type (Tourist Spot / Accommodation / Both), o
   await page.goto(`${BASE}/manager/visitors`)
   await page.getByRole("button", { name: "Manual Log" }).click()
   const dialog = page.getByRole("dialog")
+  // This manager also has the review tests' inn (fixture 24), so the dialog asks which place
+  await dialog.getByLabel("Establishment").selectOption({ label: "Harbor Test Inn (E2E delete me)" })
   await expect(dialog.getByRole("radiogroup", { name: "Visit type" })).toHaveCount(0)
   await dialog.locator('input[name="visitorName"]').fill("Walk-in Guests (E2E delete me)")
   await dialog.locator('input[name="residence"]').fill("Iligan City")
@@ -2162,7 +2252,7 @@ test("#126 admin dashboard: personalized greeting, minimal uniform design", asyn
   await expect(adminHeading).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText("Here's an overview of Naawan's tourism performance.")).toBeVisible()
   for (const t of ["Visitor Groups", "Total Headcount", "Active Spots", "Average Rating", "Total Feedback", "Generated Itineraries"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
-  for (const t of ["Visitor Trend (6 Months)", "Feedback Sentiment", "Visitor Source — QR vs Manual", "Top Destinations by Visits", "Visitor Demographics", "Peak Visiting Hours", "Visits by Day of Week", "Recent Visitors", "Recent Feedback", "Quick Actions"])
+  for (const t of ["Visitor Trend (6 Months)", "Feedback Sentiment", "Visitor Source — QR vs Manual", "Top Destinations by Visits", "Visitor Demographics", "Peak Visiting Hours", "Visits by Day of Week", "Recent Visitors", "Naawan Tourism Feedback", "Quick Actions"])
     await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
   await expect(page.getByRole("region", { name: "Visitor Groups", exact: true }).locator("svg.lucide")).toHaveCount(0) // text-only tiles
   await expect(page.locator("header").getByRole("link", { name: /Notifications|unread notifications/ })).toBeVisible()
@@ -2184,28 +2274,11 @@ test("#124 old notifications and old feedback records open without an error page
   await expect(page.getByText("Page Not Found")).toHaveCount(0)
   await shot(page, "124-a-removed-application")
 
-  // A review notification for a removed review → the reviews list, with a notice
-  await page.goto(`${BASE}/admin/feedback?highlight=cm0removedreview0000000#fb-cm0removedreview0000000`)
-  await expect(page.getByRole("status").filter({ hasText: "The review from this notification is no longer available" })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByText("Page Not Found")).toHaveCount(0)
-
-  // An old review (on a later page) opened from its notification is shown and highlighted on page 1
-  for (const list of ["/admin/feedback", "/admin/dining-feedback", "/admin/accommodation-feedback"]) {
-    await page.goto(`${BASE}${list}`)
-    const next = page.getByRole("link", { name: "Next" })
-    if (!(await next.count())) continue
-    // A review from page 2 — not on the first page
-    await page.goto(`${BASE}${list}?page=2`)
-    const rows = page.locator('tr[id^="fb-"]')
-    if ((await rows.count()) === 0) continue
-    const oldest = await rows.last().getAttribute("id")
-    if (!oldest) continue
-    const id = oldest.slice(3)
-    await page.goto(`${BASE}${list}?highlight=${id}#fb-${id}`)
-    const row = page.locator(`tr#fb-${id}`)
-    await expect(row).toHaveAttribute("aria-current", "true", { timeout: 60_000 })
-    await row.scrollIntoViewIfNeeded()
-    await shot(page, `124-b-old-review-${list.split("/").pop()}`)
+  // Old admin review links (from older notifications) open Naawan Tourism Feedback, not an error (#165)
+  for (const old of ["/admin/feedback?highlight=cm0removedreview0000000#fb-cm0removedreview0000000", "/admin/dining-feedback?page=2", "/admin/accommodation-feedback"]) {
+    await page.goto(`${BASE}${old}`)
+    await expect(page).toHaveURL(/\/admin\/tourism-feedback/, { timeout: 60_000 })
+    await expect(page.getByText("Page Not Found")).toHaveCount(0)
   }
 
   // Every notification on the admin Notifications page opens a real page
@@ -2683,15 +2756,9 @@ test("#44 accommodation reviews only through the accommodation's QR code", async
   await page.goto(`${BASE}/accommodations/review/${"0".repeat(32)}`)
   await expect(page.getByText("Page Not Found")).toBeVisible()
 
-  await page.goto(`${BASE}/admin/accommodation-feedback`)
-  const row = page.getByRole("row", { name: /E2E delete me/ }).first()
-  await row.getByRole("button", { name: "Approve Review" }).click()
-  await confirmPanel(page, "Approve Review")
-  await expect(row.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: 20_000 })
+  // #165: pending until the accommodation's manager approves it (tested in #165)
   await page.goto(`${BASE}/accommodations/beat-naawan-resort`)
-  await expect(page.getByText(comment)).toBeVisible()
-  await page.getByText(comment).scrollIntoViewIfNeeded()
-  await shot(page, "44-d-approved-review-public")
+  await expect(page.getByText(comment)).toHaveCount(0)
 })
 
 test("#99 one Review QR per place: pick a service, review it with photos, Already Reviewed, Finish; moderated", async ({ page }) => {
@@ -2705,7 +2772,9 @@ test("#99 one Review QR per place: pick a service, review it with photos, Alread
   await page.getByRole("menuitem", { name: "Edit" }).click()
   const card = page.getByRole("region", { name: "Review QR Code" })
   const services = card.getByRole("list", { name: "Available services" })
-  for (const sv of ["Tourist Spot", "Accommodation", "Dining"]) await expect(services).toContainText(sv)
+  for (const sv of ["Tourist Spot", "Accommodation"]) await expect(services).toContainText(sv)
+  // BEAT's restaurant is linked by the tourism office in the live data; the dining step runs only while it is
+  const hasDining = (await services.textContent())?.includes("Dining") ?? false
   await expect(card.getByRole("button", { name: /Preview & Print/ })).toBeVisible()
   await card.scrollIntoViewIfNeeded()
   await shot(page, "99-a-review-qr-services")
@@ -2722,7 +2791,7 @@ test("#99 one Review QR per place: pick a service, review it with photos, Alread
   const main = page.locator("#main-content")
   await expect(main.getByRole("heading", { name: "What would you like to review?" })).toBeVisible({ timeout: 60_000 })
   const list = main.getByRole("list", { name: "Services to review" })
-  await expect(list.getByRole("listitem")).toHaveCount(3)
+  await expect(list.getByRole("listitem")).toHaveCount(hasDining ? 3 : 2)
   await shot(page, "99-c-select-service")
 
   // Tourist Spot review with two optional photos
@@ -2748,9 +2817,10 @@ test("#99 one Review QR per place: pick a service, review it with photos, Alread
   await expect(list.locator("button", { hasText: /^Review Tourist Spot/ })).toHaveCount(0)
   await main.locator("div.rounded-2xl.shadow-sm").first().scrollIntoViewIfNeeded()
   await shot(page, "99-e-review-another")
-  await list.getByRole("listitem").filter({ hasText: /^Review Dining/ }).click()
+  const second = hasDining ? { kind: /^Review Dining/, comment: diningComment } : { kind: /^Review Accommodation/, comment: `Clean rooms by the pool. (E2E delete me)` }
+  await list.getByRole("listitem").filter({ hasText: second.kind }).click()
   await main.getByRole("button", { name: "Rate 5 out of 5 stars" }).click()
-  await main.locator("#comment").fill(diningComment)
+  await main.locator("#comment").fill(second.comment)
   await main.locator("#visitorName").fill("E2E Guest")
   await main.getByRole("button", { name: "Submit Review" }).click()
   await expect(main.getByRole("heading", { name: "Review Submitted Successfully!" })).toBeVisible({ timeout: 30_000 })
@@ -2769,22 +2839,7 @@ test("#99 one Review QR per place: pick a service, review it with photos, Alread
   // Pending until approved; photos go with that review only
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
   await expect(page.getByText(spotComment)).toHaveCount(0)
-  await page.goto(`${BASE}/admin/feedback`)
-  const row = page.getByRole("row", { name: /Beautiful place and clean pools/ }).first()
-  await expect(row.getByRole("list", { name: "Review photos" }).getByRole("listitem")).toHaveCount(2)
-  await shot(page, "99-h-admin-pending-with-photos")
-  await row.getByRole("button", { name: "Approve Review" }).click()
-  await confirmPanel(page, "Approve Review")
-  await expect(row.getByText("Approved", { exact: true }).first()).toBeVisible({ timeout: 20_000 })
-  await page.goto(`${BASE}/destinations/beat-naawan-resort`)
-  const review = page.locator("div.rounded-xl", { hasText: spotComment }).first()
-  await expect(review).toBeVisible({ timeout: 60_000 })
-  await expect(review.getByRole("list", { name: "Review photos" }).getByRole("listitem")).toHaveCount(2)
-  await review.scrollIntoViewIfNeeded()
-  await shot(page, "99-i-public-review-with-photos")
-  await review.getByRole("button", { name: /Open Visitor photo/ }).first().click()
-  await expect(page.getByRole("dialog", { name: "Image lightbox" })).toBeVisible()
-  await page.keyboard.press("Escape")
+  // Approving is the spot manager's job now (#165)
 })
 
 test("#50 destination page shows the connected accommodation's rooms", async ({ page }) => {
@@ -2855,9 +2910,9 @@ test("#53 admin sidebar: all groups expanded and collapsible, active highlight; 
   await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toBeVisible()
 
   // Navigating opens the page's group and highlights only that page
-  await page.goto(`${BASE}/admin/dining-feedback`)
+  await page.goto(`${BASE}/admin/tourism-feedback`) // #165
   await expect(nav.getByRole("button", { name: /^Visitors & Reviews/ })).toHaveAttribute("aria-expanded", "true")
-  await expect(nav.getByRole("link", { name: "Dining Reviews" })).toHaveAttribute("aria-current", "page")
+  await expect(nav.getByRole("link", { name: "Naawan Tourism Feedback" })).toHaveAttribute("aria-current", "page")
   await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
   await shot(page, "53-b-visitors-reviews-active")
 

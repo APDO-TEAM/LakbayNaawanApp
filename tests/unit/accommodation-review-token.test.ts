@@ -6,7 +6,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Map([["x-forwarded-for
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { accommodation: { findUnique } } }))
 vi.mock("@/lib/services/accommodation-feedback.service", () => ({ createAccommodationFeedback }))
-vi.mock("@/lib/services/notifications.service", () => ({ notifyAdminsAndManager: vi.fn() }))
+vi.mock("@/lib/services/notifications.service", () => ({ notifyAdminsAndManager: vi.fn(), notifyManagers: vi.fn() }))
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn() } }))
 
 const { submitAccommodationFeedbackAction } = await import("@/app/(public)/accommodations/[slug]/actions")

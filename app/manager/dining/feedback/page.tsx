@@ -1,3 +1,4 @@
+import { ManagerReviewApproval } from "@/components/features/manager/reviews/review-approval"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Star, UtensilsCrossed, MessageSquare } from "lucide-react"
@@ -158,7 +159,10 @@ export default async function ManagerDiningFeedbackPage({ searchParams }: PagePr
 
                   <ManagerDiningReplyForm feedbackId={fb.id} currentReply={fb.managerReply ?? null} />
                 </div>
-                {!fb.isReviewed && <ManagerDiningFeedbackReviewButton feedbackId={fb.id} />}
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                  <ManagerReviewApproval kind="DINING" id={fb.id} isApproved={fb.isApproved} />
+                  {!fb.isReviewed && <ManagerDiningFeedbackReviewButton feedbackId={fb.id} />}
+                </div>
               </div>
             </div>
           ))}

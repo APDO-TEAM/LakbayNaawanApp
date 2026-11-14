@@ -85,9 +85,8 @@ const ADMIN_NAV: NavEntry[] = [
     icon: Users,
     items: [
       { href: "/admin/visitors", label: "Visitor Records", icon: Users },
-      { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
-      { href: "/admin/dining-feedback", label: "Dining Reviews", icon: MessageSquare },
-      { href: "/admin/accommodation-feedback", label: "Accommodation Reviews", icon: MessageSquare },
+      // Establishment reviews belong to their managers; admins see Naawan Tourism Feedback (#165)
+      { href: "/admin/tourism-feedback", label: "Naawan Tourism Feedback", icon: MessageSquare },
     ],
   },
   {

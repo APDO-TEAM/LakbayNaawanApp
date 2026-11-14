@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { FeedbackReviewButton } from "./feedback-review-button"
 import { ReplyForm } from "./reply-form"
+import { ManagerReviewApproval } from "@/components/features/manager/reviews/review-approval"
 import { formatDate } from "@/lib/utils/format"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
@@ -174,9 +175,10 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
                   {/* Reply form */}
                   <ReplyForm feedbackId={fb.id} currentReply={fb.managerReply ?? null} />
                 </div>
-                {!fb.isReviewed && (
-                  <FeedbackReviewButton feedbackId={fb.id} />
-                )}
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                  <ManagerReviewApproval kind="SPOT" id={fb.id} isApproved={fb.isApproved} showStatus />
+                  {!fb.isReviewed && <FeedbackReviewButton feedbackId={fb.id} />}
+                </div>
               </div>
             </div>
           ))}
