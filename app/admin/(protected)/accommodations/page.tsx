@@ -69,8 +69,8 @@ export default async function AdminAccommodationsPage({ searchParams }: Accommod
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600 w-16" />
                 <TableHead className="text-stone-600">Name</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Room Types</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
+                <TableHead className="text-stone-600">Room Types</TableHead>
+                <TableHead className="text-stone-600">Status</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
             </TableHeader>
@@ -96,7 +96,7 @@ export default async function AdminAccommodationsPage({ searchParams }: Accommod
                       </p>
                     </div>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell className="">
                     {item.roomTypes.length === 0 ? (
                       <span className="text-xs text-stone-400">—</span>
                     ) : (
@@ -107,7 +107,7 @@ export default async function AdminAccommodationsPage({ searchParams }: Accommod
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell className="">
                     <SpotStatusBadge status={item.status as SpotStatus} />
                   </TableCell>
                   <TableCell>

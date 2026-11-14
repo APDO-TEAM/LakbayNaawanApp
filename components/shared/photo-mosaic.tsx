@@ -13,6 +13,12 @@ export function PhotoMosaic({ photos, alt, galleryHref = "#gallery" }: { photos:
       <div className="relative sm:row-span-2 h-full min-h-48">
         <Image src={photos[0]} alt={alt} fill priority sizes="(max-width: 640px) 100vw, 60vw" className="object-cover" />
         <span className="absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white sm:hidden">1 / {photos.length}</span>
+        {/* Phones show one photo; this opens the rest (#175) */}
+        {photos.length > 1 && (
+          <a href={galleryHref} className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white sm:hidden">
+            <Images className="h-4 w-4" />View All Photos
+          </a>
+        )}
       </div>
       {photos.slice(1, 5).map((url, i) => (
         <div key={url} className="relative hidden sm:block">

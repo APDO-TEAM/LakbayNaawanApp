@@ -816,6 +816,71 @@ test("#167 Peak Visitor Analytics: busiest weekday/date/month, daily and monthly
   await ctx.close()
 })
 
+test("#175 responsive: no page wider than a phone or tablet, tablet menu, every table column, dialogs fit, register progress", async ({ page }) => {
+  test.setTimeout(420_000)
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+  const PUBLIC = ["/", "/destinations", "/destinations/beat-naawan-resort", "/dining", "/dining/barns-brews-cafe", "/accommodations", "/accommodations/beat-naawan-resort",
+    "/events", "/map", "/itinerary", "/register", "/review/beat-naawan-resort", "/visit/beat-naawan-resort", "/activities/swimming/beat-naawan-resort", "/about", "/contact"]
+  const ADMIN = ["/admin", "/admin/applications", "/admin/destinations", "/admin/dining", "/admin/accommodations", "/admin/activities", "/admin/events-ads",
+    "/admin/transport-routes", "/admin/ai-themes", "/admin/visitors", "/admin/reports", "/admin/users", "/admin/notifications", "/admin/audit-logs", "/admin/settings/categories"]
+
+  // Public pages at phone and tablet width
+  for (const [w, h] of [[390, 844], [820, 1180]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    for (const r of PUBLIC) {
+      await page.goto(`${BASE}${r}`, { timeout: 120_000 })
+      expect(await fits(), `${r} at ${w}px`).toBe(true)
+    }
+  }
+  // Tablet: the menu button replaces the full menu, and opens every link
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await page.goto(`${BASE}/`)
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeHidden()
+  await page.getByRole("button", { name: "Open navigation menu" }).click()
+  const sheet = page.getByRole("dialog")
+  for (const l of ["Tourist Spots", "Dining", "Accommodation", "Events", "Map", "Itinerary"]) await expect(sheet.getByRole("link", { name: l, exact: true })).toBeVisible()
+  await shot(page, "175-a-tablet-menu")
+  await page.keyboard.press("Escape")
+
+  // Phone: Register shows its Application Progress (no longer hidden)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/register`)
+  await expect(page.getByRole("navigation", { name: "Application progress" })).toBeVisible({ timeout: 60_000 })
+  await shot(page, "175-b-register-phone")
+
+  // Admin at phone width: every page fits; tables keep every column and scroll sideways
+  await adminLogin(page)
+  for (const r of ADMIN) {
+    await page.goto(`${BASE}${r}`, { timeout: 120_000 })
+    expect(await fits(), `${r} at 390px`).toBe(true)
+  }
+  await page.goto(`${BASE}/admin/destinations`)
+  const table = page.getByRole("table")
+  for (const h of ["Category", "Status", "Featured", "Manager"]) await expect(table.getByRole("columnheader", { name: h })).toHaveCount(1)
+  const box = page.locator('[data-slot="table-container"]').first()
+  expect(await box.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === "auto")).toBe(true)
+  await box.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+  await expect(table.getByRole("columnheader", { name: "Manager" })).toBeInViewport()
+  await shot(page, "175-c-admin-table-phone")
+
+  // A long dialog on a short phone screen: fits, scrolls, and Save is reachable
+  await page.setViewportSize({ width: 375, height: 640 })
+  await page.goto(`${BASE}/admin/events-ads`)
+  await page.getByRole("button", { name: /^Add Event$/ }).first().click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Add Event" })).toBeVisible()
+  const d = await dialog.boundingBox()
+  expect(d!.y).toBeGreaterThanOrEqual(0)
+  expect(d!.y + d!.height).toBeLessThanOrEqual(640 + 1)
+  expect(d!.x).toBeGreaterThanOrEqual(0)
+  expect(d!.x + d!.width).toBeLessThanOrEqual(375 + 1)
+  const save = dialog.getByRole("button", { name: "Save" })
+  await save.scrollIntoViewIfNeeded()
+  await expect(save).toBeInViewport()
+  await shot(page, "175-d-dialog-phone")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+})
+
 test("#3 Back to Trip Details keeps the chosen starting point", async ({ page }) => {
   await openAutomated(page)
   await pickDateAndDays(page, 1)
@@ -1862,7 +1927,7 @@ test("#102 Events Ads: renamed, direct image upload with preview, replace/remove
 
   await card.getByRole("button").last().click()
   await shot(page, "88-a-delete-confirmation-panel")
-  await confirmPanel(page, "Delete Event Ad")
+  await confirmPanel(page, "Delete Event") // #158 rename
   await expect(page.getByText("E2E Fiesta (delete me)")).toHaveCount(0, { timeout: 30_000 })
 })
 

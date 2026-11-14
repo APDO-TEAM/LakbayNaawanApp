@@ -111,13 +111,13 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead>Group Leader</TableHead>
-                <TableHead className="hidden sm:table-cell">Size</TableHead>
-                <TableHead className="hidden md:table-cell">Establishment</TableHead>
+                <TableHead className="">Size</TableHead>
+                <TableHead className="">Establishment</TableHead>
                 <TableHead>Visit Type</TableHead>
-                <TableHead className="hidden md:table-cell">Residence</TableHead>
-                <TableHead className="hidden lg:table-cell">Purpose</TableHead>
+                <TableHead className="">Residence</TableHead>
+                <TableHead className="">Purpose</TableHead>
                 <TableHead>Source</TableHead>
-                <TableHead className="hidden xl:table-cell">Date</TableHead>
+                <TableHead className="">Date</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -132,15 +132,15 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
                       {log.maleCount}M / {log.femaleCount}F
                     </p>
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell text-sm font-semibold text-stone-900">
+                  <TableCell className="text-sm font-semibold text-stone-900">
                     {log.groupSize}
                   </TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-stone-600">{establishmentName(log)}</TableCell>
+                  <TableCell className="text-sm text-stone-600">{establishmentName(log)}</TableCell>
                   <TableCell><VisitTypeBadge type={log.visitType} /></TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-stone-600">
+                  <TableCell className="text-sm text-stone-600">
                     {[log.residence, log.province].filter(Boolean).join(", ") || "—"}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-500">
+                  <TableCell className="text-sm text-stone-500">
                     {log.visitPurpose ?? "—"}
                   </TableCell>
                   <TableCell>
@@ -151,7 +151,7 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
                       {log.source}
                     </Badge>
                   </TableCell>
-                  <TableCell className="hidden xl:table-cell text-sm text-stone-500">
+                  <TableCell className="text-sm text-stone-500">
                     {formatDate(log.visitedAt)}
                   </TableCell>
                   <TableCell className="text-right">

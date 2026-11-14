@@ -61,7 +61,8 @@ export function Navbar() {
 
         {/* Nav links and Register grouped together and pushed to the right,
             not spread across the bar — matches the provided mockup. */}
-        <div className="hidden md:flex items-center gap-4">
+        {/* Full menu from 1024px; tablets and phones use the menu button (#175) */}
+        <div className="hidden lg:flex items-center gap-4">
           <nav className="flex items-center gap-1" aria-label="Main navigation">
             {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => {
               const active = isActive(pathname, href)
@@ -102,7 +103,7 @@ export function Navbar() {
               variant="ghost"
               size="icon"
               className={cn(
-                "md:hidden",
+                "lg:hidden",
                 transparent ? "text-white hover:bg-white/10" : ""
               )}
               aria-label="Open navigation menu"

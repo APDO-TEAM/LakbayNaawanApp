@@ -85,10 +85,10 @@ export default async function AdminDestinationsPage({
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600">Name</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Category</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Featured</TableHead>
-                <TableHead className="text-stone-600 hidden xl:table-cell">Manager</TableHead>
+                <TableHead className="text-stone-600">Category</TableHead>
+                <TableHead className="text-stone-600">Status</TableHead>
+                <TableHead className="text-stone-600">Featured</TableHead>
+                <TableHead className="text-stone-600">Manager</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
             </TableHeader>
@@ -105,7 +105,7 @@ export default async function AdminDestinationsPage({
                       </p>
                     </div>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell className="">
                     {spot.category ? (
                       <Badge
                         variant="outline"
@@ -122,10 +122,10 @@ export default async function AdminDestinationsPage({
                       <span className="text-xs text-stone-400">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell className="">
                     <SpotStatusBadge status={spot.status as SpotStatus} />
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell className="">
                     {spot.featured ? (
                       <Badge className="rounded-full text-xs bg-amber-100 text-amber-700 border-amber-200" variant="outline">
                         Featured
@@ -134,7 +134,7 @@ export default async function AdminDestinationsPage({
                       <span className="text-xs text-stone-400">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="hidden xl:table-cell text-sm text-stone-500">
+                  <TableCell className="text-sm text-stone-500">
                     {spot.manager ? (
                       <div>
                         <p className="text-xs font-medium text-stone-700">{spot.manager.name}</p>

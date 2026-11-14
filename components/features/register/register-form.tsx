@@ -970,7 +970,8 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
       </div>
 
       {/* Application Progress + Preview (Revision Report v2 §6.2) */}
-      <aside className="hidden lg:block space-y-4 lg:sticky lg:top-24">
+      {/* Above the form on phones and tablets, beside it on desktop (#175) */}
+      <aside className="order-first lg:order-none space-y-4 lg:sticky lg:top-24">
         <nav aria-label="Application progress" className="bg-white rounded-2xl border border-stone-200 p-4">
           <p className="text-sm font-semibold text-stone-900 mb-3">Application Progress</p>
           <ol className="space-y-1">

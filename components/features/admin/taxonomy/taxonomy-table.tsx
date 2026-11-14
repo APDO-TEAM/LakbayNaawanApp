@@ -127,8 +127,8 @@ export function TaxonomyTable({ title, items, onSave, countKey = "spots", countL
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead>Name</TableHead>
-                <TableHead className="hidden sm:table-cell">Slug</TableHead>
-                <TableHead className="hidden md:table-cell">{countLabel}</TableHead>
+                <TableHead className="">Slug</TableHead>
+                <TableHead className="">{countLabel}</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
@@ -137,8 +137,8 @@ export function TaxonomyTable({ title, items, onSave, countKey = "spots", countL
               {items.map((item: TaxonomyItem) => (
                 <TableRow key={item.id} className="hover:bg-stone-50">
                   <TableCell className="font-medium text-stone-900">{item.name}</TableCell>
-                  <TableCell className="hidden sm:table-cell text-xs text-stone-500">{item.slug}</TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-stone-500">
+                  <TableCell className="text-xs text-stone-500">{item.slug}</TableCell>
+                  <TableCell className="text-sm text-stone-500">
                     {item._count?.[countKey] ?? 0}
                   </TableCell>
                   <TableCell>

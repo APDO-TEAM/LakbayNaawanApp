@@ -82,10 +82,10 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600 w-16" />
                 <TableHead className="text-stone-600">Name</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Recommended Meals</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Price Range</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Links</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
+                <TableHead className="text-stone-600">Recommended Meals</TableHead>
+                <TableHead className="text-stone-600">Price Range</TableHead>
+                <TableHead className="text-stone-600">Links</TableHead>
+                <TableHead className="text-stone-600">Status</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
             </TableHeader>
@@ -111,13 +111,13 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
                       </p>
                     </div>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell className="">
                     <DiningMealBadges meals={item.recommendedMeals as DiningCategory[]} />
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell className="">
                     <DiningPriceRangeText priceMin={item.priceMin} priceMax={item.priceMax} />
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell className="">
                     <div className="flex items-center gap-2">
                       {item.facebookUrl && (
                         <a href={item.facebookUrl} target="_blank" rel="noopener noreferrer" className="text-sky-600 hover:text-sky-800" aria-label="Facebook">
@@ -132,7 +132,7 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
                       {!item.facebookUrl && !item.googleMapsUrl && <span className="text-xs text-stone-400">—</span>}
                     </div>
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell className="">
                     <DiningAvailabilityBadge availability={item.availability as DiningAvailability} />
                   </TableCell>
                   <TableCell>

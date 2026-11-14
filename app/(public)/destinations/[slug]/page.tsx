@@ -559,7 +559,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                 </h2>
                 <p className="text-stone-500 text-sm mt-1">More destinations in Naawan</p>
               </div>
-              <Button asChild variant="outline" className="rounded-xl hidden sm:flex">
+              <Button asChild variant="outline" className="rounded-xl shrink-0">
                 <Link href="/destinations">
                   Explore More
                   <ArrowLeft className="ml-2 h-4 w-4 rotate-180" />

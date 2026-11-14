@@ -813,7 +813,8 @@ export function TripDetailsForm({ defaultValues, onNext }: TripDetailsFormProps)
         </div>
 
         {/* ── RIGHT: Sidebar ───────────────────────────────── */}
-        <div className="hidden lg:block lg:sticky lg:top-6">
+        {/* Below the form on phones and tablets, beside it on desktop (#175) */}
+        <div className="lg:sticky lg:top-6">
           <TripSummarySidebar
             startDate={startDate}
             numberOfDays={numberOfDays}

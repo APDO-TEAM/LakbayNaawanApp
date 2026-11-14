@@ -101,9 +101,9 @@ export default async function AdminApplicationsPage({ searchParams }: Applicatio
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600">Establishment</TableHead>
-                <TableHead className="text-stone-600 hidden md:table-cell">Type</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Applicant</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Date</TableHead>
+                <TableHead className="text-stone-600">Type</TableHead>
+                <TableHead className="text-stone-600">Applicant</TableHead>
+                <TableHead className="text-stone-600">Date</TableHead>
                 <TableHead className="text-stone-600">Status</TableHead>
                 <TableHead className="text-stone-600 text-right">Action</TableHead>
               </TableRow>
@@ -119,14 +119,14 @@ export default async function AdminApplicationsPage({ searchParams }: Applicatio
                       )}
                     </span>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-stone-600">
+                  <TableCell className="text-sm text-stone-600">
                     {APPLICATION_ESTABLISHMENT_TYPE_LABELS[app.establishmentType]}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-600">
+                  <TableCell className="text-sm text-stone-600">
                     <p>{app.applicantName}</p>
                     <p className="text-xs text-stone-400">{app.applicantEmail}</p>
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-500">{formatDate(app.createdAt)}</TableCell>
+                  <TableCell className="text-sm text-stone-500">{formatDate(app.createdAt)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-xs rounded-full ${STATUS_COLORS[app.status]}`}>
                       {app.status === "PENDING" ? "Pending Review" : app.status.replace("_", " ")}

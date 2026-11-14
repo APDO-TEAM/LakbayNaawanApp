@@ -87,9 +87,9 @@ export default async function AuditLogsPage({ searchParams }: PageProps) {
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead>Action</TableHead>
-                <TableHead className="hidden sm:table-cell">Entity</TableHead>
-                <TableHead className="hidden md:table-cell">User</TableHead>
-                <TableHead className="hidden lg:table-cell">Entity ID</TableHead>
+                <TableHead className="">Entity</TableHead>
+                <TableHead className="">User</TableHead>
+                <TableHead className="">Entity ID</TableHead>
                 <TableHead>Timestamp</TableHead>
               </TableRow>
             </TableHeader>
@@ -104,13 +104,13 @@ export default async function AuditLogsPage({ searchParams }: PageProps) {
                       {log.action}
                     </Badge>
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell text-sm text-stone-700">
+                  <TableCell className="text-sm text-stone-700">
                     {log.entity}
                   </TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-stone-600">
+                  <TableCell className="text-sm text-stone-600">
                     {log.user?.name ?? log.user?.email ?? "System"}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell className="">
                     {log.entityId ? (
                       <span className="text-xs font-mono text-stone-400">{log.entityId.slice(0, 12)}…</span>
                     ) : (

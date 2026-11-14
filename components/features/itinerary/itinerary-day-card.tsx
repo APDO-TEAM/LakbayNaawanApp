@@ -213,16 +213,16 @@ function CollapsedDayRow({ day, groupSize, date, theme, onClick }: CollapsedDayR
           <p className="text-xs text-stone-400">{dateStr}</p>
         </div>
       </div>
-      <div className="flex items-center gap-3 text-xs text-stone-500 shrink-0">
-        <span className="hidden sm:flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-stone-500">
+        <span className="flex items-center gap-1">
           <MapPin className="h-3 w-3" />
           {stops.length} Place{stops.length !== 1 ? "s" : ""}
         </span>
-        <span className="hidden md:flex items-center gap-1">
+        <span className="flex items-center gap-1">
           <Navigation className="h-3 w-3" />
           {totalDist.toFixed(1)} km
         </span>
-        <span className="hidden md:flex items-center gap-1">
+        <span className="flex items-center gap-1">
           <Clock className="h-3 w-3" />
           ~{totalTravel} min
         </span>
@@ -576,8 +576,8 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
         </div>
         <div className="flex items-center gap-4 text-xs text-stone-500 flex-wrap justify-end">
           <span>{stops.length} Place{stops.length !== 1 ? "s" : ""}</span>
-          <span className="hidden sm:inline">{totalDist.toFixed(1)} km</span>
-          <span className="hidden sm:inline">~{totalTravel} min</span>
+          <span>{totalDist.toFixed(1)} km</span>
+          <span>~{totalTravel} min</span>
           <span className="text-sm font-bold text-emerald-800">{formatCurrency(total)}</span>
           <ChevronDown className="h-4 w-4 text-stone-400 rotate-180" />
         </div>

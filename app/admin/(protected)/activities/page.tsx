@@ -63,8 +63,8 @@ export default async function AdminActivitiesPage({ searchParams }: ActivitiesPa
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead className="text-stone-600 w-16" />
                 <TableHead className="text-stone-600">Name</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Offered At</TableHead>
-                <TableHead className="text-stone-600 hidden lg:table-cell">Status</TableHead>
+                <TableHead className="text-stone-600">Offered At</TableHead>
+                <TableHead className="text-stone-600">Status</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
             </TableHeader>
@@ -86,10 +86,10 @@ export default async function AdminActivitiesPage({ searchParams }: ActivitiesPa
                     <p className="text-sm font-medium text-stone-900">{item.name}</p>
                     {item.description && <p className="text-xs text-stone-500 truncate max-w-[260px]">{item.description}</p>}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-sm text-stone-600">
+                  <TableCell className="text-sm text-stone-600">
                     {item._count.offerings} destination{item._count.offerings === 1 ? "" : "s"}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell className="">
                     <Badge
                       variant="outline"
                       className={`text-xs rounded-full ${item.isActive ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-stone-50 text-stone-500"}`}
