@@ -312,6 +312,7 @@ model TouristSpot {
   circuitStops         TourismCircuitStop[]
   routesFrom           TransportRoute[]      @relation("RouteFrom")
   routesTo             TransportRoute[]      @relation("RouteTo")
+  travelGuide          SpotTravelGuide?
   missingFaresFrom     MissingFareRoute[]    @relation("MissingFareFrom")
   missingFaresTo       MissingFareRoute[]    @relation("MissingFareTo")
   // Explicit AI-theme tags (a spot can belong to more than one) — used
@@ -391,6 +392,7 @@ model TransportRoute {
   // "Use same fare for reverse route": also prices To → From unless that direction has its own fare (#134)
   isBidirectional Boolean     @default(true)
   isActive      Boolean       @default(true)
+  guideSteps    SpotTravelGuideStep[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -987,4 +989,37 @@ model TourismFeedback {
   createdAt     DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// How to get to a tourist spot from Naawan Bus Terminal (#163/#164): ordered rides shown on the
+// spot's page. One guide per spot.
+model SpotTravelGuide {
+  id                  String                @id @default(cuid())
+  spotId              String                @unique
+  spot                TouristSpot           @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  // e.g. "20–30 minutes"
+  estimatedTravelTime String?
+  isActive            Boolean               @default(true)
+  steps               SpotTravelGuideStep[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+}
+
+model SpotTravelGuideStep {
+  id               String          @id @default(cuid())
+  guideId          String
+  guide            SpotTravelGuide @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  order            Int
+  transportType    TransportType
+  instruction      String
+  boardingLocation String
+  dropOffLocation  String
+  // A registered Transport Fare Route: its current fare is shown, so a fare change needs no edit here
+  fareRouteId      String?
+  fareRoute        TransportRoute? @relation(fields: [fareRouteId], references: [id], onDelete: SetNull)
+  // Otherwise the step's own fare; none → "Fare Not Available" (never ₱0)
+  fare             Float?
+
+  @@index([guideId, order])
+  @@index([fareRouteId])
 }

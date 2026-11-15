@@ -533,6 +533,102 @@ test("#155 reviews and check-ins survive a dropped connection and are never save
   await stay.ctx.close()
 })
 
+test("#163/#164 Travel Guide: admin builds ordered rides from Naawan Bus Terminal; the spot page shows them with fares, then Plan My Itinerary", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "adds a travel guide to BEAT Naawan Resort and deletes it — evidence runs only")
+  test.setTimeout(240_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/travel-guides`)
+  // Standalone menu next to Itinerary Management
+  await expect(page.locator("aside nav").getByRole("link", { name: "Travel Guide", exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("heading", { level: 1, name: "Travel Guide" })).toBeVisible()
+  const existing = page.getByRole("row", { name: /BEAT Naawan Resort/ })
+  test.skip(await existing.count() > 0, "BEAT Naawan Resort already has a real Travel Guide — leave it alone")
+  await page.getByRole("link", { name: "Add Travel Guide" }).click()
+
+  // Add: tourist spot, fixed start, steps linked to a fare route or with their own fare
+  const form = page.getByRole("form", { name: "Travel Guide" })
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await expect(form.locator("#guideStart")).toHaveValue("Naawan Bus Terminal")
+  await form.locator("#guideSpot").selectOption({ label: "BEAT Naawan Resort" })
+  await form.locator("#type-0").selectOption("BAJAJ")
+  await form.locator("#route-0").selectOption({ label: "Naawan Bus Terminal → BEAT Naawan Resort · ₱15" })
+  await expect(form.locator("#fare-0")).toContainText("₱15 · from Transport Fare Routes") // no duplicate fare record
+  await form.locator("#instruction-0").fill("Ride a Bajaj")
+  await form.locator("#drop-0").fill("BEAT Naawan Resort gate")
+  await form.getByRole("button", { name: "Add Another Step" }).click()
+  await expect(form.locator("#board-1")).toHaveValue("BEAT Naawan Resort gate") // starts where the last ride ended
+  await form.locator("#type-1").selectOption("WALKING")
+  await form.locator("#instruction-1").fill("Walk to the resort entrance")
+  await form.locator("#drop-1").fill("the resort entrance")
+  // A missing fare is never ₱0
+  await expect(form.locator("#guideTotal")).toContainText("Fare Not Available")
+  await form.locator("#fare-1").fill("0")
+  await expect(form.locator("#guideTotal")).toContainText("₱15")
+  // Up/Down arrange the order
+  await form.getByRole("button", { name: "Move step 2 up" }).click()
+  await expect(form.locator("#instruction-0")).toHaveValue("Walk to the resort entrance")
+  await form.getByRole("button", { name: "Move step 1 down" }).click()
+  await expect(form.locator("#instruction-0")).toHaveValue("Ride a Bajaj")
+  await form.locator("#guideTime").fill("10–15 minutes")
+  await shot(page, "163-a-add-travel-guide", true)
+  await form.getByRole("button", { name: "Save" }).click()
+
+  // Listed: steps, total, status
+  await page.waitForURL(/\/admin\/travel-guides$/, { timeout: 60_000 })
+  const row = page.getByRole("row", { name: /BEAT Naawan Resort/ })
+  await expect(row).toBeVisible({ timeout: 60_000 })
+  await expect(row).toContainText("2 rides")
+  await expect(row).toContainText("₱15")
+  await expect(row).toContainText("Active")
+  await shot(page, "163-b-travel-guide-list")
+
+  try {
+    // Public spot page: the guide beside About, above Location & Contact, then Plan My Itinerary
+    await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+    const guide = page.getByRole("region", { name: "Travel Guide" })
+    await expect(guide).toBeVisible({ timeout: 60_000 })
+    await expect(guide.getByText("Naawan Bus Terminal", { exact: true })).toBeVisible()
+    const steps = guide.getByRole("list", { name: "Travel steps" }).getByRole("listitem")
+    await expect(steps).toHaveCount(3)
+    await expect(steps.nth(0)).toContainText("Ride a Bajaj")
+    await expect(steps.nth(0)).toContainText("From Naawan Bus Terminal to BEAT Naawan Resort gate.")
+    await expect(steps.nth(0)).toContainText("Fare: ₱15")
+    await expect(steps.nth(1)).toContainText("Fare: ₱0")
+    await expect(steps.nth(2)).toHaveText("Arrive at BEAT Naawan Resort")
+    await expect(guide).toContainText("Total Fare₱15")
+    await expect(guide).toContainText("10–15 minutes")
+    const [g, loc, about] = await Promise.all([guide.boundingBox(), page.getByRole("region", { name: "Location & Contact" }).boundingBox(), page.getByRole("region", { name: "About BEAT Naawan Resort" }).boundingBox()])
+    expect(g!.y).toBeLessThan(loc!.y) // above Location & Contact
+    expect(Math.abs(g!.y - about!.y)).toBeLessThan(40) // level with About
+    expect(g!.x).toBeGreaterThan(about!.x + about!.width) // in the right sidebar
+    const plan = page.getByRole("link", { name: "Plan My Itinerary" })
+    await expect(plan).toHaveCount(1) // the one button, now under the guide
+    await guide.scrollIntoViewIfNeeded()
+    await shot(page, "164-a-spot-travel-guide")
+
+    // Plan My Itinerary: the planner with this spot chosen and the bus terminal as the start
+    await plan.click()
+    await page.waitForURL(/\/itinerary\?spot=beat-naawan-resort/, { timeout: 60_000 })
+    // Straight to Trip Details (no Automated / Create Your Own choice), starting at the bus terminal
+    await expect(page.locator('input[name="startingLocation"]')).toHaveValue("Naawan Bus Terminal", { timeout: 60_000 })
+    await pickDateAndDays(page, 1)
+    await page.click('button[type="submit"]')
+    await expect(page.getByRole("status").filter({ hasText: "tourist spot" })).toHaveText("1 tourist spot selected", { timeout: 60_000 })
+    await shot(page, "164-b-planner-with-spot")
+  } finally {
+    // Delete (the spot then shows "Travel Guide Not Available")
+    await page.goto(`${BASE}/admin/travel-guides`)
+    await page.getByRole("row", { name: /BEAT Naawan Resort/ }).getByRole("button", { name: "Delete" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Delete Guide" }).click()
+    // The dialog hides the table while open, so wait for it to close before checking the row is gone
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.locator("tbody tr", { hasText: "BEAT Naawan Resort" })).toHaveCount(0, { timeout: 30_000 })
+  }
+  await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+  await expect(page.getByRole("region", { name: "Travel Guide" })).toContainText("Travel Guide Not Available", { timeout: 60_000 })
+  await expect(page.getByRole("link", { name: "Plan My Itinerary" })).toBeVisible()
+})
+
 test("#169 Admin Dashboard has no Add Spot button; Tourist Spots still adds spots", async ({ page }) => {
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
@@ -2400,16 +2496,7 @@ test("#119 listing cards: no category icons, no review counts, whole card clicka
   await page.goto(`${BASE}/destinations`)
   const count = Number((await page.getByText(/\d+ tourist spots? across Naawan/).textContent())!.match(/\d+/)![0])
   await expect(page.getByRole("article")).toHaveCount(count)
-  // Activities: the whole card opens the tourist spots offering it
-  await page.goto(`${BASE}/activities`)
-  await expect(page.getByText("View Tourist Spots")).toHaveCount(0)
-  await imagesLoaded(page)
-  await shot(page, "119-d-activities")
-  await page.locator('a[href="/activities/swimming"]:has(h3)').click()
-  await expect(page).toHaveURL(/\/activities\/swimming$/, { timeout: 60_000 })
-  await expect(page.getByText(/Swimming Details|View Destination/)).toHaveCount(0)
-  await page.getByRole("link", { name: "BEAT Naawan Resort", exact: true }).click()
-  await expect(page).toHaveURL(/\/activities\/swimming\/beat-naawan-resort$/, { timeout: 60_000 })
+  // The public Activities directory was removed in #161 (its links redirect; covered by the #161 test)
 })
 
 test("#87 one standard Back button replaces breadcrumbs (public, admin, manager)", async ({ page }) => {
@@ -2862,7 +2949,7 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
   const tabs = page.getByRole("navigation", { name: "Destination sections" })
   for (const t of ["Overview", "Things to Do", "Accommodations", "Amenities", "Location & Contact"]) await expect(tabs.getByRole("link", { name: t })).toBeVisible()
   for (const r of ["About BEAT Naawan Resort", "Location & Contact", "Amenities"]) await expect(page.getByRole("region", { name: r })).toBeVisible()
-  await expect(page.getByRole("link", { name: /View All Activities/ })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Things to Do", exact: true })).toBeVisible() // "View All" appears only when there are more than fit (#161)
   await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
   await imagesLoaded(page)
   await shot(page, "50-0-destination-top")

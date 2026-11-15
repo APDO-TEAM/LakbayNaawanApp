@@ -14,6 +14,7 @@ import { generateItineraryAction, recalculateItineraryAction, getCustomPlanSpots
 import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
 import { cn } from "@/lib/utils"
+import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
 import {
   Dialog,
   DialogContent,
@@ -43,14 +44,19 @@ const CUSTOM_PLAN_LABEL = { label: "Create Your Own Itinerary", desc: "Destinati
 interface ItineraryBuilderProps {
   /** Full-bleed photo behind the "How would you like to plan…" entry (Revision Report v4 §3). */
   entryBackground?: string
+  /** Opened from a tourist spot's Plan My Itinerary (#164): Create Your Own with this spot on Day 1. */
+  initialSpot?: { id: string; name: string }
 }
 
-export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
-  const [step, setStep] = useState<Step>("choose")
-  const [mode, setMode] = useState<PlanMode>("auto")
+// The default starting point when planning from a tourist spot's page (#164)
+const BUS_TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
+
+export function ItineraryBuilder({ entryBackground, initialSpot }: ItineraryBuilderProps) {
+  const [step, setStep] = useState<Step>(initialSpot ? "details" : "choose")
+  const [mode, setMode] = useState<PlanMode>(initialSpot ? "custom" : "auto")
   const [planSpots, setPlanSpots] = useState<PlanSpot[] | null>(null)
   const [hub, setHub] = useState<{ lat: number; lng: number } | null>(null)
-  const [picks, setPicks] = useState<PlanPick[]>([])
+  const [picks, setPicks] = useState<PlanPick[]>(initialSpot ? [{ spotId: initialSpot.id, dayNumber: 1 }] : [])
   const [focusDay, setFocusDay] = useState<number | null>(null)
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
   const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
@@ -248,7 +254,7 @@ export function ItineraryBuilder({ entryBackground }: ItineraryBuilderProps) {
       {/* Step content */}
       {step === "details" && (
         <TripDetailsForm
-          defaultValues={tripDetails ?? undefined}
+          defaultValues={tripDetails ?? (initialSpot ? { startingLocation: BUS_TERMINAL.label, startingLat: BUS_TERMINAL.lat, startingLng: BUS_TERMINAL.lng } : undefined)}
           onNext={handleDetailsNext}
         />
       )}

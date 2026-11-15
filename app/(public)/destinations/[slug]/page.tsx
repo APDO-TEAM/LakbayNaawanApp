@@ -13,7 +13,6 @@ import {
   Banknote,
   ArrowLeft,
   Navigation,
-  CalendarPlus,
   Users,
   MessageSquare,
   Shield,
@@ -35,6 +34,8 @@ import { getOfferingsForSpot } from "@/lib/services/activity-offerings.service"
 import { ActivitiesOffered } from "@/components/features/destinations/activities-offered"
 import { SpotAccommodationSection } from "@/components/features/destinations/spot-accommodation-section"
 import { getAccommodationsForSpot } from "@/lib/services/accommodations.service"
+import { getActiveTravelGuideForSpot } from "@/lib/services/spot-travel-guide.service"
+import { SpotTravelGuide } from "@/components/features/destinations/spot-travel-guide"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-schedule.service"
 import { Badge } from "@/components/ui/badge"
@@ -110,10 +111,11 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
-  const [feeSchedules, offerings, spotAccommodations] = await Promise.all([
+  const [feeSchedules, offerings, spotAccommodations, travelGuide] = await Promise.all([
     getActiveFeeSchedules(spot.id),
     getOfferingsForSpot(spot.id, { activeOnly: true }),
     getAccommodationsForSpot(spot.id),
+    getActiveTravelGuideForSpot(spot.id),
   ])
 
   // Get approved reviews for this specific spot
@@ -345,16 +347,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </div>
             )}
 
-            {/* Itinerary CTA */}
-            <div>
-              <Button asChild className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-11">
-                <Link href="/itinerary">
-                  <CalendarPlus className="mr-2 h-4 w-4" />
-                  Plan an Itinerary
-                </Link>
-              </Button>
-            </div>
-
+            {/* Plan My Itinerary now sits under the Travel Guide in the sidebar (#164) */}
             {/* Reviews Section (replaces QR section) */}
             <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
               <div className="flex items-center justify-between mb-4">
@@ -422,6 +415,8 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
           {/* Sidebar */}
           <div className="space-y-4">
+            {/* Travel Guide (How to Get Here), beside About and above Location & Contact (#164) */}
+            <SpotTravelGuide guide={travelGuide} spotName={spot.name} spotSlug={spot.slug} />
             <section id="location" aria-label="Location & Contact" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-5 space-y-3">
               <h2 className="flex items-center gap-2.5 font-bold text-stone-900">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><MapPin className="h-4 w-4" /></span>Location &amp; Contact

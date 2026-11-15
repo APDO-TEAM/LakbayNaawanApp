@@ -26,6 +26,7 @@ import {
   ClipboardCheck,
   ChevronDown,
   X,
+  Signpost,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -80,6 +81,8 @@ const ADMIN_NAV: NavEntry[] = [
       { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },
     ],
   },
+  // How to get to each tourist spot from Naawan Bus Terminal (#163)
+  { href: "/admin/travel-guides", label: "Travel Guide", icon: Signpost },
   {
     group: "Visitors & Reviews",
     icon: Users,

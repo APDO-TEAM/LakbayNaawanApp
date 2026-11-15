@@ -1,6 +1,16 @@
-import { redirect } from "next/navigation"
+import type { Metadata } from "next"
+import { PageHeader } from "@/components/shared/page-header"
+import { TravelGuideForm } from "@/components/features/admin/travel-guides/travel-guide-form"
+import { getTravelGuideFormOptions } from "@/lib/services/spot-travel-guide.service"
 
-// Outside-Naawan travel guides were removed (Revision Report v3 §4.3).
-export default function TravelGuidesRemoved() {
-  redirect("/admin")
+export const metadata: Metadata = { title: "Add Travel Guide" }
+
+export default async function NewTravelGuidePage() {
+  const options = await getTravelGuideFormOptions()
+  return (
+    <div>
+      <PageHeader title="Add Travel Guide" description="Step-by-step rides from Naawan Bus Terminal to a tourist spot." />
+      <TravelGuideForm mode="create" {...options} />
+    </div>
+  )
 }
