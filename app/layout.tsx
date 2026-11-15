@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next"
+import { DemoBanner } from "@/components/shared/demo-banner"
 import { Plus_Jakarta_Sans } from "next/font/google"
 import "./globals.css"
 import { Providers } from "./providers"
@@ -76,6 +77,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${plusJakartaSans.className} bg-stone-50 antialiased`}>
+        <DemoBanner />
         <Providers>
           {/* Skip to main content for accessibility */}
           

@@ -40,3 +40,7 @@ Thumbs.db
 DEFENSE_READY.md
 IMAGE_SOURCES.md
 AGENT.md
+
+# Demo/staging database credentials (#168)
+/.env.staging
+/vercel_api_key
