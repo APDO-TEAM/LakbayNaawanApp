@@ -10,12 +10,13 @@
  *    rooms, fees, Things to Do, events and fare routes. Real people are not copied: managers become
  *    demo accounts, and real check-ins, reviews, notifications and audit logs stay in production.
  * 2. Fills gaps with realistic sample values and generates a year of visitor activity, reviews,
- *    tourism feedback, fare routes and Travel Guides. Every synthetic value is demo data — the demo
+ *    tourism feedback, fare routes, Travel Guides and saved itineraries (scripts/seed-demo-itineraries.ts). Every synthetic value is demo data — the demo
  *    site shows a "Demo data" banner (NEXT_PUBLIC_DEMO_MODE=1).
  *
- * Re-running gives the same data (seeded random numbers).
+ * Re-running rebuilds the demo data from scratch (same mix and patterns; dates follow today).
  */
 import { readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { Client } from "pg"
 import { hash } from "bcryptjs"
@@ -223,9 +224,16 @@ async function main() {
       guidePlans.set(s.id, { steps, minutes: Math.round((d / 22) * 60) + 5 * steps.length })
     }
   }
-  for (const s of published) {
-    const near = published.filter((o) => o.id !== s.id).sort((a, b) => km(s, a) - km(s, b)).slice(0, 2)
-    for (const o of near) if (!hasRoute(s.id, o.id)) { await addRoute(s.id, o.id, "TRICYCLE", round5(15 + km(s, o) * 7)); routes++ }
+  // Every pair of destinations, so generated itineraries price each ride (tricycle in town,
+  // habal-habal for upland spots)
+  const dests = published.filter((s) => s.slug !== "naawan-bus-terminal")
+  for (const [i, s] of dests.entries()) {
+    for (const o of dests.slice(i + 1)) {
+      if (hasRoute(s.id, o.id)) continue
+      const d = km(s, o)
+      await addRoute(s.id, o.id, upland(s) || upland(o) ? "HABAL_HABAL" : "TRICYCLE", round5(15 + d * (upland(s) || upland(o) ? 9 : 7)))
+      routes++
+    }
   }
   console.log(`Added ${routes} sample fare routes`)
 
@@ -324,6 +332,9 @@ async function main() {
 
   await src.end()
   await dst.end()
+
+  // ─── 6. Saved itineraries, made by the app's own generator ────────────────
+  execFileSync("npx", ["tsx", "scripts/seed-demo-itineraries.ts"], { stdio: "inherit", env: { ...process.env, DATABASE_URL: TARGET, GEMINI_API_KEY: "" } })
   console.log("\nDemo accounts (password: DEMO_PASSWORD in .env.staging):")
   for (const u of users) console.log(`  ${u.role.padEnd(8)} ${u.email}`)
 }
