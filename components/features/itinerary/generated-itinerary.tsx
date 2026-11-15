@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition, useRef } from "react"
+import { useEffect, useState, useTransition, useRef } from "react"
 import {
   Loader2, MapPin,
   CalendarDays, Map, Navigation,
@@ -63,6 +63,10 @@ interface GeneratedItineraryViewProps {
   planLabel?: { label: string; desc: string }
   /** Create Your Own: back to the day planner with the current destinations. */
   onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
+  /** Tourist Account (#177): reopen a saved plan as finalized, follow every edit, and show Save to My Plans. */
+  initialStatus?: ItineraryStatus
+  onChange?: (itinerary: GeneratedItinerary) => void
+  accountActions?: React.ReactNode
 }
 
 type ArrangementItem = {
@@ -91,9 +95,13 @@ export function GeneratedItineraryView({
   onEditDetails,
   planLabel,
   onEditDestinations,
+  initialStatus = "DRAFT",
+  onChange,
+  accountActions,
 }: GeneratedItineraryViewProps) {
   const confirm = useConfirm()
-  const [itinerary, setItinerary] = useState<GeneratedItinerary>({ ...initialItinerary, status: "DRAFT" })
+  const [itinerary, setItinerary] = useState<GeneratedItinerary>({ ...initialItinerary, status: initialStatus })
+  useEffect(() => { onChange?.(itinerary) }, [itinerary, onChange])
   const [isRecalculating, startRecalculate] = useTransition()
   const [recalcError, setRecalcError] = useState<string | null>(null)
   const [addStopDay, setAddStopDay] = useState<number | null>(null)
@@ -527,6 +535,7 @@ export function GeneratedItineraryView({
               </Button>
             </>
           )}
+          {accountActions}
           <Button variant="outline" size="sm" className="rounded-xl" onClick={onStartOver}>
             New Plan
           </Button>

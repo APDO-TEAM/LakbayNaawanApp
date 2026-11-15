@@ -10,7 +10,12 @@ import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 const credentialsSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
+  // Tourist accounts sign in on their own page and staff on the Admin Portal; neither works on the other (#177)
+  portal: z.enum(["staff", "tourist"]).default("staff"),
 })
+
+/** Which roles may sign in through each portal (#177). */
+export const PORTAL_ROLES = { staff: ["ADMIN", "MANAGER"], tourist: ["TOURIST"] } as const
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
@@ -82,6 +87,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const isValid = await compare(parsed.data.password, user.password)
         if (!isValid) return null
+        if (!(PORTAL_ROLES[parsed.data.portal] as readonly string[]).includes(user.role)) return null
 
         return {
           id: user.id,

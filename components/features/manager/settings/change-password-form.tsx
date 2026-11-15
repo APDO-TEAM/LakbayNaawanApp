@@ -10,7 +10,10 @@ import { Label } from "@/components/ui/label"
 import { changePasswordSchema, type ChangePasswordInput } from "@/lib/validations/account.schema"
 import { changePasswordAction } from "@/app/manager/settings/actions"
 
-export function ChangePasswordForm() {
+type PasswordAction = (data: ChangePasswordInput) => Promise<{ success: true } | { success: false; error: string }>
+
+/** Manager Settings and the Tourist Account's My Profile share this form (#177). */
+export function ChangePasswordForm({ action = changePasswordAction as PasswordAction }: { action?: PasswordAction } = {}) {
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
@@ -22,7 +25,7 @@ export function ChangePasswordForm() {
     setError(null)
     setDone(false)
     startTransition(async () => {
-      const result = await changePasswordAction(data)
+      const result = await action(data)
       if (!result.success) {
         setError(result.error)
         return

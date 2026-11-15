@@ -51,6 +51,11 @@ enum AuditAction {
   UNASSIGN
 }
 
+enum ItineraryPlanStatus {
+  DRAFT
+  SAVED
+}
+
 enum TransportType {
   HABAL_HABAL
   TRICYCLE
@@ -95,6 +100,7 @@ model User {
   diningFeedbacks          DiningFeedback[]
   accommodationFeedbacks   AccommodationFeedback[]
   itineraries              Itinerary[]
+  savedPlaces              SavedPlace[]
   notifications            Notification[]
   auditLogs                AuditLog[]
   // A manager account can be linked as the manager of any number of spots,
@@ -313,6 +319,7 @@ model TouristSpot {
   routesFrom           TransportRoute[]      @relation("RouteFrom")
   routesTo             TransportRoute[]      @relation("RouteTo")
   travelGuide          SpotTravelGuide?
+  savedBy              SavedPlace[]
   missingFaresFrom     MissingFareRoute[]    @relation("MissingFareFrom")
   missingFaresTo       MissingFareRoute[]    @relation("MissingFareTo")
   // Explicit AI-theme tags (a spot can belong to more than one) — used
@@ -565,9 +572,15 @@ model Itinerary {
   savedMeals         Json?
   savedAccommodation Json?
   isPublic           Boolean         @default(true)
+  // Tourist Account plans (#177): a draft to keep editing, or a saved plan; saved plans whose
+  // dates have passed are Travel History. `snapshot` restores the planner exactly as it was.
+  planStatus         ItineraryPlanStatus @default(SAVED)
+  snapshot           Json?
   stops              ItineraryStop[]
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
+
+  @@index([userId, updatedAt])
 }
 
 model ItineraryStop {
@@ -1022,4 +1035,17 @@ model SpotTravelGuideStep {
 
   @@index([guideId, order])
   @@index([fareRouteId])
+}
+
+// A tourist spot a tourist saved in their Tourist Account (#177)
+model SavedPlace {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spotId    String
+  spot      TouristSpot @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, spotId])
+  @@index([spotId])
 }

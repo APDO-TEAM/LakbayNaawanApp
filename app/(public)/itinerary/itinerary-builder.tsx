@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useCallback, useRef, useState, useTransition } from "react"
 import Image from "next/image"
 import { Loader2, Sparkles, CheckCircle2, ArrowLeft, Map as MapIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -15,6 +15,8 @@ import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
 import { cn } from "@/lib/utils"
 import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
+import { SavePlanButton } from "@/components/features/tourist/save-plan-button"
+import type { PlanSnapshot } from "@/lib/services/tourist-plans.service"
 import {
   Dialog,
   DialogContent,
@@ -46,28 +48,39 @@ interface ItineraryBuilderProps {
   entryBackground?: string
   /** Opened from a tourist spot's Plan My Itinerary (#164): Create Your Own with this spot on Day 1. */
   initialSpot?: { id: string; name: string }
+  /** Signed-in Tourist Account: Save to My Plans (#177). */
+  tourist?: boolean
+  /** A plan from My Plans, reopened where it was left (#177). */
+  resumePlan?: { id: string; name: string; planStatus: "DRAFT" | "SAVED"; snapshot: PlanSnapshot }
+  /** New Itinerary in the Tourist Account opens one of the two methods directly (#177 §5). */
+  startMode?: PlanMode
 }
 
 // The default starting point when planning from a tourist spot's page (#164)
 const BUS_TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 
-export function ItineraryBuilder({ entryBackground, initialSpot }: ItineraryBuilderProps) {
-  const [step, setStep] = useState<Step>(initialSpot ? "details" : "choose")
-  const [mode, setMode] = useState<PlanMode>(initialSpot ? "custom" : "auto")
+export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false, resumePlan, startMode }: ItineraryBuilderProps) {
+  const snap = resumePlan?.snapshot
+  const [step, setStep] = useState<Step>(snap ? "result" : initialSpot || startMode ? "details" : "choose")
+  const [mode, setMode] = useState<PlanMode>(snap ? snap.mode : initialSpot ? "custom" : startMode ?? "auto")
+  const [planId, setPlanId] = useState<string | null>(resumePlan?.id ?? null)
+  const [planName, setPlanName] = useState<string>(resumePlan?.name ?? "")
+  const latestItinerary = useRef<GeneratedItinerary | null>(snap?.itinerary ?? null)
   const [planSpots, setPlanSpots] = useState<PlanSpot[] | null>(null)
   const [hub, setHub] = useState<{ lat: number; lng: number } | null>(null)
-  const [picks, setPicks] = useState<PlanPick[]>(initialSpot ? [{ spotId: initialSpot.id, dayNumber: 1 }] : [])
+  const [picks, setPicks] = useState<PlanPick[]>(snap ? snap.picks : initialSpot ? [{ spotId: initialSpot.id, dayNumber: 1 }] : [])
   const [focusDay, setFocusDay] = useState<number | null>(null)
-  const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(null)
-  const [theme, setTheme] = useState<ThemeValue>("COMPLETE_CIRCUIT")
-  const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(null)
+  const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(snap?.tripDetails ?? null)
+  const [theme, setTheme] = useState<ThemeValue>((snap?.theme as ThemeValue | undefined) ?? "COMPLETE_CIRCUIT")
+  const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(snap?.itinerary ?? null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pendingTheme, setPendingTheme] = useState<ThemeValue | null>(null)
   // A freshly generated plan is always a draft the tourist reviews and edits;
   // the result view flips this to FINAL when they finalize it.
-  const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>("DRAFT")
+  const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>(snap?.itinerary.status === "FINAL" ? "FINAL" : "DRAFT")
+  const followItinerary = useCallback((it: GeneratedItinerary) => { latestItinerary.current = it }, [])
 
   function top() { window.scrollTo({ top: 0, behavior: "smooth" }) }
 
@@ -140,6 +153,9 @@ export function ItineraryBuilder({ entryBackground, initialSpot }: ItineraryBuil
   }
 
   function handleStartOver() {
+    // A new plan is a new My Plans entry (#177)
+    setPlanId(null)
+    setPlanName("")
     setStep("choose")
     setPicks([])
     setFocusDay(null)
@@ -343,6 +359,14 @@ export function ItineraryBuilder({ entryBackground, initialSpot }: ItineraryBuil
             tripDetails={tripDetails}
             onStartOver={handleStartOver}
             onStatusChange={setItineraryStatus}
+            initialStatus={itineraryStatus}
+            onChange={followItinerary}
+            accountActions={tourist ? (
+              <SavePlanButton planId={planId} finalized={itineraryStatus === "FINAL"}
+                defaultName={planName || (mode === "custom" ? "My Naawan Trip" : `${THEMES.find((t) => t.value === theme)?.label ?? "Naawan"} Trip`)}
+                getSnapshot={() => (latestItinerary.current && tripDetails ? { version: 1, mode, theme, tripDetails, picks, itinerary: latestItinerary.current } : null)}
+                onSaved={(id, name) => { setPlanId(id); setPlanName(name) }} />
+            ) : undefined}
             onEditDetails={() => { setStep("details"); top() }}
             planLabel={mode === "custom" ? CUSTOM_PLAN_LABEL : undefined}
             onEditDestinations={mode === "custom" ? (arr) => {

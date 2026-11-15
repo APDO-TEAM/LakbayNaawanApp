@@ -9,13 +9,15 @@ interface DestinationCardProps {
   className?: string
   /** "list" lays the card out horizontally (Destinations page List view). */
   layout?: "grid" | "list"
+  /** Where the card opens; the Tourist Account opens its own details page (#177). */
+  href?: string
 }
 
 /**
  * Destination card — photo, category, rating, location, short description. The whole
  * card opens the destination; no View Details button, arrow or review count (Revision Report v4 §2).
  */
-export function DestinationCard({ spot, className, layout = "grid" }: DestinationCardProps) {
+export function DestinationCard({ spot, className, layout = "grid", href }: DestinationCardProps) {
   const list = layout === "list"
   return (
     <article
@@ -25,7 +27,7 @@ export function DestinationCard({ spot, className, layout = "grid" }: Destinatio
         className
       )}
     >
-      <Link href={`/destinations/${spot.slug}`} className={cn("flex h-full", list ? "flex-col sm:flex-row" : "flex-col")}>
+      <Link href={href ?? `/destinations/${spot.slug}`} className={cn("flex h-full", list ? "flex-col sm:flex-row" : "flex-col")}>
         <div className={cn("relative overflow-hidden bg-stone-200 shrink-0", list ? "aspect-[4/3] sm:aspect-auto sm:w-72" : "aspect-[16/10]")}>
           {spot.coverImage ? (
             <Image

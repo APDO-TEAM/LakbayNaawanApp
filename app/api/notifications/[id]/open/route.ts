@@ -15,7 +15,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const notification = await prisma.notification.findFirst({ where: { id, userId: session.user.id }, select: { link: true, isRead: true } })
   if (notification && !notification.isRead) await prisma.notification.update({ where: { id }, data: { isRead: true } })
 
-  const target = notification?.link ? linkForPanel(notification.link, panel) : `/${panel}/notifications`
+  // Tourist Account notifications link to tourist pages as they are (#177)
+  const home = session.user.role === "TOURIST" ? "/account/notifications" : `/${panel}/notifications`
+  const target = notification?.link ? (session.user.role === "TOURIST" ? notification.link : linkForPanel(notification.link, panel)) : home
   // Only same-site paths
-  return NextResponse.redirect(new URL(target.startsWith("/") ? target : `/${panel}/notifications`, req.url))
+  return NextResponse.redirect(new URL(target.startsWith("/") ? target : home, req.url))
 }

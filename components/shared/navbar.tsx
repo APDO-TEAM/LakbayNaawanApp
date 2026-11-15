@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, UserPlus } from "lucide-react"
+import { Menu, X, UserPlus, CircleUser } from "lucide-react"
+import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
@@ -23,6 +24,9 @@ const NAV_LINKS = [
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
 
 export function Navbar() {
+  // Tourist Account entry (#177): Sign In, or My Account once a tourist is signed in
+  const { data: session } = useSession()
+  const account = session?.user?.role === "TOURIST" ? { href: "/account", label: "My Account" } : { href: "/account/sign-in", label: "Sign In" }
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
   const isHome = pathname === "/"
@@ -62,8 +66,8 @@ export function Navbar() {
         {/* Nav links and Register grouped together and pushed to the right,
             not spread across the bar — matches the provided mockup. */}
         {/* Full menu from 1024px; tablets and phones use the menu button (#175) */}
-        <div className="hidden lg:flex items-center gap-4">
-          <nav className="flex items-center gap-1" aria-label="Main navigation">
+        <div className="hidden lg:flex items-center gap-2 xl:gap-4">
+          <nav className="flex items-center gap-0.5 xl:gap-1" aria-label="Main navigation">
             {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => {
               const active = isActive(pathname, href)
               return (
@@ -72,7 +76,7 @@ export function Navbar() {
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "px-3.5 py-2 text-base font-bold rounded-xl transition-colors",
+                    "whitespace-nowrap px-2.5 py-2 text-base font-bold rounded-xl transition-colors xl:px-3.5",
                     active
                       ? "bg-emerald-50 text-emerald-700"
                       : transparent
@@ -86,6 +90,13 @@ export function Navbar() {
             })}
           </nav>
 
+          {/* Icon only on narrower laptops, so the menu stays on one line */}
+          <Button asChild variant="outline" className="rounded-full border-emerald-700 px-2.5 font-bold text-emerald-800 hover:bg-emerald-50 xl:px-4">
+            <Link href={account.href} aria-label={account.label} title={account.label}>
+              <CircleUser className="h-4 w-4 xl:mr-1.5" />
+              <span className="hidden xl:inline">{account.label}</span>
+            </Link>
+          </Button>
           <Button
             asChild
             className="rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
@@ -141,6 +152,14 @@ export function Navbar() {
                   {label}
                 </Link>
               ))}
+              <Link
+                href={account.href}
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-4 rounded-xl px-5 py-4 text-lg font-semibold border border-emerald-700 text-emerald-800 mt-2"
+              >
+                <CircleUser className="h-5 w-5 shrink-0" />
+                {account.label}
+              </Link>
               <Link
                 href="/register"
                 onClick={() => setOpen(false)}
