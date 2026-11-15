@@ -629,6 +629,36 @@ test("#163/#164 Travel Guide: admin builds ordered rides from Naawan Bus Termina
   await expect(page.getByRole("link", { name: "Plan My Itinerary" })).toBeVisible()
 })
 
+test("#183 picking Naawan Bus Terminal as the starting point uses its registered fare routes", async ({ page }) => {
+  await openAutomated(page)
+  await pickDateAndDays(page, 1)
+  // The quick choice pins the terminal's own location
+  await page.getByRole("group", { name: "Common starting points" }).getByRole("button", { name: "Naawan Bus Terminal" }).click()
+  await expect(page.locator('input[name="startingLocation"]')).toHaveValue("Naawan Bus Terminal")
+  await page.fill("#budget", "5000")
+  await page.click('button[type="submit"]')
+  await page.getByRole("button", { name: /Complete Tourism Circuit/i }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Generate", exact: true }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  // The terminal is the starting point, not an unknown custom location
+  await expect(page.getByText(/No registered fare from your starting point/)).toHaveCount(0)
+  await shot(page, "183-a-terminal-start")
+
+  // Plan My Itinerary on BEAT starts at the terminal too: its registered ₱15 Bajaj fare prices the first ride
+  await page.goto(`${BASE}/itinerary?spot=beat-naawan-resort`)
+  await expect(page.locator('input[name="startingLocation"]')).toHaveValue("Naawan Bus Terminal", { timeout: 60_000 })
+  await pickDateAndDays(page, 1)
+  await page.click('button[type="submit"]')
+  await page.getByRole("button", { name: /^Continue/ }).click({ timeout: 60_000 })
+  await page.getByRole("button", { name: /Continue to Dining, Stay & Activities/ }).click({ timeout: 60_000 })
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText(/No registered fare from your starting point/)).toHaveCount(0)
+  const firstRide = page.getByLabel("Travel to this stop").first()
+  await expect(firstRide).toContainText(/Bajaj\s*•.*₱15\.00 \(Registered Fare\)/)
+  await firstRide.scrollIntoViewIfNeeded()
+  await shot(page, "183-b-plan-from-spot-priced")
+})
+
 test("#169 Admin Dashboard has no Add Spot button; Tourist Spots still adds spots", async ({ page }) => {
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)

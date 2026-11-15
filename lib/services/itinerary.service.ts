@@ -247,6 +247,19 @@ function haversineKm(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
+// ─── Helper: does the trip start at the bus terminal? ───────────────────────
+
+/**
+ * The trip starts at Naawan Bus Terminal when no starting point was pinned, or when the pinned
+ * point is the terminal itself (the "Naawan Bus Terminal" quick choice, or Plan My Itinerary on a
+ * tourist spot) — then the terminal's registered fare routes price the first ride (#183).
+ */
+export function startsAtHub(lat: number | null | undefined, lng: number | null | undefined, hub: { lat: number; lng: number } | null): boolean {
+  if (!hub) return false
+  if (lat == null || lng == null) return true
+  return haversineKm(lat, lng, hub.lat, hub.lng) <= 0.15
+}
+
 // ─── Helper: estimate transport cost ─────────────────────────────────────────
 
 type LegTransport = { cost: number; distanceKm: number | null; transportType: TransportType | null; fareRegistered: boolean }
@@ -1083,7 +1096,7 @@ export async function generateItinerary(
   // leg can be priced from a real registered route, same as every other leg.
   // A custom pin isn't a registered TouristSpot, so its first leg has no
   // route to look up and falls back to a distance estimate instead.
-  const startedFromHub = input.startingLat == null && input.startingLng == null && !!hubSpot
+  const startedFromHub = startsAtHub(input.startingLat, input.startingLng, hubSpot)
 
   let curLat = input.startingLat ?? hubSpot?.lat ?? null
   let curLng = input.startingLng ?? hubSpot?.lng ?? null
@@ -1534,7 +1547,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
 
   const stopDuration = baseStopDurationMinutes(tripDetails.pace)
   const preferredTransport = (tripDetails.preferredTransport as TransportType | undefined) ?? null
-  const startedFromHub = tripDetails.startingLat == null && tripDetails.startingLng == null && !!hubSpot
+  const startedFromHub = startsAtHub(tripDetails.startingLat, tripDetails.startingLng, hubSpot)
 
   const byDay = new Map<number, typeof arrangement>()
   for (const a of [...arrangement].sort((x, y) => x.order - y.order)) {
