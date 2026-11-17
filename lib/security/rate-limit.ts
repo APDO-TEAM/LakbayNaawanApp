@@ -69,6 +69,8 @@ export const RATE_LIMITS = {
   FEEDBACK_SUBMISSION: { windowMs: 10 * 60 * 1000, max: 5 },
   /** Tourist Create Account: 5 per IP per hour (#177) */
   TOURIST_SIGNUP: { windowMs: 60 * 60 * 1000, max: E2E_LOGIN_LIMIT || 5 },
+  /** Forgot password (#191): 5 code requests or reset attempts per IP per 15 minutes */
+  PASSWORD_RESET: { windowMs: 15 * 60 * 1000, max: E2E_LOGIN_LIMIT || 5 },
   /** Login attempts: 5 per IP per 15 minutes */
   LOGIN_ATTEMPT: { windowMs: 15 * 60 * 1000, max: E2E_LOGIN_LIMIT || 5 },
   /** Export endpoint: 10 per IP per hour */

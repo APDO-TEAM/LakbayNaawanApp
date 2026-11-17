@@ -187,3 +187,29 @@ The code expires in 10 minutes. If you didn't request this, ignore this email �
     "email-change verification code"
   )
 }
+
+export async function sendPasswordResetCodeEmail(params: { to: string; name: string; code: string }): Promise<EmailResult> {
+  return deliver(
+    {
+      to: params.to,
+      subject: `Your LakbayNaawan password reset code: ${params.code}`,
+      text: `Hi ${params.name},
+
+Use this code to reset your LakbayNaawan password:
+
+${params.code}
+
+The code expires in 15 minutes. If you didn't ask to reset your password, ignore this email — your password is unchanged.
+
+— LakbayNaawan Tourism Office`,
+      html: `
+      <p>Hi ${params.name},</p>
+      <p>Use this code to reset your LakbayNaawan password:</p>
+      <p style="font-size:24px;font-weight:bold;letter-spacing:4px">${params.code}</p>
+      <p>The code expires in 15 minutes. If you didn't ask to reset your password, ignore this email — your password is unchanged.</p>
+      <p>— LakbayNaawan Tourism Office</p>
+    `,
+    },
+    "password reset code"
+  )
+}

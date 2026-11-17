@@ -280,6 +280,84 @@ test("#192 Tourist Account profile menu: name and email, My Profile, red Sign Ou
   await expect(page.locator("header").getByRole("link", { name: "Sign In" })).toBeVisible({ timeout: 60_000 })
 })
 
+test("#191 staff login panel: glass card, portal heading, Welcome back, Remember Me, Forgot password, Need help", async ({ page }) => {
+  await page.goto(`${BASE}/admin/login`)
+  const panel = page.getByRole("region", { name: "Staff sign in" })
+  await expect(panel.getByText("Tourism Officer & Establishment Manager Portal")).toBeVisible({ timeout: 60_000 })
+  await expect(panel.getByRole("heading", { level: 1, name: "Welcome back" })).toBeVisible()
+  await expect(panel).toContainText("Sign in to your account to manage tourism information, establishments, and visitor services.")
+  await expect(panel.getByPlaceholder("Enter your email address")).toBeVisible()
+  await expect(panel.getByPlaceholder("Enter your password")).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Show password" })).toBeVisible()
+  await expect(panel.getByRole("checkbox", { name: "Remember Me" })).not.toBeChecked()
+  await expect(panel.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/admin/forgot-password")
+  await expect(panel.getByRole("button", { name: "Sign in" })).toBeVisible()
+  await expect(panel).toContainText("Need help? Contact the Naawan Tourism Office.")
+  await expect(panel).toHaveClass(/backdrop-blur/) // glass
+  await expect(page.getByRole("img", { name: "Naawan is Home" })).toBeVisible() // kept
+  await imagesLoaded(page)
+  await shot(page, "191-a-login-panel")
+
+  // Remember Me keeps the email on this device
+  await panel.getByPlaceholder("Enter your email address").fill(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
+  await panel.getByPlaceholder("Enter your password").fill(process.env.E2E_ADMIN_PASSWORD ?? "Admin123!")
+  await panel.getByRole("checkbox", { name: "Remember Me" }).check()
+  await panel.getByRole("button", { name: "Sign in" }).click()
+  await page.waitForURL(/\/admin(?!\/login)/, { timeout: 90_000 })
+  await page.context().clearCookies()
+  await page.goto(`${BASE}/admin/login`)
+  await expect(page.getByPlaceholder("Enter your email address")).toHaveValue(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph", { timeout: 60_000 })
+  await expect(page.getByRole("checkbox", { name: "Remember Me" })).toBeChecked()
+
+  // Mobile: the panel stacks under the branding
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible({ timeout: 60_000 })
+  await imagesLoaded(page)
+  await shot(page, "191-b-login-mobile", true)
+})
+
+test("#191 Forgot password: emailed 6-digit code, wrong code refused, new password signs in", async ({ page }) => {
+  const devLog = process.env.DEV_LOG
+  test.skip(!process.env.E2E_FIXTURES || !devLog, "needs tests/e2e/support/fixture24.ts create, DEV_LOG and a dev server started with SMTP_HOST= (no real email)")
+  const { readFileSync } = await import("fs")
+  const email = "e2e.stay.manager@lakbaynaawan.test"
+  await page.goto(`${BASE}/admin/login`)
+  await page.getByRole("link", { name: "Forgot password?" }).click()
+  await expect(page).toHaveURL(/\/admin\/forgot-password$/, { timeout: 60_000 })
+  const panel = page.getByRole("region", { name: "Reset your password" })
+  await expect(panel.getByRole("heading", { name: "Forgot password?" })).toBeVisible()
+
+  // An unknown email gets the same answer (no account guessing)
+  await panel.getByLabel("Email address").fill("nobody.e2e@lakbaynaawan.test")
+  await panel.getByRole("button", { name: "Send Reset Code" }).click()
+  await expect(panel.getByRole("status")).toContainText("Check your email", { timeout: 60_000 })
+  await panel.getByRole("button", { name: /Send a new code/ }).click()
+
+  const before = readFileSync(devLog!, "utf8").length
+  await panel.getByLabel("Email address").fill(email)
+  await panel.getByRole("button", { name: "Send Reset Code" }).click()
+  await expect(panel.getByRole("status")).toContainText("Check your email", { timeout: 60_000 })
+  await shot(page, "191-c-forgot-password-code")
+  let code = ""
+  await expect.poll(() => (code = readFileSync(devLog!, "utf8").slice(before).match(new RegExp(`code for ${email}: (\\d{6})`))?.[1] ?? ""), { timeout: 30_000 }).not.toBe("")
+
+  await panel.getByLabel("6-digit code").fill(code === "000000" ? "111111" : "000000")
+  await panel.getByLabel("New password", { exact: true }).fill("E2eReset2026")
+  await panel.getByLabel("Confirm new password").fill("E2eReset2026")
+  await panel.getByRole("button", { name: "Reset Password" }).click()
+  await expect(panel.getByRole("alert")).toContainText("incorrect or has expired", { timeout: 60_000 })
+  await panel.getByLabel("6-digit code").fill(code)
+  await panel.getByRole("button", { name: "Reset Password" }).click()
+  await page.waitForURL(/\/admin\/login\?reset=1/, { timeout: 60_000 })
+  await expect(page.getByRole("status")).toContainText("Your password was changed")
+
+  await page.getByPlaceholder("Enter your email address").fill(email)
+  await page.getByPlaceholder("Enter your password").fill("E2eReset2026")
+  await page.getByRole("button", { name: "Sign in" }).click()
+  await page.waitForURL(/\/manager/, { timeout: 90_000 })
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)
@@ -1404,9 +1482,9 @@ test("#161 Things to Do: renamed everywhere; no public Activities directory, old
 test("#174 Admin login: blurred sunset, branding left, thin divider, sign-in card right; stacks on mobile", async ({ page }) => {
   await page.goto(`${BASE}/admin/login`)
   const brand = page.getByRole("img", { name: "Naawan is Home" })
-  const card = page.locator("form").locator("xpath=ancestor::div[contains(@class,'rounded-2xl')][1]")
+  const card = page.getByRole("region", { name: "Staff sign in" })
   await expect(brand).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("heading", { name: "Admin Portal" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible() // #191
   // The same fields and button as before
   for (const sel of ["#email", "#password", 'button[type="submit"]']) await expect(page.locator(sel).first()).toBeVisible()
   // Desktop: branding on the left, card on the right, level with each other, divider between

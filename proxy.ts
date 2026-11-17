@@ -64,5 +64,6 @@ export const config = {
   // outside app/admin/(protected), which is where the real requireAdmin() gate is — see
   // that layout's comment for why the login page can't be nested under it). The "already
   // signed in" bounce for that page is handled server-side in app/admin/login/page.tsx.
-  matcher: ["/admin", "/admin/((?!login).*)", "/manager/:path*", "/account", "/account/((?!sign-in|sign-up).*)"],
+  // /admin/forgot-password (#191) is open for the same reason: it's used while signed out.
+  matcher: ["/admin", "/admin/((?!login|forgot-password).*)", "/manager/:path*", "/account", "/account/((?!sign-in|sign-up).*)"],
 }

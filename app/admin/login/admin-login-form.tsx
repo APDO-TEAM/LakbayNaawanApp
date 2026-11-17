@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { signIn } from "next-auth/react"
 import { useForm } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
-import { Loader2, AlertCircle, Eye, EyeOff, ShieldCheck } from "lucide-react"
-import { Logo } from "@/components/shared/logo"
+import Link from "next/link"
+import { Loader2, AlertCircle, Eye, EyeOff, ShieldCheck, Info } from "lucide-react"
+import { GlassPanel } from "./staff-auth-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -14,19 +15,32 @@ import { loginSchema, type LoginInput } from "@/lib/validations/auth.schema"
 import type { UserRole } from "@/types/user"
 
 const ALLOWED_ADMIN_ROLES: UserRole[] = ["ADMIN", "MANAGER"]
+// The reference design's rounded fields over the glass (#191)
+const FIELD = "h-12 rounded-full border-white/80 bg-white/60 px-5 text-base text-stone-900 placeholder:text-stone-600 focus-visible:bg-white/85"
+// Remember Me keeps the email on this device for next time (#191)
+const REMEMBER_KEY = "ln-staff-remember-email"
 
 export function AdminLoginForm({ notice }: { notice?: string } = {}) {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
+  const [remember, setRemember] = useState(false)
 
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   })
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(REMEMBER_KEY)
+      if (saved) { setValue("email", saved); setRemember(true) } // eslint-disable-line react-hooks/set-state-in-effect
+    } catch { /* storage unavailable: nothing remembered */ }
+  }, [setValue])
 
   async function onSubmit(data: LoginInput) {
     setAuthError(null)
@@ -55,111 +69,77 @@ export function AdminLoginForm({ notice }: { notice?: string } = {}) {
       return
     }
 
+    try {
+      if (remember) localStorage.setItem(REMEMBER_KEY, data.email)
+      else localStorage.removeItem(REMEMBER_KEY)
+    } catch { /* storage unavailable */ }
+
     const redirect = role === "ADMIN" ? "/admin" : "/manager"
     router.push(redirect)
     router.refresh()
   }
 
   return (
-    <div className="w-full max-w-md mx-auto">
-      <div className="bg-white/40 backdrop-blur-sm rounded-2xl border border-white/50 shadow-xl p-5 sm:p-8">
-        <div className="flex flex-col items-center mb-8">
-          <Logo className="mb-5" />
-          <div className="flex items-center gap-2 mb-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100">
-              <ShieldCheck className="h-5 w-5 text-emerald-600" />
-            </div>
-            <h1 className="text-2xl font-bold text-stone-900 tracking-tight">
-              Admin Portal
-            </h1>
-          </div>
-          <p className="text-sm text-stone-500 text-center">
-            Restricted to Tourism Admin and Manager accounts only
-          </p>
+    <GlassPanel label="Staff sign in" footer={
+      <p className="text-center text-xs text-white/85 mt-4 drop-shadow">Unauthorized access attempts are logged and monitored.</p>
+    }>
+      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-900 sm:text-[13px]">Tourism Officer &amp; Establishment Manager Portal</p>
+      <h1 className="mt-3 text-4xl font-extrabold tracking-tight text-emerald-950 sm:text-5xl">Welcome back</h1>
+      <p className="mt-2 text-sm text-stone-800 sm:text-base">Sign in to your account to manage tourism information, establishments, and visitor services.</p>
+
+      {notice && !authError && (
+        <div role="status" className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <p className="text-sm text-emerald-800">{notice}</p>
+        </div>
+      )}
+      {authError && (
+        <div role="alert" className="mt-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/95 px-4 py-3">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+          <p className="text-sm text-red-700">{authError}</p>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate aria-label="Sign in">
+        <div className="space-y-1.5">
+          <Label htmlFor="email" className="text-sm font-bold text-stone-900">Email address</Label>
+          <Input id="email" type="email" placeholder="Enter your email address" autoComplete="email" aria-invalid={!!errors.email}
+            className={FIELD} {...register("email")} />
+          {errors.email && <p className="text-xs font-medium text-red-700">{errors.email.message}</p>}
         </div>
 
-        {notice && !authError && (
-          <div className="flex items-start gap-3 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 mb-5">
-            <ShieldCheck className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
-            <p className="text-sm text-emerald-800">{notice}</p>
+        <div className="space-y-1.5">
+          <Label htmlFor="password" className="text-sm font-bold text-stone-900">Password</Label>
+          <div className="relative">
+            <Input id="password" type={showPassword ? "text" : "password"} placeholder="Enter your password" autoComplete="current-password"
+              aria-invalid={!!errors.password} className={`${FIELD} pr-12`} {...register("password")} />
+            <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-600 hover:text-stone-900">
+              {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+            </button>
           </div>
-        )}
+          {errors.password && <p className="text-xs font-medium text-red-700">{errors.password.message}</p>}
+        </div>
 
-        {authError && (
-          <div className="flex items-start gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 mb-5">
-            <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
-            <p className="text-sm text-red-700">{authError}</p>
-          </div>
-        )}
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-stone-900">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
+              className="h-5 w-5 rounded-md border-stone-400 accent-emerald-800" />
+            Remember Me
+          </label>
+          <Link href="/admin/forgot-password" className="text-sm font-medium text-emerald-800 underline underline-offset-2 hover:text-emerald-950">Forgot password?</Link>
+        </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email address</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="admin@naawan.gov.ph"
-              autoComplete="email"
-              aria-invalid={!!errors.email}
-              className="bg-white/90"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p className="text-xs text-red-600">{errors.email.message}</p>
-            )}
-          </div>
+        <Button type="submit" disabled={isSubmitting} size="lg"
+          className="h-12 w-full rounded-xl bg-[#0f6b1f] text-base font-bold text-white hover:bg-[#0b5418]">
+          {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in…</> : "Sign in"}
+        </Button>
+      </form>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                placeholder="••••••••"
-                autoComplete="current-password"
-                className="pr-10 bg-white/90"
-                aria-invalid={!!errors.password}
-                {...register("password")}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-            {errors.password && (
-              <p className="text-xs text-red-600">{errors.password.message}</p>
-            )}
-          </div>
-
-          <Button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white mt-2 h-10"
-            size="lg"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Signing in…
-              </>
-            ) : (
-              "Sign in"
-            )}
-          </Button>
-        </form>
-      </div>
-
-      <p className="text-center text-xs text-white/80 mt-4 drop-shadow">
-        Unauthorized access attempts are logged and monitored.
+      <p className="mt-6 flex items-center gap-2.5 border-t border-white/80 pt-4 text-sm text-stone-800">
+        <Info className="h-5 w-5 shrink-0" />
+        <span>Need help? <Link href="/contact" className="hover:underline">Contact the Naawan Tourism Office.</Link></span>
       </p>
-    </div>
+    </GlassPanel>
   )
 }
