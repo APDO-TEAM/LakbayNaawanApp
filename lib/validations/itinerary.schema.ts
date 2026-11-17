@@ -60,6 +60,8 @@ export const planFromSpotsSchema = z.object({
   spotIds: z.array(z.string().min(1).max(40)).min(1, "Choose at least one tourist spot").max(30, "Choose up to 30 tourist spots"),
   tripDetails: generateItinerarySchema,
   priority: z.enum(TRAVEL_PRIORITIES),
+  /** The plan on screen being edited (guest allowance, #162) */
+  editing: z.string().max(40).nullish(),
 })
 export const previewThemeSchema = z.object({ theme: z.enum(ITINERARY_THEMES) })
 

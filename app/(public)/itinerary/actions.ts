@@ -5,6 +5,7 @@ import { generateItinerary, recalculateItinerary, getAddableSpotOptions, getCust
 import { generateItinerarySchema, recalculateItinerarySchema, planFromSpotsSchema, previewThemeSchema } from "@/lib/validations/itinerary.schema"
 import { planFromSpots } from "@/lib/services/plan-from-spots.service"
 import { getPlannerOptions, readyMadeTripDetails } from "@/lib/services/planner-options.service"
+import { checkPlanAllowed, claimGuestPlan, getAllowance, SIGN_IN_REQUIRED } from "@/lib/services/guest-plan-allowance"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
 
@@ -55,11 +56,29 @@ async function _previewThemeAction(input: unknown): Promise<ActionResult<{ itine
   return { success: true, data: { itinerary, tripDetails } }
 }
 
-// Choose My Tourist Spots (#162): the tourist's spots in the order the route optimizer picks
-async function _planFromSpotsAction(input: unknown): Promise<ActionResult<Awaited<ReturnType<typeof planFromSpots>>>> {
+// Choose My Tourist Spots (#162): the tourist's spots in the order the route optimizer picks.
+// Guests get one plan; editing that plan (Optimize My Route, Personalize) passes its token.
+async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itinerary: Awaited<ReturnType<typeof planFromSpots>>; planToken: string | null }>> {
   const parsed = planFromSpotsSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
-  return { success: true, data: await planFromSpots(parsed.data) }
+  const allowed = await checkPlanAllowed(parsed.data.editing)
+  if (!allowed.ok) return { success: false, error: SIGN_IN_REQUIRED }
+  const itinerary = await planFromSpots(parsed.data)
+  // Only a plan that was actually made uses the free allowance
+  return { success: true, data: { itinerary, planToken: await claimGuestPlan(allowed.allowance) } }
+}
+
+// "Use This Itinerary" on a ready-made preview: the guest's plan from now on (a preview alone never counts)
+async function _claimReadyMadeAction(editing?: string | null): Promise<ActionResult<{ planToken: string | null }>> {
+  const allowed = await checkPlanAllowed(typeof editing === "string" ? editing.slice(0, 40) : null)
+  if (!allowed.ok) return { success: false, error: SIGN_IN_REQUIRED }
+  return { success: true, data: { planToken: await claimGuestPlan(allowed.allowance) } }
+}
+
+// New Plan: may this visitor start another separate plan?
+async function _canStartNewPlanAction(): Promise<ActionResult<{ allowed: boolean }>> {
+  const a = await getAllowance()
+  return { success: true, data: { allowed: a.signedIn || !a.usedBy } }
 }
 
 // A dropped database connection gives the form a clear message instead of an error page (#154)
@@ -70,3 +89,5 @@ export const getCustomPlanSpotsAction = friendlyDbErrors(_getCustomPlanSpotsActi
 export const getPlannerOptionsAction = friendlyDbErrors(_getPlannerOptionsAction)
 export const previewThemeAction = friendlyDbErrors(_previewThemeAction)
 export const planFromSpotsAction = friendlyDbErrors(_planFromSpotsAction)
+export const claimReadyMadeAction = friendlyDbErrors(_claimReadyMadeAction)
+export const canStartNewPlanAction = friendlyDbErrors(_canStartNewPlanAction)

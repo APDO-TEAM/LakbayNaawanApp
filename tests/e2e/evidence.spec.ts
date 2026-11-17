@@ -163,6 +163,7 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await expect(ready).toHaveCount(0)
 
   // New Plan → Choose My Tourist Spots: search, category filter, select, remove
+  await page.context().clearCookies() // a new guest (one free plan each — see the guest test)
   await page.getByRole("button", { name: "New Plan" }).click()
   await dlg.getByRole("button", { name: "Choose My Tourist Spots" }).click()
   const search = dlg.getByRole("textbox", { name: "Search tourist spots" })
@@ -224,6 +225,7 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
 
   // Mobile: the pop-up stays usable
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.context().clearCookies()
   await page.getByRole("button", { name: "New Plan" }).click()
   await expect(dlg.getByRole("button", { name: "Ready-Made Itinerary" })).toBeVisible()
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
@@ -290,6 +292,55 @@ test("#162 results: How to Get There per ride, meals not in the total, Customize
   await expect(stats).toContainText("4 Places")
   await page.getByRole("button", { name: "Optimize My Route" }).scrollIntoViewIfNeeded()
   await shot(page, "162-m-optimized")
+})
+
+test("#162 guest: one free plan — previews and edits don't count; another plan asks to sign in, enforced by the server", async ({ page }) => {
+  // A ready-made preview doesn't use the free plan
+  await openAutomated(page)
+  await page.getByRole("dialog").getByRole("button", { name: /Complete Tourism Circuit/ }).click({ timeout: 60_000 })
+  const ready = page.getByRole("region", { name: "Ready-made itinerary" })
+  await expect(ready).toBeVisible({ timeout: 90_000 })
+  await page.getByRole("button", { name: "New Plan" }).click()
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Ready-Made Itinerary" })).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+
+  // Use This Itinerary makes it the guest's plan; editing it (Optimize My Route) is still allowed
+  await ready.getByRole("button", { name: "Use This Itinerary" }).click()
+  await expect(ready).toHaveCount(0, { timeout: 30_000 })
+  const cookie = (await page.context().cookies()).find((c) => c.name === "ln_guest_plan")
+  expect(cookie?.httpOnly).toBe(true)
+  await page.getByRole("button", { name: "Optimize My Route" }).click()
+  await page.getByRole("menuitem", { name: "Optimize to Save Time" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.locator('dl[aria-label="Trip stats"]')).toContainText("Save Time", { timeout: 90_000 })
+
+  // Another plan: the sign-in pop-up, and the itinerary stays
+  await page.getByRole("button", { name: "New Plan" }).click()
+  const prompt = page.getByRole("dialog")
+  await expect(prompt.getByRole("heading", { name: "Ready for Another Adventure?" })).toBeVisible({ timeout: 30_000 })
+  await expect(prompt).toContainText("You've already created your free itinerary!")
+  await expect(prompt.getByRole("link", { name: "Sign In" })).toHaveAttribute("href", "/account/sign-in?callbackUrl=%2Fitinerary")
+  await expect(prompt.getByRole("link", { name: "Create an Account" })).toHaveAttribute("href", "/account/sign-up")
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "162-n-another-plan-prompt")
+  await prompt.getByRole("button", { name: "Not Now — Back to My Itinerary" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible()
+
+  // The server enforces it: a fresh page (no client state) still can't generate a second plan
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["BEAT Naawan Resort"])
+  const dlg = page.getByRole("dialog")
+  await dlg.getByRole("button", { name: "Next", exact: true }).click()
+  await dlg.getByRole("button", { name: /Generate My Itinerary/ }).click()
+  await expect(page.getByRole("heading", { name: "Ready for Another Adventure?" })).toBeVisible({ timeout: 60_000 })
+
+  // Signed out of the free plan (a new guest), generating works again — and a failed attempt above didn't change that
+  await page.context().clearCookies()
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["BEAT Naawan Resort"])
+  await fillPanels(page, { days: 1 })
 })
 
 test("#93 Naawan-only planning: no outside-city travel guide, Naawan starting points", async ({ page }) => {

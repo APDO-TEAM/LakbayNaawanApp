@@ -52,7 +52,8 @@ export interface PlannerAnswers {
 
 export type PlannerResult =
   | { kind: "ready-made"; theme: ThemeValue; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput }
-  | { kind: "spots"; answers: PlannerAnswers; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput; keptOrder?: boolean }
+  /** planToken: the guest's plan once it counts (undefined when only edited) */
+  | { kind: "spots"; answers: PlannerAnswers; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput; keptOrder?: boolean; planToken?: string | null }
 
 const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 const HALL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "municipal-hall")!
@@ -118,6 +119,10 @@ interface UnifiedPlannerProps {
   onPlanned: (r: PlannerResult) => void
   /** Customize My Trip (#162): the plan being edited. Its stop order is kept unless the spots, days or priority change. */
   current?: { picks: { spotId: string; dayNumber: number }[]; days: number; priority: Priority | null } | null
+  /** The guest's plan on screen (#162): generating from it edits that plan */
+  planToken?: string | null
+  /** A guest who used the free plan tried to make another one */
+  onSignInRequired?: () => void
 }
 
 /** Whether a customization keeps the tourist's own stop order (no re-optimizing). */
@@ -128,7 +133,7 @@ export function keepsOrder(a: PlannerAnswers, current: UnifiedPlannerProps["curr
     && a.spotIds.length === ids.size && a.spotIds.every((id) => ids.has(id))
 }
 
-export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, answers, onAnswersChange, onPlanned, current }: UnifiedPlannerProps) {
+export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, answers, onAnswersChange, onPlanned, current, planToken, onSignInRequired }: UnifiedPlannerProps) {
   const [options, setOptions] = useState<{ themes: PlannerTheme[]; spots: PlannerSpot[] } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null) // theme value or "generate"
@@ -158,16 +163,20 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
     setBusy("generate"); setError(null)
     const tripDetails = tripDetailsFrom(answers)
     const keptOrder = !!current && keepsOrder(answers, current)
+    // Keeping the order only re-times and re-prices the same plan, so it never counts as a new one
     const r = current && keptOrder
       ? await recalculateItineraryAction({
           tripDetails,
           arrangement: current.picks.map((p, i, all) => ({ spotId: p.spotId, dayNumber: p.dayNumber, order: all.slice(0, i).filter((q) => q.dayNumber === p.dayNumber).length + 1, selectedActivityIds: [] })),
           mealSelections: [], accommodationSelections: [],
-        })
-      : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority })
+        }).then((x) => (x.success ? { success: true as const, data: { itinerary: x.data, planToken: undefined } } : x))
+      : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority, editing: current ? planToken : null })
     setBusy(null)
-    if (!r.success) { setError(r.error); return }
-    onPlanned({ kind: "spots", answers, itinerary: { ...r.data, status: "DRAFT" }, tripDetails, keptOrder })
+    if (!r.success) {
+      if (r.error === "SIGN_IN_REQUIRED") { onSignInRequired?.(); return }
+      setError(r.error); return
+    }
+    onPlanned({ kind: "spots", answers, itinerary: { ...r.data.itinerary, status: "DRAFT" }, tripDetails, keptOrder, planToken: r.data.planToken })
   }
 
   const go = (s: PlannerScreen) => { setError(null); onScreenChange(s) }

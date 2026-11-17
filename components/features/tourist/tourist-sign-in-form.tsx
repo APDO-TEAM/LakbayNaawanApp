@@ -24,7 +24,8 @@ export function TouristSignInForm({ callbackUrl, notice }: { callbackUrl?: strin
       setError("Invalid email or password. Admin and manager accounts sign in on the Admin Portal.")
       return
     }
-    const to = callbackUrl?.startsWith("/account") ? callbackUrl : "/account"
+    // Back to the account, or to the planner when signing in to make another plan (#162)
+    const to = callbackUrl && /^\/(account|itinerary)(\/|\?|$)/.test(callbackUrl) ? callbackUrl : "/account"
     router.replace(to)
     router.refresh()
   }

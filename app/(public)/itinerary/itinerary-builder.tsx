@@ -13,6 +13,8 @@ import type { GenerateItineraryInput, TripDetailsInput } from "@/lib/validations
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
 import type { Priority } from "@/lib/services/route-optimizer"
 import { SavePlanButton } from "@/components/features/tourist/save-plan-button"
+import { AnotherPlanPrompt } from "@/components/features/itinerary/another-plan-prompt"
+import { canStartNewPlanAction, claimReadyMadeAction } from "./actions"
 import type { PlanSnapshot } from "@/lib/services/tourist-plans.service"
 
 // The unified itinerary planner (#162): the Naawan sunset with one Plan My Itinerary button that
@@ -60,6 +62,10 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
   const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>(snap?.itinerary.status === "FINAL" ? "FINAL" : "DRAFT")
   // Remounts the results view for each new plan so its local edit state starts fresh
   const [planKey, setPlanKey] = useState(0)
+  // Guest one-free-plan (#162): the token of the guest's own plan (edits of it never count)
+  const [planToken, setPlanToken] = useState<string | null>(null)
+  const [promptOpen, setPromptOpen] = useState(false)
+  const [claiming, setClaiming] = useState(false)
   const followItinerary = useCallback((it: GeneratedItinerary) => { latestItinerary.current = it }, [])
 
   const opensDirectly = !snap && (!!initialSpot || !!startMode)
@@ -81,6 +87,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     latestItinerary.current = r.itinerary
     setItineraryStatus("DRAFT")
     setPlanKey((k) => k + 1)
+    if (r.kind === "spots" && r.planToken !== undefined) setPlanToken(r.planToken)
     if (r.kind === "ready-made") {
       setMode("auto"); setTheme(r.theme); setPriority(null); setPreview(true)
     } else {
@@ -101,7 +108,12 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY" }))
   }
 
-  function handleNewPlan() {
+  async function handleNewPlan() {
+    // Guests get one free plan; another one asks them to sign in, keeping this one on screen (#162)
+    if (!tourist) {
+      const r = await canStartNewPlanAction()
+      if (r.success && !r.data.allowed) { setPromptOpen(true); return }
+    }
     // A new plan is a new My Plans entry (#177); the current plan stays on screen until a new one is made
     setPlanId(null)
     setPlanName("")
@@ -116,8 +128,12 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     : undefined
 
   const planner = (
+    <>
+    <AnotherPlanPrompt open={promptOpen} onClose={() => setPromptOpen(false)} />
     <UnifiedPlanner open={plannerOpen} onOpenChange={setPlannerOpen} screen={screen} onScreenChange={setScreen}
-      answers={answers} onAnswersChange={setAnswers} onPlanned={handlePlanned} current={customizing} />
+      answers={answers} onAnswersChange={setAnswers} onPlanned={handlePlanned} current={customizing}
+      planToken={planToken} onSignInRequired={() => { setPlannerOpen(false); setPromptOpen(true) }} />
+    </>
   )
 
   if (!itinerary || !tripDetails) {
@@ -153,7 +169,15 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
                 <p className="text-sm text-stone-600">A prepared {itinerary.numberOfDays}-day plan from {itinerary.startingLocation}. Use it as-is or make it yours.</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setPreview(false)}
+                <button type="button" disabled={claiming} onClick={async () => {
+                  // Accepting the prepared plan makes it the guest's plan; the preview alone never counted
+                  setClaiming(true)
+                  const r = await claimReadyMadeAction(planToken)
+                  setClaiming(false)
+                  if (!r.success) { if (r.error === "SIGN_IN_REQUIRED") setPromptOpen(true); return }
+                  setPlanToken(r.data.planToken)
+                  setPreview(false)
+                }}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
                   <CheckCircle2 className="h-4 w-4" />Use This Itinerary
                 </button>
@@ -187,6 +211,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
             planLabel={planLabel}
             travelPriority={priority ? PRIORITY_LABEL[priority] : undefined}
             onOptimized={setPriority}
+            planToken={planToken}
             onEditDestinations={() => personalize("spots")}
           />
         </div>
