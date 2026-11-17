@@ -31,6 +31,9 @@ export function DetailCover({ photos, name, back, title, children, action, cta, 
 }) {
   const [index, setIndex] = useState(0)
   const [viewer, setViewer] = useState<number | null>(null)
+  // Photos smaller than the cover are shown at their own size over a soft blurred fill instead of
+  // being stretched until they look blurry (#190)
+  const [small, setSmall] = useState<Record<string, boolean>>({})
   const images: GalleryImage[] = photos.map((url, i) => ({ id: `${i}-${url}`, url, alt: `${name} photo ${i + 1}` }))
   const many = images.length > 1
   const step = (d: number) => setIndex((i) => (i + d + images.length) % images.length)
@@ -40,7 +43,17 @@ export function DetailCover({ photos, name, back, title, children, action, cta, 
     <section aria-label={`${name} cover`} className="relative h-[340px] sm:h-[420px] lg:h-[480px] overflow-hidden bg-stone-900">
       {images.length > 0 ? (
         <button type="button" onClick={() => setViewer(index)} aria-label="Open photo full screen" className="absolute inset-0 cursor-zoom-in">
-          <Image key={images[index].url} src={images[index].url} alt={images[index].alt ?? name} fill priority sizes="100vw" quality={90} className="object-cover" />
+          {small[images[index].url] && (
+            <Image src={images[index].url} alt="" aria-hidden fill sizes="64px" className="scale-110 object-cover blur-2xl brightness-75" />
+          )}
+          <Image key={images[index].url} src={images[index].url} alt={images[index].alt ?? name} fill priority sizes="100vw" quality={90}
+            className={small[images[index].url] ? "object-contain" : "object-cover"}
+            onLoad={(e) => {
+              const img = e.currentTarget, url = images[index].url
+              // The optimizer never enlarges a photo, so a small original stays small here
+              const tooSmall = img.naturalWidth > 0 && img.naturalWidth < img.clientWidth * 0.6
+              if (tooSmall !== !!small[url]) setSmall((m) => ({ ...m, [url]: tooSmall }))
+            }} />
         </button>
       ) : (
         <div className="absolute inset-0" style={{ background: fallback }} />

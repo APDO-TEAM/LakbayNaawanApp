@@ -218,6 +218,27 @@ test("#187 mobile navigation: one close (X) button", async ({ page }) => {
   }
 })
 
+test("#190 activity page: only Back to the spot in the cover; photos in HD, small ones never stretched", async ({ page }) => {
+  await page.goto(`${BASE}/activities/beach/beat-naawan-resort`)
+  const cover = page.getByRole("region", { name: /cover$/ })
+  await expect(cover.getByRole("link", { name: /BEAT Naawan Resort/ })).toBeVisible({ timeout: 60_000 }) // Back to BEAT Naawan Resort
+  await expect(cover.getByRole("link", { name: /View Destination/ })).toHaveCount(0)
+  const main = cover.locator("button[aria-label='Open photo full screen'] img:not([aria-hidden])")
+  await expect(main).toHaveAttribute("src", /q=90/) // HD cover (Next only serves listed qualities)
+  await imagesLoaded(page)
+  await shot(page, "190-a-cover-hd")
+  // A photo smaller than the cover: shown at its own size over a blurred fill, not stretched
+  await cover.getByRole("button", { name: "Show photo 3" }).click()
+  await expect(main).toHaveClass(/object-contain/, { timeout: 30_000 })
+  await expect(cover.locator("img[aria-hidden]")).toHaveCount(1)
+  await imagesLoaded(page)
+  await page.waitForTimeout(500)
+  await shot(page, "190-b-small-photo-not-stretched")
+  // A large photo still fills the cover
+  await cover.getByRole("button", { name: "Show photo 1" }).click()
+  await expect(main).toHaveClass(/object-cover/, { timeout: 30_000 })
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)
@@ -2303,7 +2324,7 @@ test("#138 Admin Users: establishment type and all assigned establishments, filt
   await expect(page.getByText("No users found")).toBeVisible()
 })
 
-test("#137 Thing to Do details: title-only cover, prominent View Destination", async ({ page }) => {
+test("#137 Thing to Do details: title-only cover (View Destination removed in #190)", async ({ page }) => {
   // #161: the Activities directory and its pages are gone; this details page stays (View Details)
   await page.goto(`${BASE}/activities/boating/beat-naawan-resort`)
   await expect(page).toHaveURL(/\/activities\/boating\/beat-naawan-resort$/, { timeout: 60_000 })
@@ -2312,28 +2333,25 @@ test("#137 Thing to Do details: title-only cover, prominent View Destination", a
   await expect(cover.getByText("at BEAT Naawan Resort")).toBeVisible()
   await expect(cover.getByText("Brgy. Maputi, Naawan, Misamis Oriental")).toBeVisible()
   await expect(cover.getByRole("link", { name: "Back to BEAT Naawan Resort" })).toBeVisible() // #161
-  const view = cover.getByRole("link", { name: "View Destination" })
-  await expect(view).toHaveClass(/bg-emerald-600/)
-  // Bottom-right of the hero, level with the title
-  const [v, h, c] = await Promise.all([view.boundingBox(), cover.getByRole("heading", { level: 1 }).boundingBox(), cover.boundingBox()])
-  expect(v!.x + v!.width).toBeGreaterThan(c!.x + c!.width * 0.75)
-  expect(v!.y).toBeGreaterThan(h!.y - 60)
-  expect(v!.height).toBeGreaterThanOrEqual(44)
+  await expect(cover.getByRole("link", { name: "View Destination" })).toHaveCount(0) // #190: Back is the only navigation
   await expect(page.getByRole("region", { name: "About this activity" }).locator("svg")).toHaveCount(0)
   await expect(page.getByRole("complementary", { name: "Location and contact" }).getByRole("heading", { name: "Location & Contact" })).toBeVisible()
   await imagesLoaded(page)
   await shot(page, "137-c-boating-at-beat")
   await shot(page, "137-d-boating-at-beat-full", true)
 
-  // Many photos: the button sits above the thumbnails
+  // Many photos: thumbnails, and still no View Destination (#190)
   await page.goto(`${BASE}/activities/swimming/beat-naawan-resort`)
-  await expect(page.getByRole("region", { name: "Swimming at BEAT Naawan Resort cover" }).getByRole("link", { name: "View Destination" })).toBeVisible({ timeout: 60_000 })
+  const swim = page.getByRole("region", { name: "Swimming at BEAT Naawan Resort cover" })
+  await expect(swim.getByRole("list", { name: "Photos" })).toBeVisible({ timeout: 60_000 })
+  await expect(swim.getByRole("link", { name: "View Destination" })).toHaveCount(0)
   await imagesLoaded(page)
   await shot(page, "137-e-swimming-at-beat")
 
+  // Back to BEAT Naawan Resort is how to get to the destination now (#190)
   await page.goto(`${BASE}/activities/boating/beat-naawan-resort`)
-  await page.getByRole("region", { name: "Boating at BEAT Naawan Resort cover" }).getByRole("link", { name: "View Destination" }).click()
-  await expect(page).toHaveURL(/\/destinations\/beat-naawan-resort$/, { timeout: 60_000 })
+  await page.getByRole("region", { name: "Boating at BEAT Naawan Resort cover" }).getByRole("link", { name: "Back to BEAT Naawan Resort" }).click()
+  await expect(page).toHaveURL(/\/destinations\/beat-naawan-resort/, { timeout: 60_000 })
 
 })
 

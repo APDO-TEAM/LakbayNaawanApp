@@ -44,6 +44,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "kwevwqvplcppriesgajo.supabase.co" },
     ],
     formats: ["image/avif", "image/webp"],
+    // Next 16 serves only the listed qualities: 90 is for full-width covers and the photo viewer (#190)
+    qualities: [75, 90],
     minimumCacheTTL: 3600,
   },
   async headers() {
