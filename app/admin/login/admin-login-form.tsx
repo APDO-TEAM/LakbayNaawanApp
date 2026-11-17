@@ -25,6 +25,8 @@ export function AdminLoginForm({ notice }: { notice?: string } = {}) {
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
   const [remember, setRemember] = useState(false)
+  // Stays true until the dashboard opens, so Sign in can't be clicked again meanwhile (#206)
+  const [redirecting, setRedirecting] = useState(false)
 
   const {
     register,
@@ -34,6 +36,7 @@ export function AdminLoginForm({ notice }: { notice?: string } = {}) {
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   })
+  const busy = isSubmitting || redirecting
 
   useEffect(() => {
     try {
@@ -74,6 +77,7 @@ export function AdminLoginForm({ notice }: { notice?: string } = {}) {
       else localStorage.removeItem(REMEMBER_KEY)
     } catch { /* storage unavailable */ }
 
+    setRedirecting(true)
     const redirect = role === "ADMIN" ? "/admin" : "/manager"
     router.push(redirect)
     router.refresh()
@@ -130,9 +134,9 @@ export function AdminLoginForm({ notice }: { notice?: string } = {}) {
           <Link href="/admin/forgot-password" className="text-sm font-medium text-emerald-800 underline underline-offset-2 hover:text-emerald-950">Forgot password?</Link>
         </div>
 
-        <Button type="submit" disabled={isSubmitting} size="lg"
+        <Button type="submit" disabled={busy} aria-busy={busy} size="lg"
           className="h-12 w-full rounded-xl bg-[#0f6b1f] text-base font-bold text-white hover:bg-[#0b5418]">
-          {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in…</> : "Sign in"}
+          {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in…</> : "Sign in"}
         </Button>
       </form>
 

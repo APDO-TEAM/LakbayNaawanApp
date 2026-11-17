@@ -358,6 +358,25 @@ test("#191 Forgot password: emailed 6-digit code, wrong code refused, new passwo
   await page.waitForURL(/\/manager/, { timeout: 90_000 })
 })
 
+test("#206 Sign in stays disabled until the dashboard opens", async ({ page }) => {
+  // Slow the dashboard down so the gap between "signed in" and "page opened" is visible
+  await page.route(/\/admin(\?.*)?$/, async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue() })
+  await page.goto(`${BASE}/admin/login`)
+  await page.getByPlaceholder("Enter your email address").fill(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
+  await page.getByPlaceholder("Enter your password").fill(process.env.E2E_ADMIN_PASSWORD ?? "Admin123!")
+  const button = page.locator('button[type="submit"]')
+  await button.click()
+  const states: boolean[] = []
+  while (/\/admin\/login/.test(page.url())) {
+    states.push(await button.isEnabled().catch(() => false))
+    await page.waitForTimeout(100)
+    if (states.length > 600) break
+  }
+  expect(states.length).toBeGreaterThan(5) // it was watched while signing in
+  expect(states.filter(Boolean)).toEqual([]) // never clickable again before the dashboard
+  await expect(page).toHaveURL(/\/admin(?!\/login)/, { timeout: 90_000 })
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)

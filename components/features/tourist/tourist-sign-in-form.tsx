@@ -16,6 +16,9 @@ export function TouristSignInForm({ callbackUrl, notice }: { callbackUrl?: strin
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<TouristSignInInput>({ resolver: zodResolver(touristSignInSchema) })
+  // Stays true until the next page opens, so Sign In can't be clicked again meanwhile (#206)
+  const [redirecting, setRedirecting] = useState(false)
+  const busy = isSubmitting || redirecting
 
   async function onSubmit(data: TouristSignInInput) {
     setError(null)
@@ -26,6 +29,7 @@ export function TouristSignInForm({ callbackUrl, notice }: { callbackUrl?: strin
     }
     // Back to the account, or to the planner when signing in to make another plan (#162)
     const to = callbackUrl && /^\/(account|itinerary)(\/|\?|$)/.test(callbackUrl) ? callbackUrl : "/account"
+    setRedirecting(true)
     router.replace(to)
     router.refresh()
   }
@@ -44,8 +48,8 @@ export function TouristSignInForm({ callbackUrl, notice }: { callbackUrl?: strin
         <Input id="password" type="password" autoComplete="current-password" {...register("password")} />
         {errors.password && <p className="text-xs text-red-600">{errors.password.message}</p>}
       </div>
-      <Button type="submit" disabled={isSubmitting} className="h-11 w-full rounded-xl bg-emerald-700 text-white hover:bg-emerald-800">
-        {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in…</> : "Sign In"}
+      <Button type="submit" disabled={busy} aria-busy={busy} className="h-11 w-full rounded-xl bg-emerald-700 text-white hover:bg-emerald-800">
+        {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in…</> : "Sign In"}
       </Button>
     </form>
   )
