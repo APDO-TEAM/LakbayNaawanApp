@@ -3,10 +3,9 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useRouter } from "next/navigation"
-import { touristSignOutAction } from "@/app/account/actions"
+import { TouristUserMenu } from "./tourist-user-menu"
 import {
-  Bell, CalendarDays, Heart, History, Hotel, LayoutDashboard, LogOut, Map, MapPin, Menu, PlusCircle, User, UtensilsCrossed, X,
+  Bell, CalendarDays, Heart, History, Hotel, LayoutDashboard, Map, MapPin, Menu, PlusCircle, UtensilsCrossed, X,
   type LucideIcon,
 } from "lucide-react"
 import { Logo } from "@/components/shared/logo"
@@ -31,19 +30,16 @@ const NAV: NavItem[][] = [
   ],
   [
     { href: "/account/notifications", label: "Notifications", icon: Bell },
-    { href: "/account/profile", label: "My Profile", icon: User },
   ],
 ]
 
 export function TouristShell({ user, unreadCount, children }: { user: { name: string | null; email: string }; unreadCount: number; children: React.ReactNode }) {
   const pathname = usePathname()
-  const router = useRouter()
   // The mobile menu belongs to the page it was opened on, so navigating closes it
   const [openOn, setOpenOn] = useState<string | null>(null)
   const open = openOn === pathname
   const setOpen = (o: boolean) => setOpenOn(o ? pathname : null)
   const firstName = (user.name ?? "Traveler").split(" ")[0]
-  const initials = (user.name ?? user.email).split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()
   const active = (i: NavItem) => (i.exact ? pathname === i.href : pathname === i.href || pathname.startsWith(`${i.href}/`))
 
   const sidebar = (
@@ -71,12 +67,7 @@ export function TouristShell({ user, unreadCount, children }: { user: { name: st
           </ul>
         ))}
       </div>
-      <div className="border-t border-stone-100 p-3">
-        <button type="button" onClick={async () => { await touristSignOutAction(); router.replace("/"); router.refresh() }}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-stone-600 hover:bg-stone-50 hover:text-stone-900">
-          <LogOut className="h-4 w-4" />Sign Out
-        </button>
-      </div>
+      {/* My Profile and Sign Out are in the profile menu at the upper right (#192) */}
     </nav>
   )
 
@@ -102,13 +93,7 @@ export function TouristShell({ user, unreadCount, children }: { user: { name: st
             <Bell className="h-5 w-5" />
             {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1 text-[11px] font-bold text-stone-900">{unreadCount}</span>}
           </Link>
-          <Link href="/account/profile" className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-stone-50">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">{initials}</span>
-            <span className="hidden text-left sm:block">
-              <span className="block text-sm font-semibold leading-tight text-stone-900">{user.name ?? user.email}</span>
-              <span className="block text-xs leading-tight text-stone-500">Tourist Account</span>
-            </span>
-          </Link>
+          <TouristUserMenu name={user.name} email={user.email} />
         </header>
         <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>

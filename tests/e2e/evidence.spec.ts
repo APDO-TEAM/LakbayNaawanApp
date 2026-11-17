@@ -20,6 +20,13 @@ const shot = async (page: Page, name: string, fullPage = false) => {
   return page.screenshot({ path: `${OUT}/${name}.png`, fullPage })
 }
 
+/** Tourist Account profile menu (#192): My Profile, or Sign Out after its confirmation. */
+async function touristMenu(page: Page, item: "My Profile" | "Sign Out") {
+  await page.getByRole("button", { name: "User menu" }).click()
+  await page.getByRole("menuitem", { name: item }).click()
+  if (item === "Sign Out") await page.getByRole("dialog").getByRole("button", { name: "Sign Out" }).click()
+}
+
 // ── The unified Plan My Itinerary pop-up (#162) ──
 async function openPlanner(page: Page, method: "Ready-Made Itinerary" | "Choose My Tourist Spots") {
   await page.goto(`${BASE}/itinerary`)
@@ -144,7 +151,7 @@ test("#193 Admin and Tourist signed in in the same browser: separate sessions, e
 
   // Tourist My Profile opens the Tourist Profile (not the Admin)
   await page.goto(`${BASE}/account`)
-  await page.getByRole("navigation", { name: "Tourist Account" }).first().getByRole("link", { name: /^My Profile/ }).click()
+  await touristMenu(page, "My Profile")
   await expect(page).toHaveURL(/\/account\/profile$/, { timeout: 60_000 })
   await expect(page.getByRole("heading", { name: "My Profile" })).toBeVisible()
   await expect(page.getByText(email).first()).toBeVisible()
@@ -176,7 +183,7 @@ test("#193 Admin and Tourist signed in in the same browser: separate sessions, e
 
   // Tourist Sign Out leaves the admin signed in
   await page.goto(`${BASE}/account`)
-  await page.getByRole("button", { name: /Sign Out/ }).first().click()
+  await touristMenu(page, "Sign Out")
   await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
   await page.goto(`${BASE}/admin/notifications`)
   await expect(page).toHaveURL(/\/admin\/notifications/, { timeout: 60_000 })
@@ -237,6 +244,40 @@ test("#190 activity page: only Back to the spot in the cover; photos in HD, smal
   // A large photo still fills the cover
   await cover.getByRole("button", { name: "Show photo 1" }).click()
   await expect(main).toHaveClass(/object-cover/, { timeout: 30_000 })
+})
+
+test("#192 Tourist Account profile menu: name and email, My Profile, red Sign Out, no Settings; not in the sidebar", async ({ page }) => {
+  test.skip(!process.env.E2E_TOURIST_ACCOUNTS, "creates a tourist account — run tests/e2e/support/cleanup177.ts afterwards")
+  const email = `e2e.tourist.${Date.now().toString(36)}@lakbaynaawan.test`
+  await page.goto(`${BASE}/account/sign-up`)
+  const signUp = page.getByRole("form", { name: "Create Account" })
+  await signUp.locator("#name").fill("Maria Santos")
+  await signUp.locator("#email").fill(email)
+  await signUp.locator("#password").fill("Tourist2026")
+  await signUp.locator("#confirmPassword").fill("Tourist2026")
+  await signUp.getByRole("button", { name: "Create Account" }).click()
+  await page.waitForURL(/\/account$/, { timeout: 90_000 })
+
+  const sidebar = page.getByRole("navigation", { name: "Tourist Account" }).first()
+  await expect(sidebar.getByRole("link", { name: /^Notifications/ })).toBeVisible()
+  await expect(sidebar.getByRole("link", { name: /My Profile/ })).toHaveCount(0)
+  await expect(sidebar.getByRole("button", { name: /Sign Out/ })).toHaveCount(0)
+  await expect(page.locator("header").getByRole("link", { name: /^Notifications/ })).toBeVisible() // the bell stays
+
+  await page.getByRole("button", { name: "User menu" }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu).toContainText("Maria Santos")
+  await expect(menu).toContainText(email)
+  await expect(menu.getByRole("menuitem")).toHaveText(["My Profile", "Sign Out"]) // no Settings
+  await expect(menu.getByRole("menuitem", { name: "Sign Out" })).toHaveClass(/text-red-600/)
+  await page.waitForTimeout(300)
+  await shot(page, "192-a-profile-menu")
+  await menu.getByRole("menuitem", { name: "My Profile" }).click()
+  await expect(page).toHaveURL(/\/account\/profile$/, { timeout: 60_000 })
+
+  await touristMenu(page, "Sign Out")
+  await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
+  await expect(page.locator("header").getByRole("link", { name: "Sign In" })).toBeVisible({ timeout: 60_000 })
 })
 
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
@@ -1042,7 +1083,7 @@ test("#177 Tourist Account: create account, browse, save places, save and contin
   await page.waitForURL(/\/account$/, { timeout: 90_000 })
   await expect(page.getByRole("heading", { name: "Welcome back, Traveler!" })).toBeVisible({ timeout: 60_000 })
   const nav = page.getByRole("navigation", { name: "Tourist Account" }).first()
-  for (const l of ["Dashboard", "My Plans", "New Itinerary", "Travel History", "Saved Places", "Tourist Spots", "Dining", "Accommodations", "Events", "Notifications", "My Profile"])
+  for (const l of ["Dashboard", "My Plans", "New Itinerary", "Travel History", "Saved Places", "Tourist Spots", "Dining", "Accommodations", "Events", "Notifications"])
     await expect(nav.getByRole("link", { name: new RegExp(`^${l}`) })).toBeVisible()
   for (const s of ["My Plans", "New Itinerary", "Travel History", "Saved Places"]) await expect(page.getByRole("navigation", { name: "Shortcuts" }).getByRole("link", { name: new RegExp(s) })).toBeVisible()
   await expect(page.getByRole("region", { name: "Latest Establishment Updates" })).toBeVisible()
@@ -1161,7 +1202,7 @@ test("#177 Tourist Account: create account, browse, save places, save and contin
   await ctx.close()
 
   // 10. Signed out: the public site still works and shows Sign In
-  await page.getByRole("navigation", { name: "Tourist Account" }).first().getByRole("button", { name: "Sign Out" }).click()
+  await touristMenu(page, "Sign Out")
   await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
   await expect(page.locator("header").getByRole("link", { name: "Sign In" })).toBeVisible({ timeout: 60_000 })
 })
