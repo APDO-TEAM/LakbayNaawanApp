@@ -184,6 +184,25 @@ test("#193 Admin and Tourist signed in in the same browser: separate sessions, e
   await expect(page).toHaveURL(/\/account\/sign-in/, { timeout: 60_000 })
 })
 
+test("#189 permanently deleting a destination used in a saved itinerary removes it from that plan instead of blocking", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture189.ts create (then tests/e2e/support/check189.ts)")
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/destinations?search=${encodeURIComponent("Deletion Test Spot")}`)
+  const row = page.getByRole("row", { name: /Deletion Test Spot \(E2E delete me\)/ })
+  await expect(row).toBeVisible({ timeout: 60_000 })
+  await row.getByRole("button").last().click()
+  await page.getByRole("menuitem", { name: "Delete" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Are you sure you want to permanently delete this destination?" })).toBeVisible() // the confirmation stays
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "189-a-confirm-delete")
+  await dialog.getByRole("button", { name: "Permanently Delete" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.getByText(/saved itinerary stop/)).toHaveCount(0)
+  await expect(page.locator("tbody tr", { hasText: "Deletion Test Spot" })).toHaveCount(0, { timeout: 30_000 })
+  await shot(page, "189-b-deleted")
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)
