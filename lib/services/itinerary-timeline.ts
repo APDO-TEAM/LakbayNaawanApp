@@ -266,6 +266,9 @@ export function allCheckins(
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/** Saved plans from before this date counted suggested meals in their total (#162). */
+export const MEALS_LEFT_OUT_OF_TOTAL_SINCE = new Date("2026-11-18T00:00:00+08:00")
+
 export function computeBudgetStatus(total: number, budget: number): BudgetStatus {
   if (budget <= 0) return "WITHIN_BUDGET" // no budget set (#162) — nothing to be over
   const ratio = budget > 0 ? total / budget : total > 0 ? Infinity : 0
@@ -290,7 +293,8 @@ export type TimelineTotals = Pick<
  * Every cost total is derived from the timeline itself, so whatever the
  * tourist currently sees (stops, selected activities, the chosen meal and
  * stay for each slot) is exactly what gets summed. Entrance fees, fares and
- * activity prices are "confirmed"; meals and accommodation are "estimated".
+ * activity prices are "confirmed"; accommodation is "estimated"; suggested meals are
+ * reported separately and left out of the total (#162).
  */
 export function computeTimelineTotals(days: GeneratedDay[], groupSize: number, budget: number): TimelineTotals {
   const stops = allStops(days)
@@ -300,7 +304,9 @@ export function computeTimelineTotals(days: GeneratedDay[], groupSize: number, b
   const totalMealCost = allMeals(days).reduce((s, m) => s + m.dining.estimatedCostPerPerson * groupSize, 0)
   const totalAccommodationCost = allCheckins(days).reduce((s, c) => s + c.accommodation.totalCost, 0)
   const confirmedCost = totalEntranceCost + totalTransportCost + totalActivityCost
-  const estimatedCost = totalMealCost + totalAccommodationCost
+  // Meal recommendations are optional suggestions: their prices are shown but never added to the
+  // trip cost or checked against the budget (#162 §6, §9)
+  const estimatedCost = totalAccommodationCost
   const totalEstimatedCost = confirmedCost + estimatedCost
   const totalTripDistanceKm = Math.round(stops.reduce((s, st) => s + (st.distanceFromPreviousKm ?? 0), 0) * 10) / 10
   return {

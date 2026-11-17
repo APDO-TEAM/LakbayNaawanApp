@@ -32,7 +32,7 @@ import { THEMES } from "@/lib/constants/itinerary-themes"
 type ThemeItem = (typeof THEMES)[number]
 import { PrintShareButtons } from "./print-share-buttons"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
-import { mergeSavedDay } from "@/lib/services/itinerary-timeline"
+import { mergeSavedDay, MEALS_LEFT_OUT_OF_TOTAL_SINCE } from "@/lib/services/itinerary-timeline"
 type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
 
 interface PageProps {
@@ -352,6 +352,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
               includeMeals={itinerary.includeMeals}
               totalActivityCost={itinerary.totalActivityCost}
               totalMealCost={itinerary.totalMealCost}
+              mealsInTotal={itinerary.createdAt < MEALS_LEFT_OUT_OF_TOTAL_SINCE}
               totalAccommodationCost={totalAccommodationCost}
             />
 
@@ -371,7 +372,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
               <div><p className="text-stone-500">Activities</p><p className="font-semibold">{formatCurrency(itinerary.totalActivityCost)}</p></div>
             )}
             {itinerary.totalMealCost > 0 && (
-              <div><p className="text-stone-500">Meals (est.)</p><p className="font-semibold">{formatCurrency(itinerary.totalMealCost)}</p></div>
+              <div><p className="text-stone-500">{itinerary.createdAt < MEALS_LEFT_OUT_OF_TOTAL_SINCE ? "Meals (est.)" : "Suggested meals (not in total)"}</p><p className="font-semibold">{formatCurrency(itinerary.totalMealCost)}</p></div>
             )}
             {totalAccommodationCost > 0 && (
               <div><p className="text-stone-500">Accommodation (est.)</p><p className="font-semibold">{formatCurrency(totalAccommodationCost)}</p></div>

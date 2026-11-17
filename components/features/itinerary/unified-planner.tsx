@@ -19,7 +19,7 @@ import type { GenerateItineraryInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary } from "@/lib/services/itinerary.service"
 import type { PlannerSpot, PlannerTheme } from "@/lib/services/planner-options.service"
 import type { Priority } from "@/lib/services/route-optimizer"
-import { getPlannerOptionsAction, planFromSpotsAction, previewThemeAction } from "@/app/(public)/itinerary/actions"
+import { getPlannerOptionsAction, planFromSpotsAction, previewThemeAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
 
 // The unified Plan My Itinerary pop-up (#162): one entry, two ways to plan —
 //   Ready-Made Itinerary: pick an Admin theme → its prepared plan right away, no questions.
@@ -52,7 +52,7 @@ export interface PlannerAnswers {
 
 export type PlannerResult =
   | { kind: "ready-made"; theme: ThemeValue; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput }
-  | { kind: "spots"; answers: PlannerAnswers; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput }
+  | { kind: "spots"; answers: PlannerAnswers; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput; keptOrder?: boolean }
 
 const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 const HALL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "municipal-hall")!
@@ -116,9 +116,19 @@ interface UnifiedPlannerProps {
   answers: PlannerAnswers
   onAnswersChange: (a: PlannerAnswers) => void
   onPlanned: (r: PlannerResult) => void
+  /** Customize My Trip (#162): the plan being edited. Its stop order is kept unless the spots, days or priority change. */
+  current?: { picks: { spotId: string; dayNumber: number }[]; days: number; priority: Priority | null } | null
 }
 
-export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, answers, onAnswersChange, onPlanned }: UnifiedPlannerProps) {
+/** Whether a customization keeps the tourist's own stop order (no re-optimizing). */
+export function keepsOrder(a: PlannerAnswers, current: UnifiedPlannerProps["current"]) {
+  if (!current) return false
+  const ids = new Set(current.picks.map((p) => p.spotId))
+  return a.days === current.days && (current.priority == null || a.priority === current.priority)
+    && a.spotIds.length === ids.size && a.spotIds.every((id) => ids.has(id))
+}
+
+export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, answers, onAnswersChange, onPlanned, current }: UnifiedPlannerProps) {
   const [options, setOptions] = useState<{ themes: PlannerTheme[]; spots: PlannerSpot[] } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null) // theme value or "generate"
@@ -147,10 +157,17 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
   async function generate() {
     setBusy("generate"); setError(null)
     const tripDetails = tripDetailsFrom(answers)
-    const r = await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority })
+    const keptOrder = !!current && keepsOrder(answers, current)
+    const r = current && keptOrder
+      ? await recalculateItineraryAction({
+          tripDetails,
+          arrangement: current.picks.map((p, i, all) => ({ spotId: p.spotId, dayNumber: p.dayNumber, order: all.slice(0, i).filter((q) => q.dayNumber === p.dayNumber).length + 1, selectedActivityIds: [] })),
+          mealSelections: [], accommodationSelections: [],
+        })
+      : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority })
     setBusy(null)
     if (!r.success) { setError(r.error); return }
-    onPlanned({ kind: "spots", answers, itinerary: { ...r.data, status: "DRAFT" }, tripDetails })
+    onPlanned({ kind: "spots", answers, itinerary: { ...r.data, status: "DRAFT" }, tripDetails, keptOrder })
   }
 
   const go = (s: PlannerScreen) => { setError(null); onScreenChange(s) }
@@ -201,6 +218,13 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           {screen === "spots" && options && <SpotsScreen spots={options.spots} selected={answers.spotIds} onChange={(spotIds) => set({ spotIds })} />}
           {screen === "trip" && <TripPanel answers={answers} set={set} />}
           {screen === "prefs" && <PrefsPanel answers={answers} set={set} />}
+          {screen === "prefs" && current && (
+            <p role="note" className="mt-4 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
+              {keepsOrder(answers, current)
+                ? "Your stop order stays as you arranged it. To let the system re-order it, use Optimize My Route on your itinerary."
+                : "You changed your spots, days or priority, so the visiting order will be worked out again."}
+            </p>
+          )}
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         </div>
 

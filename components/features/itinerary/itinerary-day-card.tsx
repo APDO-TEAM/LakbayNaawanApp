@@ -1,11 +1,12 @@
 "use client"
 
+import { HowToGetThere } from "./how-to-get-there"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import type { LucideIcon } from "lucide-react"
 import {
   MapPin, Clock, Navigation, Car, ChevronDown, ChevronRight, Home, Plus, X,
-  ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogIn, LogOut,  MoreVertical, Hotel,
+  ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogIn, LogOut,  MoreVertical, Hotel, CalendarDays,
 } from "lucide-react"
 import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type {
@@ -52,6 +53,9 @@ export interface CottageState {
 export interface EditState {
   onRemoveStop: (spotId: string) => void
   onMoveStop: (spotId: string, direction: -1 | 1) => void
+  /** Moves a stop to the end of another day (Customize My Trip, #162) */
+  onMoveToDay: (spotId: string, dayNumber: number) => void
+  numberOfDays: number
   onChangeDestinationClick: (stop: GeneratedStop) => void
   /** "HH:MM" (24h) sets the arrival time; null goes back to the estimate. */
   onChangeTime: (spotId: string, arrivalTime: string | null) => void
@@ -118,7 +122,7 @@ function entryTime(entry: TimelineEntry): string {
 export function dayCost(day: GeneratedDay, groupSize: number): number {
   return day.timeline.reduce((sum, e) => {
     if (e.type === "STOP") return sum + e.stop.entranceCost + e.stop.transportCostFromPrevious + e.stop.activityCost
-    if (e.type === "MEAL") return sum + e.dining.estimatedCostPerPerson * groupSize
+    // Suggested meals aren't part of the trip cost (#162)
     if (e.type === "ACCOMMODATION_CHECKIN") return sum + e.accommodation.totalCost
     return sum
   }, 0)
@@ -624,7 +628,8 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
                     <Car className="h-3.5 w-3.5 text-stone-400" />
                   </div>
                   {/* Between destinations: Transport Type • Distance • Travel Time • Registered Fare / Fare Not Registered (#134) */}
-                  <p aria-label="Travel to this stop" title={`From ${stop.transportFromLabel}`} className="flex-1 min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-xl bg-stone-50 border border-stone-100 px-3 py-2 text-xs text-stone-600">
+                  <div className="flex-1 min-w-0">
+                  <p aria-label="Travel to this stop" title={`From ${stop.transportFromLabel}`} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-xl bg-stone-50 border border-stone-100 px-3 py-2 text-xs text-stone-600">
                     <span className="font-semibold text-stone-800">{legRide(stop, hasOwnVehicle)}</span>
                     <span className="text-stone-300">•</span>
                     <span>{stop.distanceFromPreviousKm != null ? `${stop.distanceFromPreviousKm.toFixed(1)} km` : "— km"}</span>
@@ -639,6 +644,8 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
                       </>
                     )}
                   </p>
+                  <HowToGetThere stop={stop} hasOwnVehicle={hasOwnVehicle} />
+                  </div>
                 </div>
 
                 <TimelineRow
@@ -688,6 +695,11 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
                               <DropdownMenuItem disabled={stopIdx === stops.length - 1} onClick={() => editState.onMoveStop(stop.spot.id, 1)}>
                                 <ArrowDown className="mr-2 h-4 w-4" />Move later
                               </DropdownMenuItem>
+                              {Array.from({ length: editState.numberOfDays }, (_, i) => i + 1).filter((d) => d !== stop.dayNumber).map((d) => (
+                                <DropdownMenuItem key={d} onClick={() => editState.onMoveToDay(stop.spot.id, d)}>
+                                  <CalendarDays className="mr-2 h-4 w-4" />Move to Day {d}
+                                </DropdownMenuItem>
+                              ))}
                               <DropdownMenuSeparator />
                               <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => editState.onRemoveStop(stop.spot.id)}>
                                 <Trash2 className="mr-2 h-4 w-4" />Remove destination

@@ -13,6 +13,8 @@ interface CostBreakdownCardProps {
   includeMeals?: boolean
   totalActivityCost?: number
   totalMealCost?: number
+  /** Saved before #162: the total still includes the suggested meals */
+  mealsInTotal?: boolean
   totalAccommodationCost?: number
 }
 
@@ -38,6 +40,7 @@ export function CostBreakdownCard({
   includeMeals = false,
   totalActivityCost = 0,
   totalMealCost = 0,
+  mealsInTotal = false,
   totalAccommodationCost = 0,
 }: CostBreakdownCardProps) {
   const remaining = budget - totalEstimatedCost
@@ -46,7 +49,7 @@ export function CostBreakdownCard({
   // the lines visibly add up to the total.
   const otherCost = Math.max(
     0,
-    Math.round((totalEstimatedCost - totalEntranceCost - totalTransportCost - totalActivityCost - totalMealCost - totalAccommodationCost) * 100) / 100
+    Math.round((totalEstimatedCost - totalEntranceCost - totalTransportCost - totalActivityCost - (mealsInTotal ? totalMealCost : 0) - totalAccommodationCost) * 100) / 100
   )
 
   return (
@@ -99,11 +102,11 @@ export function CostBreakdownCard({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm text-stone-600">
               <UtensilsCrossed className="h-4 w-4 text-emerald-600" />
-              Meals
+              {mealsInTotal ? "Meals" : "Suggested meals"}
             </div>
             <div className="text-right">
               <p className="text-sm font-semibold text-stone-900">{formatCurrency(totalMealCost)}</p>
-              <p className="text-[11px] text-stone-400">estimate</p>
+              <p className="text-[11px] text-stone-400">{mealsInTotal ? "estimate" : "not in total"}</p>
             </div>
           </div>
         )}

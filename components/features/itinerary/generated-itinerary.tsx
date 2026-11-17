@@ -7,7 +7,7 @@ import {
   AlertTriangle, Bus, ExternalLink,
   Car, CreditCard, Download,
   Home, Pencil, Lightbulb, X,
-  ChevronRight,
+  ChevronRight, Wand2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/shared/confirm-dialog"
@@ -45,7 +45,7 @@ import {
   stopsOfDay,
 } from "@/lib/services/itinerary-timeline"
 import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
-import { recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
+import { recalculateItineraryAction, planFromSpotsAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
@@ -63,6 +63,8 @@ interface GeneratedItineraryViewProps {
   planLabel?: { label: string; desc: string }
   /** Save Money / Save Time from the planner, shown in the trip overview (#162) */
   travelPriority?: string
+  /** Optimize My Route (#162): re-orders the current stops for this priority */
+  onOptimized?: (priority: "SAVE_MONEY" | "SAVE_TIME") => void
   /** Create Your Own: back to the day planner with the current destinations. */
   onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
   /** Tourist Account (#177): reopen a saved plan as finalized, follow every edit, and show Save to My Plans. */
@@ -97,6 +99,7 @@ export function GeneratedItineraryView({
   onEditDetails,
   planLabel,
   travelPriority,
+  onOptimized,
   onEditDestinations,
   initialStatus = "DRAFT",
   onChange,
@@ -195,6 +198,32 @@ export function GeneratedItineraryView({
     })
   }
 
+  // Optimize My Route (#162): the system re-orders the current stops (and their days) for the
+  // chosen priority; every other edit keeps the tourist's own order.
+  function handleOptimize(priority: "SAVE_MONEY" | "SAVE_TIME") {
+    setRecalcError(null)
+    const spotIds = currentArrangement().sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map((s) => s.spotId)
+    if (!spotIds.length) return
+    startRecalculate(async () => {
+      const result = await planFromSpotsAction({ spotIds, tripDetails: { ...tripDetails, budget: budgetOverride, theme: itinerary.theme }, priority })
+      if (!result.success) { setRecalcError(result.error); return }
+      setItinerary({ ...result.data, status: "DRAFT" })
+      onOptimized?.(priority)
+    })
+  }
+
+  // Move to Day N: the stop goes to the end of that day, back to an estimated time
+  function handleMoveToDay(spotId: string, dayNumber: number) {
+    const arrangement = currentArrangement()
+    const last = arrangement.filter((s) => s.dayNumber === dayNumber).reduce((m, s) => Math.max(m, s.order), 0)
+    const moved = arrangement.map((s) => (s.spotId === spotId ? { ...s, dayNumber, order: last + 1, arrivalTime: undefined } : s))
+    // Close the gap left in the old day
+    const days = [...new Set(moved.map((s) => s.dayNumber))]
+    recalculate({
+      arrangement: days.flatMap((d) => moved.filter((s) => s.dayNumber === d).sort((a, b) => a.order - b.order).map((s, i) => ({ ...s, order: i + 1 }))),
+    })
+  }
+
   async function handleRemoveStop(spotId: string) {
     const name = stops.find((st) => st.spot.id === spotId)?.spot.name ?? "this destination"
     if (!(await confirm({ title: `Remove ${name}?`, description: "Times and costs are recalculated without it.", confirmLabel: "Remove Destination", tone: "danger" }))) return
@@ -287,6 +316,8 @@ export function GeneratedItineraryView({
     ? {
         onRemoveStop: handleRemoveStop,
         onMoveStop: handleMoveStop,
+        onMoveToDay: handleMoveToDay,
+        numberOfDays: itinerary.numberOfDays,
         onChangeDestinationClick: (stop) => setChangeStop(stop),
         onChangeTime: handleChangeTime,
         onAddStopClick: (day) => setAddStopDay(day),
@@ -492,7 +523,7 @@ export function GeneratedItineraryView({
     <div ref={printRef}>
       {exporting && (
         <div aria-hidden className="print-hidden pointer-events-none fixed left-[-10000px] top-0">
-          <ItineraryExport ref={exportRef} itinerary={itinerary} themeLabel={themeConfig?.label ?? itinerary.theme} planLabel={planLabel?.label} />
+          <ItineraryExport ref={exportRef} itinerary={itinerary} themeLabel={themeConfig?.label ?? itinerary.theme} planLabel={planLabel?.label} grandTotal={uiGrandTotal} />
         </div>
       )}
       {/* ── Page header ─────────────────────────────────────────── */}
@@ -555,10 +586,10 @@ export function GeneratedItineraryView({
       <dl aria-label="Trip stats" className={cn("print-hidden mb-5 grid grid-cols-2 divide-stone-100 rounded-2xl border border-stone-200 bg-white sm:divide-x", travelPriority ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
         {[
           { label: planLabel ? "Plan" : "Theme", value: themeConfig?.label ?? itinerary.theme },
-          { label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
+          { label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 && itinerary.includeAccommodation ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
           { label: "Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
           { label: "Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
-          { label: "Estimated Cost", value: formatCurrency(itinerary.totalEstimatedCost) },
+          { label: "Estimated Cost", value: formatCurrency(uiGrandTotal) },
           ...(travelPriority ? [{ label: "Travel Priority", value: travelPriority }] : []),
         ].map(({ label, value }) => (
           <div key={label} className="px-4 py-3">
@@ -569,7 +600,7 @@ export function GeneratedItineraryView({
       </dl>
       {isDraft && onEditDetails && (
         <p className="print-hidden -mt-3 mb-4 text-right">
-          <button type="button" onClick={onEditDetails} className="text-xs font-semibold text-emerald-700 hover:underline">Edit trip details</button>
+          <button type="button" onClick={onEditDetails} className="text-xs font-semibold text-emerald-700 hover:underline">Customize My Trip</button>
         </p>
       )}
 
@@ -591,7 +622,7 @@ export function GeneratedItineraryView({
                 <p className="text-[10px] text-stone-400 font-medium uppercase">Duration</p>
                 <p className="text-sm font-bold text-stone-900 mt-0.5">
                   {itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}
-                  {itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}
+                  {itinerary.numberOfDays > 1 && itinerary.includeAccommodation ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}
                 </p>
               </div>
               <div className="p-4 text-center border-l border-stone-100">
@@ -688,11 +719,28 @@ export function GeneratedItineraryView({
           <div ref={timelineRef} className="scroll-mt-6 rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-stone-900">Day-by-Day Timeline</h3>
-              {isDraft && onEditDestinations && !isRecalculating && (
-                <button type="button" className="print-hidden text-xs font-semibold text-emerald-700 hover:underline"
-                  onClick={() => onEditDestinations(currentArrangement().map(({ spotId, dayNumber, order }) => ({ spotId, dayNumber, order })))}>
-                  Edit Destinations
-                </button>
+              {isDraft && !isRecalculating && (
+                <div className="print-hidden flex items-center gap-3">
+                  {onEditDestinations && (
+                    <button type="button" className="text-xs font-semibold text-emerald-700 hover:underline"
+                      onClick={() => onEditDestinations(currentArrangement().map(({ spotId, dayNumber, order }) => ({ spotId, dayNumber, order })))}>
+                      Change Spots
+                    </button>
+                  )}
+                  {stops.length > 1 && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+                          <Wand2 className="h-3.5 w-3.5" />Optimize My Route
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleOptimize("SAVE_MONEY")}>Optimize to Save Money</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOptimize("SAVE_TIME")}>Optimize to Save Time</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
               )}
               {isRecalculating && (
                 <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600">
@@ -848,7 +896,6 @@ export function GeneratedItineraryView({
                   ...(anyCottageAvailable || cottageTotal > 0 ? [{ label: "Cottage Rental", value: cottageTotal, tag: cottageTotal > 0 ? "Estimated" : "Not selected" }] : []),
                   { label: "Transportation", value: itinerary.hasOwnVehicle ? 0 : itinerary.totalTransportCost, tag: "Confirmed" },
                   ...(anyActivitiesAvailable || selectedActivities.length > 0 ? [{ label: "Activities", value: itinerary.totalActivityCost, tag: "Confirmed" }] : []),
-                  ...(meals.length > 0 ? [{ label: "Meals", value: itinerary.totalMealCost, tag: "Estimated" }] : []),
                   ...(checkins.length > 0 ? [{ label: "Accommodation", value: itinerary.totalAccommodationCost, tag: "Estimated" }] : []),
                   { label: "Other Expenses", value: itinerary.otherExpenses.total, tag: "Estimated" },
                 ].map(({ label, value, tag }) => (
@@ -862,6 +909,12 @@ export function GeneratedItineraryView({
                   </div>
                 ))}
               </dl>
+              {meals.length > 0 && (
+                <p aria-label="Suggested meals" className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 px-2.5 py-1.5 text-xs text-stone-500">
+                  <span>Suggested meals <span className="rounded-full bg-stone-200 px-1.5 py-0.5 text-[9px] font-semibold text-stone-600">Not in total</span></span>
+                  <span>≈ {formatCurrency(itinerary.totalMealCost)}</span>
+                </p>
+              )}
 
               <details className="group/cost rounded-xl border border-stone-200">
                 <summary className="flex cursor-pointer list-none items-center justify-center gap-1 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">
@@ -999,18 +1052,18 @@ export function GeneratedItineraryView({
                 </div>
               )}
 
-              {/* Meals — estimated from average menu prices, counted in the total */}
+              {/* Meals — suggestions only: shown for planning, never added to the total (#162) */}
               {meals.length > 0 && (
                 <div className="border-t border-stone-100 pt-3">
                   <div className="flex items-center justify-between mb-1">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold text-stone-700">Meals</span>
-                      <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
+                      <span className="text-[9px] font-semibold text-stone-600 bg-stone-100 border border-stone-200 rounded-full px-1.5 py-0.5">Not in total</span>
                     </div>
                     <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalMealCost)}</span>
                   </div>
                   <p className="text-xs text-stone-500 pl-6">
-                    Based on average menu prices for {meals.length} meal{meals.length !== 1 ? "s" : ""} × {itinerary.groupSize} traveler{itinerary.groupSize !== 1 ? "s" : ""} — actual spending may vary.
+                    Suggested meals for {meals.length} meal{meals.length !== 1 ? "s" : ""} × {itinerary.groupSize} traveler{itinerary.groupSize !== 1 ? "s" : ""}, from average menu prices. Optional — not added to your trip cost.
                   </p>
                 </div>
               )}
@@ -1079,7 +1132,7 @@ export function GeneratedItineraryView({
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-stone-500">
                   <span className="h-2 w-2 rounded-full bg-amber-500" />
-                  Estimated (meals, stay &amp; extras)
+                  Estimated (stay &amp; extras)
                 </span>
                 <span className="font-semibold text-stone-700">{formatCurrency(itinerary.estimatedCost + itinerary.otherExpenses.total + cottageTotal)}</span>
               </div>

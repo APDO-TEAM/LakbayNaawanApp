@@ -54,6 +54,8 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
   const [preview, setPreview] = useState(false)
   // Personalizing a ready-made theme keeps it a theme plan
   const [personalizing, setPersonalizing] = useState(false)
+  // The plan being customized: its order is kept unless spots, days or priority change
+  const [customizing, setCustomizing] = useState<{ picks: { spotId: string; dayNumber: number }[]; days: number; priority: Priority | null } | null>(null)
   // A fresh plan is a draft the tourist reviews and edits; the result view flips this to FINAL
   const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>(snap?.itinerary.status === "FINAL" ? "FINAL" : "DRAFT")
   // Remounts the results view for each new plan so its local edit state starts fresh
@@ -83,7 +85,8 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
       setMode("auto"); setTheme(r.theme); setPriority(null); setPreview(true)
     } else {
       setMode(personalizing ? "auto" : "custom")
-      setTheme(r.answers.theme); setPriority(r.answers.priority); setPreview(false)
+      // A kept order wasn't chosen by a priority, so a plan without one stays without one
+      setTheme(r.answers.theme); setPriority(r.keptOrder ? customizing?.priority ?? null : r.answers.priority); setPreview(false)
     }
     setPlannerOpen(false)
     top()
@@ -94,6 +97,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     if (!tripDetails) return
     setPersonalizing(mode === "auto")
     const current = latestItinerary.current ?? itinerary
+    setCustomizing(current ? { picks: stopPicks(current), days: tripDetails.numberOfDays, priority } : null)
     openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY" }))
   }
 
@@ -102,6 +106,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     setPlanId(null)
     setPlanName("")
     setPersonalizing(false)
+    setCustomizing(null)
     openPlanner("method", defaultAnswers())
   }
 
@@ -112,7 +117,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
 
   const planner = (
     <UnifiedPlanner open={plannerOpen} onOpenChange={setPlannerOpen} screen={screen} onScreenChange={setScreen}
-      answers={answers} onAnswersChange={setAnswers} onPlanned={handlePlanned} />
+      answers={answers} onAnswersChange={setAnswers} onPlanned={handlePlanned} current={customizing} />
   )
 
   if (!itinerary || !tripDetails) {
@@ -181,6 +186,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
             onEditDetails={() => personalize("trip")}
             planLabel={planLabel}
             travelPriority={priority ? PRIORITY_LABEL[priority] : undefined}
+            onOptimized={setPriority}
             onEditDestinations={() => personalize("spots")}
           />
         </div>

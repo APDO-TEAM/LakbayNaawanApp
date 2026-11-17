@@ -9,9 +9,11 @@ import { formatDate, formatCurrency } from "@/lib/utils/format"
  * screenshot of the page (#135). Every block carries data-export-block so the PDF can be
  * paged without cutting one; data-export-break starts a new PDF page (each day after Day 1).
  */
-export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: GeneratedItinerary; themeLabel: string; planLabel?: string }>(
-  function ItineraryExport({ itinerary: it, themeLabel, planLabel }, ref) {
-    const nights = Math.max(it.numberOfDays - 1, 0)
+export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: GeneratedItinerary; themeLabel: string; planLabel?: string; grandTotal?: number }>(
+  function ItineraryExport({ itinerary: it, themeLabel, planLabel, grandTotal }, ref) {
+    // The same Grand Total as the Trip Cost card (other expenses and cottages included) (#162)
+    const total = grandTotal ?? it.totalEstimatedCost + it.otherExpenses.total
+    const nights = it.includeAccommodation ? Math.max(it.numberOfDays - 1, 0) : 0
     const dayDate = (n: number) => (it.startDate ? formatDate(addDays(it.startDate, n - 1)) : null)
     const travelers = [
       it.adultCount && `${it.adultCount} Adult${it.adultCount !== 1 ? "s" : ""}`,
@@ -28,15 +30,16 @@ export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: Generated
       { label: "Transportation", value: it.totalTransportCost },
       { label: "Accommodation", value: it.totalAccommodationCost },
       { label: "Activities", value: it.totalActivityCost },
-      { label: "Meals", value: it.totalMealCost },
     ]
     // Flat "other expenses" and cottages have no column of their own — the remainder (same as the Trip Cost card)
-    const other = Math.max(0, Math.round((it.totalEstimatedCost - lines.reduce((s, l) => s + l.value, 0)) * 100) / 100)
+    const other = Math.max(0, Math.round((total - lines.reduce((s, l) => s + l.value, 0)) * 100) / 100)
     const notes = [
       it.hasOwnVehicle
         ? "You're using your own vehicle, so transportation fares are not included."
         : "Fares come from the Tourism Office's registered Transportation Fare Routes. Legs marked “Fare Not Registered” are not in the total — ask the driver before the ride.",
-      "Meal and accommodation costs are estimates; actual spending may vary.",
+      it.totalMealCost > 0
+        ? `Suggested meals (about ${formatCurrency(it.totalMealCost)} for the group) are optional and not included in the total.`
+        : "Accommodation costs are estimates; actual spending may vary.",
       "Times are estimates. Check each destination's opening hours before you go.",
       ...it.generationNotes.filter((n) => !/No registered transportation fare|Starting leg transport/.test(n)).slice(0, 3),
     ]
@@ -109,7 +112,7 @@ export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: Generated
             ))}
             <div className="mt-1 flex justify-between border-t border-stone-200 pt-2 text-base">
               <dt className="font-bold">Grand Total</dt>
-              <dd className="font-bold tabular-nums text-emerald-800">{formatCurrency(it.totalEstimatedCost)}</dd>
+              <dd className="font-bold tabular-nums text-emerald-800">{formatCurrency(total)}</dd>
             </div>
           </dl>
         </section>
@@ -133,8 +136,7 @@ function ExportDay({ day, it, date }: { day: GeneratedItinerary["days"][number];
   const travel = stops.reduce((s, st) => s + estimateTravelMinutes(st.distanceFromPreviousKm), 0)
   const entrance = stops.reduce((s, st) => s + st.entranceCost, 0)
   const daily = entrance
-    + stops.reduce((s, st) => s + st.transportCostFromPrevious + st.activityCost, 0)
-    + meals.reduce((s, m) => s + m.dining.estimatedCostPerPerson * it.groupSize, 0)
+    + stops.reduce((s, st) => s + st.transportCostFromPrevious + st.activityCost, 0) // suggested meals aren't in the cost (#162)
 
   return (
     <>

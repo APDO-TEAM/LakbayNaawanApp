@@ -230,6 +230,68 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await shot(page, "162-i-mobile")
 })
 
+test("#162 results: How to Get There per ride, meals not in the total, Customize My Trip — move to another day, Optimize My Route, order kept", async ({ page }) => {
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Elson's Peak", "BEAT Naawan Resort", "Bolyok Spring", "Berteri Resort"])
+  await fillPanels(page, { days: 2, overnight: false, meals: true, priority: "Save Money" })
+  const stats = page.locator('dl[aria-label="Trip stats"]')
+  await expect(stats).toContainText("Save Money")
+
+  // Suggested meals are shown but never added to the total
+  await expect(page.locator('dl[aria-label="Cost categories"]')).not.toContainText("Meals")
+  await expect(page.getByLabel("Suggested meals")).toContainText("Not in total")
+  // One total everywhere: the overview's Estimated Cost is the Trip Cost card's Grand Total
+  const grand = (await page.getByText("Grand Total (Estimated)").locator("xpath=following-sibling::p[1]").innerText()).trim()
+  await expect(stats).toContainText(grand)
+  await page.getByLabel("Suggested meals").scrollIntoViewIfNeeded()
+  await shot(page, "162-j-meals-not-in-total")
+
+  // How to Get There: from → to, distance, time, fare, available rides, directions, Google Maps
+  await page.getByText("How to Get There").first().click()
+  const how = page.getByRole("region", { name: /^How to get to / }).first()
+  await expect(how).toBeVisible()
+  for (const t of ["Distance", "Travel time", "Fare", "Directions"]) await expect(how).toContainText(t)
+  await expect(how.getByRole("link", { name: /View Route on Google Maps/ })).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&destination=[\d.]+%2C[\d.]+.*origin=[\d.]+%2C[\d.]+/)
+  await expect(how).not.toContainText("₱0.00")
+  await how.scrollIntoViewIfNeeded()
+  await shot(page, "162-k-how-to-get-there")
+
+  // Customize: Move to Day 2
+  const order = () => page.locator('[aria-label^="More options for "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("More options for ", "")))
+  const day1 = await order()
+  expect(day1.length).toBeGreaterThan(0)
+  await page.getByRole("button", { name: `More options for ${day1[0]}` }).click()
+  const moveTo2 = page.getByRole("menuitem", { name: "Move to Day 2" })
+  await moveTo2.focus()
+  await page.keyboard.press("Enter")
+  await expect(moveTo2).toHaveCount(0)
+  await expect(page.getByRole("button", { name: `More options for ${day1[0]}` })).toHaveCount(0, { timeout: 60_000 }) // left Day 1
+  await expect(stats).toContainText("4 Places")
+  await expect(stats).toContainText(/2 Days(?! \/)/) // no overnight stay, so no "/ 1 Night"
+
+  // Customize My Trip with the same spots, days and priority keeps that order
+  const before = await order()
+  await page.getByRole("button", { name: "Customize My Trip" }).click()
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("button", { name: "2 days", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await dlg.getByRole("button", { name: "More Travelers" }).click()
+  await dlg.getByRole("button", { name: "Next", exact: true }).click()
+  await expect(dlg.getByRole("note")).toContainText("Your stop order stays as you arranged it")
+  await shot(page, "162-l-customize-keeps-order")
+  await dlg.getByRole("button", { name: /Generate My Itinerary/ }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 90_000 })
+  await expect.poll(order, { timeout: 30_000 }).toEqual(before)
+
+  // Optimize My Route lets the system re-order for the chosen priority
+  await page.getByRole("button", { name: "Optimize My Route" }).click()
+  await page.getByRole("menuitem", { name: "Optimize to Save Time" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(stats).toContainText("Save Time", { timeout: 90_000 })
+  await expect(stats).toContainText("4 Places")
+  await page.getByRole("button", { name: "Optimize My Route" }).scrollIntoViewIfNeeded()
+  await shot(page, "162-m-optimized")
+})
+
 test("#93 Naawan-only planning: no outside-city travel guide, Naawan starting points", async ({ page }) => {
   await openPlanner(page, "Choose My Tourist Spots")
   await pickSpots(page, ["BEAT Naawan Resort"])
@@ -308,7 +370,7 @@ test("#42 draft itinerary: Edit Time, Change Destination, theme day titles, conf
   await expect(page.getByRole("list", { name: "Itinerary steps" })).toHaveCount(0)
   await expect(page.getByRole("definition").filter({ hasText: /Places?$/ }).first()).toBeVisible()
   await expect(page.getByRole("region", { name: "Trip Summary" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Edit trip details" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Customize My Trip" })).toBeVisible()
   await page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }).scrollIntoViewIfNeeded()
   await page.mouse.wheel(0, -120)
   await page.waitForTimeout(500)
@@ -1482,8 +1544,9 @@ test("#15/#93 outside-city travel guides removed from admin", async ({ page }) =
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
   await expect(page.locator("aside nav").getByRole("link", { name: "Travel Guides" })).toHaveCount(0)
+  // /admin/travel-guides came back in #163 as per-spot Travel Guides from Naawan Bus Terminal — no outside cities
   await page.goto(`${BASE}/admin/travel-guides`)
-  await expect(page).toHaveURL(/\/admin$/, { timeout: 60_000 })
+  await expect(page.getByText(/Manila|Cagayan de Oro|Iligan|Major City|Origin City/)).toHaveCount(0, { timeout: 60_000 })
 })
 
 test("#18 manager can change password and login email (with code)", async ({ page }) => {
