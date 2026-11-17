@@ -116,6 +116,74 @@ test.beforeEach(({ page }) => {
   }
 })
 
+test("#193 Admin and Tourist signed in in the same browser: separate sessions, each opens only its own pages", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_TOURIST_ACCOUNTS, "creates a tourist account — run tests/e2e/support/cleanup177.ts afterwards")
+  const email = `e2e.tourist.${Date.now().toString(36)}@lakbaynaawan.test`
+  const password = "Tourist2026"
+
+  // Admin signs in, then a tourist account is created and signed in — same browser
+  await adminLogin(page)
+  await page.goto(`${BASE}/account/sign-up`)
+  const signUp = page.getByRole("form", { name: "Create Account" })
+  await signUp.locator("#name").fill("Role Check")
+  await signUp.locator("#email").fill(email)
+  await signUp.locator("#password").fill(password)
+  await signUp.locator("#confirmPassword").fill(password)
+  await signUp.getByRole("button", { name: "Create Account" }).click()
+  await page.waitForURL(/\/account$/, { timeout: 90_000 })
+  const cookies = (await page.context().cookies()).map((c) => c.name)
+  expect(cookies.some((n) => /ln-tourist\.session-token/.test(n))).toBe(true)
+  expect(cookies.some((n) => /authjs\.session-token/.test(n))).toBe(true)
+
+  // Admin Notifications still opens for the admin (no "TOURIST" Access Denied)
+  await page.goto(`${BASE}/admin/notifications`)
+  await expect(page).toHaveURL(/\/admin\/notifications/, { timeout: 60_000 })
+  await expect(page.getByText("Access Denied")).toHaveCount(0)
+  await expect(page.getByText("Your recent notifications and alerts.")).toBeVisible({ timeout: 60_000 })
+  await shot(page, "193-a-admin-notifications")
+
+  // Tourist My Profile opens the Tourist Profile (not the Admin)
+  await page.goto(`${BASE}/account`)
+  await page.getByRole("navigation", { name: "Tourist Account" }).first().getByRole("link", { name: /^My Profile/ }).click()
+  await expect(page).toHaveURL(/\/account\/profile$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { name: "My Profile" })).toBeVisible()
+  await expect(page.getByText(email).first()).toBeVisible()
+  await shot(page, "193-b-tourist-profile")
+
+  // Back and forth: each side keeps its own account
+  await page.goto(`${BASE}/admin`)
+  await expect(page).toHaveURL(/\/admin$/, { timeout: 60_000 })
+  await page.goto(`${BASE}/account/notifications`)
+  await expect(page).toHaveURL(/\/account\/notifications$/, { timeout: 60_000 })
+  await page.goto(`${BASE}/itinerary`)
+  await expect(page.locator("header").getByRole("link", { name: "My Account" })).toBeVisible({ timeout: 60_000 })
+
+  // Tourist only: staff pages ask for the staff login; Admin only: tourist pages ask for the tourist sign-in
+  const touristOnly = await browser.newContext()
+  await touristOnly.addCookies((await page.context().cookies()).filter((c) => /ln-tourist/.test(c.name)))
+  const t = await touristOnly.newPage()
+  await t.goto(`${BASE}/admin/notifications`)
+  await expect(t).toHaveURL(/\/admin\/login/, { timeout: 60_000 })
+  await t.goto(`${BASE}/manager`)
+  await expect(t).toHaveURL(/\/admin\/login/, { timeout: 60_000 })
+  await touristOnly.close()
+  const adminOnly = await browser.newContext()
+  await adminOnly.addCookies((await page.context().cookies()).filter((c) => !/ln-tourist/.test(c.name)))
+  const a = await adminOnly.newPage()
+  await a.goto(`${BASE}/account/profile`)
+  await expect(a).toHaveURL(/\/account\/sign-in/, { timeout: 60_000 })
+  await adminOnly.close()
+
+  // Tourist Sign Out leaves the admin signed in
+  await page.goto(`${BASE}/account`)
+  await page.getByRole("button", { name: /Sign Out/ }).first().click()
+  await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
+  await page.goto(`${BASE}/admin/notifications`)
+  await expect(page).toHaveURL(/\/admin\/notifications/, { timeout: 60_000 })
+  await page.goto(`${BASE}/account/profile`)
+  await expect(page).toHaveURL(/\/account\/sign-in/, { timeout: 60_000 })
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)

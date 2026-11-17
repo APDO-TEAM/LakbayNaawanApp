@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest"
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }))
 vi.mock("@/lib/auth/auth", () => ({ auth: vi.fn() }))
+vi.mock("@/lib/auth/tourist-auth", () => ({ getTouristSession: vi.fn() }))
 
 const { readGuestToken } = await import("@/lib/services/guest-plan-allowance")
 const { createHmac } = await import("crypto")

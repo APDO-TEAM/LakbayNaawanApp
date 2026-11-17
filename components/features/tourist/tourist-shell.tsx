@@ -3,7 +3,8 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { signOut } from "next-auth/react"
+import { useRouter } from "next/navigation"
+import { touristSignOutAction } from "@/app/account/actions"
 import {
   Bell, CalendarDays, Heart, History, Hotel, LayoutDashboard, LogOut, Map, MapPin, Menu, PlusCircle, User, UtensilsCrossed, X,
   type LucideIcon,
@@ -36,6 +37,7 @@ const NAV: NavItem[][] = [
 
 export function TouristShell({ user, unreadCount, children }: { user: { name: string | null; email: string }; unreadCount: number; children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   // The mobile menu belongs to the page it was opened on, so navigating closes it
   const [openOn, setOpenOn] = useState<string | null>(null)
   const open = openOn === pathname
@@ -70,7 +72,7 @@ export function TouristShell({ user, unreadCount, children }: { user: { name: st
         ))}
       </div>
       <div className="border-t border-stone-100 p-3">
-        <button type="button" onClick={() => signOut({ callbackUrl: "/" })}
+        <button type="button" onClick={async () => { await touristSignOutAction(); router.replace("/"); router.refresh() }}
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-stone-600 hover:bg-stone-50 hover:text-stone-900">
           <LogOut className="h-4 w-4" />Sign Out
         </button>

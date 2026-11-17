@@ -10,7 +10,8 @@ import { createTouristAccount, updateTouristProfile } from "@/lib/services/touri
 import { createNotification, markAllRead } from "@/lib/services/notifications.service"
 import { changePasswordSchema } from "@/lib/validations/account.schema"
 import { touristProfileSchema, touristSignUpSchema } from "@/lib/validations/tourist-account.schema"
-import { auth } from "@/lib/auth/auth"
+import { AuthError } from "next-auth"
+import { getTouristSession, touristSignIn, touristSignOut } from "@/lib/auth/tourist-auth"
 import { deletePlan, savePlan, setSavedPlace, type PlanSnapshot } from "@/lib/services/tourist-plans.service"
 import { z } from "zod"
 
@@ -71,7 +72,7 @@ const savePlanSchema = z.object({
 
 /** Save to My Plans from the planner (#177): signed-in tourists only; a plan is the tourist's own. */
 async function _savePlanAction(input: unknown): Promise<ActionResult<{ id: string }>> {
-  const session = await auth()
+  const session = await getTouristSession()
   if (session?.user?.role !== "TOURIST") return { success: false, error: "Sign in to your Tourist Account to save plans." }
   if (JSON.stringify(input ?? null).length > 1_500_000) return { success: false, error: "This plan is too large to save." }
   const parsed = savePlanSchema.safeParse(input)
@@ -90,7 +91,7 @@ async function _deletePlanAction(id: string): Promise<ActionResult> {
 
 /** Saved Places heart (#177). */
 async function _setSavedPlaceAction(spotId: string, saved: boolean): Promise<ActionResult<{ saved: boolean }>> {
-  const session = await auth()
+  const session = await getTouristSession()
   if (session?.user?.role !== "TOURIST") return { success: false, error: "Sign in to your Tourist Account to save places." }
   const now = await setSavedPlace(session.user.id, String(spotId), !!saved)
   revalidatePath("/account", "layout")
@@ -112,3 +113,21 @@ async function _markTouristNotificationsReadAction(): Promise<ActionResult> {
   return { success: true, data: undefined }
 }
 export const markTouristNotificationsReadAction = friendlyDbErrors(_markTouristNotificationsReadAction)
+
+// Tourist sign-in and sign-out use the Tourist Account's own session, never the staff portal's (#193)
+const signInSchema = z.object({ email: z.string().email(), password: z.string().min(1) })
+export async function touristSignInAction(input: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = signInSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: "Enter your email and password." }
+  try {
+    await touristSignIn("credentials", { ...parsed.data, redirect: false })
+    return { ok: true }
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: "Invalid email or password. Admin and manager accounts sign in on the Admin Portal." }
+    throw err
+  }
+}
+
+export async function touristSignOutAction() {
+  await touristSignOut({ redirect: false })
+}

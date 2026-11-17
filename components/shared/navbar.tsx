@@ -4,7 +4,6 @@ import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Menu, X, UserPlus, CircleUser } from "lucide-react"
-import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
@@ -25,8 +24,18 @@ const isActive = (pathname: string, href: string) => pathname === href || pathna
 
 export function Navbar() {
   // Tourist Account entry (#177): Sign In, or My Account once a tourist is signed in
-  const { data: session } = useSession()
-  const account = session?.user?.role === "TOURIST" ? { href: "/account", label: "My Account" } : { href: "/account/sign-in", label: "Sign In" }
+  // Read from the Tourist Account's own session, not the staff portal's (#193)
+  const pathnameNow = usePathname()
+  const [touristSignedIn, setTouristSignedIn] = useState(false)
+  useEffect(() => {
+    let live = true
+    fetch("/api/tourist-auth/session", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => { if (live) setTouristSignedIn(s?.user?.role === "TOURIST") })
+      .catch(() => {})
+    return () => { live = false }
+  }, [pathnameNow])
+  const account = touristSignedIn ? { href: "/account", label: "My Account" } : { href: "/account/sign-in", label: "Sign In" }
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
   const isHome = pathname === "/"

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "crypto"
 import { cookies } from "next/headers"
 import { auth } from "@/lib/auth/auth"
+import { getTouristSession } from "@/lib/auth/tourist-auth"
 
 // Guest one-free-plan (#162 §11). A guest may create one itinerary without signing in; another
 // separate plan asks them to sign in. Kept on the server in a signed, httpOnly cookie that names the
@@ -32,8 +33,9 @@ export const SIGN_IN_REQUIRED = "SIGN_IN_REQUIRED"
 export type Allowance = { signedIn: true } | { signedIn: false; usedBy: string | null }
 
 export async function getAllowance(): Promise<Allowance> {
-  const session = await auth()
-  if (session?.user) return { signedIn: true }
+  // Signed in to either the Tourist Account or the staff portal: no limit
+  const [tourist, staff] = await Promise.all([getTouristSession(), auth()])
+  if (tourist || staff?.user) return { signedIn: true }
   return { signedIn: false, usedBy: readGuestToken((await cookies()).get(COOKIE)?.value) }
 }
 

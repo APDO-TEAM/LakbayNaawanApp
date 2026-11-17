@@ -36,7 +36,7 @@ import { SpotAccommodationSection } from "@/components/features/destinations/spo
 import { getAccommodationsForSpot } from "@/lib/services/accommodations.service"
 import { getActiveTravelGuideForSpot } from "@/lib/services/spot-travel-guide.service"
 import { SpotTravelGuide } from "@/components/features/destinations/spot-travel-guide"
-import { auth } from "@/lib/auth/auth"
+import { getTouristSession } from "@/lib/auth/tourist-auth"
 import { getSavedSpotIds } from "@/lib/services/tourist-plans.service"
 import { SavePlaceButton } from "@/components/features/tourist/save-place-button"
 import { getFeedback } from "@/lib/services/feedback.service"
@@ -115,8 +115,8 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
   // Signed-in tourists can save the spot to Saved Places (#177)
-  const session = await auth()
-  const tourist = session?.user?.role === "TOURIST"
+  const session = await getTouristSession()
+  const tourist = !!session
   const [feeSchedules, offerings, spotAccommodations, travelGuide, savedIds] = await Promise.all([
     getActiveFeeSchedules(spot.id),
     getOfferingsForSpot(spot.id, { activeOnly: true }),

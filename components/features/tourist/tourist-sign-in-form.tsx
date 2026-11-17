@@ -1,8 +1,8 @@
 "use client"
 
+import { touristSignInAction } from "@/app/account/actions"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { signIn } from "next-auth/react"
 import { useForm } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import { AlertCircle, Loader2 } from "lucide-react"
@@ -19,9 +19,9 @@ export function TouristSignInForm({ callbackUrl, notice }: { callbackUrl?: strin
 
   async function onSubmit(data: TouristSignInInput) {
     setError(null)
-    const result = await signIn("credentials", { email: data.email, password: data.password, portal: "tourist", redirect: false })
-    if (result?.error) {
-      setError("Invalid email or password. Admin and manager accounts sign in on the Admin Portal.")
+    const result = await touristSignInAction({ email: data.email, password: data.password })
+    if (!result.ok) {
+      setError(result.error)
       return
     }
     // Back to the account, or to the planner when signing in to make another plan (#162)
