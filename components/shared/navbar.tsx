@@ -131,7 +131,7 @@ export function Navbar() {
               <Menu className="h-5 w-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 p-0">
+          <SheetContent side="left" className="w-72 p-0" hideClose>
             <div className="flex h-16 items-center border-b border-stone-100 px-6">
               <Logo />
               <Button

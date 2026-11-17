@@ -203,6 +203,21 @@ test("#189 permanently deleting a destination used in a saved itinerary removes 
   await shot(page, "189-b-deleted")
 })
 
+test("#187 mobile navigation: one close (X) button", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const path of ["/", "/itinerary"]) {
+    await page.goto(`${BASE}${path}`)
+    await page.getByRole("button", { name: "Open navigation menu" }).click({ timeout: 60_000 })
+    const menu = page.getByRole("dialog")
+    await expect(menu.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible()
+    await expect(menu.getByRole("button", { name: /close/i })).toHaveCount(1)
+    await page.waitForTimeout(500) // the slide-in (the home page has looping animations)
+    if (path === "/") await shot(page, "187-a-one-close-button")
+    await menu.getByRole("button", { name: "Close navigation menu" }).click()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+  }
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)
