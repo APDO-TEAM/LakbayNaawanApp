@@ -24,7 +24,8 @@ export const tripDetailsSchema = z.object({
   adultCount: z.number().int().min(1, "At least 1 adult required").max(200, "Maximum 200 travelers"),
   childCount: z.number().int().min(0).max(200, "Maximum 200 travelers").default(0),
   seniorCount: z.number().int().min(0).max(200, "Maximum 200 travelers").default(0),
-  budget: z.number().min(1, "Budget must be greater than 0"),
+  // 0 = no budget set: the budget is an optional preference in the planner (#162)
+  budget: z.number().min(0, "Budget can't be negative"),
   preferredTransport: z
     .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "JEEPNEY", "WALKING"])
     .optional(),
@@ -52,6 +53,15 @@ export type ThemeInput = z.infer<typeof themeSchema>
 
 export const generateItinerarySchema = tripDetailsSchema.merge(themeSchema)
 export type GenerateItineraryInput = z.infer<typeof generateItinerarySchema>
+
+// Unified planner (#162)
+export const TRAVEL_PRIORITIES = ["SAVE_MONEY", "SAVE_TIME"] as const
+export const planFromSpotsSchema = z.object({
+  spotIds: z.array(z.string().min(1).max(40)).min(1, "Choose at least one tourist spot").max(30, "Choose up to 30 tourist spots"),
+  tripDetails: generateItinerarySchema,
+  priority: z.enum(TRAVEL_PRIORITIES),
+})
+export const previewThemeSchema = z.object({ theme: z.enum(ITINERARY_THEMES) })
 
 export const MEAL_SLOTS = ["Breakfast", "Lunch", "Dinner"] as const
 

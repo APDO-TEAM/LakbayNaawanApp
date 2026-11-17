@@ -1,0 +1,92 @@
+import { prisma } from "@/lib/db/prisma"
+import { DISPLAYED_THEME_VALUES, THEMES, type ThemeValue } from "@/lib/constants/itinerary-themes"
+import { NAAWAN_BUS_TERMINAL_SLUG } from "@/lib/services/itinerary.service"
+import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
+import type { GenerateItineraryInput } from "@/lib/validations/itinerary.schema"
+import type { ItineraryTheme } from "@prisma/client"
+
+// What the unified Plan My Itinerary pop-up shows (#162): the Admin-managed themes with a photo
+// from their own destinations, and every published tourist spot to choose from.
+
+export interface PlannerTheme {
+  value: ThemeValue
+  label: string
+  desc: string
+  color: string
+  image: string | null
+  destinationCount: number
+}
+
+export interface PlannerSpot {
+  id: string
+  name: string
+  slug: string
+  shortDesc: string
+  coverImage: string | null
+  barangay: string | null
+  rating: number
+  adultFee: number | null
+  entryFee: number | null
+  category: { name: string; color: string } | null
+}
+
+export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spots: PlannerSpot[] }> {
+  const spots = await prisma.touristSpot.findMany({
+    where: { status: "PUBLISHED", slug: { not: NAAWAN_BUS_TERMINAL_SLUG } },
+    select: {
+      id: true, name: true, slug: true, shortDesc: true, coverImage: true, barangay: true, rating: true,
+      adultFee: true, entryFee: true, themes: true, featured: true,
+      category: { select: { name: true, color: true } },
+    },
+    orderBy: [{ featured: "desc" }, { rating: "desc" }, { name: "asc" }],
+  })
+  const used = new Set<string>() // each theme card gets its own photo where possible
+  const themes = DISPLAYED_THEME_VALUES.map((value) => {
+    const meta = THEMES.find((t) => t.value === value)!
+    // "Complete Tourism Circuit" covers every published destination
+    const members = value === "COMPLETE_CIRCUIT" ? spots : spots.filter((s) => s.themes.includes(value as ItineraryTheme))
+    return {
+      value, label: meta.label, desc: meta.desc, color: meta.color,
+      image: pickImage(members.map((s) => s.coverImage), used),
+      destinationCount: members.length,
+    }
+  }).filter((t) => t.destinationCount > 0)
+  return {
+    themes,
+    spots: spots.map((s) => ({
+      id: s.id, name: s.name, slug: s.slug, shortDesc: s.shortDesc, coverImage: s.coverImage, barangay: s.barangay,
+      rating: s.rating, adultFee: s.adultFee, entryFee: s.entryFee, category: s.category,
+    })),
+  }
+}
+
+function pickImage(images: (string | null)[], used: Set<string>) {
+  const all = images.filter((i): i is string => !!i)
+  const img = all.find((i) => !used.has(i)) ?? all[0] ?? null
+  if (img) used.add(img)
+  return img
+}
+
+const BUS_TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
+
+/** Philippine date today, "YYYY-MM-DD". */
+export function todayInNaawan() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date())
+}
+
+/** A ready-made theme's default trip: a 1-day trip for one traveler from Naawan Bus Terminal, no budget set. */
+export function readyMadeTripDetails(theme: ThemeValue): GenerateItineraryInput {
+  return {
+    theme,
+    startDate: todayInNaawan(),
+    startingLocation: BUS_TERMINAL.label,
+    startingLat: BUS_TERMINAL.lat,
+    startingLng: BUS_TERMINAL.lng,
+    numberOfDays: 1,
+    adultCount: 1, childCount: 0, seniorCount: 0,
+    budget: 0,
+    includeMeals: false, includeCottage: false, includeAccommodation: false,
+    pace: "BALANCED",
+    hasOwnVehicle: false,
+  }
+}

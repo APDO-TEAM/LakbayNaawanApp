@@ -870,7 +870,8 @@ export async function generateItinerary(
   // against the budget after the fact — the actual cottage isn't chosen until
   // after generation, so this is a heuristic reservation, not a real price.
   const COTTAGE_BUDGET_RESERVE = 500
-  const effectiveBudget = input.includeCottage
+  // No budget set (#162: budget is an optional preference) → no spending cap on destinations
+  const effectiveBudget = input.budget <= 0 ? Number.POSITIVE_INFINITY : input.includeCottage
     ? Math.max(0, input.budget - COTTAGE_BUDGET_RESERVE)
     : input.budget
   if (input.includeCottage) {
@@ -1359,6 +1360,9 @@ async function fetchOriginTravelGuide(originCity: string | undefined): Promise<O
 
 const OTHER_EXPENSES = { parking: 100, souvenirs: 120, contingency: 100, total: 320 }
 
+/** Reference spend (₱ per person per day) for price hints when the tourist set no budget (#162). */
+const TYPICAL_DAILY_SPEND_PER_PERSON = 1500
+
 interface AssembleTimelineInput {
   numberOfDays: number
   groupSize: number
@@ -1382,6 +1386,8 @@ interface AssembleTimelineInput {
 async function assembleTimeline(
   a: AssembleTimelineInput
 ): Promise<Pick<GeneratedItinerary, "days" | "diningOptions" | "accommodationOptions">> {
+  // Dining price hints and the lodging pick need a spending level; without a budget use a typical one
+  const budget = a.budget > 0 ? a.budget : TYPICAL_DAILY_SPEND_PER_PERSON * a.numberOfDays * Math.max(1, a.groupSize)
   const stopList = [...a.stopsByDay.values()].flat()
 
   let diningOptions: Record<MealType, DiningRecommendation[]> = { Breakfast: [], Lunch: [], Dinner: [] }
@@ -1391,7 +1397,7 @@ async function assembleTimeline(
       stopList.map((s) => ({ spot: s.spot, dayNumber: s.dayNumber })),
       a.numberOfDays,
       a.groupSize,
-      a.budget
+      budget
     )
     diningOptions = dining.options
     const setMeal = (dayNumber: number, rec: DiningRecommendation) => {
@@ -1411,7 +1417,7 @@ async function assembleTimeline(
   const accommodationByNight = new Map<number, AccommodationRecommendation>()
   if (a.includeAccommodation) {
     const nights = accommodationNights(a.numberOfDays)
-    const acc = await selectAccommodationRecommendation(a.budget, a.groupSize, nights.length)
+    const acc = await selectAccommodationRecommendation(budget, a.groupSize, nights.length)
     accommodationOptions = acc.options
     if (acc.chosen) {
       for (const n of nights) accommodationByNight.set(n, acc.chosen)

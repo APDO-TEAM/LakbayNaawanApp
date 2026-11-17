@@ -61,6 +61,8 @@ interface GeneratedItineraryViewProps {
   onEditDetails?: () => void
   /** Create Your Own: shown instead of the theme (Revision Report v3 §4.2). */
   planLabel?: { label: string; desc: string }
+  /** Save Money / Save Time from the planner, shown in the trip overview (#162) */
+  travelPriority?: string
   /** Create Your Own: back to the day planner with the current destinations. */
   onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
   /** Tourist Account (#177): reopen a saved plan as finalized, follow every edit, and show Save to My Plans. */
@@ -94,6 +96,7 @@ export function GeneratedItineraryView({
   onStatusChange,
   onEditDetails,
   planLabel,
+  travelPriority,
   onEditDestinations,
   initialStatus = "DRAFT",
   onChange,
@@ -385,7 +388,9 @@ export function GeneratedItineraryView({
   }, 0)
 
   const uiGrandTotal = itinerary.totalEstimatedCost + itinerary.otherExpenses.total + cottageTotal
-  const remaining = budgetOverride - uiGrandTotal
+  // A budget is optional (#162): with none set there is nothing to be over
+  const noBudget = budgetOverride <= 0
+  const remaining = noBudget ? 0 : budgetOverride - uiGrandTotal
   const budgetWasIncreased = budgetOverride !== itinerary.budget
 
   const exportFileName = `Naawan-Itinerary-${itinerary.numberOfDays}Days-${itinerary.startDate ?? "trip"}`
@@ -547,13 +552,14 @@ export function GeneratedItineraryView({
       )}
 
       {/* ── One compact summary: theme (info only) | Duration | Destinations | Distance | Cost (v4 §4) */}
-      <dl aria-label="Trip stats" className="print-hidden mb-5 grid grid-cols-2 sm:grid-cols-5 divide-stone-100 rounded-2xl border border-stone-200 bg-white sm:divide-x">
+      <dl aria-label="Trip stats" className={cn("print-hidden mb-5 grid grid-cols-2 divide-stone-100 rounded-2xl border border-stone-200 bg-white sm:divide-x", travelPriority ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
         {[
           { label: planLabel ? "Plan" : "Theme", value: themeConfig?.label ?? itinerary.theme },
           { label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
           { label: "Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
           { label: "Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
           { label: "Estimated Cost", value: formatCurrency(itinerary.totalEstimatedCost) },
+          ...(travelPriority ? [{ label: "Travel Priority", value: travelPriority }] : []),
         ].map(({ label, value }) => (
           <div key={label} className="px-4 py-3">
             <dd className="text-base font-bold leading-tight text-stone-900">{value}</dd>
@@ -825,11 +831,11 @@ export function GeneratedItineraryView({
             <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
               <div>
                 <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wide">Daily Budget</p>
-                <p className="text-lg font-extrabold text-stone-900">{formatCurrency(budgetOverride)}</p>
+                <p className="text-lg font-extrabold text-stone-900">{noBudget ? "No budget set" : formatCurrency(budgetOverride)}</p>
               </div>
               {isDraft && (
                 <Button size="sm" variant="outline" className="rounded-xl" onClick={openBudgetDialog}>
-                  {budgetWasIncreased ? "Edit Budget" : "Increase Budget"}
+                  {noBudget ? "Set Budget" : budgetWasIncreased ? "Edit Budget" : "Increase Budget"}
                 </Button>
               )}
             </div>
@@ -1089,7 +1095,7 @@ export function GeneratedItineraryView({
                 </p>
                 <p className="text-xs text-stone-500 mt-1">
                   {remaining >= 0
-                    ? budgetWasIncreased ? "Within Budget ✅" : "Good luck and have a safe trip!"
+                    ? budgetWasIncreased && !noBudget ? "Within Budget ✅" : "Good luck and have a safe trip!"
                     : `${formatCurrency(Math.abs(remaining))} over budget`}
                 </p>
 

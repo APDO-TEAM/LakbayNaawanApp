@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut } from "next-auth/react"
@@ -36,8 +36,10 @@ const NAV: NavItem[][] = [
 
 export function TouristShell({ user, unreadCount, children }: { user: { name: string | null; email: string }; unreadCount: number; children: React.ReactNode }) {
   const pathname = usePathname()
-  const [open, setOpen] = useState(false)
-  useEffect(() => setOpen(false), [pathname])
+  // The mobile menu belongs to the page it was opened on, so navigating closes it
+  const [openOn, setOpenOn] = useState<string | null>(null)
+  const open = openOn === pathname
+  const setOpen = (o: boolean) => setOpenOn(o ? pathname : null)
   const firstName = (user.name ?? "Traveler").split(" ")[0]
   const initials = (user.name ?? user.email).split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()
   const active = (i: NavItem) => (i.exact ? pathname === i.href : pathname === i.href || pathname.startsWith(`${i.href}/`))

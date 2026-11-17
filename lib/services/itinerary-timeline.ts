@@ -267,6 +267,7 @@ export function allCheckins(
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 export function computeBudgetStatus(total: number, budget: number): BudgetStatus {
+  if (budget <= 0) return "WITHIN_BUDGET" // no budget set (#162) — nothing to be over
   const ratio = budget > 0 ? total / budget : total > 0 ? Infinity : 0
   return ratio > 1 ? "OVER_BUDGET" : ratio > 0.85 ? "NEAR_LIMIT" : "WITHIN_BUDGET"
 }

@@ -11,6 +11,8 @@ export interface PlanSnapshot {
   version: 1
   mode: "auto" | "custom"
   theme: string
+  /** Travel priority chosen in the planner (#162) */
+  priority?: "SAVE_MONEY" | "SAVE_TIME"
   tripDetails: TripDetailsInput
   picks: { spotId: string; dayNumber: number }[]
   itinerary: GeneratedItinerary

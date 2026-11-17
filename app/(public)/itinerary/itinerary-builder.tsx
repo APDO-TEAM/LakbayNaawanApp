@@ -1,459 +1,191 @@
 "use client"
 
-import { useCallback, useRef, useState, useTransition } from "react"
+import { useCallback, useRef, useState } from "react"
 import Image from "next/image"
-import { Loader2, Sparkles, CheckCircle2, ArrowLeft, Map as MapIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { TripDetailsForm } from "@/components/features/itinerary/trip-details-form"
-import { ThemeSelector, THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
+import { ArrowRight, Sparkles, SlidersHorizontal, CheckCircle2 } from "lucide-react"
+import { THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
-import { PlanChoice, type PlanMode } from "@/components/features/itinerary/plan-choice"
-import { CustomSpotPicker, type PlanPick, type PlanSpot } from "@/components/features/itinerary/custom-spot-picker"
-import { CustomDayPlanner } from "@/components/features/itinerary/custom-day-planner"
-import { generateItineraryAction, recalculateItineraryAction, getCustomPlanSpotsAction } from "./actions"
-import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
+import {
+  UnifiedPlanner, answersFromTrip, defaultAnswers,
+  type PlannerAnswers, type PlannerResult, type PlannerScreen,
+} from "@/components/features/itinerary/unified-planner"
+import type { GenerateItineraryInput, TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
-import { cn } from "@/lib/utils"
-import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
+import type { Priority } from "@/lib/services/route-optimizer"
 import { SavePlanButton } from "@/components/features/tourist/save-plan-button"
 import type { PlanSnapshot } from "@/lib/services/tourist-plans.service"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { formatCurrency } from "@/lib/utils/format"
 
-type Step = "choose" | "details" | "theme" | "spots" | "arrange" | "result"
+// The unified itinerary planner (#162): the Naawan sunset with one Plan My Itinerary button that
+// opens the planner pop-up (Ready-Made Itinerary or Choose My Tourist Spots). Both lead to the same
+// results page. The old long trip-details form and Create Your Own builder are gone.
 
-const AUTO_STEPS: { key: Step; label: string }[] = [
-  { key: "details", label: "Trip Details" },
-  { key: "theme", label: "Choose Theme" },
-  { key: "result", label: "Review" },
-]
-// Create Your Own (Revision Report v3 §4.2): steps 4–7 (dining & stay, activities,
-// route & budget, confirm & finalize) happen on the draft, like the automated flow.
-const CUSTOM_STEPS: { key: Step; label: string }[] = [
-  { key: "details", label: "Trip Details" },
-  { key: "spots", label: "Tourist Spots" },
-  { key: "arrange", label: "Arrange Days" },
-  { key: "result", label: "Dining, Stay & Review" },
-]
-// Create Your Own has no theme; the draft shows this label instead.
-const CUSTOM_THEME = "COMPLETE_CIRCUIT" as const
-const CUSTOM_PLAN_LABEL = { label: "Create Your Own Itinerary", desc: "Destinations and schedule you chose — routes, fares and costs worked out for you." }
+export type PlanMode = "auto" | "custom"
+
 interface ItineraryBuilderProps {
-  /** Full-bleed photo behind the "How would you like to plan…" entry (Revision Report v4 §3). */
+  /** Full-bleed photo behind the entry (Revision Report v4 §3) */
   entryBackground?: string
-  /** Opened from a tourist spot's Plan My Itinerary (#164): Create Your Own with this spot on Day 1. */
+  /** Opened from a tourist spot's Plan My Itinerary (#164, #162 §14): the planner with this spot chosen */
   initialSpot?: { id: string; name: string }
-  /** Signed-in Tourist Account: Save to My Plans (#177). */
+  /** Signed-in Tourist Account: Save to My Plans (#177) */
   tourist?: boolean
-  /** A plan from My Plans, reopened where it was left (#177). */
+  /** A plan from My Plans, reopened where it was left (#177) */
   resumePlan?: { id: string; name: string; planStatus: "DRAFT" | "SAVED"; snapshot: PlanSnapshot }
-  /** New Itinerary in the Tourist Account opens one of the two methods directly (#177 §5). */
+  /** New Itinerary in the Tourist Account opens one of the two methods directly (#177 §5) */
   startMode?: PlanMode
 }
 
-// The default starting point when planning from a tourist spot's page (#164)
-const BUS_TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
+const PRIORITY_LABEL: Record<Priority, string> = { SAVE_MONEY: "Save Money", SAVE_TIME: "Save Time" }
+
+/** A plan's stops, in visiting order */
+const stopPicks = (it: GeneratedItinerary) => it.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber }] : [])))
+const stopIds = (it: GeneratedItinerary) => stopPicks(it).map((p) => p.spotId)
 
 export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false, resumePlan, startMode }: ItineraryBuilderProps) {
   const snap = resumePlan?.snapshot
-  const [step, setStep] = useState<Step>(snap ? "result" : initialSpot || startMode ? "details" : "choose")
-  const [mode, setMode] = useState<PlanMode>(snap ? snap.mode : initialSpot ? "custom" : startMode ?? "auto")
+  const [mode, setMode] = useState<PlanMode>(snap?.mode ?? "custom")
   const [planId, setPlanId] = useState<string | null>(resumePlan?.id ?? null)
   const [planName, setPlanName] = useState<string>(resumePlan?.name ?? "")
   const latestItinerary = useRef<GeneratedItinerary | null>(snap?.itinerary ?? null)
-  const [planSpots, setPlanSpots] = useState<PlanSpot[] | null>(null)
-  const [hub, setHub] = useState<{ lat: number; lng: number } | null>(null)
-  const [picks, setPicks] = useState<PlanPick[]>(snap ? snap.picks : initialSpot ? [{ spotId: initialSpot.id, dayNumber: 1 }] : [])
-  const [focusDay, setFocusDay] = useState<number | null>(null)
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(snap?.tripDetails ?? null)
   const [theme, setTheme] = useState<ThemeValue>((snap?.theme as ThemeValue | undefined) ?? "COMPLETE_CIRCUIT")
+  const [priority, setPriority] = useState<Priority | null>(snap?.priority ?? null)
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(snap?.itinerary ?? null)
-  const [error, setError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [pendingTheme, setPendingTheme] = useState<ThemeValue | null>(null)
-  // A freshly generated plan is always a draft the tourist reviews and edits;
-  // the result view flips this to FINAL when they finalize it.
+  // Ready-made preview not yet accepted: shows Use This Itinerary / Personalize This Trip
+  const [preview, setPreview] = useState(false)
+  // Personalizing a ready-made theme keeps it a theme plan
+  const [personalizing, setPersonalizing] = useState(false)
+  // A fresh plan is a draft the tourist reviews and edits; the result view flips this to FINAL
   const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>(snap?.itinerary.status === "FINAL" ? "FINAL" : "DRAFT")
+  // Remounts the results view for each new plan so its local edit state starts fresh
+  const [planKey, setPlanKey] = useState(0)
   const followItinerary = useCallback((it: GeneratedItinerary) => { latestItinerary.current = it }, [])
+
+  const opensDirectly = !snap && (!!initialSpot || !!startMode)
+  const [plannerOpen, setPlannerOpen] = useState(opensDirectly)
+  const [screen, setScreen] = useState<PlannerScreen>(initialSpot || startMode === "custom" ? "spots" : startMode === "auto" ? "themes" : "method")
+  const [answers, setAnswers] = useState<PlannerAnswers>(() => defaultAnswers(initialSpot ? { spotIds: [initialSpot.id] } : {}))
 
   function top() { window.scrollTo({ top: 0, behavior: "smooth" }) }
 
-  function handleChoose(m: PlanMode) {
-    setMode(m)
-    setStep("details")
-    top()
+  function openPlanner(at: PlannerScreen, a?: PlannerAnswers) {
+    if (a) setAnswers(a)
+    setScreen(at)
+    setPlannerOpen(true)
   }
 
-  function handleDetailsNext(data: TripDetailsInput) {
-    setTripDetails(data)
-    if (mode === "auto") { setStep("theme"); return }
-    // Empty Day 1…N are prepared from the number of days; picks beyond it move to the last day
-    setPicks((prev) => prev.map((p) => ({ ...p, dayNumber: Math.min(p.dayNumber, data.numberOfDays) })))
-    if (!planSpots) {
-      getCustomPlanSpotsAction().then((res) => {
-        if (res.success) { setPlanSpots(res.data.spots); setHub(res.data.hub) }
-      })
+  function handlePlanned(r: PlannerResult) {
+    setTripDetails(r.tripDetails)
+    setItinerary(r.itinerary)
+    latestItinerary.current = r.itinerary
+    setItineraryStatus("DRAFT")
+    setPlanKey((k) => k + 1)
+    if (r.kind === "ready-made") {
+      setMode("auto"); setTheme(r.theme); setPriority(null); setPreview(true)
+    } else {
+      setMode(personalizing ? "auto" : "custom")
+      setTheme(r.answers.theme); setPriority(r.answers.priority); setPreview(false)
     }
-    setStep("spots")
+    setPlannerOpen(false)
     top()
   }
 
-  // Create Your Own → the same draft as the automated flow, built from the tourist's own picks
-  function buildCustom(details = tripDetails) {
-    if (!details) return
-    setError(null)
-    const order = new Map<number, number>()
-    const arrangement = picks.map((p) => {
-      const n = (order.get(p.dayNumber) ?? 0) + 1
-      order.set(p.dayNumber, n)
-      return { spotId: p.spotId, dayNumber: p.dayNumber, order: n, selectedActivityIds: [] }
-    })
-    startTransition(async () => {
-      const result = await recalculateItineraryAction({
-        tripDetails: { ...details, theme: CUSTOM_THEME },
-        arrangement,
-        mealSelections: [],
-        accommodationSelections: [],
-      })
-      if (!result.success) { setError(result.error); return }
-      setItinerary({ ...result.data, status: "DRAFT" })
-      setItineraryStatus("DRAFT")
-      setStep("result")
-      top()
-    })
+  // Personalize / Edit trip details: the two panels, prefilled from the current plan
+  function personalize(at: PlannerScreen = "trip") {
+    if (!tripDetails) return
+    setPersonalizing(mode === "auto")
+    const current = latestItinerary.current ?? itinerary
+    openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY" }))
   }
 
-  function handleThemeSelect(v: ThemeValue) {
-    setPendingTheme(v)
-    setConfirmOpen(true)
-  }
-
-  function handleConfirmGenerate() {
-    if (!tripDetails || !pendingTheme) return
-    setTheme(pendingTheme)
-    setConfirmOpen(false)
-    setError(null)
-    startTransition(async () => {
-      const result = await generateItineraryAction({ ...tripDetails, theme: pendingTheme })
-      if (!result.success) {
-        setError(result.error)
-        return
-      }
-      setItinerary({ ...result.data, status: "DRAFT" })
-      setItineraryStatus("DRAFT")
-      setStep("result")
-      window.scrollTo({ top: 0, behavior: "smooth" })
-    })
-  }
-
-  function handleStartOver() {
-    // A new plan is a new My Plans entry (#177)
+  function handleNewPlan() {
+    // A new plan is a new My Plans entry (#177); the current plan stays on screen until a new one is made
     setPlanId(null)
     setPlanName("")
-    setStep("choose")
-    setPicks([])
-    setFocusDay(null)
-    setTripDetails(null)
-    setTheme("COMPLETE_CIRCUIT")
-    setItinerary(null)
-    setItineraryStatus("DRAFT")
-    setError(null)
-    setPendingTheme(null)
+    setPersonalizing(false)
+    openPlanner("method", defaultAnswers())
   }
 
-  const STEPS = mode === "custom" ? CUSTOM_STEPS : AUTO_STEPS
-  const currentIdx = STEPS.findIndex((s: { key: Step; label: string }) => s.key === step)
-  const startPoint = tripDetails?.startingLat != null && tripDetails?.startingLng != null ? { lat: tripDetails.startingLat, lng: tripDetails.startingLng } : hub
-  const selectedThemeConfig = THEMES.find((t) => t.value === (pendingTheme ?? theme))
+  const themeLabel = THEMES.find((t) => t.value === theme)?.label ?? "Naawan"
+  const planLabel = mode === "custom"
+    ? { label: "My Chosen Tourist Spots", desc: priority ? `Travel priority: ${PRIORITY_LABEL[priority]} — the visiting order was worked out for you.` : "Your chosen destinations." }
+    : undefined
 
-  return (
-    <>
-    {step === "choose" && (
+  const planner = (
+    <UnifiedPlanner open={plannerOpen} onOpenChange={setPlannerOpen} screen={screen} onScreenChange={setScreen}
+      answers={answers} onAnswersChange={setAnswers} onPlanned={handlePlanned} />
+  )
+
+  if (!itinerary || !tripDetails) {
+    return (
       <section className="relative flex min-h-[calc(100vh-4rem)] items-center overflow-hidden px-4 py-12 sm:py-16">
         {entryBackground && <Image src={entryBackground} alt="" fill priority sizes="100vw" quality={90} className="object-cover" />}
-        {/* A subtle overlay keeps the heading readable */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/35" />
-        <div className="relative mx-auto w-full max-w-6xl">
-          <PlanChoice onChoose={handleChoose} />
-          {error && <p className="mt-4 text-center text-sm font-semibold text-white">{error}</p>}
+        <div className="relative mx-auto w-full max-w-4xl text-center text-white [text-shadow:0_2px_12px_rgba(0,0,0,.35)]">
+          <p className="text-xs sm:text-base font-medium uppercase tracking-[0.35em] text-white/90">Plan · Explore · Experience</p>
+          <h1 className="mx-auto mt-3 max-w-3xl text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight">
+            Plan your <span className="text-emerald-200">Naawan</span> trip
+          </h1>
+          <p className="mt-3 text-base sm:text-xl text-white/95">Pick a ready-made itinerary or choose your own tourist spots — we&apos;ll handle the route, schedule and costs.</p>
+          <button type="button" onClick={() => openPlanner(initialSpot ? "spots" : "method")}
+            className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-700 px-8 py-4 text-lg font-semibold text-white shadow-2xl shadow-black/30 transition hover:bg-emerald-800 [text-shadow:none]">
+            <Sparkles className="h-5 w-5" />Plan My Itinerary<ArrowRight className="h-5 w-5" />
+          </button>
         </div>
+        {planner}
       </section>
-    )}
-    {step !== "choose" && (
+    )
+  }
+
+  return (
     <div className="relative">
-    <div id="builder" className="relative px-4 py-8 sm:py-10">
-    <div className={cn("space-y-6 mx-auto transition-[max-width]", step === "result" || step === "spots" ? "max-w-7xl" : step === "details" || step === "arrange" ? "max-w-6xl" : "max-w-4xl")}>
-
-      {/* ← Back to the Automated / Create Your Own choice, upper-left like every page (Revision Report v3 §1.1) */}
-      {step === "details" && (
-        <button type="button" onClick={() => { setStep("choose"); top() }}
-          className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-800 shadow-sm transition hover:border-emerald-300 hover:bg-stone-50 hover:text-emerald-800">
-          <ArrowLeft className="h-4 w-4" />Back to Itinerary Options
-        </button>
-      )}
-
-      {/* Purple pill badge */}
-      {step !== "result" && mode === "custom" && (
-        <div className="flex flex-col items-center gap-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-1.5 text-sm font-semibold text-amber-800">
-            <MapIcon className="h-3.5 w-3.5" />
-            Flexible · You choose, we assist
-          </div>
-          <h1 className="text-2xl font-bold text-stone-900 text-center">Create Your Own Itinerary</h1>
-          <p className="text-sm text-stone-500 text-center max-w-lg">
-            Pick your Naawan destinations and arrange your days — we&apos;ll work out routes, fares, dining, stay and costs.
-          </p>
-        </div>
-      )}
-      {step !== "result" && mode === "auto" && (
-        <div className="flex flex-col items-center gap-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1.5 text-sm font-semibold text-emerald-700">
-            <Sparkles className="h-3.5 w-3.5" />
-            AI-Powered Itinerary Generator
-          </div>
-          <h1 className="text-2xl font-bold text-stone-900 text-center">Automated Itinerary Builder</h1>
-          <p className="text-sm text-stone-500 text-center max-w-lg">
-            Tell us your preferences and budget — we&apos;ll create the perfect Naawan tourism experience automatically
-          </p>
-        </div>
-      )}
-
-      {/* Stepper */}
-      {step !== "result" && (
-        <div className="print:hidden">
-          <div className={cn("relative flex items-center justify-between mx-auto", mode === "custom" ? "max-w-lg" : "max-w-xs")}>
-            {/* Dashed connector lines */}
-            <div className={cn("absolute top-4 flex gap-0", mode === "custom" ? "left-[calc(12.5%+8px)] right-[calc(12.5%+8px)]" : "left-[calc(16.666%+8px)] right-[calc(16.666%+8px)]")}>
-              <div className="flex-1 border-t-2 border-stone-300" />
-            </div>
-
-            {STEPS.map((s: { key: Step; label: string }, idx: number) => {
-              const done = idx < currentIdx
-              const active = idx === currentIdx
-              return (
-                <div key={s.key} className="flex flex-col items-center gap-1.5 flex-1 relative z-10">
-                  <div
-                    className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-full border-2 transition-all duration-300",
-                      done
-                        ? "border-emerald-600 bg-emerald-600 text-white"
-                        : active
-                        ? "border-emerald-600 bg-emerald-600 text-white ring-4 ring-emerald-100"
-                        : "border-stone-300 bg-white text-stone-400"
-                    )}
-                  >
-                    {done ? (
-                      <CheckCircle2 className="h-4 w-4" />
-                    ) : (
-                      <span className="text-xs font-bold">{idx + 1}</span>
-                    )}
-                  </div>
-                  <p className={cn(
-                    "text-xs font-medium text-center",
-                    active ? "text-emerald-700 font-semibold" : done ? "text-emerald-600" : "text-stone-400"
-                  )}>
-                    {s.label}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Step content */}
-      {step === "details" && (
-        <TripDetailsForm
-          defaultValues={tripDetails ?? (initialSpot ? { startingLocation: BUS_TERMINAL.label, startingLat: BUS_TERMINAL.lat, startingLng: BUS_TERMINAL.lng } : undefined)}
-          onNext={handleDetailsNext}
-        />
-      )}
-
-      {step === "spots" && tripDetails && (
-        planSpots ? (
-          <CustomSpotPicker spots={planSpots} numberOfDays={tripDetails.numberOfDays} picks={picks} onChange={setPicks} focusDay={focusDay}
-            onBack={() => { setFocusDay(null); setStep(focusDay ? "arrange" : "details"); top() }}
-            onContinue={() => { setFocusDay(null); setStep("arrange"); top() }} />
-        ) : (
-          <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-emerald-600" /></div>
-        )
-      )}
-
-      {step === "arrange" && tripDetails && planSpots && (
-        <>
-          <CustomDayPlanner spots={planSpots} numberOfDays={tripDetails.numberOfDays} picks={picks} onChange={setPicks} start={startPoint}
-            onAddToDay={(d) => { setFocusDay(d); setStep("spots"); top() }}
-            onBack={() => { setStep("spots"); top() }}
-            onBuild={() => buildCustom()} building={isPending} />
-          {error && <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-        </>
-      )}
-
-      {step === "theme" && (
-        <div className="space-y-6">
-          {/* Theme selection card */}
-          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-6 py-5 border-b border-stone-100">
-              <h2 className="text-lg font-bold text-stone-900">Step 2: Choose Your Theme</h2>
-              <p className="text-sm text-stone-500 mt-0.5">Select your travel style — we&apos;ll tailor your stops and route to match</p>
-            </div>
-            <div className="p-6">
-              <ThemeSelector value={theme} onChange={handleThemeSelect} />
-            </div>
-          </div>
-
-          {error && (
-            <div className="flex items-start gap-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3">
-              <p className="text-sm text-red-700">{error}</p>
-            </div>
+      <div id="builder" className="relative px-4 py-8 sm:py-10">
+        <div className="mx-auto max-w-7xl space-y-6">
+          {preview && (
+            <section aria-label="Ready-made itinerary" className="print:hidden flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Ready-Made Itinerary</p>
+                <h1 className="text-xl font-bold text-stone-900">{themeLabel}</h1>
+                <p className="text-sm text-stone-600">A prepared {itinerary.numberOfDays}-day plan from {itinerary.startingLocation}. Use it as-is or make it yours.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setPreview(false)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
+                  <CheckCircle2 className="h-4 w-4" />Use This Itinerary
+                </button>
+                <button type="button" onClick={() => personalize("trip")}
+                  className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-700 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
+                  <SlidersHorizontal className="h-4 w-4" />Personalize This Trip
+                </button>
+              </div>
+            </section>
           )}
 
-          <div className="flex gap-3">
-            <Button
-              variant="outline"
-              className="rounded-xl px-6 h-12 text-base"
-              onClick={() => setStep("details")}
-              disabled={isPending}
-            >
-              Back to Trip Details
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* AI generation loading screen */}
-      {isPending && mode === "auto" && step === "theme" && (
-        <div className="flex flex-col items-center justify-center py-20 space-y-6">
-          <div className="relative flex h-20 w-20 items-center justify-center">
-            <div className="absolute inset-0 rounded-full border-4 border-emerald-100" />
-            <div className="absolute inset-0 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
-            <Sparkles className="h-8 w-8 text-emerald-600" />
-          </div>
-          <div className="text-center space-y-2">
-            <h3 className="text-xl font-bold text-stone-900">Building Your Itinerary…</h3>
-            <p className="text-sm text-stone-500 max-w-xs">
-              Our AI is picking the best spots, calculating routes, and generating personalized tips for you.
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 w-full max-w-xs">
-            {["Finding matching destinations", "Calculating travel routes", "Generating AI tips", "Estimating costs"].map((label, i) => (
-              <div key={label} className="flex items-center gap-3 rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-2.5">
-                <Loader2 className="h-4 w-4 text-emerald-500 animate-spin shrink-0" style={{ animationDelay: `${i * 0.2}s` }} />
-                <span className="text-sm text-emerald-700 font-medium">{label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {step === "result" && itinerary && tripDetails && !isPending && (
-        <>
           <GeneratedItineraryView
+            key={planKey}
             itinerary={itinerary}
             tripDetails={tripDetails}
-            onStartOver={handleStartOver}
+            onStartOver={handleNewPlan}
             onStatusChange={setItineraryStatus}
             initialStatus={itineraryStatus}
             onChange={followItinerary}
             accountActions={tourist ? (
               <SavePlanButton planId={planId} finalized={itineraryStatus === "FINAL"}
-                defaultName={planName || (mode === "custom" ? "My Naawan Trip" : `${THEMES.find((t) => t.value === theme)?.label ?? "Naawan"} Trip`)}
-                getSnapshot={() => (latestItinerary.current && tripDetails ? { version: 1, mode, theme, tripDetails, picks, itinerary: latestItinerary.current } : null)}
+                defaultName={planName || (mode === "custom" ? "My Naawan Trip" : `${themeLabel} Trip`)}
+                getSnapshot={() => (latestItinerary.current && tripDetails ? {
+                  version: 1, mode, theme, tripDetails, priority: priority ?? undefined,
+                  picks: stopPicks(latestItinerary.current),
+                  itinerary: latestItinerary.current,
+                } : null)}
                 onSaved={(id, name) => { setPlanId(id); setPlanName(name) }} />
             ) : undefined}
-            onEditDetails={() => { setStep("details"); top() }}
-            planLabel={mode === "custom" ? CUSTOM_PLAN_LABEL : undefined}
-            onEditDestinations={mode === "custom" ? (arr) => {
-              setPicks([...arr].sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map(({ spotId, dayNumber }) => ({ spotId, dayNumber })))
-              setStep("arrange")
-              top()
-            } : undefined}
+            onEditDetails={() => personalize("trip")}
+            planLabel={planLabel}
+            travelPriority={priority ? PRIORITY_LABEL[priority] : undefined}
+            onEditDestinations={() => personalize("spots")}
           />
-        </>
-      )}
-
-      {/* Theme Confirmation Modal */}
-      <Dialog open={confirmOpen} onOpenChange={(open) => { if (!isPending) setConfirmOpen(open) }}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Confirm Your Theme</DialogTitle>
-            <p className="text-sm text-stone-500 pt-1">Ready to generate your itinerary?</p>
-          </DialogHeader>
-
-          {selectedThemeConfig && (
-            <div className={cn(
-              "flex items-start gap-3 rounded-2xl border-2 p-4",
-              "border-teal-400 bg-teal-50"
-            )}>
-              <div className={cn(
-                "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                selectedThemeConfig.iconBg
-              )}>
-                <selectedThemeConfig.icon className="h-5 w-5" style={{ color: selectedThemeConfig.color }} />
-              </div>
-              <div>
-                <p className="font-bold text-stone-900 text-sm">{selectedThemeConfig.label}</p>
-                <p className="text-xs text-stone-500 mt-0.5">{selectedThemeConfig.desc}</p>
-              </div>
-            </div>
-          )}
-
-          {tripDetails && (
-            <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 space-y-2">
-              <p className="text-xs font-bold text-stone-500 uppercase tracking-wide">Your Trip Details:</p>
-              <div className="flex justify-between text-sm">
-                <span className="text-stone-600">Duration</span>
-                <span className="font-semibold text-stone-900">{tripDetails.numberOfDays} day{tripDetails.numberOfDays !== 1 ? "s" : ""}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-stone-600">Travelers</span>
-                <span className="font-semibold text-stone-900">
-                  {tripDetails.adultCount + tripDetails.childCount + tripDetails.seniorCount} people
-                </span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-stone-600">Budget</span>
-                <span className="font-semibold text-stone-900">{formatCurrency(tripDetails.budget)}</span>
-              </div>
-            </div>
-          )}
-
-          <div className="flex gap-3">
-            <Button
-              variant="outline"
-              className="flex-1 rounded-xl"
-              onClick={() => setConfirmOpen(false)}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-              onClick={handleConfirmGenerate}
-              disabled={isPending}
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Generating…
-                </>
-              ) : (
-                "Generate"
-              )}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        </div>
+      </div>
+      {planner}
     </div>
-    </div>
-    </div>
-    )}
-    </>
   )
 }
