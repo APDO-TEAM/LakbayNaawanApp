@@ -10,8 +10,8 @@ const ROUTE_SELECT = {
   isBidirectional: true,
   isActive: true,
   createdAt: true,
-  fromSpot: { select: { id: true, name: true } },
-  toSpot: { select: { id: true, name: true } },
+  fromSpot: { select: { id: true, name: true, lat: true, lng: true } },
+  toSpot: { select: { id: true, name: true, lat: true, lng: true } },
 } as const
 
 export interface GetRoutesParams {

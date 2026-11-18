@@ -15,6 +15,7 @@
     "type-check": "tsc --noEmit",
     "verify:production": "tsx scripts/verify-production.ts",
     "db:seed:demo": "tsx scripts/seed-demo.ts",
+    "demo:seed:routes": "tsx seeders/demo/fare-routes.ts",
     "db:seed:live": "tsx scripts/seed-live-year.ts"
   },
   "prisma": {

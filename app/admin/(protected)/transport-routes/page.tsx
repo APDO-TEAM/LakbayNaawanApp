@@ -13,6 +13,8 @@ import {
 import { EmptyState } from "@/components/shared/empty-state"
 import { TransportRouteActions } from "@/components/features/admin/transport-routes/transport-route-actions"
 import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
+import { haversineKm } from "@/lib/utils/geo"
+import { isSampleRecord } from "@/lib/demo-records"
 
 export const metadata: Metadata = {
   title: "Transportation Fare Routes",
@@ -132,6 +134,7 @@ export default async function TransportRoutesPage({ searchParams }: PageProps) {
                 <TableHead>To Location</TableHead>
                 <TableHead>Transport Type</TableHead>
                 <TableHead>Fare</TableHead>
+                <TableHead>Distance · Time</TableHead>
                 <TableHead>Direction</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -147,7 +150,20 @@ export default async function TransportRoutesPage({ searchParams }: PageProps) {
                       {TRANSPORT_TYPE_LABELS[route.transportType]}
                     </span>
                   </TableCell>
-                  <TableCell className="text-sm font-semibold text-stone-900">₱{route.fare.toLocaleString()}</TableCell>
+                  <TableCell className="text-sm font-semibold text-stone-900 whitespace-nowrap">
+                    ₱{route.fare.toLocaleString()}
+                    {/* Demo database only: a seeded sample fare, not an official rate (#222) */}
+                    {isSampleRecord(route.id) && (
+                      <span title="Sample fare from the demo seeder, not an official rate" className="ml-2 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Estimated</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm text-stone-600 whitespace-nowrap">
+                    {(() => {
+                      // Straight-line distance between the two places, and the ride time the itinerary uses for it
+                      const km = haversineKm(route.fromSpot.lat, route.fromSpot.lng, route.toSpot.lat, route.toSpot.lng)
+                      return `~${km.toFixed(1)} km · ~${estimateTravelMinutes(km)} min`
+                    })()}
+                  </TableCell>
                   <TableCell className="text-sm text-stone-600">{route.isBidirectional ? "Both ways" : "One way"}</TableCell>
                   <TableCell>
                     <span className={`text-xs font-semibold rounded-full px-2.5 py-1 border ${route.isActive ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-700 border-red-200"}`}>
