@@ -3,7 +3,7 @@ import { DISPLAYED_THEME_VALUES, THEMES, type ThemeValue } from "@/lib/constants
 import { NAAWAN_BUS_TERMINAL_SLUG } from "@/lib/services/itinerary.service"
 import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
 import type { GenerateItineraryInput } from "@/lib/validations/itinerary.schema"
-import type { ItineraryTheme } from "@prisma/client"
+import type { ItineraryTheme, TransportType } from "@prisma/client"
 
 // What the unified Plan My Itinerary pop-up shows (#162): the Admin-managed themes with a photo
 // from their own destinations, and every published tourist spot to choose from.
@@ -30,7 +30,26 @@ export interface PlannerSpot {
   category: { name: string; color: string } | null
 }
 
-export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spots: PlannerSpot[] }> {
+/** Public ride types with at least one active fare route (#215); Walking and Own Vehicle are separate modes. */
+export async function getActiveRideTypes(): Promise<Exclude<TransportType, "WALKING">[]> {
+  const rows = await prisma.transportRoute.findMany({ where: { isActive: true, transportType: { not: "WALKING" } }, select: { transportType: true }, distinct: ["transportType"] })
+  const order: TransportType[] = ["TRICYCLE", "HABAL_HABAL", "BAJAJ", "JEEPNEY", "VAN"]
+  return rows.map((r) => r.transportType as Exclude<TransportType, "WALKING">).sort((a, b) => order.indexOf(a) - order.indexOf(b))
+}
+
+/**
+ * Keeps the tourist's preferred ride only if it's a registered, active ride type (#215); otherwise
+ * the plan uses whatever is registered for each leg. Walking is a separate mode and always allowed.
+ */
+export async function withRegisteredRide<T extends { preferredTransport?: TransportType | null }>(trip: T): Promise<T> {
+  const pt = trip.preferredTransport
+  if (!pt || pt === "WALKING") return trip
+  const active = await getActiveRideTypes()
+  return (active as TransportType[]).includes(pt) ? trip : { ...trip, preferredTransport: undefined }
+}
+
+export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spots: PlannerSpot[]; rideTypes: Exclude<TransportType, "WALKING">[] }> {
+  const rideTypes = await getActiveRideTypes()
   const spots = await prisma.touristSpot.findMany({
     where: { status: "PUBLISHED", slug: { not: NAAWAN_BUS_TERMINAL_SLUG } },
     select: {
@@ -53,6 +72,7 @@ export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spo
   }) // themes without destinations stay listed, with a message, instead of being filled from elsewhere (#213)
   return {
     themes,
+    rideTypes,
     spots: spots.map((s) => ({
       id: s.id, name: s.name, slug: s.slug, shortDesc: s.shortDesc, coverImage: s.coverImage, barangay: s.barangay,
       rating: s.rating, adultFee: s.adultFee, entryFee: s.entryFee, category: s.category,

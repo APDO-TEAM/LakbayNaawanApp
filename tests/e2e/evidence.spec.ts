@@ -426,6 +426,34 @@ test("#213 Ready-Made Itineraries use only the destinations assigned in Admin â†
   await ctx.close()
 })
 
+test("#215 Step 3 transport options come from the active Transportation Fare Routes (Bajaj yes, Van no)", async ({ page }) => {
+  // The ride types the Admin has active fare routes for
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/transport-routes`)
+  const table = page.getByRole("table").first()
+  await expect(table).toBeVisible({ timeout: 60_000 })
+  const text = await table.innerText()
+  const registered = ["Tricycle", "Habal-habal", "Bajaj", "Jeepney", "Van"].filter((t) => new RegExp(`\\b${t}\\b`).test(text))
+  expect(registered).toContain("Bajaj")
+  expect(registered).not.toContain("Van")
+
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["BEAT Naawan Resort", "Berteri Resort"])
+  const dlg = page.getByRole("dialog")
+  await dlg.getByRole("button", { name: "Next", exact: true }).click()
+  const types = dlg.getByRole("group", { name: "Type of local transportation" })
+  await expect(types.getByRole("button")).toHaveText(["Any", ...["Tricycle", "Habal-habal", "Bajaj", "Jeepney", "Van"].filter((t) => registered.includes(t))])
+  await expect(types.getByRole("button", { name: "Van" })).toHaveCount(0)
+  await shot(page, "215-a-transport-from-fare-routes")
+  // Own Vehicle and Walking stay separate modes
+  await expect(dlg.getByRole("button", { name: /Own Vehicle/ })).toBeVisible()
+  await expect(dlg.getByRole("button", { name: /Walking/ })).toBeVisible()
+  await types.getByRole("button", { name: "Bajaj" }).click()
+  await dlg.getByRole("button", { name: /Generate My Itinerary/ }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText(/\bVan\b/)).toHaveCount(0)
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button â€” no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)

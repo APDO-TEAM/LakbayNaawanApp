@@ -19,6 +19,8 @@ import type { GenerateItineraryInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary } from "@/lib/services/itinerary.service"
 import type { PlannerSpot, PlannerTheme } from "@/lib/services/planner-options.service"
 import type { Priority } from "@/lib/services/route-optimizer"
+import type { TransportType } from "@prisma/client"
+import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
 import { getPlannerOptionsAction, planFromSpotsAction, previewThemeAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
 
 // The unified Plan My Itinerary pop-up (#162): one entry, two ways to plan —
@@ -28,7 +30,8 @@ import { getPlannerOptionsAction, planFromSpotsAction, previewThemeAction, recal
 
 export type PlannerScreen = "method" | "themes" | "spots" | "trip" | "prefs"
 type TransportChoice = "LOCAL" | "OWN" | "WALKING"
-type LocalType = "TRICYCLE" | "HABAL_HABAL" | "JEEPNEY" | "VAN"
+/** A public ride type registered in Admin → Transportation Fare Routes (#215) */
+type LocalType = Exclude<TransportType, "WALKING">
 type StartChoice = "bus-terminal" | "municipal-hall" | "map" | "gps"
 
 export interface PlannerAnswers {
@@ -81,7 +84,7 @@ export function answersFromTrip(t: GenerateItineraryInput | Omit<GenerateItinera
     adults: t.adultCount, children: t.childCount ?? 0, seniors: t.seniorCount ?? 0,
     start: { choice, label: t.startingLocation, lat, lng },
     transport: t.hasOwnVehicle ? "OWN" : pt === "WALKING" ? "WALKING" : "LOCAL",
-    localType: pt && pt !== "WALKING" && pt !== "BAJAJ" ? pt : null,
+    localType: pt && pt !== "WALKING" ? pt : null,
     meals: !!t.includeMeals, budget: t.budget > 0 ? String(t.budget) : "", startDate: t.startDate,
     ...("theme" in t ? { theme: t.theme as ThemeValue } : {}),
     ...over,
@@ -134,7 +137,7 @@ export function keepsOrder(a: PlannerAnswers, current: UnifiedPlannerProps["curr
 }
 
 export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, answers, onAnswersChange, onPlanned, current, planToken, onSignInRequired }: UnifiedPlannerProps) {
-  const [options, setOptions] = useState<{ themes: PlannerTheme[]; spots: PlannerSpot[] } | null>(null)
+  const [options, setOptions] = useState<{ themes: PlannerTheme[]; spots: PlannerSpot[]; rideTypes: LocalType[] } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null) // theme value or "generate"
   const [error, setError] = useState<string | null>(null)
@@ -226,7 +229,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           {screen === "themes" && options && <ThemesScreen themes={options.themes} busy={busy} onPick={previewTheme} />}
           {screen === "spots" && options && <SpotsScreen spots={options.spots} selected={answers.spotIds} onChange={(spotIds) => set({ spotIds })} />}
           {screen === "trip" && <TripPanel answers={answers} set={set} />}
-          {screen === "prefs" && <PrefsPanel answers={answers} set={set} />}
+          {screen === "prefs" && <PrefsPanel answers={answers} set={set} rideTypes={options?.rideTypes ?? null} />}
           {screen === "prefs" && current && (
             <p role="note" className="mt-4 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
               {keepsOrder(answers, current)
@@ -511,11 +514,9 @@ function TripPanel({ answers: a, set }: { answers: PlannerAnswers; set: (p: Part
 
 // ─── Panel 2 — Make Your Trip Your Way ──────────────────────────────────────
 
-const LOCAL_TYPES: { v: LocalType | null; l: string }[] = [
-  { v: null, l: "Any" }, { v: "TRICYCLE", l: "Tricycle" }, { v: "HABAL_HABAL", l: "Habal-habal" }, { v: "JEEPNEY", l: "Jeepney" }, { v: "VAN", l: "Van" },
-]
-
-function PrefsPanel({ answers: a, set }: { answers: PlannerAnswers; set: (p: Partial<PlannerAnswers>) => void }) {
+function PrefsPanel({ answers: a, set, rideTypes }: { answers: PlannerAnswers; set: (p: Partial<PlannerAnswers>) => void; rideTypes: LocalType[] | null }) {
+  // Only the ride types with an active fare route in Admin → Transportation Fare Routes (#215)
+  const localTypes: { v: LocalType | null; l: string }[] = [{ v: null, l: "Any" }, ...(rideTypes ?? []).map((v) => ({ v, l: TRANSPORT_TYPE_LABELS[v] }))]
   const [more, setMore] = useState(!!a.budget)
   return (
     <div className="space-y-6">
@@ -542,7 +543,7 @@ function PrefsPanel({ answers: a, set }: { answers: PlannerAnswers; set: (p: Par
         </div>
         {a.transport === "LOCAL" && (
           <div role="group" aria-label="Type of local transportation" className="flex flex-wrap gap-2">
-            {LOCAL_TYPES.map(({ v, l }) => (
+            {localTypes.map(({ v, l }) => (
               <button key={l} type="button" aria-pressed={a.localType === v} onClick={() => set({ localType: v })}
                 className={cn("rounded-full border px-3 py-1 text-xs font-semibold", a.localType === v ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-200 text-stone-700 hover:bg-emerald-50")}>{l}</button>
             ))}

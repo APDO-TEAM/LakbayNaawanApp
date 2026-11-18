@@ -4,7 +4,7 @@ import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { ThemeWithoutDestinationsError, generateItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
 import { generateItinerarySchema, recalculateItinerarySchema, planFromSpotsSchema, previewThemeSchema } from "@/lib/validations/itinerary.schema"
 import { planFromSpots } from "@/lib/services/plan-from-spots.service"
-import { getPlannerOptions, readyMadeTripDetails } from "@/lib/services/planner-options.service"
+import { getPlannerOptions, readyMadeTripDetails, withRegisteredRide } from "@/lib/services/planner-options.service"
 import { checkPlanAllowed, claimGuestPlan, getAllowance, SIGN_IN_REQUIRED } from "@/lib/services/guest-plan-allowance"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
@@ -17,7 +17,7 @@ async function _generateItineraryAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  const itinerary = await generateItinerary(parsed.data)
+  const itinerary = await generateItinerary(await withRegisteredRide(parsed.data))
   return { success: true, data: itinerary }
 }
 
@@ -29,7 +29,7 @@ async function _recalculateItineraryAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
-  const itinerary = await recalculateItinerary(parsed.data)
+  const itinerary = await recalculateItinerary({ ...parsed.data, tripDetails: await withRegisteredRide(parsed.data.tripDetails) })
   return { success: true, data: itinerary }
 }
 
@@ -69,7 +69,7 @@ async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itin
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
   const allowed = await checkPlanAllowed(parsed.data.editing)
   if (!allowed.ok) return { success: false, error: SIGN_IN_REQUIRED }
-  const itinerary = await planFromSpots(parsed.data)
+  const itinerary = await planFromSpots({ ...parsed.data, tripDetails: await withRegisteredRide(parsed.data.tripDetails) })
   // Only a plan that was actually made uses the free allowance
   return { success: true, data: { itinerary, planToken: await claimGuestPlan(allowed.allowance) } }
 }
