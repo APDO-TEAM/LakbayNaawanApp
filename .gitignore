@@ -44,3 +44,4 @@ AGENT.md
 # Demo/staging database credentials (#168)
 /.env.staging
 /vercel_api_key
+/.seed-live-backup.json
