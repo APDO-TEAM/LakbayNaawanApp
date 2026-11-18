@@ -55,6 +55,8 @@ export interface PlannerAnswers {
   /** The stay picked for overnight trips; stayAuto = include one, the system picks */
   stayId: string | null
   stayAuto: boolean
+  /** The tourist picked Save Money / Save Time themselves (a ready-made plan then gets re-ordered for it) */
+  priorityChosen?: boolean
 }
 
 export interface ScheduleStop { spotId: string; dayNumber: number; order: number; arrivalTime: string; durationMinutes: number; edited?: boolean }
@@ -140,7 +142,8 @@ interface UnifiedPlannerProps {
 export function keepsOrder(a: PlannerAnswers, current: UnifiedPlannerProps["current"]) {
   if (!current) return false
   const ids = new Set(current.picks.map((p) => p.spotId))
-  return a.days === current.days && (current.priority == null || a.priority === current.priority)
+  // A plan without a priority (a ready-made one) keeps its order only while no priority is chosen for it
+  return a.days === current.days && a.priority === (current.priority ?? a.priority) && (current.priority != null || !a.priorityChosen)
     && a.spotIds.length === ids.size && a.spotIds.every((id) => ids.has(id))
 }
 

@@ -6,9 +6,10 @@ import {
   CalendarDays, Map, Navigation,
   AlertTriangle, Bus, ExternalLink,
   Car, CreditCard, Download,
-  Home, Pencil, Lightbulb, X,
-  ChevronRight, Wand2,
+  Home, Pencil,
+  ChevronRight, ArrowLeft, Route, Wallet, Bookmark, ChevronDown,
 } from "lucide-react"
+import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 import { Input } from "@/components/ui/input"
@@ -63,6 +64,10 @@ interface GeneratedItineraryViewProps {
   planLabel?: { label: string; desc: string }
   /** Save Money / Save Time from the planner, shown in the trip overview (#162) */
   travelPriority?: string
+  /** The header (#214): Ready-Made theme or My Chosen Tourist Spots, with its picture and back link */
+  hero?: { eyebrow: string; title: string; subtitle: string; image?: string | null; back?: { label: string; onClick: () => void } }
+  /** Personalize This Trip: the one place itinerary editing happens (#214) */
+  onPersonalize?: () => void
   /** Optimize My Route (#162): re-orders the current stops for this priority */
   onOptimized?: (priority: "SAVE_MONEY" | "SAVE_TIME") => void
   /** The guest's plan token: Optimize My Route edits this plan, never counts as a new one (#162) */
@@ -102,6 +107,8 @@ export function GeneratedItineraryView({
   onEditDetails,
   planLabel,
   travelPriority,
+  hero,
+  onPersonalize,
   onOptimized,
   planToken,
   onEditDestinations,
@@ -531,84 +538,88 @@ export function GeneratedItineraryView({
           <ItineraryExport ref={exportRef} itinerary={itinerary} themeLabel={themeConfig?.label ?? itinerary.theme} planLabel={planLabel?.label} grandTotal={uiGrandTotal} />
         </div>
       )}
-      {/* ── Page header ─────────────────────────────────────────── */}
-      <div className="print-hidden flex items-center justify-between gap-4 mb-4 flex-wrap xl:flex-nowrap">
-        <div className="flex items-center gap-3">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-bold text-stone-900">Your Naawan Adventure Itinerary</h2>
-              {isDraft ? (
-                <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
-                  Draft Itinerary
-                </span>
-              ) : (
-                <span className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-emerald-800">
-                  Finalized
-                </span>
-              )}
+      {/* ── Hero header (#214): the plan's picture, what it is, and only the main actions ─────── */}
+      <section aria-label="Itinerary header" className="print-hidden relative mb-4 overflow-hidden rounded-3xl bg-emerald-900 text-white">
+        {hero?.image && <Image src={hero.image} alt="" fill priority sizes="(max-width: 1280px) 100vw, 1280px" className="object-cover" />}
+        <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/85 via-emerald-900/60 to-emerald-900/10" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4 px-5 py-5 sm:px-7 sm:py-6">
+          <div className="min-w-0">
+            {hero?.back && (
+              <button type="button" onClick={hero.back.onClick} className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white/90 hover:text-white">
+                <ArrowLeft className="h-4 w-4" />{hero.back.label}
+              </button>
+            )}
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/90"><Route className="h-5 w-5" /></span>
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-100">{hero?.eyebrow ?? "Itinerary"}
+                  <span className={cn("rounded-full px-2 py-0.5 text-[10px] tracking-wide", isDraft ? "bg-amber-300 text-amber-950" : "bg-emerald-300 text-emerald-950")}>{isDraft ? "Draft" : "Finalized"}</span></p>
+                <h2 className="text-2xl font-extrabold leading-tight sm:text-3xl">{hero?.title ?? "Your Naawan Adventure Itinerary"}</h2>
+                <p className="text-sm text-white/85">{hero?.subtitle ?? "Explore the best of Naawan, Misamis Oriental"}</p>
+              </div>
+
             </div>
-            <p className="text-sm text-stone-500">Explore the best of Naawan, Misamis Oriental</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {/* Draft: Save Draft (#211), Personalize This Trip and Finalize only (#214). Final: Save As, Back to Edit, Save Itinerary */}
+            {isDraft ? (
+              <>
+                {accountActions}
+                {onPersonalize && (
+                  <Button size="sm" variant="outline" onClick={onPersonalize} className="gap-2 rounded-full border-white bg-white text-emerald-900 hover:bg-emerald-50">
+                    <Pencil className="h-4 w-4" />Personalize This Trip
+                  </Button>
+                )}
+                {finalizeButton}
+              </>
+            ) : (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="gap-2 rounded-full bg-white text-emerald-900" disabled={savingImage}>
+                      {savingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      Save As
+                    </Button>
+                  </DropdownMenuTrigger>
+                  {/* Only PDF and PNG (Revision Report v4 §5) */}
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onClick={() => handleDownload("pdf")}>Save as PDF</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleDownload("png")}>Save as PNG</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button variant="outline" size="sm" className="gap-2 rounded-full bg-white text-emerald-900" onClick={handleBackToEdit}>
+                  <Pencil className="h-4 w-4" />
+                  Back to Edit
+                </Button>
+                {accountActions}
+              </>
+            )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 shrink-0">
-          {/* Draft: only New Plan and one Finalize (Revision Report v4 §4). Final: only Save As, Back to Edit, New Plan —
-              itineraries are no longer saved, shared or printed (#142) */}
-          {/* Save Draft comes before Finalize; after finalizing it's Save Itinerary (#211) */}
-          {isDraft ? (
-            <>{accountActions}{finalizeButton}</>
-          ) : (
-            <>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="rounded-xl gap-2" disabled={savingImage}>
-                    {savingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    Save As
-                  </Button>
-                </DropdownMenuTrigger>
-                {/* Only PDF and PNG (Revision Report v4 §5) */}
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onClick={() => handleDownload("pdf")}>Save as PDF</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleDownload("png")}>Save as PNG</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button variant="outline" size="sm" className="rounded-xl gap-2" onClick={handleBackToEdit}>
-                <Pencil className="h-4 w-4" />
-                Back to Edit
-              </Button>
-              {accountActions}
-            </>
-          )}
-          <Button variant="outline" size="sm" className="rounded-xl" onClick={onStartOver}>
-            New Plan
-          </Button>
-        </div>
-      </div>
+      </section>
 
       {exportError && (
         <p role="alert" className="print-hidden -mt-2 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{exportError}</p>
       )}
 
-      {/* ── One compact summary: theme (info only) | Duration | Destinations | Distance | Cost (v4 §4) */}
-      <dl aria-label="Trip stats" className={cn("print-hidden mb-5 grid grid-cols-2 divide-stone-100 rounded-2xl border border-stone-200 bg-white sm:divide-x", travelPriority ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
+      {/* ── Trip stats with icons (#214) */}
+      <dl aria-label="Trip stats" className={cn("print-hidden mb-5 grid grid-cols-2 gap-y-2 rounded-2xl border border-stone-200 bg-white px-2 py-2 sm:divide-x sm:divide-stone-100", travelPriority ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
         {[
-          { label: planLabel ? "Plan" : "Theme", value: themeConfig?.label ?? itinerary.theme },
-          { label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 && itinerary.includeAccommodation ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
-          { label: "Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
-          { label: "Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
-          { label: "Estimated Cost", value: formatCurrency(uiGrandTotal) },
-          ...(travelPriority ? [{ label: "Travel Priority", value: travelPriority }] : []),
-        ].map(({ label, value }) => (
-          <div key={label} className="px-4 py-3">
-            <dd className="text-base font-bold leading-tight text-stone-900">{value}</dd>
-            <dt className="text-xs text-stone-500">{label}</dt>
+          { icon: CalendarDays, label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 && itinerary.includeAccommodation ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
+          { icon: MapPin, label: "Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
+          { icon: Route, label: "Total Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
+          { icon: Wallet, label: "Estimated Cost", value: formatCurrency(uiGrandTotal) },
+          ...(travelPriority ? [{ icon: Bookmark, label: "Travel Priority", value: travelPriority }] : []),
+        ].map(({ icon: Icon, label, value }) => (
+          <div key={label} className="flex items-center gap-3 px-3 py-1.5">
+            <Icon aria-hidden className="h-6 w-6 shrink-0 text-emerald-700" />
+            <div className="flex flex-col-reverse">
+              <dt className="text-xs text-stone-500">{label}</dt>
+              <dd className="text-base font-bold leading-tight text-stone-900">{value}</dd>
+            </div>
           </div>
         ))}
       </dl>
-      {isDraft && onEditDetails && (
-        <p className="print-hidden -mt-3 mb-4 text-right">
-          <button type="button" onClick={onEditDetails} className="text-xs font-semibold text-emerald-700 hover:underline">Customize My Trip</button>
-        </p>
-      )}
 
       {/* ── Two-column layout ────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
@@ -685,69 +696,10 @@ export function GeneratedItineraryView({
             )}
           </div>
 
-          {/* 2. Transportation Details */}
-          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-5 py-3 border-b border-stone-100">
-              <h3 className="text-sm font-bold text-stone-900">Transportation Details</h3>
-            </div>
-
-            {itinerary.hasOwnVehicle ? (
-              <div className="px-5 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Car className="h-5 w-5 text-stone-500" />
-                  <div>
-                    <p className="font-bold text-stone-900">Private Vehicle</p>
-                    <p className="text-xs text-stone-500">Tourist&apos;s own vehicle — transport fees not included</p>
-                  </div>
-                </div>
-                <span className="text-sm font-bold text-emerald-600">₱0</span>
-              </div>
-            ) : (
-              <div className="px-5 py-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Bus className="h-5 w-5 text-stone-500" />
-                    <div>
-                      <p className="font-bold text-stone-900">Local Transport</p>
-                      <p className="text-xs text-stone-500">Priced from registered transportation fare routes</p>
-                    </div>
-                  </div>
-                  <span className="text-sm font-bold text-stone-900">{formatCurrency(itinerary.totalTransportCost)}</span>
-                </div>
-                <p className="text-xs text-stone-500">
-                  Fares come from the Tourism Office&apos;s registered fare routes. Legs without a registered fare say &ldquo;Fare Not Registered&rdquo; and aren&apos;t in this total.
-                </p>
-              </div>
-            )}
-          </div>
-
           {/* 3. Day-by-day timeline: destinations, activities, meals, and stays */}
           <div ref={timelineRef} className="scroll-mt-6 rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
             <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-stone-900">Day-by-Day Timeline</h3>
-              {isDraft && !isRecalculating && (
-                <div className="print-hidden flex items-center gap-3">
-                  {onEditDestinations && (
-                    <button type="button" className="text-xs font-semibold text-emerald-700 hover:underline"
-                      onClick={() => onEditDestinations(currentArrangement().map(({ spotId, dayNumber, order }) => ({ spotId, dayNumber, order })))}>
-                      Change Spots
-                    </button>
-                  )}
-                  {stops.length > 1 && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
-                          <Wand2 className="h-3.5 w-3.5" />Optimize My Route
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleOptimize("SAVE_MONEY")}>Optimize to Save Money</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleOptimize("SAVE_TIME")}>Optimize to Save Time</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-              )}
+              <h3 className="flex items-center gap-2 text-lg font-bold text-stone-900"><CalendarDays className="h-5 w-5 text-emerald-700" />Itinerary Timeline</h3>
               {isRecalculating && (
                 <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -755,18 +707,6 @@ export function GeneratedItineraryView({
                 </span>
               )}
             </div>
-            {showAdjustHint && isDraft && (
-              <div className="print-hidden mx-5 mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800">
-                <Lightbulb className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600" />
-                <span className="flex-1">
-                  Tip: remove a stop or uncheck an activity below to lower the cost — you can also switch a meal or
-                  place to stay to a cheaper option with its <span className="font-semibold">Change</span> button.
-                </span>
-                <button type="button" onClick={() => setShowAdjustHint(false)} aria-label="Dismiss tip" className="text-emerald-500 hover:text-emerald-800">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
             {recalcError && (
               <div className="mx-5 mt-3 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs text-red-700">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -788,6 +728,7 @@ export function GeneratedItineraryView({
                 {itinerary.days.map((day) => (
                   <ItineraryDayCard
                     key={day.dayNumber}
+                    multiDay={itinerary.numberOfDays > 1}
                     day={day}
                     groupSize={itinerary.groupSize}
                     date={itinerary.startDate}
@@ -810,76 +751,14 @@ export function GeneratedItineraryView({
             </div>
           </div>
 
-          {/* Naawan Travel Guide — one Google Maps route per day, never mixing days (Revision Report v3 §4.2–4.3) */}
-          <section aria-label="Naawan Travel Guide" className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-5 py-3 border-b border-stone-100">
-              <h3 className="text-sm font-bold text-stone-900">Naawan Travel Guide</h3>
-            </div>
-            <div className="px-5 py-4 space-y-3">
-              <div className="text-sm text-stone-700">
-                <p><span className="font-semibold text-stone-900">Starting point:</span> {itinerary.startingLocation}</p>
-                <p className="mt-1 text-xs text-stone-600">
-                  {itinerary.hasOwnVehicle
-                    ? "You're using your own vehicle — follow each day's route below."
-                    : "Tricycles and habal-habal are available from the Naawan Bus Terminal and along the national highway. Fares between destinations come from the Tourism Office's registered fare routes."}
-                </p>
-              </div>
-              <ol className="space-y-3">
-                {itinerary.days.map((day) => {
-                  const dayStops = stopsByDay[day.dayNumber] ?? []
-                  if (dayStops.length === 0) return null
-                  const fares = dayStops.reduce((sum, st) => sum + st.transportCostFromPrevious, 0)
-                  return (
-                    <li key={day.dayNumber} className="rounded-xl border border-stone-100 bg-stone-50/60 px-4 py-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-bold text-stone-900">Day {day.dayNumber} route</p>
-                        <a href={buildGoogleMapsUrl(dayStops)} target="_blank" rel="noopener noreferrer"
-                          className="print-hidden inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
-                          <Map className="h-3.5 w-3.5" />Open Day {day.dayNumber} in Google Maps<ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
-                      <p className="mt-1 text-xs text-stone-600">
-                        {[day.dayNumber === 1 ? itinerary.startingLocation : dayStops[0]?.transportFromLabel, ...dayStops.map((st) => st.spot.name)].filter(Boolean).join(" → ")}
-                      </p>
-                      {!itinerary.hasOwnVehicle && (
-                        <p className="mt-1 text-xs text-stone-500">Estimated local fares: {fares > 0
-                          ? <span className="font-semibold text-stone-800">{formatCurrency(fares)}</span>
-                          : <span className="text-amber-700">not registered yet — ask the driver before the ride</span>}</p>
-                      )}
-                    </li>
-                  )
-                })}
-              </ol>
-            </div>
-          </section>
-
-          {/* AI generation notes */}
-          {itinerary.generationNotes.length > 0 && (
-            <details className="rounded-2xl border border-stone-200 bg-white px-5 py-3 print-hidden">
-              <summary className="cursor-pointer text-sm font-bold text-stone-900">Itinerary Notes ({itinerary.generationNotes.length})</summary>
-              <ul className="mt-2 list-disc space-y-1 pl-4">
-                {itinerary.generationNotes.map((note: string, i: number) => (
-                  <li key={i} className="text-xs text-stone-600">{note}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-
-          {/* Bottom actions */}
-          <div className="flex flex-wrap gap-3 print-hidden">
-            <Button variant="outline" className="rounded-xl" onClick={() => setMapOpen(true)}>
-              <Map className="mr-2 h-4 w-4" />
-              View Map
-            </Button>
-          </div>
         </div>
 
         {/* ── RIGHT: Sticky sidebar ─────────────────────────────── */}
         <div className="space-y-4 lg:sticky lg:top-6 print-hidden">
           {/* 4. Final Cost Breakdown */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-5 py-3 border-b border-stone-100">
-              <h3 className="text-base font-bold text-stone-900">{isDraft ? "Trip Cost (Draft)" : "Trip Cost"}</h3>
+            <div className="bg-[#0f5e2f] px-5 py-3">
+              <h3 className="flex items-center gap-2 text-base font-bold text-white"><Wallet className="h-4 w-4" />{isDraft ? "Trip Cost (Draft)" : "Trip Cost"}</h3>
             </div>
 
             <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
@@ -917,7 +796,7 @@ export function GeneratedItineraryView({
               </dl>
               {meals.length > 0 && (
                 <p aria-label="Suggested meals" className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 px-2.5 py-1.5 text-xs text-stone-500">
-                  <span>Suggested meals <span className="rounded-full bg-stone-200 px-1.5 py-0.5 text-[9px] font-semibold text-stone-600">Not in total</span></span>
+                  <span>Suggested Meals <span className="rounded-full bg-stone-200 px-1.5 py-0.5 text-[9px] font-semibold text-stone-600">Not Included in Total</span></span>
                   <span>≈ {formatCurrency(itinerary.totalMealCost)}</span>
                 </p>
               )}
@@ -1187,27 +1066,42 @@ export function GeneratedItineraryView({
             </div>
           </div>
 
-          {/* Important Notes */}
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-            <p className="mb-2 text-xs font-bold text-amber-900">Important Notes</p>
-            <ul className="space-y-1.5 text-xs text-amber-700">
+          {/* Day Route + View Map per day (#214): the Travel Guide panel's useful part, kept compact */}
+          {itinerary.days.map((day) => {
+            const dayStops = stopsByDay[day.dayNumber] ?? []
+            if (dayStops.length === 0) return null
+            return (
+              <section key={day.dayNumber} aria-label={`Day ${day.dayNumber} Route`} className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-amber-900"><Map className="h-4 w-4" />Day {day.dayNumber} Route</h3>
+                <p className="mt-1 text-xs text-stone-700">
+                  {[day.dayNumber === 1 ? itinerary.startingLocation : dayStops[0]?.transportFromLabel, ...dayStops.map((st) => st.spot.name)].filter(Boolean).join(" → ")}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" className="flex-1 gap-2 rounded-xl bg-emerald-100 text-emerald-900 hover:bg-emerald-200" onClick={() => { setSelectedDay(day.dayNumber); setMapOpen(true) }}>
+                    <Map className="h-4 w-4" />View Map
+                  </Button>
+                  <a href={buildGoogleMapsUrl(dayStops)} target="_blank" rel="noopener noreferrer" aria-label={`Open Day ${day.dayNumber} in Google Maps`}
+                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                    Google Maps<ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </section>
+            )
+          })}
+
+          {/* Important Notes — the yellow card, collapsible (#214) */}
+          <details open className="group/notes rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-amber-900 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" />Important Notes</span>
+              <ChevronDown className="h-4 w-4 transition group-open/notes:rotate-180" />
+            </summary>
+            <ul className="mt-2 space-y-1.5 text-xs text-amber-800">
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Prices may change without prior notice.</li>
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Bring extra budget for emergencies.</li>
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Follow the rules and regulations of each destination.</li>
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Keep the area clean and respect nature.</li>
             </ul>
-          </div>
-          {isDraft && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-              <div>
-                <p className="text-sm font-bold text-amber-900">You can edit your itinerary!</p>
-                <p className="text-xs text-amber-800 leading-relaxed mt-0.5">
-                  Change the time, destination, dining, accommodation, or activities. The total cost and schedule update
-                  automatically. When it looks right, click <span className="font-semibold">Finalize Itinerary</span>.
-                </p>
-              </div>
-            </div>
-          )}
+          </details>
         </div>
       </div>
 

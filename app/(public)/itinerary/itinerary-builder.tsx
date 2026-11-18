@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react"
 import Image from "next/image"
-import { ArrowRight, Sparkles, SlidersHorizontal, CheckCircle2 } from "lucide-react"
+import { ArrowRight, Sparkles } from "lucide-react"
 import { THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
 import {
@@ -37,6 +37,12 @@ interface ItineraryBuilderProps {
   startMode?: PlanMode
 }
 
+// The theme pictures of the Ready-Made cards (#212), behind the itinerary header (#214)
+const THEME_IMAGE: Partial<Record<ThemeValue, string>> = {
+  COMPLETE_CIRCUIT: "/themes/complete-tourism-circuit.jpg", MOUNTAIN_ADVENTURE: "/themes/mountain-adventure.jpg",
+  RELAXATION_WELLNESS: "/themes/relaxation-wellness.jpg", NATURE_WATERFALLS: "/themes/nature-waterfalls.jpg",
+}
+
 const PRIORITY_LABEL: Record<Priority, string> = { SAVE_MONEY: "Save Money", SAVE_TIME: "Save Time" }
 
 /** A plan's stops, in visiting order */
@@ -66,7 +72,6 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
   // Guest one-free-plan (#162): the token of the guest's own plan (edits of it never count)
   const [planToken, setPlanToken] = useState<string | null>(null)
   const [promptOpen, setPromptOpen] = useState(false)
-  const [claiming, setClaiming] = useState(false)
   const followItinerary = useCallback((it: GeneratedItinerary) => { latestItinerary.current = it }, [])
 
   const opensDirectly = !snap && (!!initialSpot || !!startMode)
@@ -117,7 +122,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY", schedule: schedule?.length ? schedule : null }))
   }
 
-  async function handleNewPlan() {
+  async function handleNewPlan(at: PlannerScreen = "method") {
     // Guests get one free plan; another one asks them to sign in, keeping this one on screen (#162)
     if (!tourist) {
       const r = await canStartNewPlanAction()
@@ -128,7 +133,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     setPlanName("")
     setPersonalizing(false)
     setCustomizing(null)
-    openPlanner("method", defaultAnswers())
+    openPlanner(at, defaultAnswers())
   }
 
   const themeLabel = THEMES.find((t) => t.value === theme)?.label ?? "Naawan"
@@ -171,40 +176,36 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     <div className="relative">
       <div id="builder" className="relative px-4 py-8 sm:py-10">
         <div className="mx-auto max-w-7xl space-y-6">
-          {preview && (
-            <section aria-label="Ready-made itinerary" className="print:hidden flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Ready-Made Itinerary</p>
-                <h1 className="text-xl font-bold text-stone-900">{themeLabel}</h1>
-                <p className="text-sm text-stone-600">A prepared {itinerary.numberOfDays}-day plan from {itinerary.startingLocation}. Use it as-is or make it yours.</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={claiming} onClick={async () => {
-                  // Accepting the prepared plan makes it the guest's plan; the preview alone never counted
-                  setClaiming(true)
-                  const r = await claimReadyMadeAction(planToken)
-                  setClaiming(false)
-                  if (!r.success) { if (r.error === "SIGN_IN_REQUIRED") setPromptOpen(true); return }
-                  setPlanToken(r.data.planToken)
-                  setPreview(false)
-                }}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
-                  <CheckCircle2 className="h-4 w-4" />Use This Itinerary
-                </button>
-                <button type="button" onClick={() => personalize("spots")}
-                  className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-700 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
-                  <SlidersHorizontal className="h-4 w-4" />Personalize This Trip
-                </button>
-              </div>
-            </section>
-          )}
+
 
           <GeneratedItineraryView
             key={planKey}
             itinerary={itinerary}
             tripDetails={tripDetails}
             onStartOver={handleNewPlan}
-            onStatusChange={setItineraryStatus}
+            onStatusChange={async (st) => {
+              setItineraryStatus(st)
+              // A guest finalizing a ready-made preview makes it their plan; the preview alone never counted (#162, #214)
+              if (st === "FINAL" && preview && !tourist) {
+                const r = await claimReadyMadeAction(planToken)
+                if (!r.success) { if (r.error === "SIGN_IN_REQUIRED") setPromptOpen(true); return }
+                setPlanToken(r.data.planToken)
+              }
+              if (st === "FINAL") setPreview(false)
+            }}
+            onPersonalize={() => personalize("spots")}
+            hero={mode === "auto" ? {
+              eyebrow: "Ready-Made Itinerary", title: themeLabel,
+              subtitle: `A prepared ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}.`,
+              image: THEME_IMAGE[theme] ?? null,
+              back: { label: "Back to Itinerary Themes", onClick: () => void handleNewPlan("themes") },
+            } : {
+              eyebrow: "My Itinerary", title: "My Chosen Tourist Spots",
+              subtitle: `A ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}, in the order planned for you.`,
+              // The first destination's photo for a plan of chosen spots
+              image: itinerary.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" && e.stop.spot.coverImage ? [e.stop.spot.coverImage] : [])))[0] ?? null,
+              back: { label: "New Plan", onClick: () => void handleNewPlan() },
+            }}
             initialStatus={itineraryStatus}
             onChange={followItinerary}
             accountActions={tourist ? (

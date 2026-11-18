@@ -474,7 +474,7 @@ export function Step3Prefs({ answers: a, set, rideTypes, stays }: { answers: Pla
               { v: "SAVE_MONEY" as const, icon: PiggyBank, t: "Save Money", d: "Use lower transport fares while keeping a doable schedule." },
               { v: "SAVE_TIME" as const, icon: Clock, t: "Save Time", d: "Shorter travel and less backtracking between stops." },
             ].map(({ v, icon: Icon, t, d }) => (
-              <button key={v} type="button" aria-pressed={a.priority === v} aria-label={t} onClick={() => set({ priority: v })}
+              <button key={v} type="button" aria-pressed={a.priority === v} aria-label={t} onClick={() => set({ priority: v, priorityChosen: true })}
                 className={cn("relative rounded-2xl border-2 p-3 text-left transition", a.priority === v ? "border-emerald-600 bg-emerald-50" : "border-stone-200 bg-white hover:border-emerald-300")}>
                 <span aria-hidden className={cn("absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border-2", a.priority === v ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300")}>{a.priority === v && <Check className="h-3 w-3" />}</span>
                 <Icon className="h-6 w-6 text-emerald-800" />

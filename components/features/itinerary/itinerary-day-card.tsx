@@ -3,10 +3,11 @@
 import { HowToGetThere } from "./how-to-get-there"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import type { LucideIcon } from "lucide-react"
 import {
   MapPin, Clock, Navigation, Car, ChevronDown, ChevronRight, Home, Plus, X,
-  ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogIn, LogOut,  MoreVertical, Hotel, CalendarDays,
+  ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogOut,  MoreVertical, Hotel, CalendarDays, BedDouble, Bus,
 } from "lucide-react"
 import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type {
@@ -247,7 +248,7 @@ function TimelineRow({
   isLast,
   children,
 }: {
-  time: string
+  time: ReactNode
   subLabel?: ReactNode
   /** Draft-only "Edit Time" control shown under the time. */
   timeControl?: ReactNode
@@ -386,8 +387,8 @@ function StopActivities({ stop, groupSize, editState }: { stop: GeneratedStop; g
     const chosen = stop.availableActivities.filter((a) => selected.has(a.id))
     if (chosen.length === 0) return null
     return (
-      <div className="rounded-xl border border-rose-100 bg-rose-50/60 px-4 py-3">
-        <p className="flex items-center gap-1.5 text-xs font-bold text-rose-800 mb-1.5">
+      <div className="px-4 py-2.5">
+        <p className="flex items-center gap-1.5 text-xs font-bold text-stone-800 mb-1.5">
           <Ticket className="h-3.5 w-3.5" />
           Activities
         </p>
@@ -409,9 +410,9 @@ function StopActivities({ stop, groupSize, editState }: { stop: GeneratedStop; g
 
   // Collapsed by default so the timeline stays compact (Revision Report v4 §4)
   return (
-    <details className="group/act rounded-xl border border-stone-200 bg-stone-50/60 px-4 py-2.5">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
-        <span>Activities ({stop.availableActivities.length}){selected.size > 0 && <span className="font-normal text-stone-500"> · {selected.size} selected</span>}</span>
+    <details className="group/act px-4 py-2.5">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2"><Ticket className="h-4 w-4 text-stone-500" />Activities ({stop.availableActivities.length}){selected.size > 0 && <span className="font-normal text-stone-500"> · {selected.size} selected</span>}</span>
         <span className="flex items-center gap-2">
           {stop.activityCost > 0 && <span className="font-bold text-stone-900">{formatCurrency(stop.activityCost)}</span>}
           <ChevronRight className="h-4 w-4 text-stone-400 transition-transform group-open/act:rotate-90" />
@@ -465,7 +466,7 @@ function StopCottage({ stop, cottageState }: { stop: GeneratedStop; cottageState
   if (cottageState.readOnly) {
     if (!selected) return null
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-2">
+      <div className="bg-amber-50/70 px-4 py-2.5 flex items-start gap-2">
         <Home className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
         <div>
           <p className="text-xs font-bold text-amber-800">Cottage Rental — {selected.label}</p>
@@ -476,7 +477,7 @@ function StopCottage({ stop, cottageState }: { stop: GeneratedStop; cottageState
   }
   if (stop.availableCottages.length === 0) return null
   return selected ? (
-    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+    <div className="bg-amber-50/70 px-4 py-2.5">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2">
           <Home className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
@@ -512,11 +513,11 @@ function StopCottage({ stop, cottageState }: { stop: GeneratedStop; cottageState
       </div>
     </div>
   ) : (
-    <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 flex items-center justify-between">
+    <div className="px-4 py-2.5 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2">
-        <Home className="h-4 w-4 text-stone-400" />
+        <Home className="h-4 w-4 text-stone-500" />
         <div>
-          <p className="text-xs font-semibold text-stone-600">Cottage Rental</p>
+          <p className="text-sm font-semibold text-stone-800">Cottage Rental</p>
           <p className="text-[11px] text-stone-400">Not Included — Add a cottage to include in trip cost</p>
         </div>
       </div>
@@ -536,6 +537,8 @@ function StopCottage({ stop, cottageState }: { stop: GeneratedStop; cottageState
 // ─── Expanded Day ─────────────────────────────────────────────────────────────
 
 interface ExpandedDayProps {
+  /** Day summaries only for multi-day trips (#214) */
+  multiDay?: boolean
   day: GeneratedDay
   groupSize: number
   date: string | null
@@ -548,7 +551,7 @@ interface ExpandedDayProps {
   hasOwnVehicle?: boolean
 }
 
-function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide, theme, onCollapse, cottageState, editState, hasOwnVehicle }: ExpandedDayProps) {
+function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation, originTravelGuide, theme, onCollapse, cottageState, editState, hasOwnVehicle }: ExpandedDayProps) {
   const { dayNumber, timeline } = day
   const { stops, totalDist, totalTravel, totalEntrance, totalActivities } = dayStats(day)
   const dateStr = getDayDate(date, dayNumber)
@@ -570,12 +573,8 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
             <span className="rounded-lg bg-white border border-emerald-100 px-2.5 py-1.5 text-xs font-medium text-stone-700">{dateStr}</span>
           )}
           {theme && (
-            <span className="flex items-center gap-2.5">
-              <span>
-                <span className="block text-sm font-semibold text-stone-900">{theme.label}</span>
-                {theme.desc && <span className="block text-xs font-normal text-stone-500">{dayNumber === 1 ? `${theme.desc} Start your journey here.` : theme.desc}</span>}
-              </span>
-            </span>
+            // "Nature & Waterfalls Exploration" (#214)
+            <span className="text-base font-bold text-stone-900">{/Spots$|Trip$/.test(theme.label) ? theme.label : `${theme.label} Exploration`}</span>
           )}
         </div>
         <div className="flex items-center gap-4 text-xs text-stone-500 flex-wrap justify-end">
@@ -598,13 +597,15 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
             subLabel="Start"
             isLast={timeline.length === 0}
             marker={
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 border-2 border-blue-400 z-10">
-                <MapPin className="h-4 w-4 text-blue-600" />
+              <div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-white shadow-md ring-4 ring-emerald-50">
+                <Bus className="h-4 w-4" />
               </div>
             }
           >
-            <p className="text-sm font-bold text-stone-900">{startingLocation}</p>
-            <p className="text-xs text-stone-400">Your adventure begins here!</p>
+            <div className="rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+              <p className="text-sm font-bold text-stone-900">{startingLocation}</p>
+              <p className="text-xs text-stone-500">Your adventure begins here!</p>
+            </div>
           </TimelineRow>
         )}
 
@@ -620,164 +621,101 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
             const stopIdx = stop.order - 1
             const departureTime = addMinutesToTime12(stop.estimatedArrivalTime, stop.estimatedDurationMinutes)
             return (
-              <div key={`stop-${stop.spot.id}`}>
-                {/* Travel leg into this stop */}
-                <div className="flex gap-3 mb-3">
-                  <div className="w-[5.5rem] shrink-0" />
-                  <div className="w-9 shrink-0 flex items-center justify-center">
-                    <Car className="h-3.5 w-3.5 text-stone-400" />
-                  </div>
-                  {/* Between destinations: Transport Type • Distance • Travel Time • Registered Fare / Fare Not Registered (#134) */}
-                  <div className="flex-1 min-w-0">
-                  <p aria-label="Travel to this stop" title={`From ${stop.transportFromLabel}`} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-xl bg-stone-50 border border-stone-100 px-3 py-2 text-xs text-stone-600">
-                    <span className="font-semibold text-stone-800">{legRide(stop, hasOwnVehicle)}</span>
-                    <span className="text-stone-300">•</span>
-                    <span>{stop.distanceFromPreviousKm != null ? `${stop.distanceFromPreviousKm.toFixed(1)} km` : "— km"}</span>
-                    <span className="text-stone-300">•</span>
-                    <span>~{estimateTravelMinutes(stop.distanceFromPreviousKm)} min</span>
-                    {!hasOwnVehicle && (
-                      <>
-                        <span className="text-stone-300">•</span>
-                        {isRegisteredFare(stop)
-                          ? <span className="font-semibold text-emerald-700">{formatCurrency(stop.transportCostFromPrevious)} <span className="font-normal text-stone-500">(Registered Fare)</span></span>
-                          : <span className="font-semibold text-amber-700">Fare Not Registered</span>}
-                      </>
-                    )}
-                  </p>
-                  <HowToGetThere stop={stop} hasOwnVehicle={hasOwnVehicle} />
-                  </div>
-                </div>
-
-                <TimelineRow
-                  time={stop.estimatedArrivalTime}
-                  subLabel={stop.fixedArrivalTime ? "Your time" : formatDurationHrs(stop.estimatedDurationMinutes)}
-                  timeControl={editState && (
-                    <EditTimeButton
-                      key={stop.estimatedArrivalTime}
-                      stop={stop}
-                      disabled={disabled}
-                      onSave={(t) => editState.onChangeTime(stop.spot.id, t)}
-                    />
-                  )}
-                  isLast={isLast}
-                  marker={
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-white text-sm font-bold shadow-md z-10">
-                      {stop.order}
+              <TimelineRow key={`stop-${stop.spot.id}`}
+                time={<>{stop.estimatedArrivalTime} –<br />{departureTime}</>}
+                subLabel={`(${formatDurationHrs(stop.estimatedDurationMinutes)})`}
+                isLast={isLast}
+                marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white shadow-md ring-4 ring-emerald-50">{stop.order}</div>}
+              >
+                {/* One card per destination: details, then How to Get There, Activities and Cottage Rental inside it (#214) */}
+                <article aria-label={stop.spot.name} className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+                  <div className="flex gap-3 p-3">
+                    <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-emerald-50 sm:h-24 sm:w-36">
+                      {stop.spot.coverImage && <Image src={stop.spot.coverImage} alt={stop.spot.name} fill sizes="144px" className="object-cover" />}
                     </div>
-                  }
-                >
-                  <div className="space-y-2">
-                    <ItineraryStopCard
-                      stop={stop}
-                      stopNumber={stop.order}
-                      departureTime={departureTime}
-                      actions={editState && (
-                        <>
-                          <button type="button" onClick={() => editState.onChangeDestinationClick(stop)} disabled={disabled} className={CHANGE_BUTTON}>
-                            <MapPin className="h-3.5 w-3.5" />
-                            Change Destination
-                          </button>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                disabled={disabled}
-                                aria-label={`More options for ${stop.spot.name}`}
-                                className="print-hidden flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-40"
-                              >
-                                <MoreVertical className="h-4 w-4" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem disabled={stopIdx === 0} onClick={() => editState.onMoveStop(stop.spot.id, -1)}>
-                                <ArrowUp className="mr-2 h-4 w-4" />Move earlier
-                              </DropdownMenuItem>
-                              <DropdownMenuItem disabled={stopIdx === stops.length - 1} onClick={() => editState.onMoveStop(stop.spot.id, 1)}>
-                                <ArrowDown className="mr-2 h-4 w-4" />Move later
-                              </DropdownMenuItem>
-                              {Array.from({ length: editState.numberOfDays }, (_, i) => i + 1).filter((d) => d !== stop.dayNumber).map((d) => (
-                                <DropdownMenuItem key={d} onClick={() => editState.onMoveToDay(stop.spot.id, d)}>
-                                  <CalendarDays className="mr-2 h-4 w-4" />Move to Day {d}
-                                </DropdownMenuItem>
-                              ))}
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => editState.onRemoveStop(stop.spot.id)}>
-                                <Trash2 className="mr-2 h-4 w-4" />Remove destination
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </>
+                    <div className="min-w-0 flex-1">
+                      {stop.spot.category && <span className="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ backgroundColor: stop.spot.category.color ?? "#059669" }}>{stop.spot.category.name}</span>}
+                      <h4 className="mt-0.5 text-base font-bold leading-tight text-stone-900">
+                        <Link href={`/destinations/${stop.spot.slug}`} target="_blank" className="hover:underline">{stop.spot.name}</Link>
+                      </h4>
+                      <p className="flex items-center gap-1 text-xs text-stone-500"><MapPin className="h-3 w-3 shrink-0" />{[stop.spot.barangay, "Naawan"].filter(Boolean).join(", ")}</p>
+                      {stop.availableActivities.length > 0 && (
+                        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-600">
+                          {stop.availableActivities.slice(0, 3).map((a) => <span key={a.id} className="inline-flex items-center gap-1"><Ticket className="h-3 w-3 text-emerald-600" />{a.name}</span>)}
+                        </p>
                       )}
-                    />
+                    </div>
+                    <div className="flex shrink-0 items-start gap-1">
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-center">
+                        <p className="text-[10px] font-medium text-emerald-800">Entrance Fee</p>
+                        <p className="text-base font-extrabold text-emerald-800">{stop.entranceCost > 0 ? formatCurrency(stop.entranceCost) : "FREE"}</p>
+                      </div>
+                      {editState && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button type="button" disabled={disabled} aria-label={`More options for ${stop.spot.name}`}
+                              className="print-hidden flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-40">
+                              <MoreVertical className="h-4 w-4" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem disabled={stopIdx === 0} onClick={() => editState.onMoveStop(stop.spot.id, -1)}><ArrowUp className="mr-2 h-4 w-4" />Move earlier</DropdownMenuItem>
+                            <DropdownMenuItem disabled={stopIdx === stops.length - 1} onClick={() => editState.onMoveStop(stop.spot.id, 1)}><ArrowDown className="mr-2 h-4 w-4" />Move later</DropdownMenuItem>
+                            {Array.from({ length: editState.numberOfDays }, (_, i) => i + 1).filter((d) => d !== stop.dayNumber).map((d) => (
+                              <DropdownMenuItem key={d} onClick={() => editState.onMoveToDay(stop.spot.id, d)}><CalendarDays className="mr-2 h-4 w-4" />Move to Day {d}</DropdownMenuItem>
+                            ))}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => editState.onRemoveStop(stop.spot.id)}><Trash2 className="mr-2 h-4 w-4" />Remove destination</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
+                  </div>
+                  <div className="divide-y divide-stone-100 border-t border-stone-100">
+                    <HowToGetThere stop={stop} hasOwnVehicle={hasOwnVehicle} />
                     <StopActivities stop={stop} groupSize={groupSize} editState={editState} />
                     {cottageState && <StopCottage stop={stop} cottageState={cottageState} />}
                   </div>
-                </TimelineRow>
-              </div>
+                </article>
+              </TimelineRow>
             )
           }
 
           if (entry.type === "MEAL") {
-            const style = MEAL_STYLES[entry.meal]
             const d = entry.dining
+            const end = addMinutesToTime12(entry.estimatedTime, 60)
             return (
-              <TimelineRow
-                key={`meal-${entry.meal}`}
-                time={entry.estimatedTime}
-                subLabel={entry.meal}
-                isLast={isLast}
-                marker={
-                  <div className={cn("flex h-9 w-9 items-center justify-center rounded-full border-2 z-10", style.circle)}>
-                    <UtensilsCrossed className="h-4 w-4" />
-                  </div>
-                }
-              >
-                <div className={cn("rounded-xl border px-4 py-3", style.card)}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs text-stone-700">
-                        <span className={cn("mr-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", style.badge)}>{entry.meal}</span>
-                        <span className="font-bold text-stone-900">{d.name}</span>
-                      </p>
-                      <p className="text-[11px] text-stone-500 mt-1">
-                        {d.cuisine}{d.priceRange ? ` · ${d.priceRange}` : ""}
-                      </p>
-                      {d.address && <p className="text-[10px] text-stone-400">{d.address}</p>}
-                      <p className="text-[11px] mt-1">
-                        <span className="font-semibold text-amber-700">{formatCurrency(d.estimatedCostPerPerson)}/person</span>
-                        <span className="text-stone-400"> · est. {formatCurrency(d.estimatedCostPerPerson * groupSize)} for the group</span>
-                      </p>
-                      <div className="flex gap-3 mt-1 print-hidden">
-                        {d.slug && d.diningId && (
-                          <Link href={`/dining/${d.slug}`} target="_blank" className="text-[10px] text-emerald-700 hover:underline">View dining page</Link>
-                        )}
-                        {d.menuImage && (
-                          <a href={d.menuImage} target="_blank" rel="noopener noreferrer" className="text-[10px] text-sky-600 hover:underline">View menu photo</a>
-                        )}
-                      </div>
+              <TimelineRow key={`meal-${entry.meal}`} time={<>{entry.estimatedTime} –<br />{end}</>} subLabel="(1 hr)" isLast={isLast}
+                marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-white shadow-md ring-4 ring-orange-50"><UtensilsCrossed className="h-4 w-4" /></div>}>
+                {/* Dining: a soft orange suggestion card, never counted in the trip total (#214) */}
+                <article aria-label={`${entry.meal}: ${d.name}`} className="flex gap-3 rounded-2xl border border-orange-200 bg-orange-50/60 p-3">
+                  {d.coverImage && (
+                    <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-orange-100 sm:h-24 sm:w-36"><Image src={d.coverImage} alt={d.name} fill sizes="144px" className="object-cover" /></div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-block rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-bold uppercase text-white">{entry.meal}</span>
+                    <h4 className="mt-0.5 text-base font-bold leading-tight text-stone-900">{d.name}</h4>
+                    <p className="text-xs text-stone-600">{[d.cuisine, d.priceRange].filter(Boolean).join(" · ")}</p>
+                    {d.address && <p className="text-xs text-stone-500">{d.address}</p>}
+                    <p className="mt-1 text-xs">
+                      <span className="font-bold text-orange-700">{formatCurrency(d.estimatedCostPerPerson)}/person</span>
+                      <span className="text-stone-500"> · est. {formatCurrency(d.estimatedCostPerPerson * groupSize)} for the group</span>
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-semibold text-stone-500">Not Included in Trip Total</p>
+                    <div className="print-hidden mt-1 flex gap-3 text-xs">
+                      {d.slug && d.diningId && <Link href={`/dining/${d.slug}`} target="_blank" className="font-medium text-emerald-700 hover:underline">View dining page</Link>}
+                      {d.menuImage && <a href={d.menuImage} target="_blank" rel="noopener noreferrer" className="font-medium text-sky-700 hover:underline">View menu photo</a>}
                     </div>
-                    {editState && (
-                      <ChangePicker
-                        label={`Other ${entry.meal.toLowerCase()} options`}
-                        buttonLabel="Change Dining"
-                        icon={UtensilsCrossed}
-                        options={editState.diningOptions[entry.meal] ?? []}
-                        currentKey={d.diningId ?? null}
-                        getKey={(o) => o.diningId ?? null}
-                        disabled={disabled}
-                        onPick={(diningId) => editState.onChangeMeal(dayNumber, entry.meal, diningId)}
-                        renderOption={(o) => (
-                          <>
-                            <span className="text-xs font-semibold text-stone-800">{o.name}</span>
-                            <span className="text-[10px] text-stone-500">
-                              {formatCurrency(o.estimatedCostPerPerson)}/person{o.cuisine ? ` · ${o.cuisine}` : ""}
-                            </span>
-                          </>
-                        )}
-                      />
-                    )}
                   </div>
-                </div>
+                  {editState && (
+                    <div className="shrink-0">
+                      <ChangePicker label={`Other ${entry.meal.toLowerCase()} options`} buttonLabel="Change Dining" icon={UtensilsCrossed}
+                        options={editState.diningOptions[entry.meal] ?? []} currentKey={d.diningId ?? null} getKey={(o) => o.diningId ?? null} disabled={disabled}
+                        onPick={(diningId) => editState.onChangeMeal(dayNumber, entry.meal, diningId)}
+                        renderOption={(o) => (<><span className="text-xs font-semibold text-stone-800">{o.name}</span><span className="text-[10px] text-stone-500">{formatCurrency(o.estimatedCostPerPerson)}/person{o.cuisine ? ` · ${o.cuisine}` : ""}</span></>)} />
+                    </div>
+                  )}
+                </article>
               </TimelineRow>
             )
           }
@@ -788,80 +726,40 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
           // A check-out belongs to the previous night's stay.
           const night = isCheckin ? dayNumber : dayNumber - 1
           return (
-            <TimelineRow
-              key={`${entry.type}-${night}`}
-              time={entry.estimatedTime}
-              subLabel={isCheckin ? "Check-in" : "Check-out"}
-              isLast={isLast}
-              marker={
-                <div className="flex h-9 w-9 items-center justify-center rounded-full border-2 bg-sky-100 border-sky-400 text-sky-700 z-10">
-                  {isCheckin ? <LogIn className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}
-                </div>
-              }
-            >
-              <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs text-stone-700">
-                      <span className="mr-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase bg-sky-200 text-sky-800">
-                        {isCheckin ? "Check-in" : "Check-out"}
-                      </span>
-                      <span className="font-bold text-stone-900">{acc.name}</span>
-                    </p>
-                    <p className="text-[11px] text-stone-500 mt-1">
-                      {acc.roomTypeName}{acc.address ? ` · ${acc.address}` : ""}
-                    </p>
-                    {isCheckin ? (
-                      <p className="text-[11px] mt-1 font-semibold text-amber-700">
-                        {formatCurrency(acc.pricePerNight)} for night {night}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] mt-1 text-stone-400">Checking out after night {night}</p>
-                    )}
-                    {acc.slug && (
-                      <Link href={`/accommodations/${acc.slug}`} target="_blank" className="print-hidden inline-block text-[10px] text-emerald-700 hover:underline mt-1">
-                        View accommodation page
-                      </Link>
-                    )}
-                  </div>
-                  {editState && (
-                    <ChangePicker
-                      label={`Other places to stay (night ${night})`}
-                      buttonLabel="Change Accommodation"
-                      icon={Hotel}
-                      options={editState.accommodationOptions}
-                      currentKey={acc.id}
-                      getKey={(o) => o.id}
-                      disabled={disabled}
-                      onPick={(id) => editState.onChangeAccommodation(night, id)}
-                      renderOption={(o) => (
-                        <>
-                          <span className="text-xs font-semibold text-stone-800">{o.name}</span>
-                          <span className="text-[10px] text-stone-500">{o.roomTypeName} · {formatCurrency(o.pricePerNight)}/night</span>
-                        </>
-                      )}
-                    />
+            <TimelineRow key={`${entry.type}-${night}`} time={entry.estimatedTime} subLabel={isCheckin ? "Check-in" : "Check-out"} isLast={isLast}
+              marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-violet-600 text-white shadow-md ring-4 ring-violet-50">{isCheckin ? <BedDouble className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}</div>}>
+              {/* Accommodation: a soft purple card, counted in the estimated total (#214) */}
+              <article aria-label={`${isCheckin ? "Check-in" : "Check-out"}: ${acc.name}`} className="flex flex-wrap gap-3 rounded-2xl border border-violet-200 bg-violet-50/60 p-3">
+                {isCheckin && acc.coverImage && (
+                  <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-violet-100 sm:h-24 sm:w-36"><Image src={acc.coverImage} alt={acc.name} fill sizes="144px" className="object-cover" /></div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <span className="inline-block rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">{isCheckin ? "Accommodation" : "Check-out"}</span>
+                  <h4 className="mt-0.5 text-base font-bold leading-tight text-stone-900">{acc.name}</h4>
+                  <p className="text-xs text-stone-600">{[acc.roomTypeName, acc.address].filter(Boolean).join(" · ")}</p>
+                  {isCheckin ? (
+                    <p className="mt-1 text-xs"><span className="font-bold text-violet-800">{formatCurrency(acc.pricePerNight)}/night</span>
+                      <span className="text-stone-500"> · est. {formatCurrency(acc.pricePerNight)} for night {night}{acc.numberOfNights > 1 ? ` (${formatCurrency(acc.totalCost)} for ${acc.numberOfNights} nights)` : ""}</span></p>
+                  ) : (
+                    <p className="mt-1 text-xs text-stone-500">Checking out after night {night}</p>
                   )}
+                  {acc.slug && <Link href={`/accommodations/${acc.slug}`} target="_blank" className="print-hidden mt-1 inline-block text-xs font-medium text-emerald-700 hover:underline">View accommodation page</Link>}
                 </div>
-              </div>
+                {isCheckin && editState && (
+                  <div className="shrink-0">
+                    <ChangePicker label={`Other places to stay (night ${night})`} buttonLabel="Change Accommodation" icon={Hotel}
+                      options={editState.accommodationOptions} currentKey={acc.id} getKey={(o) => o.id} disabled={disabled}
+                      onPick={(id) => editState.onChangeAccommodation(night, id)}
+                      renderOption={(o) => (<><span className="text-xs font-semibold text-stone-800">{o.name}</span><span className="text-[10px] text-stone-500">{o.roomTypeName} · {formatCurrency(o.pricePerNight)}/night</span></>)} />
+                  </div>
+                )}
+              </article>
             </TimelineRow>
           )
         })}
 
-        {editState && (
-          <button
-            type="button"
-            onClick={() => editState.onAddStopClick(dayNumber)}
-            disabled={disabled}
-            className="print-hidden w-full flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 py-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 disabled:pointer-events-none transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            Add Destination to Day {dayNumber}
-          </button>
-        )}
-
-        {/* Day Summary — one compact row, no icons (Revision Report v4 §4) */}
-        <section aria-label={`Day ${dayNumber} Summary`} className="mt-5 rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-3">
+        {/* Day Summary — only for multi-day trips (#214) */}
+        {multiDay && <section aria-label={`Day ${dayNumber} Summary`} className="mt-5 rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-3">
           <p className="mb-2 text-xs font-semibold text-stone-700">Day {dayNumber} Summary</p>
           <dl className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
             {[
@@ -877,7 +775,7 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
               </div>
             ))}
           </dl>
-        </section>
+        </section>}
       </div>
     </div>
   )
@@ -886,6 +784,7 @@ function ExpandedDay({ day, groupSize, date, startingLocation, originTravelGuide
 // ─── Main ItineraryDayCard ────────────────────────────────────────────────────
 
 interface ItineraryDayCardProps {
+  multiDay?: boolean
   day: GeneratedDay
   groupSize: number
   date: string | null
@@ -901,6 +800,7 @@ interface ItineraryDayCardProps {
 }
 
 export function ItineraryDayCard({
+  multiDay,
   day,
   groupSize,
   date,
@@ -919,6 +819,7 @@ export function ItineraryDayCard({
 
   return (
     <ExpandedDay
+      multiDay={multiDay}
       day={day}
       groupSize={groupSize}
       date={date}
