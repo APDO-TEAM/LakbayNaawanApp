@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import Image from "next/image"
 import {
   ArrowLeft, ArrowRight, Bus, Car, Check, ChevronDown, Clock, Crosshair, Footprints, Landmark, Loader2, MapPin,
-  Minus, PiggyBank, Plus, Search, Sparkles, UtensilsCrossed, X, Map as MapIcon, Wand2,
+  Minus, PiggyBank, Plus, Search, Sparkles, UtensilsCrossed, X, Map as MapIcon, Wand2, MapPinned, CheckCircle2,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -187,18 +187,33 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
-      <DialogContent aria-label="Plan My Itinerary" className={cn("gap-0 p-0 sm:p-0", screen === "method" ? "sm:max-w-3xl" : "sm:max-w-4xl")}>
+      <DialogContent aria-label="Plan My Itinerary" className={cn("gap-0 p-0 sm:p-0", "sm:max-w-4xl")}>
+        {screen === "method" ? (
+          // The approved Plan My Itinerary header (#217): map pin, divider, title, a soft green hill on the right
+          <div className="relative overflow-hidden px-5 pt-6 pb-5 sm:px-8 sm:pt-8">
+            <svg aria-hidden viewBox="0 0 400 120" preserveAspectRatio="none" className="pointer-events-none absolute right-0 top-10 h-24 w-[55%] sm:top-12">
+              <path d="M0 120 C 90 110, 120 40, 220 40 S 330 80, 400 30 L400 120 Z" className="fill-emerald-100/80" />
+              <path d="M60 120 C 150 115, 200 70, 280 70 S 360 90, 400 70 L400 120 Z" className="fill-emerald-200/60" />
+            </svg>
+            <div className="relative flex items-center gap-4">
+              <MapPinned aria-hidden className="h-12 w-12 shrink-0 text-emerald-600 sm:h-14 sm:w-14" strokeWidth={1.6} />
+              <span aria-hidden className="h-12 w-px bg-stone-200" />
+              <div>
+                <DialogTitle className="text-2xl font-extrabold tracking-tight text-emerald-950 sm:text-3xl">Plan My Itinerary</DialogTitle>
+                <DialogDescription className="mt-1 text-sm text-stone-600 sm:text-base">How would you like to plan your Naawan trip?</DialogDescription>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="border-b border-stone-100 px-5 pt-5 pb-4 sm:px-7">
           <DialogTitle className="text-xl font-bold text-stone-900">
-            {screen === "method" ? "Plan My Itinerary"
-              : screen === "themes" ? "Ready-Made Itinerary"
+            {screen === "themes" ? "Ready-Made Itinerary"
               : screen === "spots" ? "Choose My Tourist Spots"
               : screen === "trip" ? "Tell Us About Your Trip"
               : "Make Your Trip Your Way"}
           </DialogTitle>
           <DialogDescription className="mt-1 text-sm text-stone-500">
-            {screen === "method" ? "How would you like to plan your Naawan trip?"
-              : screen === "themes" ? "Pick a theme to see its complete prepared itinerary — no questions needed."
+            {screen === "themes" ? "Pick a theme to see its complete prepared itinerary — no questions needed."
               : screen === "spots" ? "Pick the places you want to visit. We'll work out the best order."
               : screen === "trip" ? "A few quick details so we can plan your days."
               : "Choose what matters most — we'll arrange your route around it."}
@@ -218,6 +233,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
             </ol>
           )}
         </div>
+        )}
 
         <div className="px-5 py-5 sm:px-7">
           {screen === "method" && <MethodScreen onPick={(m) => go(m === "ready" ? "themes" : "spots")} />}
@@ -278,19 +294,27 @@ function MethodScreen({ onPick }: { onPick: (m: "ready" | "spots") => void }) {
     { m: "ready" as const, icon: Sparkles, title: "Ready-Made Itinerary", desc: "Choose a theme and get a complete prepared itinerary instantly.", points: ["No questions to answer", "Use it as-is or personalize it"] },
     { m: "spots" as const, icon: MapIcon, title: "Choose My Tourist Spots", desc: "Pick the places you want to visit — we'll plan the best route.", points: ["Two quick preference panels", "Save Money or Save Time"] },
   ]
+  // Two even cards, each with its icon, a short description, two benefits and a Continue button (#217)
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
       {cards.map(({ m, icon: Icon, title, desc, points }) => (
-        <button key={m} type="button" onClick={() => onPick(m)} aria-label={title}
-          className="group flex flex-col rounded-2xl border-2 border-stone-200 bg-white p-5 text-left transition hover:border-emerald-500 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><Icon className="h-6 w-6" /></span>
-          <span className="mt-3 text-lg font-bold text-stone-900">{title}</span>
-          <span className="mt-1 text-sm text-stone-600">{desc}</span>
-          <ul className="mt-3 space-y-1">
-            {points.map((p) => <li key={p} className="flex items-center gap-2 text-sm text-stone-700"><Check className="h-4 w-4 text-emerald-600" />{p}</li>)}
+        <article key={m} aria-label={title}
+          className="flex flex-col rounded-3xl border border-emerald-100 bg-gradient-to-b from-emerald-50/40 to-white p-5 shadow-[0_8px_24px_rgba(4,120,87,0.08)] sm:p-6">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800"><Icon className="h-7 w-7" strokeWidth={1.8} /></span>
+          <h3 className="mt-4 text-xl font-extrabold text-emerald-950 sm:text-2xl">{title}</h3>
+          <p className="mt-1.5 text-stone-600">{desc}</p>
+          <ul className="mt-4 mb-6 space-y-2">
+            {points.map((p) => (
+              <li key={p} className="flex items-center gap-2.5 text-stone-800">
+                <CheckCircle2 aria-hidden className="h-5 w-5 shrink-0 fill-emerald-600 text-white" />{p}
+              </li>
+            ))}
           </ul>
-          <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 group-hover:underline">Continue<ArrowRight className="h-4 w-4" /></span>
-        </button>
+          <button type="button" onClick={() => onPick(m)}
+            className="mt-auto inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0f5e2f] text-base font-bold text-white shadow-md transition hover:bg-[#0b4a25] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
+            Continue<ArrowRight className="h-5 w-5" />
+          </button>
+        </article>
       ))}
     </div>
   )

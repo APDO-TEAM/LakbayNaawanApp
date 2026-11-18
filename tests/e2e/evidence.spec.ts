@@ -31,7 +31,7 @@ async function touristMenu(page: Page, item: "My Profile" | "Sign Out") {
 async function openPlanner(page: Page, method: "Ready-Made Itinerary" | "Choose My Tourist Spots") {
   await page.goto(`${BASE}/itinerary`)
   await page.getByRole("button", { name: /Plan My Itinerary/ }).click({ timeout: 60_000 })
-  await page.getByRole("dialog").getByRole("button", { name: method }).click()
+  await page.getByRole("dialog").getByRole("article", { name: method }).getByRole("button", { name: /Continue/ }).click() // #217
 }
 
 // Trip length for the next fillRestAndGenerate (the panels come after the theme now)
@@ -412,7 +412,7 @@ test("#213 Ready-Made Itineraries use only the destinations assigned in Admin �
   for (const [theme, names] of Object.entries(assigned)) {
     await tourist.goto(`${BASE}/itinerary`)
     await tourist.getByRole("button", { name: /Plan My Itinerary/ }).click({ timeout: 60_000 })
-    await tourist.getByRole("dialog").getByRole("button", { name: "Ready-Made Itinerary" }).click()
+    await tourist.getByRole("dialog").getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ }).click()
     const card = tourist.getByRole("dialog").getByRole("button", { name: new RegExp(`${theme} — view itinerary`) })
     await expect(card).toContainText(`${names.length} destination`, { timeout: 60_000 }) // the count matches the published assignments
     if (!names.length) { await expect(card).toBeDisabled(); continue }
@@ -513,6 +513,40 @@ test("#211 Save Draft: a guest is asked to create an account or sign in, and the
   await expect(page.getByRole("article").first()).toContainText("Draft", { timeout: 60_000 })
 })
 
+test("#217 Plan My Itinerary modal: approved header, two even cards with icon, description, two benefits and Continue", async ({ page }) => {
+  await page.goto(`${BASE}/itinerary`)
+  await page.getByRole("button", { name: /Plan My Itinerary/ }).click({ timeout: 60_000 })
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("heading", { name: "Plan My Itinerary" })).toBeVisible()
+  await expect(dlg).toContainText("How would you like to plan your Naawan trip?")
+  await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible()
+  const cards = { "Ready-Made Itinerary": ["No questions to answer", "Use it as-is or personalize it"], "Choose My Tourist Spots": ["Two quick preference panels", "Save Money or Save Time"] }
+  const sizes: number[] = []
+  for (const [title, points] of Object.entries(cards)) {
+    const card = dlg.getByRole("article", { name: title })
+    await expect(card.getByRole("heading", { name: title })).toBeVisible()
+    for (const p of points) await expect(card.getByRole("listitem").filter({ hasText: p })).toBeVisible()
+    await expect(card.getByRole("button", { name: /Continue/ })).toBeVisible()
+    sizes.push(await card.evaluate((e) => (e as HTMLElement).offsetWidth)) // layout width, not the opening zoom
+  }
+  expect(Math.abs(sizes[0] - sizes[1])).toBeLessThan(2) // even cards
+  await page.waitForTimeout(400)
+  await shot(page, "217-a-plan-my-itinerary")
+  // Each Continue opens its own flow; Close returns to the page without doing anything
+  await dlg.getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ }).click()
+  await expect(dlg.getByRole("heading", { name: "Ready-Made Itinerary" })).toBeVisible()
+  await dlg.getByRole("button", { name: "Back" }).click()
+  await dlg.getByRole("article", { name: "Choose My Tourist Spots" }).getByRole("button", { name: /Continue/ }).click()
+  await expect(dlg.getByRole("textbox", { name: "Search tourist spots" })).toBeVisible({ timeout: 60_000 })
+  await dlg.getByRole("button", { name: "Close" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Plan My Itinerary/ })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("button", { name: /Plan My Itinerary/ }).click()
+  await page.waitForTimeout(400)
+  await shot(page, "217-b-mobile")
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)
@@ -527,13 +561,13 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await plan.click()
   const dlg = page.getByRole("dialog")
   await expect(dlg.getByRole("heading", { name: "Plan My Itinerary" })).toBeVisible()
-  await expect(dlg.getByRole("button", { name: "Ready-Made Itinerary" })).toBeVisible()
-  await expect(dlg.getByRole("button", { name: "Choose My Tourist Spots" })).toBeVisible()
+  await expect(dlg.getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ })).toBeVisible()
+  await expect(dlg.getByRole("article", { name: "Choose My Tourist Spots" }).getByRole("button", { name: /Continue/ })).toBeVisible()
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
   await shot(page, "162-b-planner-methods")
 
   // Ready-Made: theme cards with photos → the complete prepared plan at once, no questions
-  await dlg.getByRole("button", { name: "Ready-Made Itinerary" }).click()
+  await dlg.getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ }).click()
   const circuit = dlg.getByRole("button", { name: /Complete Tourism Circuit — view itinerary/ })
   await expect(circuit).toBeVisible({ timeout: 60_000 })
   await expect(circuit.locator("img")).toHaveCount(1)
@@ -562,7 +596,7 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   // New Plan → Choose My Tourist Spots: search, category filter, select, remove
   await page.context().clearCookies() // a new guest (one free plan each — see the guest test)
   await page.getByRole("button", { name: "New Plan" }).click()
-  await dlg.getByRole("button", { name: "Choose My Tourist Spots" }).click()
+  await dlg.getByRole("article", { name: "Choose My Tourist Spots" }).getByRole("button", { name: /Continue/ }).click()
   const search = dlg.getByRole("textbox", { name: "Search tourist spots" })
   await expect(search).toBeVisible({ timeout: 60_000 })
   await expect(dlg.getByRole("button", { name: "Next", exact: true })).toBeDisabled()
@@ -624,7 +658,7 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await page.setViewportSize({ width: 390, height: 844 })
   await page.context().clearCookies()
   await page.getByRole("button", { name: "New Plan" }).click()
-  await expect(dlg.getByRole("button", { name: "Ready-Made Itinerary" })).toBeVisible()
+  await expect(dlg.getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ })).toBeVisible()
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
   await shot(page, "162-i-mobile")
 })
@@ -698,7 +732,7 @@ test("#162 guest: one free plan — previews and edits don't count; another plan
   const ready = page.getByRole("region", { name: "Ready-made itinerary" })
   await expect(ready).toBeVisible({ timeout: 90_000 })
   await page.getByRole("button", { name: "New Plan" }).click()
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Ready-Made Itinerary" })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole("dialog").getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ })).toBeVisible({ timeout: 30_000 })
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
 
@@ -2537,7 +2571,7 @@ test("#133/#139 Back to Itinerary Options in the builder; Activities in the home
   // #133 (now #162): Back in the planner pop-up returns to the two planning methods
   await openPlanner(page, "Choose My Tourist Spots")
   await page.getByRole("dialog").getByRole("button", { name: "Back" }).click()
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Ready-Made Itinerary" })).toBeVisible()
+  await expect(page.getByRole("dialog").getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ })).toBeVisible()
 })
 
 test("#138 Admin Users: establishment type and all assigned establishments, filters, no Add User", async ({ page }) => {
