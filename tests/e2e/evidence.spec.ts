@@ -3845,3 +3845,100 @@ test("#53 admin sidebar: all groups expanded and collapsible, active highlight; 
   await page.waitForTimeout(400)
   await shot(page, "53-d-mobile-drawer")
 })
+
+test("#219 responsive system-wide: every page fits phones and tablets, quick links and footer don't overlap, photo arrows clear the title, sidebar out of Tab order, tables say they scroll", async ({ page }) => {
+  test.setTimeout(900_000)
+  // Some pages tidy their URL right after loading (itinerary); measure once that settles
+  const fits = async () => {
+    for (let i = 0; ; i++) {
+      try { await page.waitForLoadState("domcontentloaded"); return await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) }
+      catch (e) { if (i === 2) throw e; await page.waitForTimeout(1000) }
+    }
+  }
+  const overlap = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a) =>
+    !!a && !!b && a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1
+  // A page that replaces its own URL while loading (search) can abort the first load: try once more
+  // Layout is measured once the HTML is in; a slow photo encode on a local dev server shouldn't hold the check up
+  const open = async (r: string) => {
+    const go = () => page.goto(`${BASE}${r}`, { timeout: 120_000, waitUntil: "domcontentloaded" })
+    try { await go() } catch { await go() }
+    await page.waitForTimeout(500)
+  }
+  const SPOT = process.env.E2E_GALLERY_SPOT ?? "beat-naawan-resort"
+  const PUBLIC = ["/", "/about", "/destinations", `/destinations/${SPOT}`, "/dining", "/accommodations", "/activities", "/events", "/map", "/itinerary", "/travel-guide",
+    "/search?q=falls", "/register", "/contact", "/feedback", "/privacy", "/terms", "/safety", "/account/sign-in", "/account/sign-up", "/admin/login", "/admin/forgot-password"]
+  const STAFF = ["/admin", "/admin/destinations", "/admin/destinations/new", "/admin/dining/new", "/admin/accommodations/new", "/admin/activities/new", "/admin/transport-routes",
+    "/admin/travel-guides/new", "/admin/ai-themes", "/admin/visitors", "/admin/users", "/admin/tourism-feedback", "/admin/feedback", "/admin/reports", "/admin/settings/categories"]
+
+  // Small phone, standard phone, large phone, tablet, laptop
+  for (const [w, h] of [[320, 640], [390, 844], [640, 900], [768, 1024], [1024, 768]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    for (const r of PUBLIC) {
+      await open(r)
+      expect(await fits(), `${r} at ${w}px`).toBe(true)
+    }
+  }
+
+  // Home: the five quick links wrap (3 + 2) on a phone instead of running into each other
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/`)
+  const quick = page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link")
+  await expect(quick).toHaveCount(5)
+  const labels = await quick.evaluateAll((els) => els.map((el) => { const r = el.querySelector("span")!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
+  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) expect(overlap(labels[i], labels[j]), `quick links ${i} and ${j}`).toBe(false)
+  await page.getByRole("navigation", { name: "Quick navigation" }).scrollIntoViewIfNeeded()
+  await shot(page, "219-a-home-quick-links-phone")
+
+  // Footer: the logo no longer runs into the Explore column
+  const footer = page.locator("footer")
+  await footer.scrollIntoViewIfNeeded()
+  expect(overlap(await footer.getByRole("link").first().boundingBox(), await footer.getByRole("heading", { name: "Explore" }).boundingBox())).toBe(false)
+  await shot(page, "219-b-footer-phone")
+
+  // Destination cover: the photo arrows sit above the name, not on it
+  await page.goto(`${BASE}/destinations/${SPOT}`)
+  const next = page.getByRole("button", { name: "Next photo" })
+  if (await next.count()) {
+    const title = await page.locator("h1").first().boundingBox()
+    expect(overlap(await next.boundingBox(), title)).toBe(false)
+    expect(overlap(await page.getByRole("button", { name: "Previous photo" }).boundingBox(), title)).toBe(false)
+    await shot(page, "219-c-cover-arrows-phone")
+  }
+
+  // Staff pages at a small phone and a tablet
+  await adminLogin(page)
+  for (const [w, h] of [[320, 640], [768, 1024]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    for (const r of STAFF) {
+      await open(r)
+      expect(await fits(), `${r} at ${w}px`).toBe(true)
+    }
+  }
+
+  // The closed sidebar is out of the way and out of the Tab order; the menu opens it and Escape closes it
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/admin/destinations`)
+  const sidebar = page.locator("aside", { has: page.locator('a[href="/admin"]') })
+  await expect(sidebar).toBeHidden()
+  await page.getByRole("button", { name: "Open navigation" }).click()
+  await expect(sidebar).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(sidebar).toBeHidden()
+
+  // A wide table keeps every column, says it scrolls sideways, and the fade goes once the end is reached
+  const box = page.locator('[data-slot="table-container"]').first()
+  await expect(box).toHaveAttribute("data-more-columns", "true")
+  const hint = page.getByText("Swipe sideways to see every column").first()
+  await hint.scrollIntoViewIfNeeded()
+  await expect(hint).toBeVisible()
+  await shot(page, "219-d-table-hint-phone")
+  await box.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+  await expect(box).not.toHaveAttribute("data-more-columns", "true")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByText("Swipe sideways to see every column")).toBeHidden() // no phone hint on a desktop
+
+  // Naawan Tourism Feedback: the message gets the full width on a phone, Mark as Read below it
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/admin/tourism-feedback`)
+  await shot(page, "219-e-tourism-feedback-phone")
+})

@@ -68,7 +68,7 @@ export default async function AiThemesPage() {
             {themes.map((theme) => (
               <TableRow key={theme.value} className="hover:bg-stone-50 align-top">
                 <TableCell className="text-sm font-semibold text-stone-900 whitespace-nowrap">{theme.label}</TableCell>
-                <TableCell className="text-xs text-stone-500 max-w-xs">{theme.desc}</TableCell>
+                <TableCell className="text-xs text-stone-500 min-w-56 max-w-xs whitespace-normal">{theme.desc}</TableCell>
                 <TableCell>
                   <div className="h-4 w-4 rounded-full border border-stone-200" style={{ backgroundColor: theme.color }} />
                 </TableCell>
@@ -81,7 +81,7 @@ export default async function AiThemesPage() {
                   {theme.destinationCount === 0 ? (
                     <span className="text-xs text-stone-400">None tagged yet</span>
                   ) : (
-                    <div className="flex flex-wrap gap-1.5 max-w-md">
+                    <div className="flex flex-wrap gap-1.5 min-w-64 max-w-md">
                       {theme.destinations.map((d) => (
                         <Link
                           key={d.id}

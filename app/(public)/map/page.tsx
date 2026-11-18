@@ -77,7 +77,7 @@ export default async function MapPage() {
       {/* Page header */}
       <div className="bg-white border-b border-stone-100 shrink-0">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div>
               <h1 className="text-3xl sm:text-4xl font-bold text-stone-900 tracking-tight">
                 Interactive Map

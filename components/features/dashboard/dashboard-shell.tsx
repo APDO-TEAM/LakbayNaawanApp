@@ -178,6 +178,13 @@ export function DashboardShell({
   user,
 }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  // Escape closes the phone/tablet menu
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSidebarOpen(false) }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [sidebarOpen])
   const [liveUnreadCount, setLiveUnreadCount] = useState(unreadCount)
   const pathname = usePathname()
   const navItems = role === "admin" ? ADMIN_NAV : buildManagerNav(managerNavFlags)
@@ -294,8 +301,9 @@ export function DashboardShell({
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 flex w-64 flex-col bg-white border-r border-stone-200 transition-transform duration-200 lg:translate-x-0 lg:static lg:z-auto",
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 left-0 z-30 flex w-64 max-w-[85vw] flex-col bg-white border-r border-stone-200 transition-[transform,visibility] duration-200 lg:visible lg:translate-x-0 lg:static lg:z-auto",
+          // Closed on a phone or tablet: off screen and out of the Tab order (#219)
+          sidebarOpen ? "translate-x-0" : "-translate-x-full max-lg:invisible"
         )}
       >
         <div className="flex h-16 items-center gap-2 sm:gap-3 border-b border-stone-100 px-4 sm:px-5">

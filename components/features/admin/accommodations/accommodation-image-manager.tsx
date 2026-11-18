@@ -86,14 +86,14 @@ export function AccommodationImageManager({ accommodationId, images: initialImag
 
   return (
     <div className="bg-white rounded-2xl border border-stone-200 p-6">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
           <h2 className="font-semibold text-stone-900">Photos</h2>
           <p className="text-xs text-stone-500 mt-0.5">
             Upload files or add image URLs. Click a photo to set as cover.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant="outline"
@@ -133,7 +133,7 @@ export function AccommodationImageManager({ accommodationId, images: initialImag
       </div>
 
       {showUrlInput && (
-        <div className="flex gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-4">
           <Input
             placeholder="https://example.com/image.jpg"
             value={urlInput}

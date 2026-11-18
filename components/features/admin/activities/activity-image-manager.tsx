@@ -65,7 +65,7 @@ export function ActivityImageManager({ activityId, images: initialImages, coverI
 
   return (
     <div className="bg-white rounded-2xl border border-stone-200 p-6">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
           <h2 className="font-semibold text-stone-900">Photos</h2>
           <p className="text-xs text-stone-500 mt-0.5">Upload photos. Click a photo to set as cover.</p>

@@ -39,7 +39,7 @@ export default async function TourismFeedbackPage({ searchParams }: { searchPara
               className={cn("scroll-mt-24 rounded-2xl border p-4 sm:p-5",
                 f.isRead ? "border-stone-200 bg-white" : "border-emerald-200 bg-emerald-50/70",
                 params.highlight === f.id && "outline outline-2 -outline-offset-2 outline-amber-400")}>
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
                 <p className={cn("whitespace-pre-line leading-relaxed", f.isRead ? "text-stone-700" : "font-medium text-stone-900")}>{f.message}</p>
                 {!f.isRead && <MarkRead id={f.id} />}
               </div>

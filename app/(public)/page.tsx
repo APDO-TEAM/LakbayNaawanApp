@@ -204,15 +204,15 @@ export default async function HomePage() {
 
           {/* Quick links */}
           {/* White outline icons and text right on the sunset, with thin dividers (Revision Report v4 §1.2) */}
-          <nav aria-label="Quick navigation" className="mt-8 flex justify-center divide-x divide-white/60">
+          <nav aria-label="Quick navigation" className="mt-8 flex flex-wrap justify-center gap-y-5 sm:flex-nowrap sm:divide-x sm:divide-white/60">
             {HERO_QUICK_LINKS.map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
-                className="group flex w-[4.5rem] sm:w-40 flex-col items-center gap-2 px-1.5 sm:px-2 text-white [filter:drop-shadow(0_1px_4px_rgba(0,0,0,.45))]"
+                className="group flex w-24 sm:w-40 flex-col items-center gap-2 px-1 sm:px-2 text-white [filter:drop-shadow(0_1px_4px_rgba(0,0,0,.45))]"
               >
                 <Icon className="h-8 w-8 sm:h-10 sm:w-10 stroke-[1.75] transition-transform group-hover:-translate-y-0.5" />
-                <span className="text-sm sm:text-lg font-semibold leading-tight text-center group-hover:underline underline-offset-4 decoration-2">{label}</span>
+                <span className="text-[13px] sm:text-lg font-semibold leading-tight text-center group-hover:underline underline-offset-4 decoration-2">{label}</span>
               </Link>
             ))}
           </nav>

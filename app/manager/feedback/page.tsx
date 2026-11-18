@@ -133,7 +133,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
               aria-current={params.highlight === fb.id ? "true" : undefined}
               className={`scroll-mt-24 bg-white rounded-2xl border p-5 ${params.highlight === fb.id ? "border-amber-400 ring-2 ring-amber-300" : "border-stone-200"}`}
             >
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span className="text-sm font-semibold text-stone-900">
@@ -175,7 +175,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
                   {/* Reply form */}
                   <ReplyForm feedbackId={fb.id} currentReply={fb.managerReply ?? null} />
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                   <ManagerReviewApproval kind="SPOT" id={fb.id} isApproved={fb.isApproved} showStatus />
                   {!fb.isReviewed && <FeedbackReviewButton feedbackId={fb.id} />}
                 </div>

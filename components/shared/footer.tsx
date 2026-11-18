@@ -29,8 +29,8 @@ export function Footer() {
   return (
     <footer className="bg-stone-900 text-stone-400">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
-        <div className="grid grid-cols-2 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="lg:col-span-1">
+        <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+          <div className="col-span-2 lg:col-span-1">
             <Logo variant="light" />
             <p className="mt-4 text-base leading-relaxed text-stone-400 max-w-xs">
               Discover the gems of Naawan — pristine beaches, lush mountains, and rich cultural

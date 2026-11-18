@@ -72,11 +72,11 @@ export function DetailCover({ photos, name, back, title, children, action, cta, 
       {many && (
         <>
           <button type="button" onClick={() => step(-1)} aria-label="Previous photo"
-            className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border-2 border-white/90 bg-black/30 text-white backdrop-blur-sm transition hover:bg-black/50">
+            className="absolute left-3 sm:left-5 top-[118px] sm:top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border-2 border-white/90 bg-black/30 text-white backdrop-blur-sm transition hover:bg-black/50">
             <ChevronLeft className="h-6 w-6" />
           </button>
           <button type="button" onClick={() => step(1)} aria-label="Next photo"
-            className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border-2 border-white/90 bg-black/30 text-white backdrop-blur-sm transition hover:bg-black/50">
+            className="absolute right-3 sm:right-5 top-[118px] sm:top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border-2 border-white/90 bg-black/30 text-white backdrop-blur-sm transition hover:bg-black/50">
             <ChevronRight className="h-6 w-6" />
           </button>
         </>

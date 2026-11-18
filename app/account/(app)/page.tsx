@@ -40,7 +40,7 @@ export default async function TouristDashboardPage() {
         ))}
       </nav>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         <section aria-label="Latest Establishment Updates" className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
           <h2 className="mb-3 flex items-center gap-2 font-bold text-stone-900"><Building2 className="h-5 w-5 text-emerald-700" />Latest Establishment Updates</h2>
           {updates.length === 0 ? <p className="text-sm text-stone-500">No recent updates.</p> : (
