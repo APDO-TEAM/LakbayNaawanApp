@@ -36,3 +36,9 @@ pnpm db:seed:demo
 ```
 
 It prints what it added: the spots and fees filled, the visitor check-ins, the reviews and the itineraries. It takes a few minutes. Then open the demo site to check the dashboard, reports, reviews and visitor records.
+
+## Adding more without a rebuild
+
+`pnpm demo:seed` adds sample establishments, fare routes and Travel Guides to the demo database without
+wiping it, and can be run again safely. `pnpm demo:seed --remove` takes them out. See
+`seeders/demo/README.md`.

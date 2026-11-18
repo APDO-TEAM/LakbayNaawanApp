@@ -14,6 +14,42 @@ Every row a seeder adds has an id that starts with `demo`. That is how the admin
 them as samples (for example, fares show **Estimated**), and how `--remove` takes out exactly those rows.
 Real records copied from the live site keep their own ids and are never changed by `--remove`.
 
+## Everything at once
+
+```bash
+pnpm demo:seed            # establishments → fare routes → travel guides; safe to run again
+pnpm demo:seed --remove   # take out everything the seeders added
+```
+
+## Establishments (#221)
+
+```bash
+pnpm demo:seed:establishments            # safe to run again
+pnpm demo:seed:establishments --remove
+```
+
+1. **Completes existing records**, in the demo database only. A copied record keeps the values it
+   already has; only missing details get sample values: a spot's category, Itinerary Themes and cover photo, a
+   dining place's location and hours, an accommodation's check-in/out times, and a room when it has none.
+2. **Adds sample places** (`data.ts`), so each list has 20+ records. On the demo now: 24 tourist spots, 22 dining places,
+   21 accommodations (with rooms and prices), 37 Things to Do offerings and 20 events (past, ongoing,
+   upcoming and one cancelled).
+   - They are in Naawan's real barangays, near each barangay's other places.
+   - Every name ends in **(Sample)**. Every description says it is not a real establishment.
+   - Every photo is a labeled placeholder (`public/demo/placeholders`, "Sample photo · Demo data"). No photo
+     of another place is passed off as theirs.
+3. **Uses the Admin's own lists:** existing categories, dining tags, amenities and Things to Do categories.
+   No new categories are created. Sample spots get the Itinerary Themes that fit their category.
+   Themes already assigned to real spots are left alone.
+4. **One manager per sample spot:** `manager.<slug>@demo.lakbaynaawan.ph`, with the `DEMO_PASSWORD` password.
+   Each manager sees only that spot.
+
+A record that already exists (same slug or title) is skipped, so nothing is added twice. `--remove`
+deletes the sample places, events, rooms and managers, plus anything testers attached to the sample
+spots. The details filled into copied records stay until the next `pnpm db:seed:demo`.
+
+The one-year visitor records and reviews (`pnpm db:seed:demo`) are not touched by these seeders.
+
 ## Transportation Fare Routes (#222)
 
 ```bash

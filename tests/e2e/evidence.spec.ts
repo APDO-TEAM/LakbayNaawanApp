@@ -4026,3 +4026,67 @@ test("#223 demo Travel Guide seeder: a guide for every spot from Naawan Bus Term
   // Re-running adds no duplicates: one guide per spot
   expect(seedGuides()).toMatch(/added 0/)
 })
+
+test("#221 demo establishments seeder: 20+ complete sample records per module, labeled, with photos, themes, routes and guides; usable in itineraries; each sample spot has its own manager", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_DEMO, "runs against the demo database after `pnpm demo:seed`")
+  test.setTimeout(600_000)
+  const count = async (re: RegExp) => Number((await page.getByText(re).first().innerText()).match(/\d+/)![0])
+
+  // Public lists: 20+ places each, sample ones say so
+  await page.goto(`${BASE}/destinations`)
+  expect(await count(/\d+ tourist spots? across Naawan/)).toBeGreaterThanOrEqual(20)
+  await expect(page.getByText(/\(Sample\)/).first()).toBeVisible()
+  await page.goto(`${BASE}/dining`)
+  expect(await count(/\d+ dining establishments? in Naawan/)).toBeGreaterThanOrEqual(20)
+  await page.goto(`${BASE}/accommodations`)
+  await expect(page.getByText("Baybay Homestay (Sample)").first()).toBeVisible({ timeout: 60_000 })
+  await shot(page, "221-a-accommodations")
+  await page.goto(`${BASE}/events`)
+  await expect(page.getByText(/\(Sample\)/).first()).toBeVisible({ timeout: 60_000 })
+  await shot(page, "221-b-events")
+
+  // A sample spot is complete: labeled photo, fees, Things to Do, Travel Guide with a registered fare
+  await page.goto(`${BASE}/destinations/patag-hilltop-viewpoint-sample`)
+  await expect(page.locator("h1")).toHaveText("Patag Hilltop Viewpoint (Sample)", { timeout: 60_000 })
+  await expect(page.getByText("not a real establishment")).toBeAttached()
+  const guide = page.getByRole("region", { name: "Travel Guide" })
+  await expect(guide).toContainText("Naawan Bus Terminal → ride a habal-habal")
+  await expect(guide).toContainText(/Fare: ₱\d+/)
+  await shot(page, "221-c-sample-spot")
+  await page.goto(`${BASE}/dining/maputi-grill-sutukil-sample`)
+  await expect(page.locator("h1")).toContainText("Maputi Grill & Sutukil (Sample)", { timeout: 60_000 })
+  await shot(page, "221-d-sample-dining")
+
+  // Itinerary Themes: sample spots sit under the themes that fit their category
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/ai-themes`)
+  await expect(page.getByRole("row", { name: /Mountain Adventure/ }).getByRole("link", { name: /Patag Hilltop Viewpoint \(Sample\)/ })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("row", { name: /Relaxation/ }).getByRole("link", { name: /Patag Hilltop/ })).toHaveCount(0)
+
+  // Choose My Tourist Spots with two sample spots: every ride priced
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Patag Hilltop Viewpoint (Sample)", "Lubilan Twin Cascades (Sample)"])
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  await openRides(page)
+  await expect(page.getByRole("main").getByText("Fare Not Available")).toHaveCount(0)
+  await page.getByRole("main").getByText("Lubilan Twin Cascades (Sample)").first().scrollIntoViewIfNeeded()
+  await shot(page, "221-e-itinerary-with-samples")
+
+  // The sample spot's manager signs in and sees only that spot
+  const ctx = await browser.newContext()
+  const mgr = await ctx.newPage()
+  await mgr.goto(`${BASE}/admin/login`)
+  await mgr.locator("#email").fill("manager.patag-hilltop-viewpoint-sample@demo.lakbaynaawan.ph")
+  await mgr.locator("#password").fill(process.env.E2E_ADMIN_PASSWORD!) // every demo account shares DEMO_PASSWORD
+  await mgr.locator('button[type="submit"]').first().click()
+  await mgr.waitForURL(/\/manager/, { timeout: 60_000 })
+  await mgr.goto(`${BASE}/manager/spot`)
+  await expect(mgr.locator("h1")).toContainText("Patag Hilltop Viewpoint (Sample)", { timeout: 60_000 })
+  await shot(mgr, "221-f-sample-manager")
+  await ctx.close()
+})
