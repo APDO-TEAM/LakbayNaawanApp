@@ -11,6 +11,8 @@ import {
   archiveSpot,
   restoreSpot,
   deleteSpot,
+  getSpotDeletionImpact,
+  type SpotDeletionImpact,
   assignManager,
   addSpotImage,
   deleteSpotImage,
@@ -176,16 +178,23 @@ async function _restoreSpotAction(id: string): Promise<ActionResult<void>> {
   return { success: true, data: undefined }
 }
 
-async function _deleteSpotAction(id: string): Promise<ActionResult<void>> {
+// What a permanent delete would remove and keep, for the confirmation (#220)
+async function _getSpotDeletionImpactAction(id: string): Promise<ActionResult<SpotDeletionImpact>> {
+  await requireAdmin()
+  const impact = await getSpotDeletionImpact(id)
+  return impact ? { success: true, data: impact } : { success: false, error: "This tourist spot no longer exists." }
+}
+
+async function _deleteSpotAction(id: string, confirmName: string): Promise<ActionResult<void>> {
   const session = await requireAdmin()
   try {
-    const spot = await deleteSpot(id)
+    const spot = await deleteSpot(id, typeof confirmName === "string" ? confirmName : "")
     await writeAuditLog({
       userId: session.user.id,
       action: "DELETE",
       entity: "TouristSpot",
       entityId: id,
-      newValues: { name: spot.name, slug: spot.slug },
+      newValues: { name: spot.name, slug: spot.slug, permanentlyDeleted: true, removed: spot.impact.removed, kept: spot.impact.kept, managerRemoved: spot.impact.manager?.removed ?? false },
     })
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Failed to delete spot." }
@@ -337,6 +346,7 @@ export const updateSpotAction = friendlyDbErrors(_updateSpotAction)
 export const archiveSpotAction = friendlyDbErrors(_archiveSpotAction)
 export const restoreSpotAction = friendlyDbErrors(_restoreSpotAction)
 export const deleteSpotAction = friendlyDbErrors(_deleteSpotAction)
+export const getSpotDeletionImpactAction = friendlyDbErrors(_getSpotDeletionImpactAction)
 export const assignManagerAction = friendlyDbErrors(_assignManagerAction)
 export const uploadSpotImageAction = friendlyDbErrors(_uploadSpotImageAction)
 export const addSpotImageUrlAction = friendlyDbErrors(_addSpotImageUrlAction)

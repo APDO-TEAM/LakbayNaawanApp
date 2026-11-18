@@ -191,23 +191,39 @@ test("#193 Admin and Tourist signed in in the same browser: separate sessions, e
   await expect(page).toHaveURL(/\/account\/sign-in/, { timeout: 60_000 })
 })
 
-test("#189 permanently deleting a destination used in a saved itinerary removes it from that plan instead of blocking", async ({ page }) => {
+test("#189/#220 permanently deleting a destination with visitor records, reviews and saved itineraries: shows what's removed and kept, type the name, all in one go", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture189.ts create (then tests/e2e/support/check189.ts)")
   await adminLogin(page)
   await page.goto(`${BASE}/admin/destinations?search=${encodeURIComponent("Deletion Test Spot")}`)
   const row = page.getByRole("row", { name: /Deletion Test Spot \(E2E delete me\)/ })
   await expect(row).toBeVisible({ timeout: 60_000 })
-  await row.getByRole("button").last().click()
+  await row.getByRole("button", { name: "Actions" }).click()
   await page.getByRole("menuitem", { name: "Delete" }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Are you sure you want to permanently delete this destination?" })).toBeVisible() // the confirmation stays
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
-  await shot(page, "189-a-confirm-delete")
-  await dialog.getByRole("button", { name: "Permanently Delete" }).click()
+  await expect(dialog.getByRole("heading", { name: /Permanently delete .Deletion Test Spot/ })).toBeVisible()
+  // What will be removed and kept, from the real related records
+  const removed = dialog.getByRole("region", { name: "Will be removed" })
+  await expect(removed).toContainText("2 reviews", { timeout: 60_000 })
+  await expect(removed).toContainText("1 stop in 1 saved itinerary")
+  const kept = dialog.getByRole("region", { name: "Will be kept" })
+  await expect(kept).toContainText("3 visitor records (12 visitors)")
+  await expect(dialog.getByRole("button", { name: /Archive it instead/ })).toBeVisible()
+  // Explicit confirmation: the button waits for the exact name
+  const go = dialog.getByRole("button", { name: "Permanently Delete" })
+  await expect(go).toBeDisabled()
+  await dialog.getByLabel("Type the tourist spot's name to confirm").fill("Deletion Test")
+  await expect(go).toBeDisabled()
+  await dialog.getByLabel("Type the tourist spot's name to confirm").fill("Deletion Test Spot (E2E delete me)")
+  await expect(go).toBeEnabled()
+  await shot(page, "220-a-delete-impact")
+  await go.click()
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 })
-  await expect(page.getByText(/saved itinerary stop/)).toHaveCount(0)
   await expect(page.locator("tbody tr", { hasText: "Deletion Test Spot" })).toHaveCount(0, { timeout: 30_000 })
-  await shot(page, "189-b-deleted")
+  await shot(page, "220-b-deleted")
+  // The kept visitor records still show which place they were for
+  await page.goto(`${BASE}/admin/visitors?search=${encodeURIComponent("E2E #220 visitor")}`)
+  await expect(page.getByRole("cell", { name: "Deletion Test Spot (E2E delete me) (deleted)" }).first()).toBeVisible({ timeout: 60_000 })
+  await shot(page, "220-c-visitor-records-kept")
 })
 
 test("#187 mobile navigation: one close (X) button", async ({ page }) => {

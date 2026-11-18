@@ -19,7 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { archiveSpotAction, restoreSpotAction, deleteSpotAction } from "@/app/admin/(protected)/destinations/actions"
+import { archiveSpotAction, restoreSpotAction } from "@/app/admin/(protected)/destinations/actions"
+import { DeleteSpotDialog } from "./delete-spot-dialog"
 import type { SpotStatus } from "@/types/spot"
 
 interface SpotTableActionsProps {
@@ -40,13 +41,6 @@ export function SpotTableActions({ id, name, slug, status }: SpotTableActionsPro
     startTransition(async () => {
       if (confirmAction === "archive") await archiveSpotAction(id)
       if (confirmAction === "restore") await restoreSpotAction(id)
-      if (confirmAction === "delete") {
-        const result = await deleteSpotAction(id)
-        if (!result.success) {
-          setDeleteError(result.error)
-          return
-        }
-      }
       setConfirmAction(null)
       router.refresh()
     })
@@ -96,7 +90,12 @@ export function SpotTableActions({ id, name, slug, status }: SpotTableActionsPro
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={!!confirmAction} onOpenChange={() => { setConfirmAction(null); setDeleteError(null) }}>
+      <DeleteSpotDialog id={id} name={name} open={confirmAction === "delete"}
+        onClose={() => setConfirmAction(null)}
+        onArchive={status === "ARCHIVED" ? undefined : () => setConfirmAction("archive")}
+        onDeleted={() => { setConfirmAction(null); router.refresh() }} />
+
+      <Dialog open={!!confirmAction && confirmAction !== "delete"} onOpenChange={() => { setConfirmAction(null); setDeleteError(null) }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>

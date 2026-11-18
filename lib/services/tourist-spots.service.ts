@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/prisma"
 import { notifySavedPlaceUpdate, SPOT_WATCH_SELECT } from "@/lib/services/tourist-notifications.service"
 import type { SpotStatus, ItineraryTheme } from "@prisma/client"
 import { NAAWAN_BUS_TERMINAL_SLUG } from "@/lib/services/itinerary.service"
+import { FORMER_SPOT_PREFIX } from "@/lib/services/visitor-logs.service"
 
 const SPOT_CARD_SELECT = {
   id: true,
@@ -279,18 +280,50 @@ export async function restoreSpot(id: string) {
   })
 }
 
-// Records that block a permanent delete: visitor logs and feedback are history, so they're never
-// silently destroyed (archive the spot instead). Saved itinerary stops and circuit stops do NOT
-// block (#189): a confirmed permanent delete removes the spot from those plans and routes.
-export async function getSpotDeletionBlockers(id: string) {
-  const [visitorLogs, feedbacks, itineraryStops, circuitStops] = await Promise.all([
+/**
+ * What a permanent delete of a tourist spot touches (#189, #220), shown to the Admin before confirming.
+ * Removed with the spot: its photos, QR codes, Things to Do, fees, Travel Guide, fare routes, saved
+ * places, its stops in saved itineraries and circuits, and the reviews about it.
+ * Kept: visitor records (unlinked, with the spot's name as a historical reference, so reports and
+ * totals don't change), and dining places, accommodations and activities linked to it (unlinked).
+ */
+export async function getSpotDeletionImpact(id: string) {
+  const spot = await prisma.touristSpot.findUnique({ where: { id }, select: { id: true, name: true, managerId: true, manager: { select: { name: true, email: true } } } })
+  if (!spot) return null
+  const [visitorLogs, headcount, feedbacks, itineraryStops, plans, circuitStops, qrCodes, images, thingsToDo, travelGuide, fareRoutes, savedPlaces, dinings, accommodations, activities] = await Promise.all([
     prisma.visitorLog.count({ where: { spotId: id } }),
+    prisma.visitorLog.aggregate({ where: { spotId: id }, _sum: { groupSize: true } }),
     prisma.feedback.count({ where: { spotId: id } }),
     prisma.itineraryStop.count({ where: { spotId: id } }),
+    prisma.itinerary.count({ where: { stops: { some: { spotId: id } } } }),
     prisma.tourismCircuitStop.count({ where: { spotId: id } }),
+    prisma.qRCode.count({ where: { spotId: id } }),
+    prisma.touristSpotImage.count({ where: { spotId: id } }),
+    prisma.activityOffering.count({ where: { spotId: id } }),
+    prisma.spotTravelGuide.count({ where: { spotId: id } }),
+    prisma.transportRoute.count({ where: { OR: [{ fromSpotId: id }, { toSpotId: id }] } }),
+    prisma.savedPlace.count({ where: { spotId: id } }),
+    prisma.diningEstablishment.count({ where: { placeSpotId: id } }),
+    prisma.accommodation.count({ where: { spotId: id } }),
+    prisma.activity.count({ where: { associatedSpotId: id } }),
   ])
-  return { visitorLogs, feedbacks, itineraryStops, circuitStops, total: visitorLogs + feedbacks }
+  let managerRemoved = false
+  if (spot.managerId) {
+    const [s, d, a] = await Promise.all([
+      prisma.touristSpot.count({ where: { managerId: spot.managerId, id: { not: id } } }),
+      prisma.diningEstablishment.count({ where: { managerId: spot.managerId } }),
+      prisma.accommodation.count({ where: { managerId: spot.managerId } }),
+    ])
+    managerRemoved = s + d + a === 0
+  }
+  return {
+    id: spot.id, name: spot.name,
+    manager: spot.manager ? { name: spot.manager.name, email: spot.manager.email, removed: managerRemoved } : null,
+    removed: { feedbacks, itineraryStops, plans, circuitStops, qrCodes, images, thingsToDo, travelGuide, fareRoutes, savedPlaces },
+    kept: { visitorLogs, visitors: headcount._sum.groupSize ?? 0, dinings, accommodations, activities },
+  }
 }
+export type SpotDeletionImpact = NonNullable<Awaited<ReturnType<typeof getSpotDeletionImpact>>>
 
 /** A saved plan's planner snapshot without the deleted spot (#189). */
 export function snapshotWithoutSpot(snapshot: unknown, spotId: string, spotName: string): unknown {
@@ -314,16 +347,16 @@ export function snapshotWithoutSpot(snapshot: unknown, spotId: string, spotName:
   }
 }
 
-export async function deleteSpot(id: string) {
-  const blockers = await getSpotDeletionBlockers(id)
-  if (blockers.total > 0) {
-    throw new Error(
-      `Cannot permanently delete — this spot has ${blockers.visitorLogs} visitor log(s) and ${blockers.feedbacks} feedback entr(y/ies). Archive it instead to keep that history.`
-    )
+/** Permanently deletes a tourist spot after the Admin typed its name (#220). All-or-nothing. */
+export async function deleteSpot(id: string, confirmName: string) {
+  const impact = await getSpotDeletionImpact(id)
+  if (!impact) throw new Error("This tourist spot no longer exists.")
+  if (confirmName.trim().toLowerCase() !== impact.name.trim().toLowerCase()) {
+    throw new Error(`Type the tourist spot's name exactly ("${impact.name}") to confirm.`)
   }
 
   // Saved itineraries that include this spot lose it; their remaining stops are renumbered
-  const name = (await prisma.touristSpot.findUnique({ where: { id }, select: { name: true } }))?.name ?? "This destination"
+  const name = impact.name
   const plans = await prisma.itinerary.findMany({ where: { stops: { some: { spotId: id } } }, select: { id: true, snapshot: true } })
   const remaining = plans.length
     ? await prisma.itineraryStop.findMany({
@@ -344,6 +377,11 @@ export async function deleteSpot(id: string) {
   const spot = await prisma.touristSpot.findUnique({ where: { id }, select: { managerId: true } })
 
   const deleted = (await prisma.$transaction([
+    // Visitor records stay (reports and totals don't change): unlinked, with the spot's name kept
+    prisma.$executeRaw`update "VisitorLog" set "spotId" = null,
+      notes = ${FORMER_SPOT_PREFIX + name} || coalesce(' · ' || nullif(notes, ''), '') where "spotId" = ${id}`,
+    // Reviews are about this place only, so they go with it
+    prisma.feedback.deleteMany({ where: { spotId: id } }),
     prisma.itineraryStop.deleteMany({ where: { spotId: id } }),
     ...renumber.map((r) => prisma.itineraryStop.update({ where: { id: r.id }, data: { order: r.order } })),
     ...plans.filter((p) => p.snapshot).map((p) => prisma.itinerary.update({
@@ -372,7 +410,7 @@ export async function deleteSpot(id: string) {
     }
   }
 
-  return deleted
+  return { ...deleted, impact }
 }
 
 

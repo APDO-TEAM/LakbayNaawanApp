@@ -58,8 +58,14 @@ const LOG_SELECT = {
 } as const
 
 /** The establishment shown for a record — the tourist spot when the place is both. */
-export function establishmentName(log: { spot: { name: string } | null; accommodation: { name: string } | null }) {
-  return log.spot?.name ?? log.accommodation?.name ?? "—"
+/** Visitor logs of a permanently deleted tourist spot keep its name in their notes (#220). */
+export const FORMER_SPOT_PREFIX = "Former tourist spot: "
+
+export function establishmentName(log: { spot: { name: string } | null; accommodation: { name: string } | null; notes?: string | null }) {
+  if (log.spot?.name) return log.spot.name
+  if (log.accommodation?.name) return log.accommodation.name
+  const former = log.notes?.startsWith(FORMER_SPOT_PREFIX) ? log.notes.slice(FORMER_SPOT_PREFIX.length).split(" · ")[0] : null
+  return former ? `${former} (deleted)` : "—"
 }
 
 /** Which visit types a physical place offers: spot only, accommodation only, or both. */
