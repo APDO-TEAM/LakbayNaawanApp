@@ -454,6 +454,27 @@ test("#215 Step 3 transport options come from the active Transportation Fare Rou
   await expect(page.getByText(/\bVan\b/)).toHaveCount(0)
 })
 
+test("#212 Ready-Made theme cards use neutral pictures of each theme, all the same size", async ({ page }) => {
+  await openAutomated(page)
+  const dlg = page.getByRole("dialog")
+  const files: Record<string, string> = {
+    "Complete Tourism Circuit": "complete-tourism-circuit", "Mountain Adventure": "mountain-adventure",
+    "Relaxation & Wellness": "relaxation-wellness", "Nature & Waterfalls": "nature-waterfalls",
+  }
+  const boxes: { width: number; height: number }[] = []
+  for (const [theme, file] of Object.entries(files)) {
+    const card = dlg.getByRole("button", { name: new RegExp(`${theme} — view itinerary`) })
+    const img = card.locator("img")
+    await expect(img).toHaveAttribute("src", new RegExp(`themes%2F${file}\\.jpg|/themes/${file}\\.jpg`), { timeout: 60_000 })
+    await expect(card).toContainText(theme) // the title stays readable over the picture
+    boxes.push(await img.evaluate((e) => ({ width: (e as HTMLElement).offsetWidth, height: (e as HTMLElement).offsetHeight }))) // layout size, not the hover zoom
+  }
+  for (const b of boxes) { expect(Math.round(b.width)).toBe(Math.round(boxes[0].width)); expect(Math.round(b.height)).toBe(Math.round(boxes[0].height)) }
+  await imagesLoaded(page)
+  await page.waitForTimeout(400)
+  await shot(page, "212-a-theme-cards")
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)

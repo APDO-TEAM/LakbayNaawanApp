@@ -8,6 +8,14 @@ import type { ItineraryTheme, TransportType } from "@prisma/client"
 // What the unified Plan My Itinerary pop-up shows (#162): the Admin-managed themes with a photo
 // from their own destinations, and every published tourist spot to choose from.
 
+/** Category pictures for the theme cards (public/themes; replace a file to change its picture) (#212) */
+const THEME_IMAGES: Partial<Record<ThemeValue, string>> = {
+  COMPLETE_CIRCUIT: "/themes/complete-tourism-circuit.jpg",
+  MOUNTAIN_ADVENTURE: "/themes/mountain-adventure.jpg",
+  RELAXATION_WELLNESS: "/themes/relaxation-wellness.jpg",
+  NATURE_WATERFALLS: "/themes/nature-waterfalls.jpg",
+}
+
 export interface PlannerTheme {
   value: ThemeValue
   label: string
@@ -59,14 +67,14 @@ export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spo
     },
     orderBy: [{ featured: "desc" }, { rating: "desc" }, { name: "asc" }],
   })
-  const used = new Set<string>() // each theme card gets its own photo where possible
   const themes = DISPLAYED_THEME_VALUES.map((value) => {
     const meta = THEMES.find((t) => t.value === value)!
     // Only the destinations the Admin assigned to the theme (#213)
     const members = spots.filter((s) => s.themes.includes(value as ItineraryTheme))
     return {
       value, label: meta.label, desc: meta.desc, color: meta.color,
-      image: pickImage(members.map((s) => s.coverImage), used),
+      // A neutral picture of the theme itself, not one establishment's photo (#212)
+      image: THEME_IMAGES[value] ?? null,
       destinationCount: members.length,
     }
   }) // themes without destinations stay listed, with a message, instead of being filled from elsewhere (#213)
@@ -80,12 +88,6 @@ export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spo
   }
 }
 
-function pickImage(images: (string | null)[], used: Set<string>) {
-  const all = images.filter((i): i is string => !!i)
-  const img = all.find((i) => !used.has(i)) ?? all[0] ?? null
-  if (img) used.add(img)
-  return img
-}
 
 const BUS_TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 

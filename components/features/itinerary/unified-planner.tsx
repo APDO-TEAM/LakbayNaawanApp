@@ -302,8 +302,8 @@ function ThemesScreen({ themes, busy, onPick }: { themes: PlannerTheme[]; busy: 
     <div className="grid gap-4 sm:grid-cols-2">
       {themes.map((t) => (
         <button key={t.value} type="button" disabled={!!busy || t.destinationCount === 0} onClick={() => onPick(t.value)} aria-label={`${t.label} — view itinerary`}
-          className="group overflow-hidden rounded-2xl border-2 border-stone-200 bg-white text-left transition hover:border-emerald-500 hover:shadow-lg disabled:opacity-70">
-          <div className="relative h-32 bg-stone-100">
+          className="group flex flex-col justify-start overflow-hidden rounded-2xl border-2 border-stone-200 bg-white text-left transition hover:border-emerald-500 hover:shadow-lg disabled:opacity-70">
+          <div className="relative h-32 w-full shrink-0 bg-stone-100">
             {t.image && <Image src={t.image} alt="" fill sizes="(max-width: 640px) 100vw, 420px" className="object-cover transition group-hover:scale-105" />}
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
             <span className="absolute bottom-2 left-3 text-lg font-bold text-white">{t.label}</span>
