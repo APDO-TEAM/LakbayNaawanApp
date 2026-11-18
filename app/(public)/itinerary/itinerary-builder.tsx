@@ -101,12 +101,20 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
   }
 
   // Personalize / Edit trip details: the two panels, prefilled from the current plan
-  function personalize(at: PlannerScreen = "trip") {
+  function personalize(at: PlannerScreen = "spots") {
     if (!tripDetails) return
     setPersonalizing(mode === "auto")
     const current = latestItinerary.current ?? itinerary
     setCustomizing(current ? { picks: stopPicks(current), days: tripDetails.numberOfDays, priority } : null)
-    openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY" }))
+    // The steps open with this plan's own schedule: its days, arrival times and visit lengths (#216)
+    const to24 = (t: string) => {
+      const m = t.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
+      return m ? `${String((Number(m[1]) % 12) + (m[3].toUpperCase() === "PM" ? 12 : 0)).padStart(2, "0")}:${m[2]}` : "08:00"
+    }
+    const schedule = current ? current.days.flatMap((d) => d.timeline.flatMap((e) => e.type === "STOP"
+      ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber, order: e.stop.order, arrivalTime: to24(e.stop.estimatedArrivalTime), durationMinutes: e.stop.estimatedDurationMinutes }]
+      : [])) : null
+    openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY", schedule: schedule?.length ? schedule : null }))
   }
 
   async function handleNewPlan() {
@@ -133,6 +141,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     <AnotherPlanPrompt open={promptOpen} onClose={() => setPromptOpen(false)} />
     <UnifiedPlanner open={plannerOpen} onOpenChange={setPlannerOpen} screen={screen} onScreenChange={setScreen}
       answers={answers} onAnswersChange={setAnswers} onPlanned={handlePlanned} current={customizing}
+      personalizeTheme={personalizing ? { value: theme, label: themeLabel } : null}
       planToken={planToken} onSignInRequired={() => { setPlannerOpen(false); setPromptOpen(true) }} />
     </>
   )
@@ -182,7 +191,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">
                   <CheckCircle2 className="h-4 w-4" />Use This Itinerary
                 </button>
-                <button type="button" onClick={() => personalize("trip")}
+                <button type="button" onClick={() => personalize("spots")}
                   className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-700 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
                   <SlidersHorizontal className="h-4 w-4" />Personalize This Trip
                 </button>

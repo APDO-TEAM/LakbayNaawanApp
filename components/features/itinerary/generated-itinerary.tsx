@@ -82,6 +82,7 @@ type ArrangementItem = {
   selectedActivityIds: string[]
   notes?: string
   arrivalTime?: string
+  durationMinutes?: number
 }
 type MealSelection = { dayNumber: number; meal: MealType; diningId: string }
 type AccommodationSelection = { afterDayNumber: number; accommodationId: string }
@@ -164,6 +165,7 @@ export function GeneratedItineraryView({
       selectedActivityIds: s.selectedActivityIds,
       notes: s.notes ?? undefined,
       arrivalTime: s.fixedArrivalTime ?? undefined,
+      durationMinutes: s.customDurationMinutes ?? undefined,
     }))
   }
   function currentMealSelections(): MealSelection[] {

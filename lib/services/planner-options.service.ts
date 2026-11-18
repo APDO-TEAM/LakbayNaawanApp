@@ -36,6 +36,19 @@ export interface PlannerSpot {
   adultFee: number | null
   entryFee: number | null
   category: { name: string; color: string } | null
+  lat: number
+  lng: number
+  /** Admin → Itinerary Themes this spot is assigned to (#216) */
+  themes: string[]
+}
+
+/** A stay to offer in Preferences when staying overnight (#216) */
+export interface PlannerStay {
+  id: string
+  name: string
+  barangay: string | null
+  coverImage: string | null
+  room: { name: string; capacity: number; pricePerNight: number } | null
 }
 
 /** Public ride types with at least one active fare route (#215); Walking and Own Vehicle are separate modes. */
@@ -56,13 +69,20 @@ export async function withRegisteredRide<T extends { preferredTransport?: Transp
   return (active as TransportType[]).includes(pt) ? trip : { ...trip, preferredTransport: undefined }
 }
 
-export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spots: PlannerSpot[]; rideTypes: Exclude<TransportType, "WALKING">[] }> {
-  const rideTypes = await getActiveRideTypes()
+export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spots: PlannerSpot[]; rideTypes: Exclude<TransportType, "WALKING">[]; stays: PlannerStay[] }> {
+  const [rideTypes, stays] = await Promise.all([
+    getActiveRideTypes(),
+    prisma.accommodation.findMany({
+      where: { status: "PUBLISHED" },
+      select: { id: true, name: true, barangay: true, coverImage: true, roomTypes: { select: { name: true, capacity: true, pricePerNight: true } } },
+      orderBy: [{ featured: "desc" }, { rating: "desc" }, { name: "asc" }],
+    }),
+  ])
   const spots = await prisma.touristSpot.findMany({
     where: { status: "PUBLISHED", slug: { not: NAAWAN_BUS_TERMINAL_SLUG } },
     select: {
       id: true, name: true, slug: true, shortDesc: true, coverImage: true, barangay: true, rating: true,
-      adultFee: true, entryFee: true, themes: true, featured: true,
+      adultFee: true, entryFee: true, themes: true, featured: true, lat: true, lng: true,
       category: { select: { name: true, color: true } },
     },
     orderBy: [{ featured: "desc" }, { rating: "desc" }, { name: "asc" }],
@@ -84,7 +104,12 @@ export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spo
     spots: spots.map((s) => ({
       id: s.id, name: s.name, slug: s.slug, shortDesc: s.shortDesc, coverImage: s.coverImage, barangay: s.barangay,
       rating: s.rating, adultFee: s.adultFee, entryFee: s.entryFee, category: s.category,
+      lat: s.lat, lng: s.lng, themes: s.themes as string[],
     })),
+    stays: stays.map((a) => {
+      const room = [...a.roomTypes].sort((x, y) => x.pricePerNight - y.pricePerNight)[0]
+      return { id: a.id, name: a.name, barangay: a.barangay, coverImage: a.coverImage, room: room ? { name: room.name, capacity: room.capacity, pricePerNight: room.pricePerNight } : null }
+    }),
   }
 }
 

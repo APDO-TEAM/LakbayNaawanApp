@@ -62,6 +62,27 @@ export const planFromSpotsSchema = z.object({
   priority: z.enum(TRAVEL_PRIORITIES),
   /** The plan on screen being edited (guest allowance, #162) */
   editing: z.string().max(40).nullish(),
+  /**
+   * The tourist's own schedule from Trip Details (#216): days, order, arrival times and visit lengths.
+   * When given, it is used as it is (no re-ordering); otherwise the route optimizer decides.
+   */
+  schedule: z.array(z.object({
+    spotId: z.string().min(1).max(40),
+    dayNumber: z.number().int().min(1).max(7),
+    order: z.number().int().min(1),
+    arrivalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    durationMinutes: z.number().int().min(15).max(600).optional(),
+  })).max(30).optional(),
+  /** The stay picked in Preferences for every night (#216) */
+  accommodationId: z.string().max(40).nullish(),
+})
+/** Auto Set Schedule (#216): the spots spread over the days, with times, without making a plan */
+export const autoScheduleSchema = z.object({
+  spotIds: z.array(z.string().min(1).max(40)).min(1).max(30),
+  tripDetails: generateItinerarySchema,
+  priority: z.enum(TRAVEL_PRIORITIES),
+  /** Optimize My Route off: keep this order and only spread it over the days */
+  optimize: z.boolean(),
 })
 export const previewThemeSchema = z.object({ theme: z.enum(ITINERARY_THEMES) })
 
@@ -87,6 +108,8 @@ export const recalculateItinerarySchema = z.object({
         notes: z.string().max(2000).optional(),
         // Arrival time the tourist set with "Edit Time" (24h "HH:MM"); later entries cascade from it.
         arrivalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a valid time").optional(),
+        // Visit length the tourist set in Schedule & Visit Time (#216); otherwise the pace decides
+        durationMinutes: z.number().int().min(15).max(600).optional(),
       })
     )
     .min(1, "At least one destination is required"),
