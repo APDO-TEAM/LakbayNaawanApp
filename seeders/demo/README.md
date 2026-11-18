@@ -40,5 +40,27 @@ pnpm demo:seed:routes --remove   # remove the sample routes again
 Run it before the Travel Guide seeder, because guides use these routes for their fares. If you remove
 the routes, run the Travel Guide seeder again afterwards.
 
+## Travel Guides (#223)
+
+```bash
+pnpm demo:seed:guides            # add or refresh the guides; safe to run again
+pnpm demo:seed:guides --remove   # remove the sample guides again
+```
+
+- **One guide for every published tourist spot**, starting from Naawan Bus Terminal.
+- **The ride** is the registered fare route from the terminal to the spot: habal-habal to upland
+  spots, tricycle (or Bajaj) in town. The step is linked to that route, so the guide always shows the
+  route's current fare.
+- **Directions** come from the spot's coordinates and barangay, for example "Naawan Bus Terminal → ride a
+  habal-habal east, inland toward Brgy. Tagbalogo → get off at Kanapulan Falls entrance (about
+  8.9 km, 32 min)". No roads, landmarks or transfers are invented.
+- **No registered route to the spot:** the guide is saved as **Needs Review**. It is inactive, shows in
+  Admin → Travel Guide, but is not on the public page until an admin completes and activates it. Its
+  fare reads "Fare Not Available".
+- **What is kept:** real guides copied from the live site (only a missing travel time is filled in), and
+  sample guides an admin has edited. Other sample guides are regenerated, so a re-run picks up new spots
+  and routes without duplicates.
+- **In the admin list:** seeded guides are marked **Sample**.
+
 Tip: `pnpm db:seed:demo` rebuilds the whole demo database from the live site (it wipes the demo
 database first). See `docs/demo-seeder.md`.

@@ -21,6 +21,8 @@ import { randomUUID } from "node:crypto"
 import { Client } from "pg"
 import { hash } from "bcryptjs"
 import { yearOfRecords } from "./lib/year-of-records"
+import { seedFareRoutes } from "../seeders/demo/fare-routes"
+import { seedTravelGuides } from "../seeders/demo/travel-guides"
 
 const DEMO_REF = "egnqrzzktcngwmxskngx"
 const PROD_REF = "kwevwqvplcppriesgajo"
@@ -52,22 +54,10 @@ if (!DEMO_PASSWORD || DEMO_PASSWORD.length < 10) { console.error("Set DEMO_PASSW
 // ─── Deterministic randomness ────────────────────────────────────────────────
 let seed = 168
 const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
-const int = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1))
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)]
-const weighted = <T,>(xs: readonly { v: T; w: number }[]) => {
-  let r = rand() * xs.reduce((s, x) => s + x.w, 0)
-  for (const x of xs) { if ((r -= x.w) <= 0) return x.v }
-  return xs[xs.length - 1].v
-}
 const cuid = () => "demo" + randomUUID().replace(/-/g, "").slice(0, 21)
 const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5)
 
-const TERMINAL = { lat: 8.4335, lng: 124.2925 }
-function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const R = 6371, rad = (d: number) => (d * Math.PI) / 180
-  const x = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2
-  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x))
-}
 
 // Real content that is copied, parents before children (FK order is also checked below)
 const COPY = [
@@ -182,7 +172,6 @@ async function main() {
   const spots = (await dst.query(`select s.id, s.name, s.slug, s.lat, s.lng, s.barangay, s.status, s."adultFee", s."openingTime", c.slug as category
     from "TouristSpot" s left join "Category" c on c.id = s."categoryId"`)).rows as { id: string; name: string; slug: string; lat: number; lng: number; barangay: string | null; status: string; adultFee: number | null; openingTime: string | null; category: string | null }[]
   const published = spots.filter((s) => s.status === "PUBLISHED")
-  const terminal = spots.find((s) => s.slug === "naawan-bus-terminal")
   const upland = (s: { category: string | null; name: string }) => /mountain|waterfall|falls|spring|nature|camp/i.test(`${s.category} ${s.name}`)
 
   let filled = 0
@@ -201,61 +190,10 @@ async function main() {
   const rooms = await dst.query(`update "RoomType" set "pricePerNight" = 1500 where "pricePerNight" is null or "pricePerNight" = 0 returning id`).catch(() => ({ rowCount: 0 }))
   console.log(`Filled ${filled} missing spot fees/hours, ${rooms.rowCount ?? 0} room prices (sample values)`)
 
-  // Fare routes: from Naawan Bus Terminal to every spot, and between nearby spots (itinerary costs)
-  const routeKey = new Set((await dst.query(`select "fromSpotId", "toSpotId", "transportType" from "TransportRoute"`)).rows.map((r) => `${r.fromSpotId}>${r.toSpotId}`))
-  const hasRoute = (a: string, b: string) => routeKey.has(`${a}>${b}`) || routeKey.has(`${b}>${a}`)
-  const addRoute = async (from: string, to: string, type: string, fare: number) => {
-    await dst.query(`insert into "TransportRoute"(id, "fromSpotId", "toSpotId", "transportType", fare, "isBidirectional", "isActive", "updatedAt") values ($1,$2,$3,$4,$5,true,true,now())`, [cuid(), from, to, type, fare])
-    routeKey.add(`${from}>${to}`)
-  }
-  let routes = 0
-  const guidePlans = new Map<string, { steps: { type: string; instruction: string; board: string; drop: string; fare: number }[]; minutes: number }>()
-  if (terminal) {
-    for (const s of published) {
-      const d = km(TERMINAL, s)
-      const transfer = s.barangay ? `Brgy. ${s.barangay} junction` : "the highway junction"
-      const steps = d < 3 || !upland(s)
-        ? [{ type: "BAJAJ", instruction: "Ride a Bajaj", board: "Naawan Bus Terminal", drop: s.name, fare: round5(15 + d * 6) }]
-        : [
-            { type: "BAJAJ", instruction: "Ride a Bajaj", board: "Naawan Bus Terminal", drop: transfer, fare: 20 },
-            { type: "HABAL_HABAL", instruction: "Ride a Habal-habal", board: transfer, drop: `${s.name} entrance`, fare: round5(20 + d * 8) },
-          ]
-      const total = steps.reduce((a, b) => a + b.fare, 0)
-      if (!hasRoute(terminal.id, s.id)) { await addRoute(terminal.id, s.id, steps.length > 1 ? "HABAL_HABAL" : "BAJAJ", total); routes++ }
-      guidePlans.set(s.id, { steps, minutes: Math.round((d / 22) * 60) + 5 * steps.length })
-    }
-  }
-  // Every pair of destinations, so generated itineraries price each ride (tricycle in town,
-  // habal-habal for upland spots)
-  const dests = published.filter((s) => s.slug !== "naawan-bus-terminal")
-  for (const [i, s] of dests.entries()) {
-    for (const o of dests.slice(i + 1)) {
-      if (hasRoute(s.id, o.id)) continue
-      const d = km(s, o)
-      await addRoute(s.id, o.id, upland(s) || upland(o) ? "HABAL_HABAL" : "TRICYCLE", round5(15 + d * (upland(s) || upland(o) ? 9 : 7)))
-      routes++
-    }
-  }
-  console.log(`Added ${routes} sample fare routes`)
-
-  // Travel Guides for spots without one; a one-ride guide uses the registered route's fare
-  let guides = 0
-  const existingGuides = new Set((await dst.query(`select "spotId" from "SpotTravelGuide"`)).rows.map((r) => r.spotId))
-  for (const s of published) {
-    const plan = guidePlans.get(s.id)
-    if (!plan || existingGuides.has(s.id)) continue
-    const gid = cuid()
-    await dst.query(`insert into "SpotTravelGuide"(id, "spotId", "estimatedTravelTime", "isActive", "updatedAt") values ($1,$2,$3,true,now())`, [gid, s.id, `${plan.minutes}–${plan.minutes + 10} minutes`])
-    const route = plan.steps.length === 1 && terminal
-      ? (await dst.query(`select id from "TransportRoute" where "fromSpotId"=$1 and "toSpotId"=$2 and "isActive" limit 1`, [terminal.id, s.id])).rows[0]?.id ?? null
-      : null
-    for (const [i, st] of plan.steps.entries()) {
-      await dst.query(`insert into "SpotTravelGuideStep"(id, "guideId", "order", "transportType", instruction, "boardingLocation", "dropOffLocation", "fareRouteId", fare) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [cuid(), gid, i + 1, st.type, st.instruction, st.board, st.drop, route, route ? null : st.fare])
-    }
-    guides++
-  }
-  console.log(`Added ${guides} Travel Guides`)
+  // Fare routes (#222) and Travel Guides (#223): the same seeders as `pnpm demo:seed:routes` / `demo:seed:guides`
+  const demoDb = { q: async <T,>(sql: string, p: unknown[] = []) => (await dst.query(sql, p)).rows as T[], end: async () => {} }
+  await seedFareRoutes(demoDb)
+  await seedTravelGuides(demoDb)
 
   // ─── 4–5. A year of visitor activity, reviews and Naawan Tourism Feedback (scripts/lib/year-of-records.ts)
   const stays = (await dst.query(`select id, "spotId" from "Accommodation" where status='PUBLISHED'`)).rows as { id: string; spotId: string | null }[]

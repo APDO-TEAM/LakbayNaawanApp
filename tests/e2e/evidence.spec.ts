@@ -3976,3 +3976,53 @@ test("#222 demo fare-route seeder: estimated routes for every registered ride, d
   await main.getByText(/Habal-habal/).first().scrollIntoViewIfNeeded()
   await shot(page, "222-b-itinerary-priced")
 })
+
+test("#223 demo Travel Guide seeder: a guide for every spot from Naawan Bus Terminal, arrow directions, registered fares; no route → Needs Review and not public", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "runs against the demo database after `pnpm demo:seed:routes` and `pnpm demo:seed:guides`")
+  test.setTimeout(300_000)
+  const { execSync } = await import("node:child_process")
+  const { Client } = await import("pg")
+  const { readFileSync } = await import("node:fs")
+  const env = Object.fromEntries(readFileSync(".env.staging", "utf8").split("\n").map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*)$/)).filter(Boolean).map((m) => [m![1], m![2].replace(/^"(.*)"$/, "$1")]))
+  const seedGuides = () => execSync("pnpm -s demo:seed:guides", { stdio: "pipe" }).toString()
+
+  // Admin: every published spot has a guide, marked Sample, active
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/travel-guides`)
+  const table = page.getByRole("table").first()
+  await expect(table).toBeVisible({ timeout: 60_000 })
+  await expect(table.getByText("Sample").first()).toBeVisible()
+  await expect(table.getByRole("row", { name: /Kanapulan Falls/ })).toContainText("Active")
+  await shot(page, "223-a-admin-guides")
+
+  // Public: arrow directions specific to the spot, and the registered habal-habal fare
+  await page.goto(`${BASE}/destinations/kanapulan-falls`)
+  const guide = page.getByRole("region", { name: "Travel Guide" })
+  await expect(guide).toContainText("Naawan Bus Terminal → ride a habal-habal", { timeout: 60_000 })
+  await expect(guide).toContainText("inland toward Brgy. Tagbalogo")
+  await expect(guide).toContainText("Kanapulan Falls entrance")
+  await expect(guide).toContainText(/Fare: ₱\d+/)
+  await guide.scrollIntoViewIfNeeded()
+  await shot(page, "223-b-public-guide")
+
+  // No registered route to the spot → the guide is saved as Needs Review and leaves the public page
+  const db = new Client({ connectionString: env.DEMO_DIRECT_URL })
+  await db.connect()
+  const ids = (await db.query(`update "TransportRoute" r set "isActive" = false from "TouristSpot" t, "TouristSpot" k
+    where t.slug = 'naawan-bus-terminal' and k.slug = 'kanapulan-falls' and r."isActive"
+      and ((r."fromSpotId" = t.id and r."toSpotId" = k.id) or (r."fromSpotId" = k.id and r."toSpotId" = t.id)) returning r.id`)).rows.map((r) => r.id)
+  try {
+    expect(seedGuides()).toMatch(/1 need review/)
+    await page.goto(`${BASE}/admin/travel-guides`)
+    await expect(page.getByRole("table").first().getByRole("row", { name: /Kanapulan Falls/ })).toContainText("Needs Review", { timeout: 60_000 })
+    await shot(page, "223-c-needs-review")
+    await page.goto(`${BASE}/destinations/kanapulan-falls`)
+    await expect(page.getByRole("region", { name: "Travel Guide" })).toContainText("Travel Guide Not Available", { timeout: 60_000 })
+  } finally {
+    await db.query(`update "TransportRoute" set "isActive" = true where id = any($1)`, [ids])
+    await db.end()
+    seedGuides()
+  }
+  // Re-running adds no duplicates: one guide per spot
+  expect(seedGuides()).toMatch(/added 0/)
+})
