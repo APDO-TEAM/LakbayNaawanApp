@@ -475,6 +475,44 @@ test("#212 Ready-Made theme cards use neutral pictures of each theme, all the sa
   await shot(page, "212-a-theme-cards")
 })
 
+test("#211 Save Draft: a guest is asked to create an account or sign in, and the itinerary is saved to My Plans right after", async ({ page }) => {
+  test.skip(!process.env.E2E_TOURIST_ACCOUNTS, "creates a tourist account — run tests/e2e/support/cleanup177.ts afterwards")
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Bolyok Spring", "Berteri Resort"])
+  await fillPanels(page, { days: 1 })
+  // Save Draft comes before Finalize
+  const header = page.locator("div.shrink-0").filter({ has: page.getByRole("button", { name: /Finalize Itinerary/ }) }).first()
+  await expect(header.getByRole("button")).toHaveText(["Save Draft", "Finalize Itinerary", "New Plan"])
+  await page.getByRole("button", { name: "Save Draft" }).click()
+  const pop = page.getByRole("dialog")
+  await expect(pop).toContainText("Want to save your itinerary for later? Create an account or sign in to save and access your travel plans anytime.")
+  for (const b of ["Create Account", "Sign In", "Maybe Later"]) await expect(pop.getByRole("button", { name: b })).toBeVisible()
+  await page.waitForTimeout(300)
+  await shot(page, "211-a-save-draft-guest")
+  // Maybe Later keeps the itinerary on screen
+  await pop.getByRole("button", { name: "Maybe Later" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible()
+
+  // Create Account → back to the planner → saved to My Plans, nothing lost
+  await page.getByRole("button", { name: "Save Draft" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Create Account" }).click()
+  await page.waitForURL(/\/account\/sign-up\?callbackUrl=/, { timeout: 60_000 })
+  const signUp = page.getByRole("form", { name: "Create Account" })
+  await signUp.locator("#name").fill("Draft Saver")
+  await signUp.locator("#email").fill(`e2e.tourist.${Date.now().toString(36)}@lakbaynaawan.test`)
+  await signUp.locator("#password").fill("Tourist2026")
+  await signUp.locator("#confirmPassword").fill("Tourist2026")
+  await signUp.getByRole("button", { name: "Create Account" }).click()
+  await page.waitForURL(/\/itinerary\?plan=.+&saved=1/, { timeout: 90_000 })
+  await expect(page.getByRole("status").filter({ hasText: "Your itinerary is saved to My Plans" })).toBeVisible()
+  const stops = await page.locator('[aria-label^="More options for "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("More options for ", "")).sort())
+  expect(stops).toEqual(["Berteri Resort", "Bolyok Spring"]) // the same itinerary
+  await shot(page, "211-b-saved-after-sign-up")
+  await page.goto(`${BASE}/account/plans`)
+  await expect(page.getByRole("article").first()).toContainText("Draft", { timeout: 60_000 })
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)
@@ -988,7 +1026,7 @@ test("#142 final itinerary: only Save As (PNG/PDF), Back to Edit and New Plan �
 
   // Only three actions
   const header = page.locator("div", { has: page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }) }).filter({ has: page.getByRole("button", { name: "New Plan" }) }).last()
-  await expect(header.getByRole("button")).toHaveText(["Save As", "Back to Edit", "New Plan"])
+  await expect(header.getByRole("button")).toHaveText(["Save As", "Back to Edit", "Save Itinerary", "New Plan"]) // Save Itinerary: #211
   for (const gone of [/^Save$/, /Copy Link/, /^Print$/, /Save as Draft/, /View Saved/]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0)
   await expect(page.getByRole("link", { name: /View Saved/ })).toHaveCount(0)
   await page.getByRole("heading", { name: "Your Naawan Adventure Itinerary" }).scrollIntoViewIfNeeded()
@@ -1330,11 +1368,10 @@ test("#177 Tourist Account: create account, browse, save places, save and contin
   await page.waitForURL(/\/itinerary\?start=spots/, { timeout: 60_000 })
   await pickSpots(page, ["BEAT Naawan Resort"])
   await fillPanels(page, { days: 1 })
-  await page.getByRole("button", { name: "Save to My Plans" }).click()
+  await page.getByRole("button", { name: "Save Draft" }).click() // #211: Save Draft before finalizing
   const saveDialog = page.getByRole("dialog")
   await saveDialog.getByLabel("Plan name").fill(`Beach Day ${run}`)
-  await expect(saveDialog.getByRole("button", { name: "Save Plan" })).toBeDisabled() // a plan is saved once finalized
-  await saveDialog.getByRole("button", { name: "Save as Draft" }).click()
+  await saveDialog.getByRole("button", { name: "Save Draft" }).click()
   await expect(saveDialog.getByRole("heading", { name: "Saved to My Plans" })).toBeVisible({ timeout: 30_000 })
   await shot(page, "177-g-saved-as-draft")
   await saveDialog.getByRole("link", { name: "Go to My Plans" }).click()
@@ -1348,8 +1385,8 @@ test("#177 Tourist Account: create account, browse, save places, save and contin
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 }) // reopened where it was left
   await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
   await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
-  await page.getByRole("button", { name: "Update My Plan" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Save Plan" }).click()
+  await page.getByRole("button", { name: "Save Itinerary" }).click() // #211: Save Itinerary after finalizing
+  await page.getByRole("dialog").getByRole("button", { name: "Save Itinerary" }).click()
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Saved to My Plans" })).toBeVisible({ timeout: 30_000 })
   await page.goto(`${BASE}/account/plans?show=saved`)
   await expect(page.getByRole("article", { name: `Beach Day ${run}` })).toContainText("Saved", { timeout: 60_000 })

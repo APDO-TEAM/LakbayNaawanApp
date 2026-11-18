@@ -551,8 +551,9 @@ export function GeneratedItineraryView({
         <div className="flex flex-wrap gap-2 shrink-0">
           {/* Draft: only New Plan and one Finalize (Revision Report v4 §4). Final: only Save As, Back to Edit, New Plan —
               itineraries are no longer saved, shared or printed (#142) */}
+          {/* Save Draft comes before Finalize; after finalizing it's Save Itinerary (#211) */}
           {isDraft ? (
-            finalizeButton
+            <>{accountActions}{finalizeButton}</>
           ) : (
             <>
               <DropdownMenu>
@@ -572,9 +573,9 @@ export function GeneratedItineraryView({
                 <Pencil className="h-4 w-4" />
                 Back to Edit
               </Button>
+              {accountActions}
             </>
           )}
-          {accountActions}
           <Button variant="outline" size="sm" className="rounded-xl" onClick={onStartOver}>
             New Plan
           </Button>

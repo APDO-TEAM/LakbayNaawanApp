@@ -13,6 +13,7 @@ import type { GenerateItineraryInput, TripDetailsInput } from "@/lib/validations
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
 import type { Priority } from "@/lib/services/route-optimizer"
 import { SavePlanButton } from "@/components/features/tourist/save-plan-button"
+import { GuestSaveDraftButton } from "@/components/features/itinerary/guest-save-draft-button"
 import { AnotherPlanPrompt } from "@/components/features/itinerary/another-plan-prompt"
 import { canStartNewPlanAction, claimReadyMadeAction } from "./actions"
 import type { PlanSnapshot } from "@/lib/services/tourist-plans.service"
@@ -206,7 +207,16 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
                   itinerary: latestItinerary.current,
                 } : null)}
                 onSaved={(id, name) => { setPlanId(id); setPlanName(name) }} />
-            ) : undefined}
+            ) : (
+              // Guests can save too: they're asked to create an account or sign in first (#211)
+              <GuestSaveDraftButton finalized={itineraryStatus === "FINAL"}
+                defaultName={mode === "custom" ? "My Naawan Trip" : `${themeLabel} Trip`}
+                getSnapshot={() => (latestItinerary.current && tripDetails ? {
+                  version: 1, mode, theme, tripDetails, priority: priority ?? undefined,
+                  picks: stopPicks(latestItinerary.current),
+                  itinerary: { ...latestItinerary.current, status: itineraryStatus },
+                } : null)} />
+            )}
             onEditDetails={() => personalize("trip")}
             planLabel={planLabel}
             travelPriority={priority ? PRIORITY_LABEL[priority] : undefined}

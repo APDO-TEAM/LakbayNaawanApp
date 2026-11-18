@@ -12,7 +12,7 @@ import { touristSignUpSchema, type TouristSignUpInput } from "@/lib/validations/
 import { signUpTouristAction, touristSignInAction } from "@/app/account/actions"
 
 /** Create Account for tourists (#177); signs the new account in and opens the Dashboard. */
-export function TouristSignUpForm() {
+export function TouristSignUpForm({ callbackUrl }: { callbackUrl?: string } = {}) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -24,8 +24,8 @@ export function TouristSignUpForm() {
       const r = await signUpTouristAction(data)
       if (!r.success) { setError(r.error); return }
       const s = await touristSignInAction({ email: data.email, password: data.password })
-      if (!s.ok) { router.replace("/account/sign-in?created=1"); return }
-      router.replace("/account")
+      if (!s.ok) { router.replace(`/account/sign-in?created=1${callbackUrl ? `&callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`); return }
+      router.replace(callbackUrl ?? "/account")
       router.refresh()
     })
   }

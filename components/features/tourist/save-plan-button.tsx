@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { savePlanAction } from "@/app/account/actions"
 import type { PlanSnapshot } from "@/lib/services/tourist-plans.service"
 
-/** Save to My Plans (#177): a draft to keep editing, or a saved plan; saving again updates the same plan. */
+/** Save Draft / Save Itinerary to My Plans (#177, #211); saving again updates the same plan. */
 export function SavePlanButton({ planId, defaultName, getSnapshot, finalized, onSaved }: {
   planId: string | null
   defaultName: string
@@ -36,19 +36,22 @@ export function SavePlanButton({ planId, defaultName, getSnapshot, finalized, on
     })
   }
 
+  // Save Draft before the itinerary is finalized, Save Itinerary after (#211); saving again updates the same plan
+  const status = finalized ? "SAVED" : "DRAFT"
+  const label = finalized ? "Save Itinerary" : "Save Draft"
   return (
     <>
       <Button size="sm" className="gap-2 rounded-xl bg-emerald-700 text-white hover:bg-emerald-800" onClick={() => { setSavedAs(null); setError(null); setOpen(true) }}>
-        <BookmarkPlus className="h-4 w-4" />{planId ? "Update My Plan" : "Save to My Plans"}
+        <BookmarkPlus className="h-4 w-4" />{label}
       </Button>
       <Dialog open={open} onOpenChange={(o) => { if (!isPending) setOpen(o) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{savedAs ? "Saved to My Plans" : planId ? "Update this plan" : "Save to My Plans"}</DialogTitle>
+            <DialogTitle>{savedAs ? "Saved to My Plans" : label}</DialogTitle>
             <DialogDescription>
               {savedAs
-                ? savedAs === "DRAFT" ? "Your draft is in My Plans. Continue planning any time." : "Your plan is in My Plans."
-                : "Keep it as a draft to continue later, or save it as your plan."}
+                ? savedAs === "DRAFT" ? "Your draft is in My Plans. Continue planning any time." : "Your itinerary is in My Plans."
+                : finalized ? "Save your finalized itinerary to My Plans." : "Keep this itinerary as a draft in My Plans and continue later."}
             </DialogDescription>
           </DialogHeader>
           {savedAs ? (
@@ -68,15 +71,13 @@ export function SavePlanButton({ planId, defaultName, getSnapshot, finalized, on
               </>
             ) : (
               <>
-                <Button variant="outline" className="rounded-xl" disabled={isPending || !name.trim()} onClick={() => save("DRAFT")}>Save as Draft</Button>
-                <Button className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800" disabled={isPending || !name.trim() || !finalized}
-                  title={finalized ? undefined : "Finalize the itinerary first to save it as your plan"} onClick={() => save("SAVED")}>
-                  {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Plan"}
+                <Button variant="outline" className="rounded-xl" disabled={isPending} onClick={() => setOpen(false)}>Cancel</Button>
+                <Button className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800" disabled={isPending || !name.trim()} onClick={() => save(status)}>
+                  {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : label}
                 </Button>
               </>
             )}
           </DialogFooter>
-          {!savedAs && !finalized && <p className="text-xs text-stone-500">Finalize the itinerary to save it as your plan. Drafts can be saved any time.</p>}
         </DialogContent>
       </Dialog>
     </>
