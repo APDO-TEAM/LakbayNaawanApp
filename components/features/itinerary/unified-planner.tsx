@@ -298,7 +298,7 @@ function ThemesScreen({ themes, busy, onPick }: { themes: PlannerTheme[]; busy: 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {themes.map((t) => (
-        <button key={t.value} type="button" disabled={!!busy} onClick={() => onPick(t.value)} aria-label={`${t.label} — view itinerary`}
+        <button key={t.value} type="button" disabled={!!busy || t.destinationCount === 0} onClick={() => onPick(t.value)} aria-label={`${t.label} — view itinerary`}
           className="group overflow-hidden rounded-2xl border-2 border-stone-200 bg-white text-left transition hover:border-emerald-500 hover:shadow-lg disabled:opacity-70">
           <div className="relative h-32 bg-stone-100">
             {t.image && <Image src={t.image} alt="" fill sizes="(max-width: 640px) 100vw, 420px" className="object-cover transition group-hover:scale-105" />}
@@ -310,7 +310,9 @@ function ThemesScreen({ themes, busy, onPick }: { themes: PlannerTheme[]; busy: 
             <p className="text-sm text-stone-600">{t.desc}</p>
             <p className="mt-2 flex items-center justify-between text-xs font-semibold">
               <span className="text-stone-500">{t.destinationCount} destination{t.destinationCount !== 1 ? "s" : ""}</span>
-              <span className="text-emerald-700">{busy === t.value ? "Preparing…" : "View Itinerary →"}</span>
+              {t.destinationCount === 0
+                ? <span className="text-amber-700">No destinations yet</span>
+                : <span className="text-emerald-700">{busy === t.value ? "Preparing…" : "View Itinerary →"}</span>}
             </p>
           </div>
         </button>

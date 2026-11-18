@@ -38,7 +38,8 @@ export async function getThemeOverview(): Promise<ThemeOverview[]> {
         label: meta.label,
         desc: meta.desc,
         color: meta.color,
-        destinationCount: spots.length,
+        // Only published (active) destinations count; drafts and archived ones aren't used (#213)
+        destinationCount: spots.filter((s) => s.status === "PUBLISHED").length,
         destinations: spots,
       }
     })

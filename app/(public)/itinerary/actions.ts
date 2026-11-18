@@ -1,7 +1,7 @@
 "use server"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
-import { generateItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
+import { ThemeWithoutDestinationsError, generateItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
 import { generateItinerarySchema, recalculateItinerarySchema, planFromSpotsSchema, previewThemeSchema } from "@/lib/validations/itinerary.schema"
 import { planFromSpots } from "@/lib/services/plan-from-spots.service"
 import { getPlannerOptions, readyMadeTripDetails } from "@/lib/services/planner-options.service"
@@ -51,7 +51,13 @@ async function _previewThemeAction(input: unknown): Promise<ActionResult<{ itine
   const parsed = previewThemeSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
   const tripDetails = readyMadeTripDetails(parsed.data.theme)
-  const itinerary = await generateItinerary(tripDetails)
+  let itinerary
+  try {
+    itinerary = await generateItinerary(tripDetails)
+  } catch (err) {
+    if (err instanceof ThemeWithoutDestinationsError) return { success: false, error: err.message } // #213
+    throw err
+  }
   if (!itinerary.days.some((d) => d.timeline.some((e) => e.type === "STOP"))) return { success: false, error: "This theme has no available destinations right now. Please choose another theme." }
   return { success: true, data: { itinerary, tripDetails } }
 }

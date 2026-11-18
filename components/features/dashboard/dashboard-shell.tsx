@@ -78,7 +78,7 @@ const ADMIN_NAV: NavEntry[] = [
     icon: Route,
     items: [
       { href: "/admin/transport-routes", label: "Transport Fare Routes", icon: Route },
-      { href: "/admin/ai-themes", label: "AI Itinerary Themes", icon: Sparkles },
+      { href: "/admin/ai-themes", label: "Itinerary Themes", icon: Sparkles },
     ],
   },
   // How to get to each tourist spot from Naawan Bus Terminal (#163)

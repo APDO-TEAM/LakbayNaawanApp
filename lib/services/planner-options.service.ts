@@ -43,14 +43,14 @@ export async function getPlannerOptions(): Promise<{ themes: PlannerTheme[]; spo
   const used = new Set<string>() // each theme card gets its own photo where possible
   const themes = DISPLAYED_THEME_VALUES.map((value) => {
     const meta = THEMES.find((t) => t.value === value)!
-    // "Complete Tourism Circuit" covers every published destination
-    const members = value === "COMPLETE_CIRCUIT" ? spots : spots.filter((s) => s.themes.includes(value as ItineraryTheme))
+    // Only the destinations the Admin assigned to the theme (#213)
+    const members = spots.filter((s) => s.themes.includes(value as ItineraryTheme))
     return {
       value, label: meta.label, desc: meta.desc, color: meta.color,
       image: pickImage(members.map((s) => s.coverImage), used),
       destinationCount: members.length,
     }
-  }).filter((t) => t.destinationCount > 0)
+  }) // themes without destinations stay listed, with a message, instead of being filled from elsewhere (#213)
   return {
     themes,
     spots: spots.map((s) => ({

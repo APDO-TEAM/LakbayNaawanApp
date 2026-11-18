@@ -4,6 +4,7 @@ import type { GenerateItineraryInput, RecalculateItineraryInput } from "@/lib/va
 import { savedMealSchema, savedAccommodationSchema } from "@/lib/validations/itinerary.schema"
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
+import { DISPLAYED_THEME_VALUES } from "@/lib/constants/itinerary-themes"
 import { resolveEffectiveSchedule } from "@/lib/services/fee-schedule.service"
 import {
   MEAL_TYPES,
@@ -262,6 +263,11 @@ export function startsAtHub(lat: number | null | undefined, lng: number | null |
   if (!hub) return false
   if (lat == null || lng == null) return true
   return haversineKm(lat, lng, hub.lat, hub.lng) <= 0.15
+}
+
+/** A ready-made theme with no published destinations assigned in Admin → Itinerary Themes (#213). */
+export class ThemeWithoutDestinationsError extends Error {
+  constructor() { super("This theme has no destinations yet. Please choose another theme or Choose My Tourist Spots.") }
 }
 
 // ─── Helper: estimate transport cost ─────────────────────────────────────────
@@ -888,11 +894,32 @@ export async function generateItinerary(
 
   // 1. Fetch relevant published spots
   let spots: ItinerarySpot[] = []
+  // The four tourist-facing themes are Admin → Itinerary Themes: only the published spots the Admin
+  // assigned to the theme are used — no category guessing, no fallback, no fill-ins (#213)
+  const adminTheme = (DISPLAYED_THEME_VALUES as string[]).includes(input.theme)
+  if (adminTheme) {
+    spots = (await prisma.touristSpot.findMany({
+      where: { status: "PUBLISHED", slug: { not: NAAWAN_BUS_TERMINAL_SLUG }, themes: { has: input.theme } },
+      select: {
+        id: true, name: true, slug: true, shortDesc: true,
+        coverImage: true, address: true, barangay: true,
+        lat: true, lng: true,
+        adultFee: true, childFee: true, seniorFee: true, entryFee: true,
+        openingTime: true, closingTime: true,
+        safetyNotes: true, travelTips: true,
+        category: { select: { id: true, name: true, color: true, icon: true } },
+        activities: { select: { id: true, name: true } },
+        featured: true,
+      },
+      orderBy: [{ featured: "desc" }, { visitCount: "desc" }, { id: "asc" }],
+    })) as ItinerarySpot[]
+    if (spots.length === 0) throw new ThemeWithoutDestinationsError()
+  }
 
   // Query by category/activity. COMPLETE_CIRCUIT and BUDGET_FRIENDLY have no
   // category/activity mapping (see THEME_CATEGORY_SLUGS/THEME_ACTIVITY_NAMES
   // above), so both naturally fall through to "all published spots" below.
-  if (spots.length === 0) {
+  if (spots.length === 0 && !adminTheme) {
     const categorySlugs = THEME_CATEGORY_SLUGS[input.theme] ?? []
     const activityNames = THEME_ACTIVITY_NAMES[input.theme] ?? []
 
@@ -944,7 +971,7 @@ export async function generateItinerary(
     }
   }
 
-  if (spots.length === 0) {
+  if (spots.length === 0 && !adminTheme) {
     notes.push("No destinations matched your theme. Showing all available published spots.")
     const fallback = await prisma.touristSpot.findMany({
       where: { status: "PUBLISHED" },
@@ -974,7 +1001,10 @@ export async function generateItinerary(
   // pre-truncating to maxStops by DB order first. That pre-truncation used to
   // decide the itinerary's destinations before location was ever considered.
   let candidatePool = spots
-  if (candidatePool.length < maxStops) {
+  if (adminTheme && candidatePool.length < maxStops) {
+    notes.push(`This theme has ${candidatePool.length} destination${candidatePool.length !== 1 ? "s" : ""}, so the plan uses ${candidatePool.length === 1 ? "it" : "all of them"} — no other destinations are added.`)
+  }
+  if (!adminTheme && candidatePool.length < maxStops) {
     const usedIds = new Set(candidatePool.map((s) => s.id))
     const supplemental = await prisma.touristSpot.findMany({
       where: {

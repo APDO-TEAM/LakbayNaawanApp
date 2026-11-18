@@ -393,6 +393,39 @@ test("#206 Sign in stays disabled until the dashboard opens", async ({ page }) =
   await expect(page).toHaveURL(/\/admin(?!\/login)/, { timeout: 90_000 })
 })
 
+test("#213 Ready-Made Itineraries use only the destinations assigned in Admin → Itinerary Themes", async ({ page, browser }) => {
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/ai-themes`)
+  await expect(page.getByRole("heading", { name: "Itinerary Themes" }).first()).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText("AI Itinerary Themes")).toHaveCount(0)
+  await expect(page.locator("aside nav").getByRole("link", { name: "Itinerary Themes" })).toBeVisible()
+  await shot(page, "213-a-itinerary-themes")
+  // The published destinations assigned to each theme
+  const assigned: Record<string, string[]> = {}
+  for (const theme of ["Mountain Adventure", "Complete Tourism Circuit"]) {
+    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: theme, exact: true }) })
+    assigned[theme] = (await row.getByRole("link").allInnerTexts()).filter((t) => !/not used/.test(t)).map((t) => t.trim())
+  }
+  // As a tourist: each ready-made plan only has those destinations
+  const ctx = await browser.newContext()
+  const tourist = await ctx.newPage()
+  for (const [theme, names] of Object.entries(assigned)) {
+    await tourist.goto(`${BASE}/itinerary`)
+    await tourist.getByRole("button", { name: /Plan My Itinerary/ }).click({ timeout: 60_000 })
+    await tourist.getByRole("dialog").getByRole("button", { name: "Ready-Made Itinerary" }).click()
+    const card = tourist.getByRole("dialog").getByRole("button", { name: new RegExp(`${theme} — view itinerary`) })
+    await expect(card).toContainText(`${names.length} destination`, { timeout: 60_000 }) // the count matches the published assignments
+    if (!names.length) { await expect(card).toBeDisabled(); continue }
+    await card.click()
+    await expect(tourist.getByRole("region", { name: "Ready-made itinerary" })).toBeVisible({ timeout: 90_000 })
+    const stops = await tourist.locator('[aria-label^="More options for "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("More options for ", "")))
+    expect(stops.length).toBeGreaterThan(0)
+    for (const s of stops) expect(names, `${s} is not assigned to ${theme}`).toContain(s)
+    if (theme === "Mountain Adventure") await shot(tourist, "213-b-mountain-adventure-only-assigned")
+  }
+  await ctx.close()
+})
+
 test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Choose My Tourist Spots with two short panels", async ({ page }) => {
   // Landing: the sunset background with one button — no Automated / Create Your Own cards
   await page.goto(`${BASE}/itinerary`)
@@ -1359,7 +1392,7 @@ test("#160 admin sidebar: Things to Do and Events stand alone; Itinerary Managem
   // Itinerary Management holds exactly the two pages
   const group = nav.getByRole("button", { name: /^Itinerary Management/ })
   await expect(group).toHaveAttribute("aria-expanded", "true")
-  for (const l of ["Transport Fare Routes", "AI Itinerary Themes"]) await expect(nav.getByRole("link", { name: l })).toBeVisible()
+  for (const l of ["Transport Fare Routes", "Itinerary Themes"]) await expect(nav.getByRole("link", { name: l })).toBeVisible()
   await shot(page, "160-a-sidebar")
 
   // Things to Do opens the existing category list directly; Events opens the events page

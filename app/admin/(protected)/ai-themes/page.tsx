@@ -10,8 +10,8 @@ import { EditThemeModal } from "@/components/features/admin/ai-themes/edit-theme
 import type { ItineraryTheme } from "@prisma/client"
 
 export const metadata: Metadata = {
-  title: "AI Itinerary Themes",
-  description: "Manage the 4 itinerary themes used by the AI to create personalized travel plans.",
+  title: "Itinerary Themes",
+  description: "Manage the 4 itinerary themes and the destinations assigned to each. Ready-Made Itineraries use only these destinations.",
 }
 
 export default async function AiThemesPage() {
@@ -23,8 +23,8 @@ export default async function AiThemesPage() {
   return (
     <div>
       <PageHeader
-        title="AI Itinerary Themes"
-        description="Manage the 4 itinerary themes used by the AI to create personalized travel plans."
+        title="Itinerary Themes"
+        description="Manage the 4 itinerary themes and the destinations assigned to each. Ready-Made Itineraries use only these destinations."
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -89,6 +89,8 @@ export default async function AiThemesPage() {
                           className="inline-flex items-center gap-1 text-[11px] font-medium rounded-full px-2 py-0.5 bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors"
                         >
                           {d.name}
+                          {/* Only published destinations are used in Ready-Made Itineraries (#213) */}
+                          {d.status !== "PUBLISHED" && <span className="text-stone-400">· {d.status === "DRAFT" ? "Draft, not used" : "Archived, not used"}</span>}
                           <ArrowUpRight className="h-2.5 w-2.5" />
                         </Link>
                       ))}
@@ -112,9 +114,9 @@ export default async function AiThemesPage() {
         <Info className="h-4 w-4 text-sky-600 shrink-0 mt-0.5" />
         <div className="text-xs text-sky-700 space-y-1">
           <p className="font-bold uppercase tracking-wide text-sky-800">How It Works</p>
-          <p>When adding or editing a tourist spot, you can assign one or more AI itinerary themes.</p>
+          <p>When adding or editing a tourist spot, you can assign one or more itinerary themes.</p>
           <p>A destination can belong to more than one theme.</p>
-          <p>The AI uses these themes to suggest relevant destinations based on the tourist&apos;s selected theme.</p>
+          <p>A Ready-Made Itinerary for a theme uses only the published destinations assigned to it — no other destinations are added.</p>
         </div>
       </div>
     </div>

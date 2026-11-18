@@ -315,7 +315,7 @@ export function TouristSpotForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label>AI Itinerary Themes</Label>
+              <Label>Itinerary Themes</Label>
               <p className="text-xs text-stone-500">
                 Select every theme this spot fits — a destination can belong to more than one.
                 The itinerary generator uses this to pick destinations for the tourist&apos;s chosen theme.
