@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto"
 import { Client } from "pg"
 import { hash } from "bcryptjs"
 import { yearOfRecords } from "./lib/year-of-records"
+import { seedEstablishments } from "../seeders/demo/establishments"
 import { seedFareRoutes } from "../seeders/demo/fare-routes"
 import { seedTravelGuides } from "../seeders/demo/travel-guides"
 
@@ -134,6 +135,8 @@ async function main() {
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)
   const users: { id: string; email: string; name: string; role: string }[] = [
     { id: cuid(), email: "admin@demo.lakbaynaawan.ph", name: "Demo Tourism Officer", role: "ADMIN" },
+    // A tourist account, for trying the Tourist Account pages
+    { id: cuid(), email: "tourist@demo.lakbaynaawan.ph", name: "Demo Tourist", role: "TOURIST" },
   ]
   let n = 0
   for (const uid of userIds) {
@@ -169,6 +172,9 @@ async function main() {
   for (const t of COPY) if (copied[t]?.length) { await insert(t, copied[t]); console.log(`  ${t}: ${copied[t].length}`) }
 
   // ─── 3. Fill gaps with sample values (demo only) ──────────────────────────
+  // Sample establishments (#221) first, so the year of check-ins and reviews below includes them
+  const demoDb = { q: async <T,>(sql: string, p: unknown[] = []) => (await dst.query(sql, p)).rows as T[], end: async () => {} }
+  await seedEstablishments(demoDb)
   const spots = (await dst.query(`select s.id, s.name, s.slug, s.lat, s.lng, s.barangay, s.status, s."adultFee", s."openingTime", c.slug as category
     from "TouristSpot" s left join "Category" c on c.id = s."categoryId"`)).rows as { id: string; name: string; slug: string; lat: number; lng: number; barangay: string | null; status: string; adultFee: number | null; openingTime: string | null; category: string | null }[]
   const published = spots.filter((s) => s.status === "PUBLISHED")
@@ -191,7 +197,6 @@ async function main() {
   console.log(`Filled ${filled} missing spot fees/hours, ${rooms.rowCount ?? 0} room prices (sample values)`)
 
   // Fare routes (#222) and Travel Guides (#223): the same seeders as `pnpm demo:seed:routes` / `demo:seed:guides`
-  const demoDb = { q: async <T,>(sql: string, p: unknown[] = []) => (await dst.query(sql, p)).rows as T[], end: async () => {} }
   await seedFareRoutes(demoDb)
   await seedTravelGuides(demoDb)
 
