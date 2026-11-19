@@ -39,20 +39,22 @@ export function VisitorTrendChart({ data }: VisitorTrendChartProps) {
         <Line
           type="monotone"
           dataKey="visitors"
-          name="Groups"
+          name="Check-ins"
           stroke="#059669"
           strokeWidth={2}
           dot={{ r: 3, fill: "#059669" }}
           activeDot={{ r: 5 }}
+          isAnimationActive={false}
         />
         <Line
           type="monotone"
           dataKey="headcount"
-          name="Headcount"
+          name="Visitors"
           stroke="#0284C7"
           strokeWidth={2}
           dot={{ r: 3, fill: "#0284C7" }}
           activeDot={{ r: 5 }}
+          isAnimationActive={false}
         />
       </LineChart>
     </ResponsiveContainer>

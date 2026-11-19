@@ -1633,7 +1633,7 @@ test("#169 Admin Dashboard has no Add Spot button; Tourist Spots still adds spot
   await page.goto(`${BASE}/admin`)
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("link", { name: /Add Spot/ })).toHaveCount(0)
-  await expect(page.getByText("Visitor Groups").first()).toBeVisible() // the rest of the dashboard is unchanged
+  await expect(page.getByText("Total Visitors").first()).toBeVisible() // the rest of the dashboard is there (#245)
   await shot(page, "169-a-dashboard")
   await page.goto(`${BASE}/admin/destinations`)
   await expect(page.getByRole("link", { name: /Add (Tourist )?Spot/ }).first()).toBeVisible({ timeout: 60_000 })
@@ -1863,7 +1863,7 @@ test("#174 Admin login: blurred sunset, branding left, thin divider, sign-in car
 
 test("#167 Peak Visitor Analytics: busiest weekday/date/month, daily and monthly charts, period and spot filters; managers see only theirs", async ({ page, browser }) => {
   await adminLogin(page)
-  await page.goto(`${BASE}/admin?peak=custom&peakFrom=2026-08-01&peakTo=2026-08-31`)
+  await page.goto(`${BASE}/admin/reports?peak=custom&peakFrom=2026-08-01&peakTo=2026-08-31`)
   const peak = page.getByRole("region", { name: "Peak Visitor Analytics" })
   await expect(peak.getByRole("heading", { name: "Peak Visitor Analytics" })).toBeVisible({ timeout: 60_000 })
   // Filters above the cards, cards above the charts
@@ -1896,12 +1896,12 @@ test("#167 Peak Visitor Analytics: busiest weekday/date/month, daily and monthly
   await peak.getByRole("button", { name: "This Year" }).click()
   await expect(page).toHaveURL(/peak=year/, { timeout: 60_000 })
   await expect(peak.getByRole("button", { name: "This Year" })).toHaveAttribute("aria-pressed", "true")
-  await page.goto(`${BASE}/admin?peak=custom&peakFrom=2020-01-01&peakTo=2020-01-31`)
+  await page.goto(`${BASE}/admin/reports?peak=custom&peakFrom=2020-01-01&peakTo=2020-01-31`)
   await expect(peak.getByRole("status")).toContainText("No Visitor Data Available", { timeout: 60_000 })
 
   // Mobile: cards stack, nothing cut off
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`${BASE}/admin?peak=year`)
+  await page.goto(`${BASE}/admin/reports?peak=year`)
   await peak.scrollIntoViewIfNeeded()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   await shot(page, "167-c-admin-mobile")
@@ -3177,10 +3177,10 @@ test("#126 admin dashboard: personalized greeting, minimal uniform design", asyn
   const adminHeading = page.getByRole("heading", { level: 1, name: /^Welcome, Admin/ })
   await expect(adminHeading).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText("Here's an overview of Naawan's tourism performance.")).toBeVisible()
-  for (const t of ["Visitor Groups", "Total Headcount", "Active Spots", "Average Rating", "Total Feedback", "Generated Itineraries"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
-  for (const t of ["Visitor Trend (6 Months)", "Feedback Sentiment", "Visitor Source — QR vs Manual", "Top Destinations by Visits", "Visitor Demographics", "Peak Visiting Hours", "Visits by Day of Week", "Recent Visitors", "Naawan Tourism Feedback", "Quick Actions"])
-    await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Visitor Groups", exact: true }).locator("svg.lucide")).toHaveCount(0) // text-only tiles
+  // Simplified (#245): four cards, Visitor Trends, Peak summary, Recent Activity
+  for (const t of ["Total Visitors", "Active Tourist Spots", "Generated Itineraries", "Naawan Tourism Feedback"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
+  for (const t of ["Visitor Trends", "Peak Visitor Analytics", "Recent Activity"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Total Visitors", exact: true }).locator("svg.lucide")).toHaveCount(0) // text-only tiles
   await expect(page.locator("header").getByRole("link", { name: /Notifications|unread notifications/ })).toBeVisible()
   await expect(page.locator("header").getByRole("searchbox")).toHaveCount(0)
   await page.locator(".recharts-surface").first().waitFor({ timeout: 20_000 }).catch(() => {})
@@ -3812,9 +3812,8 @@ test("#53 admin sidebar: all groups expanded and collapsible, active highlight; 
   await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
   await expect(nav.getByRole("link", { name: "Things to Do", exact: true })).toBeVisible()
   await expect(nav.getByRole("link", { name: "Audit Logs" })).toBeVisible()
-  // Dashboard cards: trend chip + sparkline, donut chart, visitor source
-  await expect(page.getByRole("region", { name: "Feedback Sentiment" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Visitor Source — QR vs Manual" })).toBeVisible()
+  // The simplified dashboard (#245)
+  await expect(page.getByRole("region", { name: "Visitor Trends" })).toBeVisible()
   await page.waitForTimeout(1200)
   await shot(page, "53-a-dashboard-sidebar")
   await shot(page, "53-a2-dashboard-full", true)
@@ -4225,4 +4224,52 @@ test("#251 a spot open 8:00 AM – 5:00 PM isn't reported as closing at 05:00", 
   await expect(notes).not.toContainText("Kanapulan Falls closes at")
   await notes.getByText("Important Notes").first().scrollIntoViewIfNeeded()
   await shot(page, "251-a-no-false-closing-note")
+})
+
+test("#245 simplified Admin Dashboard: four cards, Visitor Trends, compact Peak summary, Recent Activity; details moved to Reports", async ({ page }) => {
+  test.setTimeout(240_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  await expect(page.getByRole("heading", { level: 1, name: /^Welcome/ })).toBeVisible({ timeout: 60_000 })
+  // Only the four essential cards, no mini-charts or percentage chips
+  const cards = ["Total Visitors", "Active Tourist Spots", "Generated Itineraries", "Naawan Tourism Feedback"]
+  for (const t of cards) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
+  for (const t of cards) await expect(page.getByRole("region", { name: t, exact: true }).locator("svg")).toHaveCount(0)
+  // Removed from the dashboard
+  for (const t of ["Visitor Groups", "Feedback Sentiment", "Visitor Source — QR vs Manual", "Top Destinations by Visits", "Visitor Demographics", "Peak Visiting Hours", "Visits by Day of Week", "Quick Actions"])
+    await expect(page.getByRole("region", { name: t, exact: true })).toHaveCount(0)
+  // One Visitor Trends chart with This Week / This Month / This Year
+  const trends = page.getByRole("region", { name: "Visitor Trends" })
+  await expect(trends.getByRole("navigation", { name: "Visitor Trends period" }).getByRole("link")).toHaveText(["This Week", "This Month", "This Year"])
+  await trends.getByRole("link", { name: "This Year" }).click()
+  await expect(page).toHaveURL(/trend=year/, { timeout: 60_000 })
+  await expect(trends.getByRole("link", { name: "This Year" })).toHaveAttribute("aria-current", "true")
+  await expect(trends).toContainText("This Year")
+  // Peak Visitor summary: three cards and the filters, no charts on the dashboard
+  const peak = page.getByRole("region", { name: "Peak Visitor Analytics" })
+  await expect(peak.getByRole("group", { name: "Period" }).getByRole("button")).toHaveText(["This Week", "This Month", "This Year", "Custom Date Range"])
+  await expect(peak.getByRole("combobox", { name: "Tourist Spot" })).toBeVisible()
+  await expect(peak.getByRole("img", { name: /Visitor Trends/ })).toHaveCount(0)
+  // Recent Activity: latest records, feedback and what needs attention, each with View All
+  const recent = page.getByRole("region", { name: "Recent Activity" })
+  for (const h of ["Latest Visitor Records", "Recent Tourism Feedback", "Needs Attention"]) await expect(recent.getByRole("heading", { name: h })).toBeVisible()
+  await expect(recent.getByRole("link", { name: "View All" })).toHaveCount(3)
+  await page.waitForTimeout(3500) // chart animation
+  await shot(page, "245-a-dashboard", true)
+
+  // The details are in Reports → Detailed Analytics
+  await peak.getByRole("link", { name: /charts in Reports/ }).click()
+  await page.waitForURL(/\/admin\/reports/, { timeout: 60_000 })
+  const details = page.getByRole("region", { name: "Detailed Analytics" })
+  for (const t of ["Top Destinations by Visits", "Visitor Demographics", "Peak Visiting Hours", "Visits by Day of Week", "Peak Visitor Analytics"]) await expect(details.getByRole("region", { name: t, exact: true })).toBeVisible({ timeout: 60_000 })
+  await details.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(3500)
+  await shot(page, "245-b-reports-detailed-analytics", true)
+
+  // Phone: cards two by two, nothing wider than the screen
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/admin`)
+  await expect(page.getByRole("region", { name: "Total Visitors", exact: true })).toBeVisible({ timeout: 60_000 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await shot(page, "245-c-dashboard-phone")
 })

@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { CalendarDays } from "lucide-react"
 import { getPeakVisitorAnalytics, peakRange } from "@/lib/services/peak-visitors.service"
 import { formatNumber } from "@/lib/utils/format"
@@ -11,7 +12,14 @@ export type PeakParams = { peak?: string; peakFrom?: string; peakTo?: string; pe
  * cards, then daily and monthly bar charts — all from visitor check-in records.
  * `spots` are the tourist spots the viewer may see; `all` (Admin) also allows every tourist spot.
  */
-export async function PeakVisitorAnalytics({ params, spots, all }: { params: PeakParams; spots: { id: string; name: string }[]; all: boolean }) {
+export async function PeakVisitorAnalytics({ params, spots, all, compact = false, detailsHref }: {
+  params: PeakParams
+  spots: { id: string; name: string }[]
+  all: boolean
+  /** Dashboard summary (#245): filters and the three busiest cards only; the charts live in Reports */
+  compact?: boolean
+  detailsHref?: string
+}) {
   const range = peakRange({ range: params.peak, from: params.peakFrom, to: params.peakTo })
   // Only a spot the viewer is allowed to see can be selected; anything else means "all of theirs"
   const selected = spots.find((s) => s.id === params.peakSpot)
@@ -49,6 +57,12 @@ export async function PeakVisitorAnalytics({ params, spots, all }: { params: Pea
               </div>
             ))}
           </dl>
+          {compact ? (
+            <p className="mt-3 text-xs text-stone-500">
+              {formatNumber(data.totalVisitors)} visitors in this period.
+              {detailsHref && <> <Link href={detailsHref} className="font-semibold text-emerald-700 hover:underline">Daily and monthly charts in Reports</Link></>}
+            </p>
+          ) : (<>
           <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
             <div>
               <h3 className="mb-2 text-sm font-bold text-stone-900">Daily Visitor Trends</h3>
@@ -60,6 +74,7 @@ export async function PeakVisitorAnalytics({ params, spots, all }: { params: Pea
             </div>
           </div>
           <p className="mt-3 text-xs text-stone-500">{formatNumber(data.totalVisitors)} visitors in this period. The darker bar is the peak.</p>
+          </>)}
         </>
       )}
     </section>

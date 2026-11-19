@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
+import { peakRange, manilaDay } from "@/lib/services/peak-visitors.service"
 
 // ─── Date helpers ─────────────────────────────────────────────────────────────
 
@@ -496,4 +497,38 @@ export async function getManagerSpotAnalytics(spotId: string) {
     negativeFeedback,
     trend,
   }
+}
+
+/**
+ * Visitor Trends for the Admin Dashboard (#245): check-ins and headcount per day (This Week,
+ * This Month) or per month (This Year), in Manila time, from the visitor records.
+ */
+export async function getVisitorTrendFor(rangeKey: "week" | "month" | "year", now = new Date()) {
+  const range = peakRange({ range: rangeKey }, now)
+  const logs = await prisma.visitorLog.findMany({
+    where: { visitedAt: { gte: range.from, lt: range.to } },
+    select: { visitedAt: true, groupSize: true },
+  })
+  const buckets = new Map<string, { visitors: number; headcount: number }>()
+  const keys: { key: string; label: string }[] = []
+  // Up to today: days and months still ahead aren't shown as zero visitors
+  const today = manilaDay(now)
+  if (rangeKey === "year") {
+    const y = range.fromDay.slice(0, 4)
+    for (let m = 1; m <= Number(today.slice(5, 7)); m++) {
+      const key = `${y}-${String(m).padStart(2, "0")}`
+      keys.push({ key, label: new Date(`${key}-01T00:00:00Z`).toLocaleDateString("en-PH", { month: "short", timeZone: "UTC" }) })
+    }
+  } else {
+    for (let d = range.fromDay; d <= range.toDay && d <= today; d = new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) {
+      keys.push({ key: d, label: new Date(`${d}T00:00:00Z`).toLocaleDateString("en-PH", rangeKey === "week" ? { weekday: "short", day: "numeric", timeZone: "UTC" } : { day: "numeric", timeZone: "UTC" }) })
+    }
+  }
+  for (const k of keys) buckets.set(k.key, { visitors: 0, headcount: 0 })
+  for (const l of logs) {
+    const day = manilaDay(l.visitedAt)
+    const b = buckets.get(rangeKey === "year" ? day.slice(0, 7) : day)
+    if (b) { b.visitors++; b.headcount += l.groupSize }
+  }
+  return { label: range.label, data: keys.map((k) => ({ month: k.label, ...buckets.get(k.key)! })) }
 }
