@@ -4212,3 +4212,17 @@ test("#238 PDF and PNG include the complete How to Get There for every ride, Day
   expect(pages).toBeGreaterThanOrEqual(2)
   expect(await page.evaluate(() => (window as unknown as { __exports: string[] }).__exports.at(-1) ?? "")).toBe(text) // same content as the PNG
 })
+
+test("#251 a spot open 8:00 AM – 5:00 PM isn't reported as closing at 05:00", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "uses spots whose hours are stored as AM/PM (demo database)")
+  test.setTimeout(300_000)
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "Mahanggob Water Park", "Joehanz Swimming Pool", "Naawan Boulevard"])
+  await fillPanels(page, { days: 2 })
+  const notes = page.getByRole("main")
+  await expect(notes.getByText("Important Notes").first()).toBeVisible({ timeout: 60_000 })
+  await expect(notes).not.toContainText(/closes at 0?5:00/)
+  await expect(notes).not.toContainText("Kanapulan Falls closes at")
+  await notes.getByText("Important Notes").first().scrollIntoViewIfNeeded()
+  await shot(page, "251-a-no-false-closing-note")
+})

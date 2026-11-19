@@ -51,12 +51,21 @@ export interface OptimizeResult {
 const MISSING_FARE_PENALTY = 1000 // ranks a route with an unknown fare after any fully-priced one
 const LATE_PENALTY = 100_000 // infeasible beats nothing, but always loses to a feasible order
 
-export const toMinutes = (hhmm: string | null, fallback: number) => {
-  if (!hhmm) return fallback
-  const [h, m] = hhmm.split(":").map(Number)
-  return Number.isFinite(h) ? h * 60 + (m || 0) : fallback
+// Opening hours are "HH:MM" (24-hour) or, in older records, "H:MM AM/PM" — both are read (#251)
+export const toMinutes = (time: string | null, fallback: number) => {
+  if (!time) return fallback
+  const m = time.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+  if (!m) return fallback
+  let h = Number(m[1])
+  const suffix = m[3]?.toUpperCase()
+  if (suffix === "PM" && h !== 12) h += 12
+  if (suffix === "AM" && h === 12) h = 0
+  return h * 60 + Number(m[2])
 }
-const fmt = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`
+const fmt = (min: number) => {
+  const h = Math.floor(min / 60) % 24, m = min % 60
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`
+}
 
 interface DayScore { fare: number; unknown: number; minutes: number; late: number; warnings: string[] }
 
