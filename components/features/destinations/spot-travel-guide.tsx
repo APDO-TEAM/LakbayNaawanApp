@@ -1,19 +1,57 @@
 import Link from "next/link"
-import { ArrowDown, CalendarPlus, Clock, MapPin, Signpost } from "lucide-react"
+import { CalendarPlus, MapPin, Signpost } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
 import { TRAVEL_GUIDE_START } from "@/lib/validations/spot-travel-guide.schema"
-import { fareLabel, stepFare } from "@/lib/utils/travel-guide-fares"
+import { stepFare } from "@/lib/utils/travel-guide-fares"
+import { formatCurrency } from "@/lib/utils/format"
+import { haversineKm, NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
+import { estimateTravelMinutes } from "@/lib/services/itinerary-timeline"
+import { mapsRouteUrl, TravelGuideCard } from "@/components/features/travel-guide/travel-guide-card"
 import type { getActiveTravelGuideForSpot } from "@/lib/services/spot-travel-guide.service"
 
 type Guide = NonNullable<Awaited<ReturnType<typeof getActiveTravelGuideForSpot>>>
 
+const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
+const label = (t: string) => TRANSPORT_TYPE_LABELS[t as keyof typeof TRANSPORT_TYPE_LABELS] ?? t
+
+/** The guide's rides as numbered steps, worded like the itinerary's How to Get There. */
+export function guideSteps(guide: Guide, spot: { name: string; barangay?: string | null }) {
+  const steps: string[] = []
+  const many = guide.steps.length > 1
+  for (const s of guide.steps) {
+    const fare = stepFare(s)
+    const walk = s.transportType === "WALKING"
+    const priced = fare != null && fare > 0 ? ` — ${s.fareRouteId ? "registered fare" : "fare"} ${formatCurrency(fare)}` : ""
+    steps.push(walk
+      ? `From ${s.boardingLocation}, walk to ${s.dropOffLocation}.`
+      : `From ${s.boardingLocation}, take a ${label(s.transportType)}${many ? ` to ${s.dropOffLocation}` : ""}${priced}.`)
+    // The admin's own directions, when they say more than "Ride a …" / "Walk to …"
+    if (s.instruction && !/^(ride|walk|take)\b/i.test(s.instruction.trim())) steps.push(s.instruction)
+  }
+  const last = guide.steps[guide.steps.length - 1]
+  if (!last || last.transportType !== "WALKING") {
+    steps.push(`Tell the driver you're going to ${spot.name}${spot.barangay ? ` in Brgy. ${spot.barangay}` : ""}.`)
+    steps.push(`Get off at ${last?.dropOffLocation ?? spot.name}.`)
+  } else {
+    steps.push(`Arrive at ${spot.name}.`)
+  }
+  return steps
+}
+
 /**
- * Travel Guide (How to Get Here) in the spot page's sidebar (#164): text-only rides from
- * Naawan Bus Terminal with ↓ between them, each fare, the total and the travel time — then
- * Plan My Itinerary, which opens the planner with this spot already chosen.
+ * Travel Guide (How to Get Here) in the spot page's sidebar: the same green card as the itinerary's
+ * How to Get There (#237) — ride, distance, time, the registered fare once, numbered steps from
+ * Naawan Bus Terminal and View Route on Google Maps — then Plan My Itinerary.
  */
-export function SpotTravelGuide({ guide, spotName, spotSlug }: { guide: Guide | null; spotName: string; spotSlug: string }) {
+export function SpotTravelGuide({ guide, spotName, spotSlug, spot }: {
+  guide: Guide | null
+  spotName: string
+  spotSlug: string
+  spot?: { lat: number | null; lng: number | null; barangay?: string | null }
+}) {
+  const point = spot?.lat != null && spot?.lng != null ? { lat: spot.lat, lng: spot.lng } : null
+  const km = point ? Math.round(haversineKm(TERMINAL.lat, TERMINAL.lng, point.lat, point.lng) * 10) / 10 : null
   return (
     <div className="space-y-3">
       <section id="travel-guide" aria-label="Travel Guide" className="scroll-mt-32 rounded-2xl border border-stone-100 bg-white p-5 sm:p-6">
@@ -24,37 +62,21 @@ export function SpotTravelGuide({ guide, spotName, spotSlug }: { guide: Guide | 
         {!guide ? (
           <p className="mt-4 rounded-xl border border-stone-100 bg-stone-50 px-4 py-5 text-center text-sm text-stone-500">Travel Guide Not Available</p>
         ) : (
-          <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Starting Point</p>
-            <p className="flex items-center gap-1.5 text-sm font-semibold text-stone-900"><MapPin className="h-3.5 w-3.5 text-emerald-600" />{TRAVEL_GUIDE_START}</p>
-            <ol aria-label="Travel steps" className="mt-3">
-              {guide.steps.map((s) => (
-                <li key={s.id}>
-                  <Arrow />
-                  <div className="rounded-xl border border-stone-100 bg-stone-50 px-4 py-3">
-                    <p className="font-semibold text-stone-900">{s.instruction || `Ride a ${TRANSPORT_TYPE_LABELS[s.transportType]}`}</p>
-                    <p className="mt-0.5 text-sm leading-relaxed text-stone-600">From {s.boardingLocation} to {s.dropOffLocation}.</p>
-                    <p className="mt-1 text-sm text-stone-700">Fare: <span className={stepFare(s) == null ? "text-amber-700" : "font-semibold"}>{fareLabel(stepFare(s))}</span></p>
-                  </div>
-                </li>
-              ))}
-              <li>
-                <Arrow />
-                <p className="rounded-xl bg-emerald-50 px-4 py-3 font-semibold text-emerald-800">Arrive at {spotName}</p>
-              </li>
-            </ol>
-            <dl className="mt-4 space-y-1.5 border-t border-stone-100 pt-4 text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="font-semibold text-stone-700">Total Fare</dt>
-                <dd className={guide.totalFare == null ? "text-amber-700" : "font-bold text-stone-900"}>{fareLabel(guide.totalFare)}</dd>
-              </div>
-              {guide.estimatedTravelTime && (
-                <div className="flex justify-between gap-3">
-                  <dt className="flex items-center gap-1.5 font-semibold text-stone-700"><Clock className="h-3.5 w-3.5" />Estimated Travel Time</dt>
-                  <dd className="text-right text-stone-900">{guide.estimatedTravelTime}</dd>
-                </div>
-              )}
-            </dl>
+          <div className="mt-4 space-y-3">
+            <p className="flex items-center gap-1.5 text-sm text-stone-600"><MapPin className="h-3.5 w-3.5 text-emerald-600" />Starting point: <span className="font-semibold text-stone-900">{TRAVEL_GUIDE_START}</span></p>
+            <TravelGuideCard
+              label={`How to get to ${spotName}`}
+              stacked
+              className="text-sm"
+              ride={[...new Set(guide.steps.map((s) => label(s.transportType)))].join(" + ")}
+              km={km}
+              minutes={estimateTravelMinutes(km)}
+              travelTime={guide.estimatedTravelTime}
+              fare={guide.totalFare}
+              registered={guide.totalFare != null}
+              steps={guideSteps(guide, { name: spotName, barangay: spot?.barangay })}
+              mapsUrl={point ? mapsRouteUrl(TERMINAL, point) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${spotName}, Naawan, Misamis Oriental`)}`}
+            />
           </div>
         )}
       </section>
@@ -65,8 +87,4 @@ export function SpotTravelGuide({ guide, spotName, spotSlug }: { guide: Guide | 
       </Button>
     </div>
   )
-}
-
-function Arrow() {
-  return <ArrowDown aria-hidden className="mx-auto my-1.5 h-4 w-4 text-emerald-600" />
 }

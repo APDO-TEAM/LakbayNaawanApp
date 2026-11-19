@@ -423,7 +423,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
           {/* Sidebar */}
           <div className="space-y-4">
             {/* Travel Guide (How to Get Here), beside About and above Location & Contact (#164) */}
-            <SpotTravelGuide guide={travelGuide} spotName={spot.name} spotSlug={spot.slug} />
+            <SpotTravelGuide guide={travelGuide} spotName={spot.name} spotSlug={spot.slug} spot={{ lat: spot.lat, lng: spot.lng, barangay: spot.barangay }} />
             {tourist && <SavePlaceButton spotId={spot.id} spotName={spot.name} saved={savedIds.has(spot.id)} variant="button" />}
             <section id="location" aria-label="Location & Contact" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-5 space-y-3">
               <h2 className="flex items-center gap-2.5 font-bold text-stone-900">
