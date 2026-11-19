@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import Image from "next/image"
 import { Hotel, MapPin, Search, ArrowRight, LayoutGrid, List, Map as MapIcon, Star, Building2, Home, Tent, BedDouble, Castle, Waves, type LucideIcon } from "lucide-react"
-import { getPublishedAccommodations, getPublishedAccommodationTypes } from "@/lib/services/accommodations.service"
+import { getPublishedAccommodations, getPublishedAccommodationTypes, getAccommodationVisitCounts } from "@/lib/services/accommodations.service"
 import { getAmenities } from "@/lib/services/amenities.service"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 import { EmptyState } from "@/components/shared/empty-state"
@@ -24,7 +24,8 @@ export const dynamic = "force-dynamic"
 
 const PRICE_OPTIONS = [1500, 3000, 5000, 8000]
 const BUDGET_FRIENDLY = 1500
-const SORTS = { relevant: "Featured", price_asc: "Price: Low to High", price_desc: "Price: High to Low", rating: "Top Rated" } as const
+// Most Visited (recorded accommodation check-ins) is the default order (#247)
+const SORTS = { visited: "Most Visited", price_asc: "Price: Low to High", price_desc: "Price: High to Low", rating: "Top Rated" } as const
 type Sort = keyof typeof SORTS
 
 // A colored badge and icon per accommodation type (Revision Report v2 §9.3 concept)
@@ -51,19 +52,22 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
   const params = await searchParams
   const type = ACCOMMODATION_TYPES.find((t) => t === params.type)
   const maxPrice = params.maxPrice ? Number(params.maxPrice) || undefined : undefined
-  const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "relevant"
+  const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "visited"
   const view = params.view === "list" ? "list" : params.view === "map" ? "map" : "grid"
-  const [{ accommodations, total }, amenities, types] = await Promise.all([
+  const [{ accommodations, total }, amenities, types, visits] = await Promise.all([
     getPublishedAccommodations({ search: params.search, accommodationType: type, maxPrice, amenityId: params.amenity || undefined, pageSize: 50 }),
     getAmenities(),
     getPublishedAccommodationTypes(),
+    getAccommodationVisitCounts(),
   ])
   const filtered = !!(params.search || type || maxPrice || params.amenity)
 
   const places = accommodations.map((place) => {
     const rates = place.roomTypes.filter((r) => r.isAvailable).map((r) => r.pricePerNight)
-    return { ...place, from: rates.length ? Math.min(...rates) : null }
+    return { ...place, from: rates.length ? Math.min(...rates) : null, visits: visits.get(place.id) ?? 0 }
   })
+  // Most visited first; ties (and places with no records yet) in a stable alphabetical order
+  places.sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name))
   if (sort === "price_asc") places.sort((a, b) => (a.from ?? Infinity) - (b.from ?? Infinity))
   if (sort === "price_desc") places.sort((a, b) => (b.from ?? -1) - (a.from ?? -1))
   if (sort === "rating") places.sort((a, b) => b.rating - a.rating)
@@ -141,7 +145,7 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
         <ResultsBar count={`${total} accommodation${total !== 1 ? "s" : ""} in Naawan`}>
           {filtered && <Link href="/accommodations" className="text-sm text-stone-500 hover:text-stone-800">Clear filters</Link>}
           <SortSelect name="maxPrice" label="Price" value={maxPrice ? String(maxPrice) : ""} options={[{ value: "", label: "Any price" }, ...PRICE_OPTIONS.map((p) => ({ value: String(p), label: `Up to ${formatCurrency(p).replace(/\.00$/, "")}/night` }))]} />
-          <SortSelect name="sort" label="Sort by" value={sort === "relevant" ? "" : sort} options={(Object.keys(SORTS) as Sort[]).map((k) => ({ value: k === "relevant" ? "" : k, label: SORTS[k] }))} />
+          <SortSelect name="sort" label="Sort by" value={sort === "visited" ? "" : sort} options={(Object.keys(SORTS) as Sort[]).map((k) => ({ value: k === "visited" ? "" : k, label: SORTS[k] }))} />
           <div className="flex gap-1" role="group" aria-label="View">
             {([["grid", LayoutGrid, "Grid view"], ["list", List, "List view"], ["map", MapIcon, "Map view"]] as const).map(([v, Icon, label]) => (
               <Link key={v} href={href({ view: v === "grid" ? undefined : v })} aria-label={label} aria-current={view === v ? "true" : undefined}

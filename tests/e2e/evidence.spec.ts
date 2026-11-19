@@ -4090,3 +4090,42 @@ test("#221 demo establishments seeder: 20+ complete sample records per module, l
   await shot(mgr, "221-f-sample-manager")
   await ctx.close()
 })
+
+test("#247 filters: Featured is gone; Tourist Spots, Dining and Accommodation open sorted Most Visited from the visitor records", async ({ page }) => {
+  test.setTimeout(240_000)
+  const { Client } = await import("pg")
+  const { readFileSync } = await import("node:fs")
+  const env = Object.fromEntries(readFileSync(".env.local", "utf8").split("\n").map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*)$/)).filter(Boolean).map((m) => [m![1], m![2].replace(/^"(.*)"$/, "$1")]))
+  const db = new Client({ connectionString: process.env.E2E_DATABASE_URL ?? env.DATABASE_URL })
+  await db.connect()
+  const names = (sql: string) => db.query(sql).then((r) => r.rows.map((x) => x.name as string))
+  const cardNames = () => page.getByRole("main").locator("h3").allInnerTexts()
+  const sortBox = () => page.getByRole("combobox", { name: "Sort by" }).first()
+
+  // Tourist Spots: highest recorded headcount first, no Featured
+  const spots = await names(`select name from "TouristSpot" where status = 'PUBLISHED' and slug <> 'naawan-bus-terminal' order by "visitCount" desc, name asc limit 6`)
+  await page.goto(`${BASE}/destinations`)
+  await expect(sortBox()).toContainText("Most Visited", { timeout: 60_000 })
+  await expect(page.getByRole("main").getByText("Featured", { exact: true })).toHaveCount(0)
+  expect((await cardNames()).slice(0, spots.length)).toEqual(spots)
+  await shot(page, "247-a-spots-most-visited")
+  await sortBox().click()
+  await expect(page.getByRole("option", { name: "Featured" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  // Accommodation: most recorded accommodation visitors first (never spot check-ins)
+  const stays = await names(`select a.name from "Accommodation" a left join "VisitorLog" v on v."accommodationId" = a.id
+    where a.status = 'PUBLISHED' group by a.id, a.name order by coalesce(sum(v."groupSize"), 0) desc, a.name asc`)
+  await page.goto(`${BASE}/accommodations`)
+  await expect(sortBox()).toContainText("Most Visited", { timeout: 60_000 })
+  expect((await cardNames()).slice(0, stays.length)).toEqual(stays)
+  await shot(page, "247-b-stays-most-visited")
+
+  // Dining: no dining visit records exist, so a stable alphabetical order rather than an invented ranking
+  await page.goto(`${BASE}/dining`)
+  await expect(sortBox()).toContainText("Most Visited", { timeout: 60_000 })
+  const dining = await cardNames()
+  expect(dining).toEqual([...dining].sort((a, b) => a.localeCompare(b)))
+  await shot(page, "247-c-dining-most-visited")
+  await db.end()
+})

@@ -10,9 +10,9 @@ import type { SortOption } from "@/lib/services/tourist-spots.service"
 interface FilterItem { id: string; name: string; color?: string; icon?: string | null }
 
 export const SORT_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "Featured" },
+  // Most Visited is the default order (#247); Featured is gone
+  { value: "", label: "Most Visited" },
   { value: "rating", label: "Highest Rated" },
-  { value: "visits", label: "Most Visited" },
   { value: "newest", label: "Newest" },
   { value: "budget", label: "Budget Friendly" },
 ]
@@ -43,7 +43,7 @@ function useUpdateParams() {
 }
 
 /** Hero search pill + Sort and Rating dropdowns (Revision Report v2 §9.1 concept). */
-export function DestinationsSearch({ activeMinRating, activeSort = "featured" }: { activeMinRating?: number; activeSort?: SortOption }) {
+export function DestinationsSearch({ activeMinRating, activeSort = "visits" }: { activeMinRating?: number; activeSort?: SortOption }) {
   const { update, searchParams } = useUpdateParams()
   return (
     <div className="flex flex-col lg:flex-row gap-3 max-w-5xl">
@@ -68,7 +68,7 @@ export function DestinationsSearch({ activeMinRating, activeSort = "featured" }:
           <ArrowRight className="h-4 w-4" />
         </button>
       </form>
-      <FilterSelect param="sort" label="Featured sort" value={activeSort === "featured" ? "" : activeSort} options={SORT_OPTIONS}
+      <FilterSelect param="sort" label="Sort by" value={activeSort === "visits" ? "" : activeSort} options={SORT_OPTIONS}
         icon={<SlidersHorizontal className="h-4 w-4 text-stone-600" />} className="lg:w-44" />
       <FilterSelect param="minRating" label="Minimum rating" value={activeMinRating ? String(activeMinRating) : ""} options={RATING_OPTIONS}
         icon={<Star className="h-4 w-4 text-amber-400" />} className="lg:w-40" />
@@ -105,6 +105,6 @@ export function CategoryChips({ categories, activeFreeOnly = false }: { categori
   )
 }
 
-export function SortSelect({ activeSort = "featured" }: { activeSort?: SortOption }) {
-  return <FilterSelect param="sort" label="Sort by" prefix="Sort by:" value={activeSort === "featured" ? "" : activeSort} options={SORT_OPTIONS} className="h-10 w-56" />
+export function SortSelect({ activeSort = "visits" }: { activeSort?: SortOption }) {
+  return <FilterSelect param="sort" label="Sort by" prefix="Sort by:" value={activeSort === "visits" ? "" : activeSort} options={SORT_OPTIONS} className="h-10 w-56" />
 }

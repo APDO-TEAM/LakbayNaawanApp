@@ -78,10 +78,11 @@ export interface GetSpotsParams {
 function buildOrderBy(sort?: SortOption) {
   switch (sort) {
     case "rating":  return [{ rating: "desc" as const }]
-    case "visits":  return [{ visitCount: "desc" as const }]
+    // Most visited first (recorded headcount); ties keep a stable alphabetical order
+    case "visits":  return [{ visitCount: "desc" as const }, { name: "asc" as const }]
     case "newest":  return [{ createdAt: "desc" as const }]
     case "budget":  return [{ adultFee: "asc" as const }, { entryFee: "asc" as const }]
-    default:        return [{ featured: "desc" as const }, { visitCount: "desc" as const }]
+    default:        return [{ visitCount: "desc" as const }, { name: "asc" as const }]
   }
 }
 

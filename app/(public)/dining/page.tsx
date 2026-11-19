@@ -32,7 +32,10 @@ const TAG_BADGE: Record<string, string> = {
 }
 const MEALS = ["BREAKFAST", "LUNCH", "DINNER"] as const
 const PRICE_OPTIONS = [150, 300, 600]
-const SORTS = { featured: "Featured", rating: "Top Rated", price: "Price: Low to High" } as const
+// Most Visited is the default order (#247). Visitor records are kept for tourist spots and
+// accommodations only — never borrowed from spot check-ins — so with no dining visit data the
+// default keeps a stable alphabetical order instead of an invented ranking.
+const SORTS = { visited: "Most Visited", rating: "Top Rated", price: "Price: Low to High" } as const
 type Sort = keyof typeof SORTS
 
 type Params = { meal?: string; search?: string; tagId?: string; maxPrice?: string; barangay?: string; sort?: string; view?: string }
@@ -48,7 +51,7 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
   const params = await searchParams
   const activeMeal = MEALS.find((m) => m === params.meal)
   const maxPrice = params.maxPrice ? Number(params.maxPrice) || undefined : undefined
-  const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "featured"
+  const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "visited"
   const view = params.view === "list" ? "list" : "grid"
 
   const [{ establishments, total }, tags, barangays] = await Promise.all([
@@ -65,7 +68,7 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
     getDiningBarangays(),
   ])
 
-  const places = [...establishments]
+  const places = [...establishments].sort((a, b) => a.name.localeCompare(b.name))
   if (sort === "rating") places.sort((a, b) => b.rating - a.rating)
   if (sort === "price") places.sort((a, b) => (a.priceMin ?? Infinity) - (b.priceMin ?? Infinity))
 
@@ -143,8 +146,8 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
         </nav>
 
         <ResultsBar count={`${total} dining establishment${total !== 1 ? "s" : ""} in Naawan`}>
-          <FilterSelect param="sort" label="Sort by" prefix="Sort by:" value={sort === "featured" ? "" : sort} className="h-10 w-56"
-            options={(Object.keys(SORTS) as Sort[]).map((k) => ({ value: k === "featured" ? "" : k, label: SORTS[k] }))} />
+          <FilterSelect param="sort" label="Sort by" prefix="Sort by:" value={sort === "visited" ? "" : sort} className="h-10 w-56"
+            options={(Object.keys(SORTS) as Sort[]).map((k) => ({ value: k === "visited" ? "" : k, label: SORTS[k] }))} />
           <div className="flex gap-1" role="group" aria-label="View">
             {(["grid", "list"] as const).map((v) => (
               <Link key={v} href={href({ view: v === "grid" ? undefined : v })} aria-label={v === "grid" ? "Grid view" : "List view"} aria-current={view === v ? "true" : undefined}

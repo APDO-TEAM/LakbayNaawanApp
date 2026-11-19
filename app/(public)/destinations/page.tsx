@@ -41,7 +41,7 @@ export default async function DestinationsPage({
   const params = await searchParams
   const minRating = params.minRating ? Number(params.minRating) : undefined
   const freeOnly = params.freeOnly === "1"
-  const sort = (params.sort ?? "featured") as SortOption
+  const sort = (params.sort && params.sort !== "featured" ? params.sort : "visits") as SortOption
 
   const view = params.view === "list" ? "list" : "grid"
   const [{ spots, total }, categories] = await Promise.all([

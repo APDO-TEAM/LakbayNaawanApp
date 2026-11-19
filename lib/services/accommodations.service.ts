@@ -308,3 +308,13 @@ export async function getAccommodationsForSpot(spotId: string) {
     },
   })
 }
+
+/** Recorded visitors (headcount of accommodation check-ins) per accommodation, for Most Visited (#247). */
+export async function getAccommodationVisitCounts(): Promise<Map<string, number>> {
+  const rows = await prisma.visitorLog.groupBy({
+    by: ["accommodationId"],
+    where: { accommodationId: { not: null } },
+    _sum: { groupSize: true },
+  })
+  return new Map(rows.map((r) => [r.accommodationId as string, r._sum.groupSize ?? 0]))
+}
