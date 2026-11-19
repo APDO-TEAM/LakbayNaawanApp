@@ -14,7 +14,7 @@ export function mapsRouteUrl(from: { lat: number; lng: number } | null | undefin
  * and View Route on Google Maps. One design for the itinerary's How to Get There, the Tourist Spot
  * Details page and the downloads, so they always look alike. The fare appears once, in the header.
  */
-export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registered, steps, mapsUrl, note, stacked = false, label, className }: {
+export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registered, steps, mapsUrl, note, stacked = false, label, className, printed = false }: {
   ride: string
   km: number | null
   minutes: number
@@ -30,6 +30,8 @@ export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registere
   stacked?: boolean
   label?: string
   className?: string
+  /** In the PDF/PNG: no button (it can't be clicked); the steps get the full width */
+  printed?: boolean
 }) {
   return (
     <section aria-label={label} className={cn("space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 text-xs text-stone-700", className)}>
@@ -54,10 +56,10 @@ export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registere
             <li key={`${i}-${s}`} className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-[10px] font-bold text-white">{i + 1}</span><span>{s}</span></li>
           ))}
         </ol>
-        <a href={mapsUrl} target="_blank" rel="noopener noreferrer"
+        {!printed && <a href={mapsUrl} target="_blank" rel="noopener noreferrer"
           className="print-hidden inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-50">
           <MapIcon className="h-4 w-4" />View Route on Google Maps<ExternalLink className="h-3.5 w-3.5" />
-        </a>
+        </a>}
       </div>
       {note && <p className="text-stone-500">{note}</p>}
     </section>

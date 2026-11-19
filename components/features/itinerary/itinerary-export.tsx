@@ -1,7 +1,8 @@
 import { forwardRef } from "react"
 import type { GeneratedItinerary, GeneratedStop, TimelineEntry, AccommodationRecommendation } from "@/lib/services/itinerary.service"
 import { allCheckins, estimateTravelMinutes, formatTime12, stopsOfDay } from "@/lib/services/itinerary-timeline"
-import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
+import { TravelGuideCard } from "@/components/features/travel-guide/travel-guide-card"
+import { legGuide } from "@/components/features/travel-guide/leg-guide"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
 
 /**
@@ -186,20 +187,16 @@ function ExportDay({ day, it, date }: { day: GeneratedItinerary["days"][number];
 function ExportStop({ stop, it }: { stop: GeneratedStop; it: GeneratedItinerary }) {
   const location = stop.spot.barangay ? `Brgy. ${stop.spot.barangay}, Naawan` : stop.spot.address
   const activities = stop.availableActivities.filter((a) => stop.selectedActivityIds.includes(a.id)).map((a) => a.name)
-  const ride = it.hasOwnVehicle ? "Own vehicle" : stop.transportTypeFromPrevious ? TRANSPORT_TYPE_LABELS[stop.transportTypeFromPrevious] : "Local transport"
-  // No registered fare → none is shown or estimated (#134)
-  const fare = it.hasOwnVehicle ? null : (stop.fareRegistered ?? stop.transportCostFromPrevious > 0) ? formatCurrency(stop.transportCostFromPrevious) : "Fare Not Registered"
+  // The complete How to Get There, the same as on the page (#238); one block, so a page break never cuts it
+  const g = legGuide(stop, it.hasOwnVehicle)
   return (
     <>
-      {/* The leg into this stop, between destinations */}
-      <div data-export-block className="flex items-center gap-3 py-1 text-xs text-stone-600">
-        <span className="flex w-3 justify-center text-stone-400">↓</span>
-        <p>
-          <span className="font-semibold text-stone-800">{ride}</span>
-          {stop.distanceFromPreviousKm != null && ` • ${stop.distanceFromPreviousKm.toFixed(1)} km`}
-          {` • ~${estimateTravelMinutes(stop.distanceFromPreviousKm)} min`}
-          {fare && <> • <span className={fare === "Fare Not Registered" ? "font-semibold text-amber-700" : "font-semibold text-stone-800"}>{fare}</span></>}
-        </p>
+      <div data-export-block className="flex gap-3 py-2">
+        <span className="flex w-3 justify-center pt-1 text-stone-400">↓</span>
+        <div className="min-w-0 flex-1">
+          <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-emerald-800">How to Get There · from {g.from}</p>
+          <TravelGuideCard printed className="text-[13px]" label={g.label} ride={g.ride} km={g.km} minutes={g.minutes} fare={g.fare} registered={g.registered} steps={g.steps} mapsUrl={g.mapsUrl} note={g.note} />
+        </div>
       </div>
       <div data-export-block className="flex gap-3 rounded-xl border border-stone-200 px-4 py-3 text-sm">
         <Dot />

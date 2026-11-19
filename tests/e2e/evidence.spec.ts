@@ -1138,7 +1138,7 @@ test("#135 Save as PNG / PDF: dedicated itinerary layout, one image, A4 pages pe
   expect(pdf.suggestedFilename()).toMatch(/\.pdf$/)
   await pdf.saveAs(`${OUT}/135-b-itinerary.pdf`)
   const pages = (readFileSync(`${OUT}/135-b-itinerary.pdf`, "latin1").match(/\/Type \/Page[^s]/g) ?? []).length
-  expect(pages).toBe(2) // Day 1 | Day 2 + Accommodation + Cost + Notes
+  expect(pages).toBeGreaterThanOrEqual(2) // Day 2 starts a new page; the full Travel Guides (#238) may need more
 })
 
 test("#134 fares: reverse route, Fare Not Registered between destinations, Routes Needing Fare Information, Set Fare", async ({ page }) => {
@@ -4163,4 +4163,52 @@ test("#237 Tourist Spot Details uses the itinerary's Travel Guide design; neithe
   await expect(page.getByRole("main")).not.toContainText("Also registered")
   await page.getByRole("main").getByText("(Registered Fare)").last().scrollIntoViewIfNeeded()
   await shot(page, "237-b-itinerary-no-duplicate-fare")
+})
+
+test("#238 PDF and PNG include the complete How to Get There for every ride, Day by Day, with no duplicate fare", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "needs registered fare routes (demo database)")
+  test.setTimeout(300_000)
+  const { readFileSync } = await import("fs")
+  // A 2-day plan through four spots
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "Mahanggob Water Park", "Joehanz Swimming Pool", "Naawan Boulevard"])
+  await fillPanels(page, { days: 2 })
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+
+  // Read the export layout while it's mounted for the capture
+  await page.evaluate(() => {
+    const w = window as unknown as { __exports: string[] }
+    w.__exports = []
+    new MutationObserver(() => {
+      const el = document.querySelector('[aria-label="Itinerary export"]') as HTMLElement | null
+      if (el) w.__exports.push(el.innerText)
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole("button", { name: "Save As" }).click()
+  const [png] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PNG" }).click()])
+  await png.saveAs(`${OUT}/238-a-itinerary.png`)
+  const text = await page.evaluate(() => (window as unknown as { __exports: string[] }).__exports.at(-1) ?? "")
+  // Every destination has its guide: starting point, ride, distance, time, fare and steps
+  // (innerText follows the uppercase styling of the label, so those checks ignore case)
+  const guides = text.match(/How to Get There · from /gi) ?? []
+  expect(guides.length).toBe(4)
+  expect(text).toMatch(/How to Get There · from Naawan Bus Terminal/i)
+  expect(text).toMatch(/Habal-habal\s*•\s*\d+\.\d km\s*•\s*~\d+ min\s*•\s*₱[\d,]+\.00\s*\(Registered Fare\)/)
+  expect(text).toContain("Tell the driver you're going to")
+  expect(text).toMatch(/Day 1[\s\S]*How to Get There[\s\S]*Day 2[\s\S]*How to Get There/i)
+  expect(text).not.toContain("Also registered")
+  expect(text).not.toContain("View Route on Google Maps") // a button can't be clicked on paper
+  // The PNG is the whole layout, uncropped
+  const head = readFileSync(`${OUT}/238-a-itinerary.png`)
+  expect(head.readUInt32BE(20)).toBeGreaterThan(2500)
+
+  // PDF: the same layout on A4 pages
+  await page.getByRole("button", { name: "Save As" }).click()
+  const [pdf] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PDF" }).click()])
+  await pdf.saveAs(`${OUT}/238-b-itinerary.pdf`)
+  const pages = (readFileSync(`${OUT}/238-b-itinerary.pdf`, "latin1").match(/\/Type \/Page[^s]/g) ?? []).length
+  expect(pages).toBeGreaterThanOrEqual(2)
+  expect(await page.evaluate(() => (window as unknown as { __exports: string[] }).__exports.at(-1) ?? "")).toBe(text) // same content as the PNG
 })
