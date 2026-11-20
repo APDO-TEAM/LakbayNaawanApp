@@ -1,14 +1,11 @@
 import { auth } from "@/lib/auth/auth"
-import { getToken } from "next-auth/jwt"
-import { TOURIST_SESSION_COOKIE } from "@/lib/auth/tourist-auth"
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-export default auth(async (req: NextRequest & { auth: { user?: { role?: string; status?: string } } | null }) => {
+export default auth((req: NextRequest & { auth: { user?: { role?: string; status?: string } } | null }) => {
   const { pathname } = req.nextUrl
   const session = req.auth
-  // A Tourist role in the staff cookie is a sign-in from before the two sessions were separated (#193):
-  // treat it as signed out of the staff portal rather than as an account without access
+  // Only staff sign in (#241): a leftover Tourist sign-in counts as signed out
   const staff = session?.user?.role === "TOURIST" ? null : session
   const role = staff?.user?.role
   const status = staff?.user?.status
@@ -42,20 +39,6 @@ export default auth(async (req: NextRequest & { auth: { user?: { role?: string; 
     return NextResponse.redirect(new URL("/unauthorized", req.url))
   }
 
-  // ── Tourist Account: its own session only; sign-in and sign-up stay open (#177) ─
-  // The staff session above is a different cookie: an Admin or Manager signed in in the same
-  // browser neither opens nor redirects Tourist pages (#193)
-  if (pathname.startsWith("/account")) {
-    const tourist = await getToken({
-      req, secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
-      cookieName: TOURIST_SESSION_COOKIE, salt: TOURIST_SESSION_COOKIE,
-    })
-    if (tourist?.role === "TOURIST" && (!tourist.status || tourist.status === "ACTIVE")) return NextResponse.next()
-    const url = new URL("/account/sign-in", req.url)
-    url.searchParams.set("callbackUrl", pathname)
-    return NextResponse.redirect(url)
-  }
-
   return NextResponse.next()
 })
 
@@ -65,5 +48,5 @@ export const config = {
   // that layout's comment for why the login page can't be nested under it). The "already
   // signed in" bounce for that page is handled server-side in app/admin/login/page.tsx.
   // /admin/forgot-password (#191) is open for the same reason: it's used while signed out.
-  matcher: ["/admin", "/admin/((?!login|forgot-password).*)", "/manager/:path*", "/account", "/account/((?!sign-in|sign-up).*)"],
+  matcher: ["/admin", "/admin/((?!login|forgot-password).*)", "/manager/:path*"],
 }

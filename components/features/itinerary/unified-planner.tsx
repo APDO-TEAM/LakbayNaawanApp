@@ -63,8 +63,7 @@ export interface ScheduleStop { spotId: string; dayNumber: number; order: number
 
 export type PlannerResult =
   | { kind: "ready-made"; theme: ThemeValue; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput }
-  /** planToken: the guest's plan once it counts (undefined when only edited) */
-  | { kind: "spots"; answers: PlannerAnswers; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput; keptOrder?: boolean; planToken?: string | null }
+  | { kind: "spots"; answers: PlannerAnswers; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput; keptOrder?: boolean }
 
 const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 const HALL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "municipal-hall")!
@@ -131,9 +130,6 @@ interface UnifiedPlannerProps {
   /** Customize My Trip (#162): the plan being edited. Its stop order is kept unless the spots, days or priority change. */
   current?: { picks: { spotId: string; dayNumber: number }[]; days: number; priority: Priority | null } | null
   /** The guest's plan on screen (#162): generating from it edits that plan */
-  planToken?: string | null
-  /** A guest who used the free plan tried to make another one */
-  onSignInRequired?: () => void
   /** Personalize This Trip: the Ready-Made theme being personalized (#216); none for Choose My Tourist Spots */
   personalizeTheme?: { value: string; label: string } | null
 }
@@ -147,7 +143,7 @@ export function keepsOrder(a: PlannerAnswers, current: UnifiedPlannerProps["curr
     && a.spotIds.length === ids.size && a.spotIds.every((id) => ids.has(id))
 }
 
-export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, answers, onAnswersChange, onPlanned, current, planToken, onSignInRequired, personalizeTheme = null }: UnifiedPlannerProps) {
+export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, answers, onAnswersChange, onPlanned, current, personalizeTheme = null }: UnifiedPlannerProps) {
   const [options, setOptions] = useState<{ themes: PlannerTheme[]; spots: PlannerSpot[]; rideTypes: LocalType[]; stays: PlannerStay[] } | null>(null)
   const [scheduling, setScheduling] = useState(false)
   const [scheduleNotes, setScheduleNotes] = useState<string[]>([])
@@ -194,14 +190,11 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           tripDetails,
           arrangement: current.picks.map((p, i, all) => ({ spotId: p.spotId, dayNumber: p.dayNumber, order: all.slice(0, i).filter((q) => q.dayNumber === p.dayNumber).length + 1, selectedActivityIds: [] })),
           mealSelections: [], accommodationSelections: [],
-        }).then((x) => (x.success ? { success: true as const, data: { itinerary: x.data, planToken: undefined } } : x))
-      : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority, editing: current ? planToken : null, schedule, accommodationId: answers.overnight ? answers.stayId : null })
+        }).then((x) => (x.success ? { success: true as const, data: { itinerary: x.data } } : x))
+      : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority, schedule, accommodationId: answers.overnight ? answers.stayId : null })
     setBusy(null)
-    if (!r.success) {
-      if (r.error === "SIGN_IN_REQUIRED") { onSignInRequired?.(); return }
-      setError(r.error); return
-    }
-    onPlanned({ kind: "spots", answers, itinerary: { ...r.data.itinerary, status: "DRAFT" }, tripDetails, keptOrder, planToken: r.data.planToken })
+    if (!r.success) { setError(r.error); return }
+    onPlanned({ kind: "spots", answers, itinerary: { ...r.data.itinerary, status: "DRAFT" }, tripDetails, keptOrder })
   }
 
   // Auto Set Schedule (#216): the selected spots spread over the days, with times

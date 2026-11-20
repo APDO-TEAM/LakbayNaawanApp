@@ -1,11 +1,15 @@
 "use server"
 
+import { headers } from "next/headers"
+import { z } from "zod"
+import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
+import { getVisitorPlanSummaries, saveVisitorPlan, type VisitorPlanSummary, type VisitorSnapshot } from "@/lib/services/visitor-plans.service"
+
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { ThemeWithoutDestinationsError, generateItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
 import { generateItinerarySchema, recalculateItinerarySchema, planFromSpotsSchema, previewThemeSchema, autoScheduleSchema } from "@/lib/validations/itinerary.schema"
 import { planFromSpots } from "@/lib/services/plan-from-spots.service"
 import { getPlannerOptions, readyMadeTripDetails, withRegisteredRide } from "@/lib/services/planner-options.service"
-import { checkPlanAllowed, claimGuestPlan, getAllowance, SIGN_IN_REQUIRED } from "@/lib/services/guest-plan-allowance"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
 
@@ -62,13 +66,11 @@ async function _previewThemeAction(input: unknown): Promise<ActionResult<{ itine
   return { success: true, data: { itinerary, tripDetails } }
 }
 
-// Choose My Tourist Spots (#162): the tourist's spots in the order the route optimizer picks.
-// Guests get one plan; editing that plan (Optimize My Route, Personalize) passes its token.
-async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itinerary: Awaited<ReturnType<typeof planFromSpots>>; planToken: string | null }>> {
+// Choose My Tourist Spots (#162): the visitor's spots in the order the route optimizer picks.
+// Anyone may plan as many itineraries as they like — there are no accounts or sign-in (#241).
+async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itinerary: Awaited<ReturnType<typeof planFromSpots>> }>> {
   const parsed = planFromSpotsSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
-  const allowed = await checkPlanAllowed(parsed.data.editing)
-  if (!allowed.ok) return { success: false, error: SIGN_IN_REQUIRED }
   const tripDetails = await withRegisteredRide(parsed.data.tripDetails)
   const { schedule, accommodationId } = parsed.data
   const nights = accommodationId && tripDetails.includeAccommodation ? Array.from({ length: Math.max(0, tripDetails.numberOfDays - 1) }, (_, i) => ({ afterDayNumber: i + 1, accommodationId })) : []
@@ -80,8 +82,7 @@ async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itin
         mealSelections: [], accommodationSelections: nights,
       })
     : await planFromSpots({ ...parsed.data, tripDetails })
-  // Only a plan that was actually made uses the free allowance
-  return { success: true, data: { itinerary, planToken: await claimGuestPlan(allowed.allowance) } }
+  return { success: true, data: { itinerary } }
 }
 
 // Auto Set Schedule (#216): spreads the chosen spots over the days with arrival times and visit
@@ -109,19 +110,6 @@ async function _autoScheduleAction(input: unknown): Promise<ActionResult<{ stops
   return { success: true, data: { stops, notes } }
 }
 
-// "Use This Itinerary" on a ready-made preview: the guest's plan from now on (a preview alone never counts)
-async function _claimReadyMadeAction(editing?: string | null): Promise<ActionResult<{ planToken: string | null }>> {
-  const allowed = await checkPlanAllowed(typeof editing === "string" ? editing.slice(0, 40) : null)
-  if (!allowed.ok) return { success: false, error: SIGN_IN_REQUIRED }
-  return { success: true, data: { planToken: await claimGuestPlan(allowed.allowance) } }
-}
-
-// New Plan: may this visitor start another separate plan?
-async function _canStartNewPlanAction(): Promise<ActionResult<{ allowed: boolean }>> {
-  const a = await getAllowance()
-  return { success: true, data: { allowed: a.signedIn || !a.usedBy } }
-}
-
 // A dropped database connection gives the form a clear message instead of an error page (#154)
 export const generateItineraryAction = friendlyDbErrors(_generateItineraryAction)
 export const recalculateItineraryAction = friendlyDbErrors(_recalculateItineraryAction)
@@ -131,5 +119,30 @@ export const getPlannerOptionsAction = friendlyDbErrors(_getPlannerOptionsAction
 export const previewThemeAction = friendlyDbErrors(_previewThemeAction)
 export const planFromSpotsAction = friendlyDbErrors(_planFromSpotsAction)
 export const autoScheduleAction = friendlyDbErrors(_autoScheduleAction)
-export const claimReadyMadeAction = friendlyDbErrors(_claimReadyMadeAction)
-export const canStartNewPlanAction = friendlyDbErrors(_canStartNewPlanAction)
+
+// ── Saved itineraries without accounts (#241, #242) ──────────────────────────
+const saveItinerarySchema = z.object({
+  key: z.string().max(40).nullish(),
+  name: z.string().trim().min(1, "Give your itinerary a title").max(80, "Keep the title under 80 characters"),
+  share: z.boolean().default(false),
+  snapshot: z.object({ version: z.literal(1), itinerary: z.object({ status: z.literal("FINAL") }).passthrough() }).passthrough(),
+})
+
+async function _saveItineraryAction(input: unknown): Promise<ActionResult<{ key: string }>> {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
+  if (!rateLimit(`save-itinerary:${ip}`, RATE_LIMITS.SAVE_ITINERARY).allowed) return { success: false, error: "Too many saves from this connection. Please wait a few minutes." }
+  const parsed = saveItinerarySchema.safeParse(input)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message === "Invalid input" ? "Finalize the itinerary before saving it." : parsed.error.issues[0].message }
+  if (JSON.stringify(parsed.data.snapshot).length > 600_000) return { success: false, error: "This itinerary is too large to save." }
+  const key = await saveVisitorPlan({ key: parsed.data.key, name: parsed.data.name, share: parsed.data.share, snapshot: parsed.data.snapshot as unknown as VisitorSnapshot })
+  return { success: true, data: { key } }
+}
+
+// My Saved Itineraries: the summaries for the keys this browser keeps
+async function _savedItinerariesAction(keys: unknown): Promise<ActionResult<VisitorPlanSummary[]>> {
+  const list = Array.isArray(keys) ? keys.filter((k): k is string => typeof k === "string" && k.length <= 40).slice(0, 50) : []
+  return { success: true, data: await getVisitorPlanSummaries(list) }
+}
+
+export const saveItineraryAction = friendlyDbErrors(_saveItineraryAction)
+export const savedItinerariesAction = friendlyDbErrors(_savedItinerariesAction)

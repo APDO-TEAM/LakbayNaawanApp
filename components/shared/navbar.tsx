@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, UserPlus, CircleUser } from "lucide-react"
+import { Menu, X, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
@@ -23,19 +23,7 @@ const NAV_LINKS = [
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
 
 export function Navbar() {
-  // Tourist Account entry (#177): Sign In, or My Account once a tourist is signed in
-  // Read from the Tourist Account's own session, not the staff portal's (#193)
-  const pathnameNow = usePathname()
-  const [touristSignedIn, setTouristSignedIn] = useState(false)
-  useEffect(() => {
-    let live = true
-    fetch("/api/tourist-auth/session", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s) => { if (live) setTouristSignedIn(s?.user?.role === "TOURIST") })
-      .catch(() => {})
-    return () => { live = false }
-  }, [pathnameNow])
-  const account = touristSignedIn ? { href: "/account", label: "My Account" } : { href: "/account/sign-in", label: "Sign In" }
+  // No Tourist Accounts (#241): visitors browse and plan without signing in
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
   const isHome = pathname === "/"
@@ -99,13 +87,6 @@ export function Navbar() {
             })}
           </nav>
 
-          {/* Icon only on narrower laptops, so the menu stays on one line */}
-          <Button asChild variant="outline" className="rounded-full border-emerald-700 px-2.5 font-bold text-emerald-800 hover:bg-emerald-50 xl:px-4">
-            <Link href={account.href} aria-label={account.label} title={account.label}>
-              <CircleUser className="h-4 w-4 xl:mr-1.5" />
-              <span className="hidden xl:inline">{account.label}</span>
-            </Link>
-          </Button>
           <Button
             asChild
             className="rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
@@ -161,14 +142,6 @@ export function Navbar() {
                   {label}
                 </Link>
               ))}
-              <Link
-                href={account.href}
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-4 rounded-xl px-5 py-4 text-lg font-semibold border border-emerald-700 text-emerald-800 mt-2"
-              >
-                <CircleUser className="h-5 w-5 shrink-0" />
-                {account.label}
-              </Link>
               <Link
                 href="/register"
                 onClick={() => setOpen(false)}

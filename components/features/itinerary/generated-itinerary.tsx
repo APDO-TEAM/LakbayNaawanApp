@@ -70,8 +70,6 @@ interface GeneratedItineraryViewProps {
   onPersonalize?: () => void
   /** Optimize My Route (#162): re-orders the current stops for this priority */
   onOptimized?: (priority: "SAVE_MONEY" | "SAVE_TIME") => void
-  /** The guest's plan token: Optimize My Route edits this plan, never counts as a new one (#162) */
-  planToken?: string | null
   /** Create Your Own: back to the day planner with the current destinations. */
   onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
   /** Tourist Account (#177): reopen a saved plan as finalized, follow every edit, and show Save to My Plans. */
@@ -110,7 +108,6 @@ export function GeneratedItineraryView({
   hero,
   onPersonalize,
   onOptimized,
-  planToken,
   onEditDestinations,
   initialStatus = "DRAFT",
   onChange,
@@ -217,8 +214,8 @@ export function GeneratedItineraryView({
     const spotIds = currentArrangement().sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map((s) => s.spotId)
     if (!spotIds.length) return
     startRecalculate(async () => {
-      const result = await planFromSpotsAction({ spotIds, tripDetails: { ...tripDetails, budget: budgetOverride, theme: itinerary.theme }, priority, editing: planToken })
-      if (!result.success) { setRecalcError(result.error === "SIGN_IN_REQUIRED" ? "Please sign in to re-plan this route." : result.error); return }
+      const result = await planFromSpotsAction({ spotIds, tripDetails: { ...tripDetails, budget: budgetOverride, theme: itinerary.theme }, priority })
+      if (!result.success) { setRecalcError(result.error); return }
       setItinerary({ ...result.data.itinerary, status: "DRAFT" })
       onOptimized?.(priority)
     })

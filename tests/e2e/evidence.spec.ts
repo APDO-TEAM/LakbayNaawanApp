@@ -21,12 +21,6 @@ const shot = async (page: Page, name: string, fullPage = false) => {
 }
 
 /** Tourist Account profile menu (#192): My Profile, or Sign Out after its confirmation. */
-async function touristMenu(page: Page, item: "My Profile" | "Sign Out") {
-  await page.getByRole("button", { name: "User menu" }).click()
-  await page.getByRole("menuitem", { name: item }).click()
-  if (item === "Sign Out") await page.getByRole("dialog").getByRole("button", { name: "Sign Out" }).click()
-}
-
 /** Opens every destination's How to Get There panel (#214: the ride details live inside it). */
 async function openRides(page: Page) {
   const closed = page.getByRole("main").locator("details:not([open]) > summary", { hasText: "How to Get There" })
@@ -133,74 +127,6 @@ test.beforeEach(({ page }) => {
   }
 })
 
-test("#193 Admin and Tourist signed in in the same browser: separate sessions, each opens only its own pages", async ({ page, browser }) => {
-  test.skip(!process.env.E2E_TOURIST_ACCOUNTS, "creates a tourist account — run tests/e2e/support/cleanup177.ts afterwards")
-  const email = `e2e.tourist.${Date.now().toString(36)}@lakbaynaawan.test`
-  const password = "Tourist2026"
-
-  // Admin signs in, then a tourist account is created and signed in — same browser
-  await adminLogin(page)
-  await page.goto(`${BASE}/account/sign-up`)
-  const signUp = page.getByRole("form", { name: "Create Account" })
-  await signUp.locator("#name").fill("Role Check")
-  await signUp.locator("#email").fill(email)
-  await signUp.locator("#password").fill(password)
-  await signUp.locator("#confirmPassword").fill(password)
-  await signUp.getByRole("button", { name: "Create Account" }).click()
-  await page.waitForURL(/\/account$/, { timeout: 90_000 })
-  const cookies = (await page.context().cookies()).map((c) => c.name)
-  expect(cookies.some((n) => /ln-tourist\.session-token/.test(n))).toBe(true)
-  expect(cookies.some((n) => /authjs\.session-token/.test(n))).toBe(true)
-
-  // Admin Notifications still opens for the admin (no "TOURIST" Access Denied)
-  await page.goto(`${BASE}/admin/notifications`)
-  await expect(page).toHaveURL(/\/admin\/notifications/, { timeout: 60_000 })
-  await expect(page.getByText("Access Denied")).toHaveCount(0)
-  await expect(page.getByText("Your recent notifications and alerts.")).toBeVisible({ timeout: 60_000 })
-  await shot(page, "193-a-admin-notifications")
-
-  // Tourist My Profile opens the Tourist Profile (not the Admin)
-  await page.goto(`${BASE}/account`)
-  await touristMenu(page, "My Profile")
-  await expect(page).toHaveURL(/\/account\/profile$/, { timeout: 60_000 })
-  await expect(page.getByRole("heading", { name: "My Profile" })).toBeVisible()
-  await expect(page.getByText(email).first()).toBeVisible()
-  await shot(page, "193-b-tourist-profile")
-
-  // Back and forth: each side keeps its own account
-  await page.goto(`${BASE}/admin`)
-  await expect(page).toHaveURL(/\/admin$/, { timeout: 60_000 })
-  await page.goto(`${BASE}/account/notifications`)
-  await expect(page).toHaveURL(/\/account\/notifications$/, { timeout: 60_000 })
-  await page.goto(`${BASE}/itinerary`)
-  await expect(page.locator("header").getByRole("link", { name: "My Account" })).toBeVisible({ timeout: 60_000 })
-
-  // Tourist only: staff pages ask for the staff login; Admin only: tourist pages ask for the tourist sign-in
-  const touristOnly = await browser.newContext()
-  await touristOnly.addCookies((await page.context().cookies()).filter((c) => /ln-tourist/.test(c.name)))
-  const t = await touristOnly.newPage()
-  await t.goto(`${BASE}/admin/notifications`)
-  await expect(t).toHaveURL(/\/admin\/login/, { timeout: 60_000 })
-  await t.goto(`${BASE}/manager`)
-  await expect(t).toHaveURL(/\/admin\/login/, { timeout: 60_000 })
-  await touristOnly.close()
-  const adminOnly = await browser.newContext()
-  await adminOnly.addCookies((await page.context().cookies()).filter((c) => !/ln-tourist/.test(c.name)))
-  const a = await adminOnly.newPage()
-  await a.goto(`${BASE}/account/profile`)
-  await expect(a).toHaveURL(/\/account\/sign-in/, { timeout: 60_000 })
-  await adminOnly.close()
-
-  // Tourist Sign Out leaves the admin signed in
-  await page.goto(`${BASE}/account`)
-  await touristMenu(page, "Sign Out")
-  await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
-  await page.goto(`${BASE}/admin/notifications`)
-  await expect(page).toHaveURL(/\/admin\/notifications/, { timeout: 60_000 })
-  await page.goto(`${BASE}/account/profile`)
-  await expect(page).toHaveURL(/\/account\/sign-in/, { timeout: 60_000 })
-})
-
 test("#189/#220 permanently deleting a destination with visitor records, reviews and saved itineraries: shows what's removed and kept, type the name, all in one go", async ({ page }) => {
   test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture189.ts create (then tests/e2e/support/check189.ts)")
   await adminLogin(page)
@@ -270,40 +196,6 @@ test("#190 activity page: only Back to the spot in the cover; photos in HD, smal
   // A large photo still fills the cover
   await cover.getByRole("button", { name: "Show photo 1" }).click()
   await expect(main).toHaveClass(/object-cover/, { timeout: 30_000 })
-})
-
-test("#192 Tourist Account profile menu: name and email, My Profile, red Sign Out, no Settings; not in the sidebar", async ({ page }) => {
-  test.skip(!process.env.E2E_TOURIST_ACCOUNTS, "creates a tourist account — run tests/e2e/support/cleanup177.ts afterwards")
-  const email = `e2e.tourist.${Date.now().toString(36)}@lakbaynaawan.test`
-  await page.goto(`${BASE}/account/sign-up`)
-  const signUp = page.getByRole("form", { name: "Create Account" })
-  await signUp.locator("#name").fill("Maria Santos")
-  await signUp.locator("#email").fill(email)
-  await signUp.locator("#password").fill("Tourist2026")
-  await signUp.locator("#confirmPassword").fill("Tourist2026")
-  await signUp.getByRole("button", { name: "Create Account" }).click()
-  await page.waitForURL(/\/account$/, { timeout: 90_000 })
-
-  const sidebar = page.getByRole("navigation", { name: "Tourist Account" }).first()
-  await expect(sidebar.getByRole("link", { name: /^Notifications/ })).toBeVisible()
-  await expect(sidebar.getByRole("link", { name: /My Profile/ })).toHaveCount(0)
-  await expect(sidebar.getByRole("button", { name: /Sign Out/ })).toHaveCount(0)
-  await expect(page.locator("header").getByRole("link", { name: /^Notifications/ })).toBeVisible() // the bell stays
-
-  await page.getByRole("button", { name: "User menu" }).click()
-  const menu = page.getByRole("menu")
-  await expect(menu).toContainText("Maria Santos")
-  await expect(menu).toContainText(email)
-  await expect(menu.getByRole("menuitem")).toHaveText(["My Profile", "Sign Out"]) // no Settings
-  await expect(menu.getByRole("menuitem", { name: "Sign Out" })).toHaveClass(/text-red-600/)
-  await page.waitForTimeout(300)
-  await shot(page, "192-a-profile-menu")
-  await menu.getByRole("menuitem", { name: "My Profile" }).click()
-  await expect(page).toHaveURL(/\/account\/profile$/, { timeout: 60_000 })
-
-  await touristMenu(page, "Sign Out")
-  await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
-  await expect(page.locator("header").getByRole("link", { name: "Sign In" })).toBeVisible({ timeout: 60_000 })
 })
 
 test("#191 staff login panel: glass card, portal heading, Welcome back, Remember Me, Forgot password, Need help", async ({ page }) => {
@@ -487,44 +379,6 @@ test("#212 Ready-Made theme cards use neutral pictures of each theme, all the sa
   await shot(page, "212-a-theme-cards")
 })
 
-test("#211 Save Draft: a guest is asked to create an account or sign in, and the itinerary is saved to My Plans right after", async ({ page }) => {
-  test.skip(!process.env.E2E_TOURIST_ACCOUNTS, "creates a tourist account — run tests/e2e/support/cleanup177.ts afterwards")
-  await openPlanner(page, "Choose My Tourist Spots")
-  await pickSpots(page, ["Bolyok Spring", "Berteri Resort"])
-  await fillPanels(page, { days: 1 })
-  // Save Draft comes before Finalize
-  const header = page.getByRole("region", { name: "Itinerary header" })
-  await expect(header.getByRole("button")).toHaveText(["New Plan", "Save Draft", "Personalize This Trip", "Finalize Itinerary"])
-  await page.getByRole("button", { name: "Save Draft" }).click()
-  const pop = page.getByRole("dialog")
-  await expect(pop).toContainText("Want to save your itinerary for later? Create an account or sign in to save and access your travel plans anytime.")
-  for (const b of ["Create Account", "Sign In", "Maybe Later"]) await expect(pop.getByRole("button", { name: b })).toBeVisible()
-  await page.waitForTimeout(300)
-  await shot(page, "211-a-save-draft-guest")
-  // Maybe Later keeps the itinerary on screen
-  await pop.getByRole("button", { name: "Maybe Later" }).click()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible()
-
-  // Create Account → back to the planner → saved to My Plans, nothing lost
-  await page.getByRole("button", { name: "Save Draft" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Create Account" }).click()
-  await page.waitForURL(/\/account\/sign-up\?callbackUrl=/, { timeout: 60_000 })
-  const signUp = page.getByRole("form", { name: "Create Account" })
-  await signUp.locator("#name").fill("Draft Saver")
-  await signUp.locator("#email").fill(`e2e.tourist.${Date.now().toString(36)}@lakbaynaawan.test`)
-  await signUp.locator("#password").fill("Tourist2026")
-  await signUp.locator("#confirmPassword").fill("Tourist2026")
-  await signUp.getByRole("button", { name: "Create Account" }).click()
-  await page.waitForURL(/\/itinerary\?plan=.+&saved=1/, { timeout: 90_000 })
-  await expect(page.getByRole("status").filter({ hasText: "Your itinerary is saved to My Plans" })).toBeVisible()
-  const stops = await page.locator('[aria-label^="More options for "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("More options for ", "")).sort())
-  expect(stops).toEqual(["Berteri Resort", "Bolyok Spring"]) // the same itinerary
-  await shot(page, "211-b-saved-after-sign-up")
-  await page.goto(`${BASE}/account/plans`)
-  await expect(page.getByRole("article").first()).toContainText("Draft", { timeout: 60_000 })
-})
-
 test("#217 Plan My Itinerary modal: approved header, two even cards with icon, description, two benefits and Continue", async ({ page }) => {
   await page.goto(`${BASE}/itinerary`)
   await page.getByRole("button", { name: /Plan My Itinerary/ }).click({ timeout: 60_000 })
@@ -667,7 +521,8 @@ test("#214 final itinerary design: hero with two actions, icon stats, destinatio
   await expect(hero).toContainText("Ready-Made Itinerary", { timeout: 90_000 })
   await expect(hero).toContainText("Nature & Waterfalls")
   await expect(hero).toContainText("A prepared 1-day plan from Naawan Bus Terminal.")
-  for (const b of ["Save Draft", "Personalize This Trip", "Finalize Itinerary"]) await expect(hero.getByRole("button", { name: b })).toBeVisible()
+  for (const b of ["Personalize This Trip", "Finalize Itinerary"]) await expect(hero.getByRole("button", { name: b })).toBeVisible()
+  await expect(hero.getByRole("button", { name: /Save/ })).toHaveCount(0) // Save Itinerary comes after Finalize (#241)
   await expect(hero.getByRole("button", { name: /Back to Itinerary Themes/ })).toBeVisible()
   // Removed from the main view: editing moved to Personalize This Trip, the Travel Guide panel, notes, duplicates
   for (const gone of ["Use This Itinerary", "Change Spots", "Optimize My Route", "Change Destination", "Customize My Trip"]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0)
@@ -761,7 +616,6 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await expect(page.getByRole("dialog")).toHaveCount(0)
 
   // Back to Itinerary Themes → back to the two methods → Choose My Tourist Spots: search, category filter, select, remove
-  await page.context().clearCookies() // a new guest (one free plan each — see the guest test)
   await ready.getByRole("button", { name: /Back to Itinerary Themes/ }).click()
   await dlg.getByRole("button", { name: "Back" }).click({ timeout: 60_000 })
   await dlg.getByRole("article", { name: "Choose My Tourist Spots" }).getByRole("button", { name: /Continue/ }).click()
@@ -901,62 +755,6 @@ test("#162 results: How to Get There per ride, meals not in the total, Customize
   await expect(stats).toContainText("Save Time", { timeout: 90_000 })
   await expect(stats).toContainText("4 Places")
   await shot(page, "162-m-optimized")
-})
-
-test("#162 guest: one free plan — previews and edits don't count; another plan asks to sign in, enforced by the server", async ({ page }) => {
-  // A ready-made preview doesn't use the free plan
-  await openAutomated(page)
-  await page.getByRole("dialog").getByRole("button", { name: /Complete Tourism Circuit/ }).click({ timeout: 60_000 })
-  const ready = page.getByRole("region", { name: "Itinerary header" })
-  await expect(ready).toBeVisible({ timeout: 90_000 })
-  await ready.getByRole("button", { name: /Back to Itinerary Themes/ }).click()
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Ready-Made Itinerary" })).toBeVisible({ timeout: 30_000 })
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-
-  // Finalizing the prepared plan makes it the guest's plan (#214); editing it (Personalize This Trip) is still allowed
-  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
-  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
-  await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "ln_guest_plan")?.httpOnly, { timeout: 30_000 }).toBe(true)
-  await page.getByRole("button", { name: /Back to Edit/ }).first().click()
-  await ready.getByRole("button", { name: "Personalize This Trip" }).click()
-  const edit = page.getByRole("dialog")
-  await edit.getByRole("button", { name: /Next: Trip Details/ }).click()
-  await expect(edit.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
-  await edit.getByRole("button", { name: /Next: Preferences/ }).click()
-  await edit.getByRole("button", { name: "Save Time", exact: true }).click()
-  await edit.getByRole("button", { name: /Finalize/ }).click()
-  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
-  await expect(page.locator('dl[aria-label="Trip stats"]')).toContainText("Save Time", { timeout: 90_000 })
-
-  // Another plan: the sign-in pop-up, and the itinerary stays
-  await ready.getByRole("button", { name: /Back to Itinerary Themes/ }).click()
-  const prompt = page.getByRole("dialog")
-  await expect(prompt.getByRole("heading", { name: "Ready for Another Adventure?" })).toBeVisible({ timeout: 30_000 })
-  await expect(prompt).toContainText("You've already created your free itinerary!")
-  await expect(prompt.getByRole("link", { name: "Sign In" })).toHaveAttribute("href", "/account/sign-in?callbackUrl=%2Fitinerary")
-  await expect(prompt.getByRole("link", { name: "Create an Account" })).toHaveAttribute("href", "/account/sign-up")
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
-  await shot(page, "162-n-another-plan-prompt")
-  await prompt.getByRole("button", { name: "Not Now — Back to My Itinerary" }).click()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible()
-
-  // The server enforces it: a fresh page (no client state) still can't generate a second plan
-  await openPlanner(page, "Choose My Tourist Spots")
-  await pickSpots(page, ["BEAT Naawan Resort"])
-  const dlg = page.getByRole("dialog")
-  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
-  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
-  await dlg.getByRole("button", { name: /Finalize/ }).click()
-  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
-  await expect(page.getByRole("heading", { name: "Ready for Another Adventure?" })).toBeVisible({ timeout: 60_000 })
-
-  // Signed out of the free plan (a new guest), generating works again — and a failed attempt above didn't change that
-  await page.context().clearCookies()
-  await openPlanner(page, "Choose My Tourist Spots")
-  await pickSpots(page, ["BEAT Naawan Resort"])
-  await fillPanels(page, { days: 1 })
 })
 
 test("#93 Naawan-only planning: no outside-city travel guide, Naawan starting points", async ({ page }) => {
@@ -1455,156 +1253,6 @@ test("#183 picking Naawan Bus Terminal as the starting point uses its registered
   await expect(firstRide).toContainText(/Bajaj\s*•.*₱15\.00 \(Registered Fare\)/)
   await firstRide.scrollIntoViewIfNeeded()
   await shot(page, "183-b-plan-from-spot-priced")
-})
-
-test("#177 Tourist Account: create account, browse, save places, save and continue plans, profile, notifications; separate from the Admin Portal", async ({ page, browser }) => {
-  test.skip(!process.env.E2E_TOURIST_ACCOUNTS, "creates a tourist account — runs where the Tourist Account tables exist")
-  test.setTimeout(420_000)
-  const run = Date.now().toString(36)
-  const email = `e2e.tourist.${run}@lakbaynaawan.test`
-  const password = "Tourist2026"
-
-  // 1. Public site → Sign In → Create Account
-  await page.goto(`${BASE}/`)
-  await page.locator("header").getByRole("link", { name: "Sign In" }).click()
-  await page.waitForURL(/\/account\/sign-in/, { timeout: 60_000 })
-  await page.getByRole("link", { name: "Create Account" }).click()
-  const signUp = page.getByRole("form", { name: "Create Account" })
-  await expect(signUp).toBeVisible({ timeout: 60_000 })
-  await signUp.getByRole("button", { name: "Create Account" }).click()
-  await expect(signUp.getByText("Enter your full name.")).toBeVisible()
-  await signUp.locator("#name").fill("Juan Dela Cruz")
-  await signUp.locator("#email").fill(email)
-  await signUp.locator("#password").fill(password)
-  await signUp.locator("#confirmPassword").fill(password)
-  await shot(page, "177-a-create-account")
-  await signUp.getByRole("button", { name: "Create Account" }).click()
-
-  // 2. Dashboard: shortcuts, latest updates, upcoming events; Tourist Account navigation; no header search
-  await page.waitForURL(/\/account$/, { timeout: 90_000 })
-  await expect(page.getByRole("heading", { name: "Welcome back, Traveler!" })).toBeVisible({ timeout: 60_000 })
-  const nav = page.getByRole("navigation", { name: "Tourist Account" }).first()
-  for (const l of ["Dashboard", "My Plans", "New Itinerary", "Travel History", "Saved Places", "Tourist Spots", "Dining", "Accommodations", "Events", "Notifications"])
-    await expect(nav.getByRole("link", { name: new RegExp(`^${l}`) })).toBeVisible()
-  for (const s of ["My Plans", "New Itinerary", "Travel History", "Saved Places"]) await expect(page.getByRole("navigation", { name: "Shortcuts" }).getByRole("link", { name: new RegExp(s) })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Latest Establishment Updates" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Upcoming Events in Naawan" })).toBeVisible()
-  await expect(page.locator("header").getByRole("searchbox")).toHaveCount(0)
-  await expect(page.locator("header").getByRole("link", { name: /Notifications, 1 unread/ })).toBeVisible() // the welcome note
-  await shot(page, "177-b-dashboard")
-
-  // 3. Tourist Spots: search above the list, category filter, save a place
-  await nav.getByRole("link", { name: "Tourist Spots" }).click()
-  await expect(page.getByRole("heading", { name: "Tourist Spots", level: 1 })).toBeVisible({ timeout: 60_000 })
-  await page.getByRole("search").getByPlaceholder("Search tourist spots…").fill("BEAT")
-  await page.getByRole("search").getByRole("button", { name: "Search" }).click()
-  await expect(page).toHaveURL(/search=BEAT/)
-  const beat = page.getByRole("article", { name: "BEAT Naawan Resort" })
-  await expect(beat).toBeVisible({ timeout: 60_000 })
-  await beat.getByRole("button", { name: "Save BEAT Naawan Resort to Saved Places" }).click()
-  await expect(beat.getByRole("button", { name: "Remove BEAT Naawan Resort from Saved Places" })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 })
-  await shot(page, "177-c-tourist-spots-search-save")
-  // Details open inside the account
-  await beat.getByRole("link", { name: "BEAT Naawan Resort" }).click()
-  await page.waitForURL(/\/account\/spots\/beat-naawan-resort/, { timeout: 60_000 })
-  await expect(page.getByRole("region", { name: "Travel Guide" })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("button", { name: "Saved to Saved Places" })).toBeVisible()
-  await expect(page.getByRole("navigation", { name: "Tourist Account" }).first()).toBeVisible()
-
-  // 4. Saved Places
-  await nav.getByRole("link", { name: "Saved Places" }).click()
-  await expect(page.getByRole("article", { name: "BEAT Naawan Resort" })).toBeVisible({ timeout: 60_000 })
-  await shot(page, "177-d-saved-places")
-
-  // 5. Dining, Accommodations, Events: same records as the public site, search on the two lists
-  await nav.getByRole("link", { name: "Dining" }).click()
-  await expect(page.getByRole("search").getByPlaceholder("Search dining establishments…")).toBeVisible({ timeout: 60_000 })
-  await expect(page.locator("article").first()).toBeVisible()
-  await nav.getByRole("link", { name: "Accommodations" }).click()
-  await expect(page.getByRole("search").getByPlaceholder("Search accommodations…")).toBeVisible({ timeout: 60_000 })
-  await expect(page.locator("article").first()).toBeVisible()
-  await shot(page, "177-e-accommodations")
-  await nav.getByRole("link", { name: "Events" }).click()
-  await expect(page.getByRole("heading", { name: "Events in Naawan" })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("search")).toHaveCount(0)
-
-  // 6. New Itinerary → the existing planner → Save as Draft → My Plans → Continue Planning → Save Plan
-  await nav.getByRole("link", { name: "New Itinerary" }).click()
-  await expect(page.getByRole("article", { name: "Ready-Made Theme" })).toBeVisible({ timeout: 60_000 })
-  await shot(page, "177-f-new-itinerary")
-  await page.getByRole("article", { name: "Choose My Tourist Spots" }).getByRole("link", { name: /Select My Spots/ }).click()
-  await page.waitForURL(/\/itinerary\?start=spots/, { timeout: 60_000 })
-  await pickSpots(page, ["BEAT Naawan Resort"])
-  await fillPanels(page, { days: 1 })
-  await page.getByRole("button", { name: "Save Draft" }).click() // #211: Save Draft before finalizing
-  const saveDialog = page.getByRole("dialog")
-  await saveDialog.getByLabel("Plan name").fill(`Beach Day ${run}`)
-  await saveDialog.getByRole("button", { name: "Save Draft" }).click()
-  await expect(saveDialog.getByRole("heading", { name: "Saved to My Plans" })).toBeVisible({ timeout: 30_000 })
-  await shot(page, "177-g-saved-as-draft")
-  await saveDialog.getByRole("link", { name: "Go to My Plans" }).click()
-  await page.waitForURL(/\/account\/plans/, { timeout: 60_000 })
-  const draft = page.getByRole("article", { name: `Beach Day ${run}` })
-  await expect(draft).toContainText("Draft")
-  await expect(draft).toContainText("BEAT Naawan Resort")
-  await shot(page, "177-h-my-plans")
-  await draft.getByRole("link", { name: "Continue Planning" }).click()
-  await page.waitForURL(/\/itinerary\?plan=/, { timeout: 60_000 })
-  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 }) // reopened where it was left
-  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
-  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
-  await page.getByRole("button", { name: "Save Itinerary" }).click() // #211: Save Itinerary after finalizing
-  await page.getByRole("dialog").getByRole("button", { name: "Save Itinerary" }).click()
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Saved to My Plans" })).toBeVisible({ timeout: 30_000 })
-  await page.goto(`${BASE}/account/plans?show=saved`)
-  await expect(page.getByRole("article", { name: `Beach Day ${run}` })).toContainText("Saved", { timeout: 60_000 })
-  await expect(page.getByRole("link", { name: "Drafts (0)" })).toBeVisible() // updated, not duplicated
-
-  // 7. My Profile: personal information and password
-  await page.goto(`${BASE}/account/profile`)
-  const info = page.getByRole("form", { name: "Personal information" })
-  await info.locator("#phone").fill("0912 345 6789")
-  await info.getByRole("button", { name: "Save Changes" }).click()
-  await expect(info.getByText("Profile updated.")).toBeVisible({ timeout: 30_000 })
-  const pw = page.getByRole("form", { name: "Change password" })
-  await pw.locator("#currentPassword").fill(password)
-  await pw.locator("#newPassword").fill("Tourist2027")
-  await pw.locator("#confirmPassword").fill("Tourist2027")
-  await pw.getByRole("button", { name: /Update Password|Change Password/ }).click()
-  await expect(pw.getByText(/Password updated/)).toBeVisible({ timeout: 30_000 })
-  await shot(page, "177-i-my-profile")
-
-  // 8. Notifications: welcome note, open, mark all as read
-  await page.goto(`${BASE}/account/notifications`)
-  const notes = page.locator("[data-notification]")
-  await expect(notes.filter({ hasText: "Welcome to LakbayNaawan!" })).toHaveCount(1, { timeout: 60_000 })
-  await shot(page, "177-j-notifications")
-  await page.getByRole("button", { name: "Mark All as Read" }).click()
-  await expect(page.locator('[data-notification="unread"]')).toHaveCount(0, { timeout: 30_000 })
-  await expect(page.locator("header").getByRole("link", { name: "Notifications", exact: true })).toBeVisible()
-
-  // 9. Separate accounts: a tourist can't use the Admin Portal; staff can't use the Tourist Account sign-in
-  const ctx = await browser.newContext()
-  const p2 = await ctx.newPage()
-  await p2.goto(`${BASE}/admin/login`)
-  await p2.locator('input[type="email"]').first().fill(email)
-  await p2.locator('input[type="password"]').first().fill("Tourist2027")
-  await p2.locator('button[type="submit"]').first().click()
-  await expect(p2.getByText(/Invalid email or password/)).toBeVisible({ timeout: 60_000 })
-  await p2.goto(`${BASE}/account/sign-in`)
-  const staffTry = p2.getByRole("form", { name: "Sign in" })
-  await staffTry.locator("#email").fill(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
-  await staffTry.locator("#password").fill(process.env.E2E_ADMIN_PASSWORD ?? "Admin123!")
-  await staffTry.getByRole("button", { name: "Sign In" }).click()
-  await expect(staffTry.getByRole("alert")).toContainText("Admin and manager accounts sign in on the Admin Portal", { timeout: 60_000 })
-  await p2.goto(`${BASE}/account`)
-  await expect(p2).toHaveURL(/\/account\/sign-in/)
-  await ctx.close()
-
-  // 10. Signed out: the public site still works and shows Sign In
-  await touristMenu(page, "Sign Out")
-  await page.waitForURL(`${BASE}/`, { timeout: 60_000 })
-  await expect(page.locator("header").getByRole("link", { name: "Sign In" })).toBeVisible({ timeout: 60_000 })
 })
 
 test("#169 Admin Dashboard has no Add Spot button; Tourist Spots still adds spots", async ({ page }) => {
@@ -3844,7 +3492,7 @@ test("#219 responsive system-wide: every page fits phones and tablets, quick lin
   }
   const SPOT = process.env.E2E_GALLERY_SPOT ?? "beat-naawan-resort"
   const PUBLIC = ["/", "/about", "/destinations", `/destinations/${SPOT}`, "/dining", "/accommodations", "/activities", "/events", "/map", "/itinerary", "/travel-guide",
-    "/search?q=falls", "/register", "/contact", "/feedback", "/privacy", "/terms", "/safety", "/account/sign-in", "/account/sign-up", "/admin/login", "/admin/forgot-password"]
+    "/search?q=falls", "/register", "/contact", "/feedback", "/privacy", "/terms", "/safety", "/itinerary/saved", "/admin/login", "/admin/forgot-password"]
   const STAFF = ["/admin", "/admin/destinations", "/admin/destinations/new", "/admin/dining/new", "/admin/accommodations/new", "/admin/activities/new", "/admin/transport-routes",
     "/admin/travel-guides/new", "/admin/ai-themes", "/admin/visitors", "/admin/users", "/admin/tourism-feedback", "/admin/feedback", "/admin/reports", "/admin/settings/categories"]
 
@@ -4308,4 +3956,68 @@ test("#239 Travel Guide editor: several rides on one route, each registered fare
   await page.getByRole("row", { name: /Naawan Boulevard/ }).getByRole("link", { name: /Edit/ }).click()
   await expect(page.getByRole("form", { name: "Travel Guide" })).toBeVisible({ timeout: 60_000 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+})
+
+test("#241 no Tourist Accounts: no sign-in anywhere; finalize, then Save Itinerary without an account; My Saved Itineraries and a recovery link; staff sign-in unchanged", async ({ page, browser }) => {
+  test.setTimeout(300_000)
+  // No tourist sign-in or account pages
+  await page.goto(`${BASE}/`)
+  await expect(page.locator("header").getByRole("link", { name: /Sign In|My Account/ })).toHaveCount(0)
+  await page.goto(`${BASE}/account/sign-in`)
+  await expect(page).toHaveURL(/\/itinerary\/saved/, { timeout: 60_000 })
+  expect((await page.request.get(`${BASE}/api/tourist-auth/session`)).status()).toBe(404)
+
+  // Plan freely; Save Itinerary appears only after Finalize, with no sign-in prompt
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "Mahanggob Water Park"])
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  const hero = page.getByRole("region", { name: "Itinerary header" })
+  await expect(hero.getByRole("button", { name: /Finalize Itinerary/ })).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByRole("button", { name: "Save Itinerary" })).toHaveCount(0)
+  await hero.getByRole("button", { name: /Finalize Itinerary/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  await page.getByRole("button", { name: "Save Itinerary" }).first().click()
+  const save = page.getByRole("dialog").filter({ hasText: "No account needed" })
+  await expect(save.getByRole("group", { name: "Title suggestions" }).getByRole("button").first()).toBeVisible()
+  await save.getByRole("group", { name: "Title suggestions" }).getByRole("button").first().click()
+  const title = await save.getByLabel("Itinerary title").inputValue()
+  expect(title.length).toBeGreaterThan(3)
+  await expect(save.getByRole("checkbox", { name: /Share this itinerary with other travelers/ })).not.toBeChecked() // never shared by default
+  await shot(page, "241-a-save-without-account")
+  await save.getByRole("button", { name: "Save Itinerary" }).click()
+  const done = page.getByRole("dialog").filter({ hasText: "Itinerary Saved" })
+  await expect(done.getByRole("status")).toContainText(title, { timeout: 60_000 })
+  await expect(done).toContainText("/itinerary?saved=")
+  await done.getByRole("button", { name: "Close", exact: true }).first().click()
+  await expect(page.getByRole("button", { name: "Save Itinerary" })).toHaveCount(0) // saved: no second save
+
+  // My Saved Itineraries on this device, then open it: the full plan, no Save button
+  await page.goto(`${BASE}/itinerary/saved`)
+  const card = page.getByRole("listitem", { name: title })
+  await expect(card).toContainText("1 day", { timeout: 60_000 })
+  await expect(card).toContainText("2 destinations")
+  const recovery = await page.getByLabel("Private recovery link").inputValue()
+  await shot(page, "241-b-my-saved-itineraries")
+  await card.getByRole("link", { name: "View Itinerary" }).click()
+  await expect(page.getByRole("region", { name: "Itinerary header" })).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByRole("main")).toContainText("Kanapulan Falls")
+  await expect(page.getByRole("button", { name: "Save Itinerary" })).toHaveCount(0)
+
+  // Another device: the recovery link brings the saved itinerary there
+  const other = await browser.newContext()
+  const p2 = await other.newPage()
+  await p2.goto(recovery)
+  await expect(p2.getByRole("status")).toContainText("added to this device", { timeout: 60_000 })
+  await expect(p2.getByRole("listitem", { name: title })).toBeVisible()
+  await shot(p2, "241-c-recovery-link")
+  await other.close()
+
+  // Staff sign-in still works
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  await expect(page.getByRole("heading", { level: 1, name: /^Welcome/ })).toBeVisible({ timeout: 60_000 })
 })

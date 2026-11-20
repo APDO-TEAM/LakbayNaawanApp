@@ -2,7 +2,8 @@
 
 import { useCallback, useRef, useState } from "react"
 import Image from "next/image"
-import { ArrowRight, Sparkles } from "lucide-react"
+import Link from "next/link"
+import { ArrowRight, Bookmark, Sparkles } from "lucide-react"
 import { THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
 import {
@@ -12,11 +13,8 @@ import {
 import type { GenerateItineraryInput, TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
 import type { Priority } from "@/lib/services/route-optimizer"
-import { SavePlanButton } from "@/components/features/tourist/save-plan-button"
-import { GuestSaveDraftButton } from "@/components/features/itinerary/guest-save-draft-button"
-import { AnotherPlanPrompt } from "@/components/features/itinerary/another-plan-prompt"
-import { canStartNewPlanAction, claimReadyMadeAction } from "./actions"
-import type { PlanSnapshot } from "@/lib/services/tourist-plans.service"
+import { SaveItineraryButton } from "@/components/features/itinerary/save-itinerary-button"
+import type { VisitorSnapshot } from "@/lib/services/visitor-plans.service"
 
 // The unified itinerary planner (#162): the Naawan sunset with one Plan My Itinerary button that
 // opens the planner pop-up (Ready-Made Itinerary or Choose My Tourist Spots). Both lead to the same
@@ -29,11 +27,9 @@ interface ItineraryBuilderProps {
   entryBackground?: string
   /** Opened from a tourist spot's Plan My Itinerary (#164, #162 §14): the planner with this spot chosen */
   initialSpot?: { id: string; name: string }
-  /** Signed-in Tourist Account: Save to My Plans (#177) */
-  tourist?: boolean
-  /** A plan from My Plans, reopened where it was left (#177) */
-  resumePlan?: { id: string; name: string; planStatus: "DRAFT" | "SAVED"; snapshot: PlanSnapshot }
-  /** New Itinerary in the Tourist Account opens one of the two methods directly (#177 §5) */
+  /** A saved itinerary opened by its private key (#241): shown as saved, ready to download */
+  savedPlan?: { key: string; name: string; snapshot: VisitorSnapshot }
+  /** Opens one of the planner's methods directly */
   startMode?: PlanMode
 }
 
@@ -49,18 +45,21 @@ const PRIORITY_LABEL: Record<Priority, string> = { SAVE_MONEY: "Save Money", SAV
 const stopPicks = (it: GeneratedItinerary) => it.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber }] : [])))
 const stopIds = (it: GeneratedItinerary) => stopPicks(it).map((p) => p.spotId)
 
-export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false, resumePlan, startMode }: ItineraryBuilderProps) {
-  const snap = resumePlan?.snapshot
+export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, startMode }: ItineraryBuilderProps) {
+  const snap = savedPlan?.snapshot
   const [mode, setMode] = useState<PlanMode>(snap?.mode ?? "custom")
-  const [planId, setPlanId] = useState<string | null>(resumePlan?.id ?? null)
-  const [planName, setPlanName] = useState<string>(resumePlan?.name ?? "")
+  // Saved without an account (#241): the key of the plan as last saved; any change clears it, so the
+  // changed plan is a new copy to save (#242 §9)
+  const [savedKey, setSavedKey] = useState<string | null>(savedPlan?.key ?? null)
+  const [planName, setPlanName] = useState<string>(savedPlan?.name ?? "")
+  // The visitor made or changed this plan (only such plans may be shared, #242 §2)
+  const [customized, setCustomized] = useState<boolean>(snap?.customized ?? false)
+  const baseline = useRef<GeneratedItinerary | null>(snap?.itinerary ?? null)
   const latestItinerary = useRef<GeneratedItinerary | null>(snap?.itinerary ?? null)
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(snap?.tripDetails ?? null)
   const [theme, setTheme] = useState<ThemeValue>((snap?.theme as ThemeValue | undefined) ?? "COMPLETE_CIRCUIT")
   const [priority, setPriority] = useState<Priority | null>(snap?.priority ?? null)
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(snap?.itinerary ?? null)
-  // Ready-made preview not yet accepted: shows Use This Itinerary / Personalize This Trip
-  const [preview, setPreview] = useState(false)
   // Personalizing a ready-made theme keeps it a theme plan
   const [personalizing, setPersonalizing] = useState(false)
   // The plan being customized: its order is kept unless spots, days or priority change
@@ -69,10 +68,15 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
   const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>(snap?.itinerary.status === "FINAL" ? "FINAL" : "DRAFT")
   // Remounts the results view for each new plan so its local edit state starts fresh
   const [planKey, setPlanKey] = useState(0)
-  // Guest one-free-plan (#162): the token of the guest's own plan (edits of it never count)
-  const [planToken, setPlanToken] = useState<string | null>(null)
-  const [promptOpen, setPromptOpen] = useState(false)
-  const followItinerary = useCallback((it: GeneratedItinerary) => { latestItinerary.current = it }, [])
+  const followItinerary = useCallback((it: GeneratedItinerary) => {
+    latestItinerary.current = it
+    // An edit on the results page: a changed plan (a new copy to save; the visitor's own version)
+    if (baseline.current && it !== baseline.current && it.days !== baseline.current.days) {
+      baseline.current = it
+      setSavedKey(null)
+      setCustomized(true)
+    }
+  }, [])
 
   const opensDirectly = !snap && (!!initialSpot || !!startMode)
   const [plannerOpen, setPlannerOpen] = useState(opensDirectly)
@@ -91,15 +95,18 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
     setTripDetails(r.tripDetails)
     setItinerary(r.itinerary)
     latestItinerary.current = r.itinerary
+    baseline.current = r.itinerary
     setItineraryStatus("DRAFT")
     setPlanKey((k) => k + 1)
-    if (r.kind === "spots" && r.planToken !== undefined) setPlanToken(r.planToken)
+    setSavedKey(null)
+    // Choose My Tourist Spots, or a personalized ready-made plan, is the visitor's own
+    setCustomized(r.kind === "spots")
     if (r.kind === "ready-made") {
-      setMode("auto"); setTheme(r.theme); setPriority(null); setPreview(true)
+      setMode("auto"); setTheme(r.theme); setPriority(null)
     } else {
       setMode(personalizing ? "auto" : "custom")
       // A kept order wasn't chosen by a priority, so a plan without one stays without one
-      setTheme(r.answers.theme); setPriority(r.keptOrder ? customizing?.priority ?? null : r.answers.priority); setPreview(false)
+      setTheme(r.answers.theme); setPriority(r.keptOrder ? customizing?.priority ?? null : r.answers.priority)
     }
     setPlannerOpen(false)
     top()
@@ -123,13 +130,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
   }
 
   async function handleNewPlan(at: PlannerScreen = "method") {
-    // Guests get one free plan; another one asks them to sign in, keeping this one on screen (#162)
-    if (!tourist) {
-      const r = await canStartNewPlanAction()
-      if (r.success && !r.data.allowed) { setPromptOpen(true); return }
-    }
-    // A new plan is a new My Plans entry (#177); the current plan stays on screen until a new one is made
-    setPlanId(null)
+    // As many plans as the visitor likes (#241); the current plan stays on screen until a new one is made
     setPlanName("")
     setPersonalizing(false)
     setCustomizing(null)
@@ -143,11 +144,10 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
 
   const planner = (
     <>
-    <AnotherPlanPrompt open={promptOpen} onClose={() => setPromptOpen(false)} />
     <UnifiedPlanner open={plannerOpen} onOpenChange={setPlannerOpen} screen={screen} onScreenChange={setScreen}
       answers={answers} onAnswersChange={setAnswers} onPlanned={handlePlanned} current={customizing}
       personalizeTheme={personalizing ? { value: theme, label: themeLabel } : null}
-      planToken={planToken} onSignInRequired={() => { setPlannerOpen(false); setPromptOpen(true) }} />
+ />
     </>
   )
 
@@ -166,6 +166,12 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
             className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-700 px-8 py-4 text-lg font-semibold text-white shadow-2xl shadow-black/30 transition hover:bg-emerald-800 [text-shadow:none]">
             <Sparkles className="h-5 w-5" />Plan My Itinerary<ArrowRight className="h-5 w-5" />
           </button>
+          {/* Saved without an account (#241) */}
+          <p className="mt-5">
+            <Link href="/itinerary/saved" className="inline-flex items-center gap-1.5 text-sm font-semibold text-white underline-offset-4 hover:underline [text-shadow:0_1px_6px_rgba(0,0,0,.5)]">
+              <Bookmark className="h-4 w-4" />My Saved Itineraries
+            </Link>
+          </p>
         </div>
         {planner}
       </section>
@@ -183,15 +189,8 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
             itinerary={itinerary}
             tripDetails={tripDetails}
             onStartOver={handleNewPlan}
-            onStatusChange={async (st) => {
+            onStatusChange={(st) => {
               setItineraryStatus(st)
-              // A guest finalizing a ready-made preview makes it their plan; the preview alone never counted (#162, #214)
-              if (st === "FINAL" && preview && !tourist) {
-                const r = await claimReadyMadeAction(planToken)
-                if (!r.success) { if (r.error === "SIGN_IN_REQUIRED") setPromptOpen(true); return }
-                setPlanToken(r.data.planToken)
-              }
-              if (st === "FINAL") setPreview(false)
             }}
             onPersonalize={() => personalize("spots")}
             hero={mode === "auto" ? {
@@ -208,30 +207,22 @@ export function ItineraryBuilder({ entryBackground, initialSpot, tourist = false
             }}
             initialStatus={itineraryStatus}
             onChange={followItinerary}
-            accountActions={tourist ? (
-              <SavePlanButton planId={planId} finalized={itineraryStatus === "FINAL"}
-                defaultName={planName || (mode === "custom" ? "My Naawan Trip" : `${themeLabel} Trip`)}
+            // Save Itinerary once it's finalized — no account or sign-in (#241, #242)
+            accountActions={itineraryStatus === "FINAL" ? (
+              <SaveItineraryButton savedKey={savedKey} themeLabel={mode === "auto" ? themeLabel : undefined}
+                defaultName={planName}
                 getSnapshot={() => (latestItinerary.current && tripDetails ? {
                   version: 1, mode, theme, tripDetails, priority: priority ?? undefined,
                   picks: stopPicks(latestItinerary.current),
-                  itinerary: latestItinerary.current,
+                  itinerary: { ...latestItinerary.current, status: "FINAL" },
+                  customized: customized || mode === "custom",
                 } : null)}
-                onSaved={(id, name) => { setPlanId(id); setPlanName(name) }} />
-            ) : (
-              // Guests can save too: they're asked to create an account or sign in first (#211)
-              <GuestSaveDraftButton finalized={itineraryStatus === "FINAL"}
-                defaultName={mode === "custom" ? "My Naawan Trip" : `${themeLabel} Trip`}
-                getSnapshot={() => (latestItinerary.current && tripDetails ? {
-                  version: 1, mode, theme, tripDetails, priority: priority ?? undefined,
-                  picks: stopPicks(latestItinerary.current),
-                  itinerary: { ...latestItinerary.current, status: itineraryStatus },
-                } : null)} />
-            )}
+                onSaved={(key, name) => { setSavedKey(key); setPlanName(name) }} />
+            ) : null}
             onEditDetails={() => personalize("trip")}
             planLabel={planLabel}
             travelPriority={priority ? PRIORITY_LABEL[priority] : undefined}
             onOptimized={setPriority}
-            planToken={planToken}
             onEditDestinations={() => personalize("spots")}
           />
         </div>

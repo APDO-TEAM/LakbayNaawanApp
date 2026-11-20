@@ -1,6 +1,5 @@
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
-import { notifySavedPlaceUpdate, SPOT_WATCH_SELECT } from "@/lib/services/tourist-notifications.service"
 import type { SpotStatus, ItineraryTheme } from "@prisma/client"
 import { NAAWAN_BUS_TERMINAL_SLUG } from "@/lib/services/itinerary.service"
 import { FORMER_SPOT_PREFIX } from "@/lib/services/visitor-logs.service"
@@ -243,7 +242,6 @@ export async function updateSpot(
   }
 ) {
   const { amenityIds, diningIds, ...rest } = data
-  const before = await prisma.touristSpot.findUnique({ where: { id }, select: SPOT_WATCH_SELECT })
   const updated = await prisma.touristSpot.update({
     where: { id },
     data: {
@@ -257,11 +255,6 @@ export async function updateSpot(
     },
     select: SPOT_DETAIL_SELECT,
   })
-  // Tourists who saved this spot hear about new hours, fees or amenities (#177); never blocks the save
-  if (before) {
-    const after = await prisma.touristSpot.findUnique({ where: { id }, select: SPOT_WATCH_SELECT })
-    if (after) await notifySavedPlaceUpdate({ id, name: updated.name, slug: updated.slug }, before, after).catch((err) => console.warn("[saved-place] notify failed:", err))
-  }
   return updated
 }
 

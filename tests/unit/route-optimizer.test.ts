@@ -57,7 +57,7 @@ describe("route optimizer (#162)", () => {
   it("explains a stop that can't be reached in time instead of dropping it", () => {
     const r = optimizeRoute(base([at("x", 2, { closingTime: "08:05" })]))
     expect(r.days[0]).toEqual(["x"])
-    expect(r.warnings[0]).toMatch(/x closes at 08:05/)
+    expect(r.warnings[0]).toMatch(/x closes at 8:05 AM/)
   })
 
   it("groups nearby spots on the same day for multi-day trips", () => {

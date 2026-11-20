@@ -15,7 +15,8 @@ const credentialsSchema = z.object({
 })
 
 /** Which roles may sign in through each portal (#177). */
-export const PORTAL_ROLES = { staff: ["ADMIN", "MANAGER"], tourist: ["TOURIST"] } as const
+// Only staff sign in: Tourist Accounts were removed (#241)
+export const PORTAL_ROLES = { staff: ["ADMIN", "MANAGER"] } as const
 export type Portal = keyof typeof PORTAL_ROLES
 
 export function credentialsFor(portal: Portal) {

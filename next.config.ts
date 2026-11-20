@@ -48,6 +48,13 @@ const nextConfig: NextConfig = {
     qualities: [75, 90],
     minimumCacheTTL: 3600,
   },
+  // Tourist Accounts were removed (#241): old account links open My Saved Itineraries
+  async redirects() {
+    return [
+      { source: "/account", destination: "/itinerary/saved", permanent: false },
+      { source: "/account/:path*", destination: "/itinerary/saved", permanent: false },
+    ]
+  },
   async headers() {
     return [
       {

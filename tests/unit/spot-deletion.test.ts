@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
 
 vi.mock("@/lib/db/prisma", () => ({ prisma: {} }))
-vi.mock("@/lib/services/tourist-notifications.service", () => ({ notifySavedPlaceUpdate: vi.fn(), SPOT_WATCH_SELECT: {} }))
 vi.mock("@/lib/services/itinerary.service", () => ({ NAAWAN_BUS_TERMINAL_SLUG: "naawan-bus-terminal" }))
 const { snapshotWithoutSpot } = await import("@/lib/services/tourist-spots.service")
 

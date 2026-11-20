@@ -36,9 +36,6 @@ import { SpotAccommodationSection } from "@/components/features/destinations/spo
 import { getAccommodationsForSpot } from "@/lib/services/accommodations.service"
 import { getActiveTravelGuideForSpot } from "@/lib/services/spot-travel-guide.service"
 import { SpotTravelGuide } from "@/components/features/destinations/spot-travel-guide"
-import { getTouristSession } from "@/lib/auth/tourist-auth"
-import { getSavedSpotIds } from "@/lib/services/tourist-plans.service"
-import { SavePlaceButton } from "@/components/features/tourist/save-place-button"
 import { getFeedback } from "@/lib/services/feedback.service"
 import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-schedule.service"
 import { Badge } from "@/components/ui/badge"
@@ -114,15 +111,11 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
-  // Signed-in tourists can save the spot to Saved Places (#177)
-  const session = await getTouristSession()
-  const tourist = !!session
-  const [feeSchedules, offerings, spotAccommodations, travelGuide, savedIds] = await Promise.all([
+  const [feeSchedules, offerings, spotAccommodations, travelGuide] = await Promise.all([
     getActiveFeeSchedules(spot.id),
     getOfferingsForSpot(spot.id, { activeOnly: true }),
     getAccommodationsForSpot(spot.id),
     getActiveTravelGuideForSpot(spot.id),
-    tourist ? getSavedSpotIds(session!.user.id) : Promise.resolve(new Set<string>()),
   ])
 
   // Get approved reviews for this specific spot
@@ -424,7 +417,6 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
           <div className="space-y-4">
             {/* Travel Guide (How to Get Here), beside About and above Location & Contact (#164) */}
             <SpotTravelGuide guide={travelGuide} spotName={spot.name} spotSlug={spot.slug} spot={{ lat: spot.lat, lng: spot.lng, barangay: spot.barangay }} />
-            {tourist && <SavePlaceButton spotId={spot.id} spotName={spot.name} saved={savedIds.has(spot.id)} variant="button" />}
             <section id="location" aria-label="Location & Contact" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-5 space-y-3">
               <h2 className="flex items-center gap-2.5 font-bold text-stone-900">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><MapPin className="h-4 w-4" /></span>Location &amp; Contact
