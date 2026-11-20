@@ -17,14 +17,14 @@ import type { PlannerSpot, PlannerStay, PlannerTheme } from "@/lib/services/plan
 import type { Priority } from "@/lib/services/route-optimizer"
 import type { TransportType } from "@prisma/client"
 import { autoScheduleAction, getPlannerOptionsAction, planFromSpotsAction, previewThemeAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
-import { Step1Banner, Step1Spots, Step2Banner, Step2Trip, Step3Banner, Step3Prefs, StepFooter, StepShell } from "./planner-steps"
+import { PERSONALIZE_STEPS, Step1Banner, Step1Spots, Step2Banner, Step2Trip, Step3Banner, Step3Prefs, StepFooter, StepShell } from "./planner-steps"
 
 // The unified Plan My Itinerary pop-up (#162): one entry, two ways to plan —
 //   Ready-Made Itinerary: pick an Admin theme → its prepared plan right away, no questions.
 //   Choose My Tourist Spots: pick places → Panel 1 "Tell Us About Your Trip" → Panel 2
 //   "Make Your Trip Your Way" → the system works out the visiting order.
 
-export type PlannerScreen = "method" | "themes" | "spots" | "trip" | "prefs"
+export type PlannerScreen = "method" | "themes" | "readyTrip" | "spots" | "trip" | "prefs"
 type TransportChoice = "LOCAL" | "OWN" | "WALKING"
 /** A public ride type registered in Admin → Transportation Fare Routes (#215) */
 type LocalType = Exclude<TransportType, "WALKING">
@@ -169,9 +169,11 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
     return () => { live = false }
   }, [open, options])
 
+  // Ready-Made Itinerary (#243): theme → Trip Details → Generate Itinerary, with the visitor's trip details
   async function previewTheme(theme: ThemeValue) {
-    setBusy(theme); setError(null)
-    const r = await previewThemeAction({ theme })
+    setBusy("generate"); setError(null)
+    const t = tripDetailsFrom({ ...answers, theme })
+    const r = await previewThemeAction({ theme, tripDetails: { startDate: t.startDate, numberOfDays: t.numberOfDays, adultCount: t.adultCount, childCount: t.childCount, seniorCount: t.seniorCount, startingLocation: t.startingLocation, startingLat: t.startingLat, startingLng: t.startingLng, includeAccommodation: t.includeAccommodation } })
     setBusy(null)
     if (!r.success) { setError(r.error); return }
     onPlanned({ kind: "ready-made", theme, itinerary: { ...r.data.itinerary, status: "DRAFT" }, tripDetails: r.data.tripDetails })
@@ -218,7 +220,13 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
     // Entering Trip Details without a schedule yet: set one up from the selected spots
     if (s === "trip" && !answers.schedule && answers.spotIds.length) void autoSchedule(true)
   }
-  const flowStep = screen === "spots" ? 0 : screen === "trip" ? 1 : screen === "prefs" ? 2 : -1
+  // Personalize This Trip reuses the trip details given earlier: Tourist Spots → Preferences (#243 §7)
+  const flowStep = personalizeTheme
+    ? (screen === "spots" ? 0 : screen === "prefs" ? 1 : -1)
+    : (screen === "spots" ? 0 : screen === "trip" ? 1 : screen === "prefs" ? 2 : -1)
+  const stepLabels = personalizeTheme ? PERSONALIZE_STEPS : undefined
+  const total = personalizeTheme ? 2 : 3
+  const isPrefs = screen === "prefs"
 
   const ctx = { theme: personalizeTheme }
   if (flowStep >= 0) {
@@ -229,31 +237,32 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
       <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
         <DialogContent aria-label={personalizeTheme ? "Personalize This Trip" : "Choose My Tourist Spots"} className="gap-0 p-0 sm:max-w-6xl sm:p-0">
           <DialogTitle className="sr-only">{personalizeTheme ? "Personalize This Trip" : "Choose My Tourist Spots"}</DialogTitle>
-          <DialogDescription className="sr-only">Step {step + 1} of 3: {["Tourist Spots", "Trip Details", "Preferences"][step]}</DialogDescription>
+          <DialogDescription className="sr-only">Step {step + 1} of {total}: {(stepLabels ?? ["Tourist Spots", "Trip Details", "Preferences"])[step]}</DialogDescription>
           {!options ? (
             loadError
               ? <p role="alert" className="m-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>
               : <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-emerald-600" aria-label="Loading" /></div>
           ) : step === 0 ? (
-            <StepShell step={0} ctx={ctx} subtitle={personalizeTheme ? "Choose the destinations you want to keep, replace, or add within your selected theme." : "Pick the places you want to visit. We'll work out the best order."}
+            <StepShell step={0} ctx={ctx} steps={stepLabels} subtitle={personalizeTheme ? "Choose the destinations you want to keep, replace, or add within your selected theme." : "Pick the places you want to visit. We'll work out the best order."}
               banner={<Step1Banner ctx={ctx} />}
-              footer={<StepFooter step={0} back={{ label: "Back", onClick: () => (personalizeTheme ? onOpenChange(false) : go("method")) }} next={{ label: "Next: Trip Details", onClick: () => go("trip") }} disabled={answers.spotIds.length === 0} />}>
+              footer={<StepFooter step={0} total={total} back={{ label: "Back", onClick: () => (personalizeTheme ? onOpenChange(false) : go("method")) }}
+                next={personalizeTheme ? { label: "Next: Preferences", onClick: () => go("prefs") } : { label: "Next: Trip Details", onClick: () => go("trip") }} disabled={answers.spotIds.length === 0} />}>
               <Step1Spots ctx={ctx} spots={options.spots} answers={answers} set={set} />{errorBox}
             </StepShell>
-          ) : step === 1 ? (
+          ) : step === 1 && !isPrefs ? (
             <StepShell step={1} ctx={ctx} subtitle="Adjust your trip details, schedule, and travel setup." banner={<Step2Banner ctx={ctx} spots={options.spots} answers={answers} />}
               footer={<StepFooter step={1} back={{ label: "Back: Tourist Spots", onClick: () => go("spots") }} next={{ label: "Next: Preferences", onClick: () => go("prefs") }} disabled={!answers.schedule} />}>
               <Step2Trip spots={options.spots} answers={answers} set={set} onAutoSchedule={() => void autoSchedule()} scheduling={scheduling} scheduleNotes={scheduleNotes}
                 onDaysChange={(days) => { if (!latest.current.scheduleEdited) void autoSchedule(true, { days, overnight: days === 1 ? false : latest.current.overnight }) }} />{errorBox}
             </StepShell>
           ) : (
-            <StepShell step={2} ctx={ctx} subtitle="Set your travel preferences to tailor your itinerary." banner={<Step3Banner ctx={ctx} answers={answers} />}
-              footer={<StepFooter step={2} back={{ label: "Back: Trip Details", onClick: () => go("trip") }} next={{ label: "Finalize", icon: <Check className="h-5 w-5" />, onClick: () => setConfirmFinalize(true) }} busy={busy === "generate"} />}>
+            <StepShell step={step} ctx={ctx} steps={stepLabels} subtitle="Set your travel preferences to tailor your itinerary." banner={<Step3Banner ctx={ctx} answers={answers} />}
+              footer={<StepFooter step={step} total={total} back={personalizeTheme ? { label: "Back: Tourist Spots", onClick: () => go("spots") } : { label: "Back: Trip Details", onClick: () => go("trip") }} next={{ label: "Finalize", icon: <Check className="h-5 w-5" />, onClick: () => setConfirmFinalize(true) }} busy={busy === "generate"} />}>
               <Step3Prefs answers={answers} set={set} rideTypes={options.rideTypes} stays={options.stays} />
               {current && (
                 <p role="note" className="mt-3 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
                   {!answers.scheduleEdited && keepsOrder(answers, current)
-                    ? "Your stop order stays as you arranged it. To let the system re-order it, use Optimize My Route."
+                    ? "Your stop order stays as it is."
                     : "You changed your spots, days, schedule or priority, so your plan will be updated with those changes."}
                 </p>
               )}
@@ -314,12 +323,14 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
         <div className="border-b border-stone-100 px-5 pt-5 pb-4 sm:px-7">
           <DialogTitle className="text-xl font-bold text-stone-900">
             {screen === "themes" ? "Ready-Made Itinerary"
+              : screen === "readyTrip" ? "Trip Details"
               : screen === "spots" ? "Choose My Tourist Spots"
               : screen === "trip" ? "Tell Us About Your Trip"
               : "Make Your Trip Your Way"}
           </DialogTitle>
           <DialogDescription className="mt-1 text-sm text-stone-500">
-            {screen === "themes" ? "Pick a theme to see its complete prepared itinerary — no questions needed."
+            {screen === "themes" ? "Choose a travel theme to start planning your Naawan trip."
+              : screen === "readyTrip" ? `${options?.themes.find((t) => t.value === answers.theme)?.label ?? "Your theme"} — set your trip details, then generate your itinerary.`
               : screen === "spots" ? "Pick the places you want to visit. We'll work out the best order."
               : screen === "trip" ? "A few quick details so we can plan your days."
               : "Choose what matters most — we'll arrange your route around it."}
@@ -348,16 +359,24 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
               ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>
               : <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-emerald-600" aria-label="Loading" /></div>
           )}
-          {screen === "themes" && options && <ThemesScreen themes={options.themes} busy={busy} onPick={previewTheme} />}
+          {screen === "themes" && options && <ThemesScreen themes={options.themes} selected={answers.theme} onPick={(theme) => { set({ theme }); go("readyTrip") }} />}
+          {screen === "readyTrip" && options && (
+            <Step2Trip tripOnly spots={options.spots} answers={answers} set={set} onAutoSchedule={() => {}} scheduling={false} scheduleNotes={[]} onDaysChange={() => {}} />
+          )}
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         </div>
 
         {screen !== "method" && (
           <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-stone-100 bg-white/95 px-5 py-3 backdrop-blur sm:px-7">
             <Button type="button" variant="outline" className="rounded-xl" disabled={!!busy}
-              onClick={() => go(screen === "themes" || screen === "spots" ? "method" : screen === "trip" ? "spots" : "trip")}>
+              onClick={() => go(screen === "themes" || screen === "spots" ? "method" : screen === "readyTrip" ? "themes" : screen === "trip" ? "spots" : "trip")}>
               <ArrowLeft className="mr-1.5 h-4 w-4" />Back
             </Button>
+            {screen === "readyTrip" && (
+              <Button type="button" disabled={!!busy} onClick={() => void previewTheme(answers.theme)} className="rounded-xl bg-[#0f5e2f] px-5 text-white hover:bg-[#0b4a25]">
+                {busy === "generate" ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Generating…</> : "Generate Itinerary"}
+              </Button>
+            )}
             {screen === "spots" && (
               <>
                 <p role="status" className="hidden text-sm font-semibold text-stone-700 sm:block">{answers.spotIds.length} selected</p>
@@ -388,7 +407,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
 function MethodScreen({ onPick }: { onPick: (m: "ready" | "spots") => void }) {
   const router = useRouter()
   const cards = [
-    { m: "ready" as const, icon: Sparkles, title: "Ready-Made Itinerary", desc: "Choose a theme and get a complete prepared itinerary instantly.", points: ["No questions to answer", "Use it as-is or personalize it"] },
+    { m: "ready" as const, icon: Sparkles, title: "Ready-Made Itinerary", desc: "Get a prepared itinerary based on your travel preferences.", points: ["Choose your travel theme", "Set your trip details"] },
     { m: "spots" as const, icon: MapIcon, title: "Choose My Tourist Spots", desc: "Pick the places you want to visit — we'll plan the best route.", points: ["Two quick preference panels", "Save Money or Save Time"] },
     // Itineraries other visitors made and shared (#242)
     { m: "explore" as const, icon: Users, title: "Explore Other Itineraries", desc: "Discover itineraries created and shared by other travelers. Use one for your own trip.", points: ["View shared travel plans", "Use or modify an itinerary"] },
@@ -419,18 +438,17 @@ function MethodScreen({ onPick }: { onPick: (m: "ready" | "spots") => void }) {
   )
 }
 
-function ThemesScreen({ themes, busy, onPick }: { themes: PlannerTheme[]; busy: string | null; onPick: (t: ThemeValue) => void }) {
+function ThemesScreen({ themes, selected, onPick }: { themes: PlannerTheme[]; selected: ThemeValue; onPick: (t: ThemeValue) => void }) {
   if (!themes.length) return <p className="py-10 text-center text-sm text-stone-500">No themes are available right now. Try Choose My Tourist Spots instead.</p>
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {themes.map((t) => (
-        <button key={t.value} type="button" disabled={!!busy || t.destinationCount === 0} onClick={() => onPick(t.value)} aria-label={`${t.label} — view itinerary`}
-          className="group flex flex-col justify-start overflow-hidden rounded-2xl border-2 border-stone-200 bg-white text-left transition hover:border-emerald-500 hover:shadow-lg disabled:opacity-70">
+        <button key={t.value} type="button" disabled={t.destinationCount === 0} onClick={() => onPick(t.value)} aria-label={`${t.label} — select theme`} aria-pressed={selected === t.value}
+          className={cn("group flex flex-col justify-start overflow-hidden rounded-2xl border-2 bg-white text-left transition hover:border-emerald-500 hover:shadow-lg disabled:opacity-70", selected === t.value ? "border-emerald-600" : "border-stone-200")}>
           <div className="relative h-32 w-full shrink-0 bg-stone-100">
             {t.image && <Image src={t.image} alt="" fill sizes="(max-width: 640px) 100vw, 420px" className="object-cover transition group-hover:scale-105" />}
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
             <span className="absolute bottom-2 left-3 text-lg font-bold text-white">{t.label}</span>
-            {busy === t.value && <span className="absolute inset-0 flex items-center justify-center bg-black/40"><Loader2 className="h-7 w-7 animate-spin text-white" /></span>}
           </div>
           <div className="p-4">
             <p className="text-sm text-stone-600">{t.desc}</p>
@@ -438,7 +456,7 @@ function ThemesScreen({ themes, busy, onPick }: { themes: PlannerTheme[]; busy: 
               <span className="text-stone-500">{t.destinationCount} destination{t.destinationCount !== 1 ? "s" : ""}</span>
               {t.destinationCount === 0
                 ? <span className="text-amber-700">No destinations yet</span>
-                : <span className="text-emerald-700">{busy === t.value ? "Preparing…" : "View Itinerary →"}</span>}
+                : <span className="text-emerald-700">Select Theme →</span>}
             </p>
           </div>
         </button>

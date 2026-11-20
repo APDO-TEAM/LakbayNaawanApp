@@ -54,7 +54,7 @@ async function _getPlannerOptionsAction(): Promise<ActionResult<Awaited<ReturnTy
 async function _previewThemeAction(input: unknown): Promise<ActionResult<{ itinerary: Awaited<ReturnType<typeof generateItinerary>>; tripDetails: ReturnType<typeof readyMadeTripDetails> }>> {
   const parsed = previewThemeSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
-  const tripDetails = readyMadeTripDetails(parsed.data.theme)
+  const tripDetails = await withRegisteredRide({ ...readyMadeTripDetails(parsed.data.theme), ...parsed.data.tripDetails })
   let itinerary
   try {
     itinerary = await generateItinerary(tripDetails)

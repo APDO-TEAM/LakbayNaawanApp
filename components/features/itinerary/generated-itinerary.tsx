@@ -541,8 +541,9 @@ export function GeneratedItineraryView({
         <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/85 via-emerald-900/60 to-emerald-900/10" />
         <div className="relative flex flex-wrap items-end justify-between gap-4 px-5 py-5 sm:px-7 sm:py-6">
           <div className="min-w-0">
+            {/* The same pill as Back to Destinations (#243 §8) */}
             {hero?.back && (
-              <button type="button" onClick={hero.back.onClick} className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white/90 hover:text-white">
+              <button type="button" onClick={hero.back.onClick} className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/70 bg-white px-4 py-2 text-sm font-semibold text-stone-800 shadow-sm transition hover:bg-stone-50 hover:text-emerald-800">
                 <ArrowLeft className="h-4 w-4" />{hero.back.label}
               </button>
             )}

@@ -84,7 +84,17 @@ export const autoScheduleSchema = z.object({
   /** Optimize My Route off: keep this order and only spread it over the days */
   optimize: z.boolean(),
 })
-export const previewThemeSchema = z.object({ theme: z.enum(ITINERARY_THEMES) })
+// Ready-Made Itinerary (#243): the theme and the visitor's trip details (the rest are the theme defaults)
+export const previewThemeSchema = z.object({
+  theme: z.enum(ITINERARY_THEMES),
+  tripDetails: z.object({
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    numberOfDays: z.number().int().min(1).max(7),
+    adultCount: z.number().int().min(0).max(50), childCount: z.number().int().min(0).max(50), seniorCount: z.number().int().min(0).max(50),
+    startingLocation: z.string().max(120), startingLat: z.number(), startingLng: z.number(),
+    includeAccommodation: z.boolean(),
+  }).partial().optional(),
+})
 
 export const MEAL_SLOTS = ["Breakfast", "Lunch", "Dinner"] as const
 

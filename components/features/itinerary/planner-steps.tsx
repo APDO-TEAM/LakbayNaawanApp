@@ -25,6 +25,8 @@ type LocalType = Exclude<TransportType, "WALKING">
 const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 const HALL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "municipal-hall")!
 const STEPS = ["Tourist Spots", "Trip Details", "Preferences"] as const
+/** Personalize This Trip keeps the trip details already given, so it has two steps (#243) */
+export const PERSONALIZE_STEPS = ["Tourist Spots", "Preferences"] as const
 
 export interface FlowContext {
   /** Personalizing a Ready-Made theme: its name and value; null for Choose My Tourist Spots */
@@ -33,8 +35,8 @@ export interface FlowContext {
 
 // ─── Shell: header, stepper, body, footer ───────────────────────────────────
 
-export function StepShell({ step, ctx, subtitle, banner, children, footer }: {
-  step: 0 | 1 | 2; ctx: FlowContext; subtitle: string; banner?: ReactNode; children: ReactNode; footer: ReactNode
+export function StepShell({ step, ctx, subtitle, banner, children, footer, steps = STEPS }: {
+  step: 0 | 1 | 2; ctx: FlowContext; subtitle: string; banner?: ReactNode; children: ReactNode; footer: ReactNode; steps?: readonly string[]
 }) {
   return (
     <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
@@ -49,7 +51,7 @@ export function StepShell({ step, ctx, subtitle, banner, children, footer }: {
           </div>
         </div>
         <ol aria-label="Planner steps" className="mt-5 flex items-center gap-2 sm:gap-3">
-          {STEPS.map((l, i) => (
+          {steps.map((l, i) => (
             <li key={l} aria-current={i === step ? "step" : undefined} className="flex flex-1 items-center gap-2 last:flex-none sm:gap-3">
               <span className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold sm:px-4",
                 i === step ? "bg-[#0f5e2f] text-white shadow" : i < step ? "bg-emerald-50 text-emerald-900" : "text-stone-500")}>
@@ -59,7 +61,7 @@ export function StepShell({ step, ctx, subtitle, banner, children, footer }: {
                 </span>
                 <span className={cn(i !== step && "hidden sm:inline")}>{l}</span>
               </span>
-              {i < 2 && <span aria-hidden className={cn("h-px flex-1", i < step ? "bg-emerald-600" : "bg-stone-200")} />}
+              {i < steps.length - 1 && <span aria-hidden className={cn("h-px flex-1", i < step ? "bg-emerald-600" : "bg-stone-200")} />}
             </li>
           ))}
         </ol>
@@ -71,7 +73,7 @@ export function StepShell({ step, ctx, subtitle, banner, children, footer }: {
   )
 }
 
-export function StepFooter({ step, back, next, disabled, busy }: { step: 0 | 1 | 2; back: { label: string; onClick: () => void }; next: { label: string; onClick: () => void; icon?: ReactNode }; disabled?: boolean; busy?: boolean }) {
+export function StepFooter({ step, back, next, disabled, busy, total = 3 }: { step: 0 | 1 | 2; back: { label: string; onClick: () => void }; next: { label: string; onClick: () => void; icon?: ReactNode }; disabled?: boolean; busy?: boolean; total?: number }) {
   return (
     <>
       <button type="button" onClick={back.onClick} disabled={busy}
@@ -79,8 +81,8 @@ export function StepFooter({ step, back, next, disabled, busy }: { step: 0 | 1 |
         <ArrowLeft className="h-4 w-4" />{back.label}
       </button>
       <div className="hidden flex-col items-center gap-1 sm:flex" aria-hidden>
-        <span className="text-sm font-medium text-stone-700">Step {step + 1} of 3</span>
-        <span className="flex gap-2">{[0, 1, 2].map((i) => <span key={i} className={cn("h-2.5 w-2.5 rounded-full", i === step ? "bg-emerald-700" : "bg-stone-300")} />)}</span>
+        <span className="text-sm font-medium text-stone-700">Step {step + 1} of {total}</span>
+        <span className="flex gap-2">{Array.from({ length: total }, (_, i) => i).map((i) => <span key={i} className={cn("h-2.5 w-2.5 rounded-full", i === step ? "bg-emerald-700" : "bg-stone-300")} />)}</span>
       </div>
       <button type="button" onClick={next.onClick} disabled={disabled || busy}
         className="inline-flex items-center gap-2 rounded-xl bg-[#0f5e2f] px-5 py-2.5 text-sm font-bold text-white shadow hover:bg-[#0b4a25] disabled:opacity-50 sm:text-base">
@@ -148,18 +150,13 @@ export function Step1Spots({ ctx, spots, answers: a, set }: { ctx: FlowContext; 
             <CheckCircle2 className="h-6 w-6 fill-emerald-600 text-white" />Selected Destinations
             <span role="status" className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800"><Check className="h-3.5 w-3.5" />{a.spotIds.length} Spot{a.spotIds.length !== 1 ? "s" : ""} Selected</span>
           </h3>
-          <label className="flex items-center gap-3">
-            <Switch checked={a.optimize} onCheckedChange={(optimize) => set({ optimize, schedule: null, scheduleEdited: false })} aria-label="Optimize My Route" />
-            <span><span className="block text-sm font-bold text-stone-900">Optimize My Route</span><span className="block text-xs text-stone-500">{a.optimize ? "Automatically arrange the selected destinations for a more efficient trip." : "Keeps the order you picked them in."}</span></span>
-          </label>
         </div>
         {a.spotIds.length === 0 ? (
           <p className="rounded-xl border border-dashed border-stone-300 px-4 py-3 text-sm text-stone-500">No destinations selected yet. Pick at least one below.</p>
         ) : (
           <ol className="grid gap-2 rounded-2xl bg-emerald-50/60 p-2 sm:grid-cols-2 lg:grid-cols-3">
-            {a.spotIds.map((id) => byId.get(id)).filter(Boolean).map((s, i) => (
+            {a.spotIds.map((id) => byId.get(id)).filter(Boolean).map((s) => (
               <li key={s!.id} className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-white p-2">
-                {!a.optimize && <span className="w-5 text-center text-xs font-bold text-emerald-800">{i + 1}</span>}
                 <span className="relative h-11 w-16 shrink-0 overflow-hidden rounded-lg bg-stone-100">{s!.coverImage && <Image src={s!.coverImage} alt="" fill sizes="64px" className="object-cover" />}</span>
                 <span className="min-w-0 flex-1 truncate text-sm font-bold text-stone-900">{s!.name}</span>
                 <button type="button" onClick={() => toggle(s!.id)} aria-label={`Remove ${s!.name}`} className="rounded-full p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"><X className="h-4 w-4" /></button>
@@ -261,11 +258,13 @@ function Counter({ label, value, min, onChange }: { label: string; value: number
   )
 }
 
-export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, scheduleNotes, onDaysChange }: {
+export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, scheduleNotes, onDaysChange, tripOnly = false }: {
   spots: PlannerSpot[]; answers: PlannerAnswers; set: (p: Partial<PlannerAnswers>) => void
   onAutoSchedule: () => void; scheduling: boolean; scheduleNotes: string[]
   /** A new number of days: the parent re-spreads an automatic schedule over them */
   onDaysChange: (days: number) => void
+  /** Ready-Made Itinerary (#243): only the trip details — the theme picks the destinations */
+  tripOnly?: boolean
 }) {
   const [openDay, setOpenDay] = useState(1)
   const [mapOpen, setMapOpen] = useState(false)
@@ -308,7 +307,7 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
   const avg = days.length ? Math.round(days.reduce((s, d) => s + dayHours(d), 0) / days.length) : 0
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+    <div className={cn("grid gap-4", !tripOnly && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
       <Card icon={CalendarDays} title="Trip Details" subtitle="Set the basic details of your trip.">
         <div className="space-y-4">
           <label className="block space-y-1">
@@ -354,7 +353,9 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
                 onChange={(e) => e.target.value && set({ startDate: e.target.value })} className="h-11 rounded-xl" />
             </label>
           </div>
-          <p className="flex items-start gap-2 rounded-xl bg-emerald-50/70 p-3 text-sm text-stone-700"><Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><span><strong>Note:</strong> The schedule is based on your selected tourist spots. You can adjust the arrival time and visit length of each one.</span></p>
+          <p className="flex items-start gap-2 rounded-xl bg-emerald-50/70 p-3 text-sm text-stone-700"><Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><span><strong>Note:</strong> {tripOnly
+            ? "The destinations come from your chosen theme and are arranged for you. You can personalize them after."
+            : "The schedule is based on your selected tourist spots. You can adjust the arrival time and visit length of each one."}</span></p>
         </div>
         <LocationPickerModal open={mapOpen} onClose={() => setMapOpen(false)} initialLat={a.start.lat} initialLng={a.start.lng}
           onConfirm={(label, lat, lng) => {
@@ -364,7 +365,7 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
           }} />
       </Card>
 
-      <Card icon={Clock} title="Schedule & Visit Time" subtitle={`Review and adjust the schedule for your ${a.days}-day trip.`}
+      {!tripOnly && <Card icon={Clock} title="Schedule & Visit Time" subtitle={`Review and adjust the schedule for your ${a.days}-day trip.`}
         action={
           <button type="button" onClick={onAutoSchedule} disabled={scheduling}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-emerald-700 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">
@@ -427,7 +428,7 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
             <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900"><Clock className="h-4 w-4" />Estimated Trip Time: ~{avg} hrs/day</p>
           </div>
         )}
-      </Card>
+      </Card>}
     </div>
   )
 }
@@ -482,7 +483,6 @@ export function Step3Prefs({ answers: a, set, rideTypes, stays }: { answers: Pla
               </button>
             ))}
           </div>
-          {!a.optimize && <p className="mt-2 text-xs text-stone-500">Optimize My Route is off, so your order stays as you set it.</p>}
         </Card>
         <Card icon={Bus} title="Preferred Transportation" subtitle="Choose how you'll get around during the trip.">
           <div className="grid grid-cols-3 gap-2">

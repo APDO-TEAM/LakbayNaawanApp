@@ -137,6 +137,22 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
     openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY", schedule: schedule?.length ? schedule : null }))
   }
 
+  // Back to Itinerary (#243 §8–9): the main Itinerary page, without reopening the planner pop-up
+  function backToItinerary() {
+    setPlannerOpen(false)
+    setItinerary(null)
+    setTripDetails(null)
+    setSavedKey(null)
+    setPlanName("")
+    setPersonalizing(false)
+    setCustomizing(null)
+    // A new plan from there starts fresh (Choose My Tourist Spots starts empty)
+    setAnswers(defaultAnswers())
+    setScreen("method")
+    router.replace("/itinerary", { scroll: true })
+    top()
+  }
+
   async function handleNewPlan(at: PlannerScreen = "method") {
     // As many plans as the visitor likes (#241); the current plan stays on screen until a new one is made
     setPlanName("")
@@ -211,13 +227,13 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
               eyebrow: "Ready-Made Itinerary", title: themeLabel,
               subtitle: `A prepared ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}.`,
               image: THEME_IMAGE[theme] ?? null,
-              back: { label: "Back to Itinerary Themes", onClick: () => void handleNewPlan("themes") },
+              back: { label: "Back to Itinerary", onClick: backToItinerary },
             } : {
               eyebrow: "My Itinerary", title: planName || "My Chosen Tourist Spots",
               subtitle: `A ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}, in the order planned for you.`,
               // The first destination's photo for a plan of chosen spots
               image: itinerary.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" && e.stop.spot.coverImage ? [e.stop.spot.coverImage] : [])))[0] ?? null,
-              back: { label: "New Plan", onClick: () => void handleNewPlan() },
+              back: { label: "Back to Itinerary", onClick: backToItinerary },
             }}
             initialStatus={itineraryStatus}
             onChange={followItinerary}
