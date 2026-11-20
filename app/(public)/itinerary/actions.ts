@@ -122,7 +122,6 @@ export const autoScheduleAction = friendlyDbErrors(_autoScheduleAction)
 
 // ── Saved itineraries without accounts (#241, #242) ──────────────────────────
 const saveItinerarySchema = z.object({
-  key: z.string().max(40).nullish(),
   name: z.string().trim().min(1, "Give your itinerary a title").max(80, "Keep the title under 80 characters"),
   share: z.boolean().default(false),
   snapshot: z.object({ version: z.literal(1), itinerary: z.object({ status: z.literal("FINAL") }).passthrough() }).passthrough(),
@@ -134,7 +133,7 @@ async function _saveItineraryAction(input: unknown): Promise<ActionResult<{ key:
   const parsed = saveItinerarySchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message === "Invalid input" ? "Finalize the itinerary before saving it." : parsed.error.issues[0].message }
   if (JSON.stringify(parsed.data.snapshot).length > 600_000) return { success: false, error: "This itinerary is too large to save." }
-  const key = await saveVisitorPlan({ key: parsed.data.key, name: parsed.data.name, share: parsed.data.share, snapshot: parsed.data.snapshot as unknown as VisitorSnapshot })
+  const key = await saveVisitorPlan({ name: parsed.data.name, share: parsed.data.share, snapshot: parsed.data.snapshot as unknown as VisitorSnapshot })
   return { success: true, data: { key } }
 }
 

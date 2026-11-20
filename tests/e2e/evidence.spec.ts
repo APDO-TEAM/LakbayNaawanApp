@@ -4021,3 +4021,99 @@ test("#241 no Tourist Accounts: no sign-in anywhere; finalize, then Save Itinera
   await page.goto(`${BASE}/admin`)
   await expect(page.getByRole("heading", { level: 1, name: /^Welcome/ })).toBeVisible({ timeout: 60_000 })
 })
+
+test("#242 Explore Other Itineraries: save and share, browse with search and filters, simple preview, Use This Itinerary as a new draft; the original is unchanged", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "saves shared itineraries (demo database)")
+  test.setTimeout(400_000)
+  const title = `Falls Loop ${Date.now().toString(36)}`
+  const finalize = async () => {
+    const hero = page.getByRole("region", { name: "Itinerary header" })
+    await hero.getByRole("button", { name: /Finalize Itinerary/ }).click({ timeout: 90_000 })
+    await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  }
+  const saveAs = async (name: string, share: boolean) => {
+    await page.getByRole("button", { name: "Save Itinerary" }).first().click()
+    const dlg = page.getByRole("dialog").filter({ hasText: "No account needed" })
+    await dlg.getByLabel("Itinerary title").fill(name)
+    if (share) await dlg.getByRole("checkbox", { name: /Share this itinerary/ }).check()
+    await dlg.getByRole("button", { name: "Save Itinerary" }).click()
+    await expect(page.getByRole("dialog").filter({ hasText: "Itinerary Saved" })).toBeVisible({ timeout: 60_000 })
+    await page.keyboard.press("Escape")
+  }
+
+  // A visitor makes their own itinerary and shares it
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "Bolyok Spring"])
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  await finalize()
+  await saveAs(title, true)
+
+  // Plan My Itinerary has three even options; the third opens Explore Other Itineraries
+  await page.goto(`${BASE}/itinerary`)
+  await page.getByRole("button", { name: /Plan My Itinerary/ }).click({ timeout: 60_000 })
+  const cards = page.getByRole("dialog").getByRole("article")
+  await expect(cards).toHaveCount(3)
+  await expect(cards.nth(2)).toContainText("Explore Other Itineraries")
+  await expect(cards.nth(2)).toContainText("Discover itineraries created and shared by other travelers. Use one for your own trip.")
+  await shot(page, "242-a-three-options")
+  await cards.nth(2).getByRole("button", { name: /Continue/ }).click()
+  await page.waitForURL(/\/itinerary\/explore/, { timeout: 60_000 })
+
+  // Explore: search, filters, cards with Created/Modified label, days, travelers and destinations
+  await page.getByLabel("Search itineraries").fill(title)
+  await page.getByLabel("Trip Duration").selectOption("1")
+  await page.getByRole("button", { name: "Apply" }).click()
+  const card = page.getByRole("listitem", { name: title })
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await expect(card).toContainText("Created Itinerary")
+  await expect(card).toContainText("1 Day")
+  await expect(card).toContainText("1 Traveler")
+  await expect(card).toContainText("Kanapulan Falls")
+  await page.getByLabel("Trip Duration").selectOption("3")
+  await page.getByRole("button", { name: "Apply" }).click()
+  await expect(page.getByRole("listitem", { name: title })).toHaveCount(0, { timeout: 60_000 })
+  await page.goto(`${BASE}/itinerary/explore`)
+  await shot(page, "242-b-explore")
+
+  // Preview: simple, with Trip Overview and Included Destinations on the right and one Use This Itinerary
+  await page.goto(`${BASE}/itinerary/explore?q=${encodeURIComponent(title)}`)
+  await page.getByRole("listitem", { name: title }).getByRole("link", { name: "View Itinerary" }).click()
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText("Shared by a Traveler")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Trip Overview" })).toContainText("Est. Budget")
+  await expect(page.getByRole("region", { name: "Included Destinations" })).toContainText("Bolyok Spring")
+  await expect(page.getByRole("list", { name: "Day 1 destinations" })).toContainText("Entrance Fee")
+  await expect(page.getByRole("link", { name: "Use This Itinerary" })).toHaveCount(1)
+  for (const gone of [/Save Itinerary/, /Export/, /Download/]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0)
+  await shot(page, "242-c-preview", true)
+  await expect(page.getByRole("link", { name: /Back to Explore Other Itineraries/ })).toBeVisible()
+
+  // Use This Itinerary: the Draft Itinerary with everything loaded; finalize and save a separate copy
+  await page.getByRole("link", { name: "Use This Itinerary" }).click()
+  const hero = page.getByRole("region", { name: "Itinerary header" })
+  await expect(hero).toContainText(title, { timeout: 90_000 })
+  await expect(hero.getByRole("button", { name: /Back to Explore Other Itineraries/ })).toBeVisible()
+  await expect(page.getByRole("main")).toContainText("How to Get There")
+  await expect(page.getByRole("button", { name: "Save Itinerary" })).toHaveCount(0) // not before Finalize
+  await shot(page, "242-d-use-this-itinerary")
+  await finalize()
+  await saveAs(`${title} copy`, false)
+
+  // The original is unchanged; the private copy isn't listed
+  await page.goto(`${BASE}/itinerary/explore?q=${encodeURIComponent(title)}`)
+  await expect(page.getByRole("listitem", { name: title })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("listitem", { name: `${title} copy` })).toHaveCount(0)
+
+  // An untouched Ready-Made itinerary can be saved but not shared
+  await openAutomated(page)
+  await page.getByRole("dialog").getByRole("button", { name: /Nature & Waterfalls — view itinerary/ }).click({ timeout: 60_000 })
+  await finalize()
+  await page.getByRole("button", { name: "Save Itinerary" }).first().click()
+  const saveDlg = page.getByRole("dialog").filter({ hasText: "No account needed" })
+  await expect(saveDlg.getByRole("checkbox", { name: /Share this itinerary/ })).toHaveCount(0)
+  await expect(saveDlg).toContainText("ready-made itinerary as it is, so it stays private")
+})

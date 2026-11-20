@@ -62,20 +62,13 @@ function stopRows(snapshot: VisitorSnapshot) {
   }))
 }
 
-/** Save a finalized itinerary; saving again with its key updates the same one (no duplicates). */
-export async function saveVisitorPlan(data: { key?: string | null; name: string; share: boolean; snapshot: VisitorSnapshot }) {
-  const f = fields(data.name, data.share, data.snapshot)
-  if (data.key) {
-    const own = await prisma.itinerary.findFirst({ where: { shareToken: data.key, userId: null, snapshot: { not: Prisma.DbNull } }, select: { id: true, shareToken: true } })
-    if (own) {
-      await prisma.$transaction([
-        prisma.itineraryStop.deleteMany({ where: { itineraryId: own.id } }),
-        prisma.itinerary.update({ where: { id: own.id }, data: { ...f, stops: { create: stopRows(data.snapshot) } } }),
-      ])
-      return own.shareToken
-    }
-  }
-  const created = await prisma.itinerary.create({ data: { ...f, stops: { create: stopRows(data.snapshot) } }, select: { shareToken: true } })
+/**
+ * Save a finalized itinerary as a new record. Never updates another one: a shared itinerary's key is
+ * public, so saving must not be able to overwrite it (#242). The page hides Save once saved, so the
+ * same plan isn't saved twice; a changed plan is a new copy.
+ */
+export async function saveVisitorPlan(data: { name: string; share: boolean; snapshot: VisitorSnapshot }) {
+  const created = await prisma.itinerary.create({ data: { ...fields(data.name, data.share, data.snapshot), stops: { create: stopRows(data.snapshot) } }, select: { shareToken: true } })
   return created.shareToken
 }
 
@@ -96,4 +89,48 @@ export async function getVisitorPlanSummaries(keys: string[]) {
     select: SUMMARY,
     orderBy: { updatedAt: "desc" },
   })
+}
+
+// ── Explore Other Itineraries (#242) ─────────────────────────────────────────
+// Only itineraries the visitor saved AND chose to share — never unsaved, private, or untouched ready-made ones
+const SHARED_WHERE = { userId: null, planStatus: "SAVED", isPublic: true, snapshot: { not: Prisma.DbNull } } satisfies Prisma.ItineraryWhereInput
+
+export type SharedSort = "recent" | "shortest" | "longest" | "travelers"
+export const SHARED_PAGE_SIZE = 9
+
+export async function getSharedItineraries(o: { search?: string; sort?: SharedSort; days?: number; travelers?: "1" | "2" | "3-5" | "6"; page?: number }) {
+  const q = o.search?.trim()
+  const where: Prisma.ItineraryWhereInput = {
+    ...SHARED_WHERE,
+    ...(o.days ? (o.days >= 4 ? { numberOfDays: { gte: 4 } } : { numberOfDays: o.days }) : {}),
+    ...(o.travelers === "1" ? { groupSize: 1 } : o.travelers === "2" ? { groupSize: 2 } : o.travelers === "3-5" ? { groupSize: { gte: 3, lte: 5 } } : o.travelers === "6" ? { groupSize: { gte: 6 } } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { stops: { some: { spot: { name: { contains: q, mode: "insensitive" } } } } }] } : {}),
+  }
+  const orderBy: Prisma.ItineraryOrderByWithRelationInput[] =
+    o.sort === "shortest" ? [{ numberOfDays: "asc" }, { updatedAt: "desc" }]
+    : o.sort === "longest" ? [{ numberOfDays: "desc" }, { updatedAt: "desc" }]
+    : o.sort === "travelers" ? [{ groupSize: "desc" }, { updatedAt: "desc" }]
+    : [{ updatedAt: "desc" }]
+  const page = Math.max(1, o.page ?? 1)
+  const [rows, total] = await Promise.all([
+    prisma.itinerary.findMany({ where, orderBy, skip: (page - 1) * SHARED_PAGE_SIZE, take: SHARED_PAGE_SIZE, select: { ...SUMMARY, snapshot: true } }),
+    prisma.itinerary.count({ where }),
+  ])
+  return {
+    total, page, pages: Math.max(1, Math.ceil(total / SHARED_PAGE_SIZE)),
+    items: rows.map(({ snapshot, ...r }) => {
+      const snap = snapshot as unknown as VisitorSnapshot
+      // Changed from a ready-made plan or from another visitor's: Modified; picked spots: Created
+      return { ...r, label: snap.basedOn || snap.mode === "auto" ? "Modified Itinerary" : "Created Itinerary" }
+    }),
+  }
+}
+
+/** One shared itinerary for its preview (#242 §4); null when it isn't shared. */
+export async function getSharedItinerary(key: string) {
+  const it = await prisma.itinerary.findFirst({
+    where: { ...SHARED_WHERE, shareToken: key },
+    select: { shareToken: true, name: true, numberOfDays: true, groupSize: true, totalEstimatedCost: true, snapshot: true },
+  })
+  return it ? { ...it, snapshot: it.snapshot as unknown as VisitorSnapshot } : null
 }

@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
+import { useRouter } from "next/navigation"
 import {
-  ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Map as MapIcon, MapPinned, CheckCircle2,
+  ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Map as MapIcon, MapPinned, CheckCircle2, Users,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -292,7 +293,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
-      <DialogContent aria-label="Plan My Itinerary" className={cn("gap-0 p-0 sm:p-0", "sm:max-w-4xl")}>
+      <DialogContent aria-label="Plan My Itinerary" className={cn("gap-0 p-0 sm:p-0", "sm:max-w-4xl lg:max-w-6xl")}>
         {screen === "method" ? (
           // The approved Plan My Itinerary header (#217): map pin, divider, title, a soft green hill on the right
           <div className="relative overflow-hidden px-5 pt-6 pb-5 sm:px-8 sm:pt-8">
@@ -385,13 +386,16 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
 // ─── Screens ────────────────────────────────────────────────────────────────
 
 function MethodScreen({ onPick }: { onPick: (m: "ready" | "spots") => void }) {
+  const router = useRouter()
   const cards = [
     { m: "ready" as const, icon: Sparkles, title: "Ready-Made Itinerary", desc: "Choose a theme and get a complete prepared itinerary instantly.", points: ["No questions to answer", "Use it as-is or personalize it"] },
     { m: "spots" as const, icon: MapIcon, title: "Choose My Tourist Spots", desc: "Pick the places you want to visit — we'll plan the best route.", points: ["Two quick preference panels", "Save Money or Save Time"] },
+    // Itineraries other visitors made and shared (#242)
+    { m: "explore" as const, icon: Users, title: "Explore Other Itineraries", desc: "Discover itineraries created and shared by other travelers. Use one for your own trip.", points: ["View shared travel plans", "Use or modify an itinerary"] },
   ]
-  // Two even cards, each with its icon, a short description, two benefits and a Continue button (#217)
+  // Three even cards, each with its icon, a short description, two benefits and a Continue button (#217, #242)
   return (
-    <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
+    <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
       {cards.map(({ m, icon: Icon, title, desc, points }) => (
         <article key={m} aria-label={title}
           className="flex flex-col rounded-3xl border border-emerald-100 bg-gradient-to-b from-emerald-50/40 to-white p-5 shadow-[0_8px_24px_rgba(4,120,87,0.08)] sm:p-6">
@@ -405,7 +409,7 @@ function MethodScreen({ onPick }: { onPick: (m: "ready" | "spots") => void }) {
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => onPick(m)}
+          <button type="button" onClick={() => (m === "explore" ? router.push("/itinerary/explore") : onPick(m))}
             className="mt-auto inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0f5e2f] text-base font-bold text-white shadow-md transition hover:bg-[#0b4a25] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
             Continue<ArrowRight className="h-5 w-5" />
           </button>

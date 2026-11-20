@@ -55,7 +55,7 @@ export function SaveItineraryButton({ savedKey, getSnapshot, themeLabel, default
     if (!snap) return
     setError(null)
     startTransition(async () => {
-      const r = await saveItineraryAction({ key: null, name: name.trim(), share, snapshot: snap })
+      const r = await saveItineraryAction({ name: name.trim(), share, snapshot: snap })
       if (!r.success) { setError(r.error); return }
       rememberSavedItinerary({ key: r.data.key, name: name.trim(), savedAt: new Date().toISOString() })
       setDone({ key: r.data.key, name: name.trim() })

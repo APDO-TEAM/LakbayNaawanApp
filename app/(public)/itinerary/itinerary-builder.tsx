@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { ArrowRight, Bookmark, Sparkles } from "lucide-react"
 import { THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
@@ -29,6 +30,8 @@ interface ItineraryBuilderProps {
   initialSpot?: { id: string; name: string }
   /** A saved itinerary opened by its private key (#241): shown as saved, ready to download */
   savedPlan?: { key: string; name: string; snapshot: VisitorSnapshot }
+  /** Use This Itinerary on another visitor's shared plan (#242 §5): a separate working copy, as a draft */
+  usePlan?: { key: string; name: string; snapshot: VisitorSnapshot }
   /** Opens one of the planner's methods directly */
   startMode?: PlanMode
 }
@@ -45,27 +48,32 @@ const PRIORITY_LABEL: Record<Priority, string> = { SAVE_MONEY: "Save Money", SAV
 const stopPicks = (it: GeneratedItinerary) => it.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber }] : [])))
 const stopIds = (it: GeneratedItinerary) => stopPicks(it).map((p) => p.spotId)
 
-export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, startMode }: ItineraryBuilderProps) {
-  const snap = savedPlan?.snapshot
+export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, usePlan, startMode }: ItineraryBuilderProps) {
+  const router = useRouter()
+  const snap = savedPlan?.snapshot ?? usePlan?.snapshot
+  // The shared itinerary this working copy came from; the original is never changed
+  const basedOn = usePlan?.key ?? snap?.basedOn ?? null
+  // A shared plan in use opens as a draft to review and finalize
+  const loaded = snap ? (usePlan ? { ...snap.itinerary, status: "DRAFT" as const } : snap.itinerary) : null
   const [mode, setMode] = useState<PlanMode>(snap?.mode ?? "custom")
   // Saved without an account (#241): the key of the plan as last saved; any change clears it, so the
   // changed plan is a new copy to save (#242 §9)
   const [savedKey, setSavedKey] = useState<string | null>(savedPlan?.key ?? null)
-  const [planName, setPlanName] = useState<string>(savedPlan?.name ?? "")
+  const [planName, setPlanName] = useState<string>(savedPlan?.name ?? usePlan?.name ?? "")
   // The visitor made or changed this plan (only such plans may be shared, #242 §2)
-  const [customized, setCustomized] = useState<boolean>(snap?.customized ?? false)
-  const baseline = useRef<GeneratedItinerary | null>(snap?.itinerary ?? null)
-  const latestItinerary = useRef<GeneratedItinerary | null>(snap?.itinerary ?? null)
+  const [customized, setCustomized] = useState<boolean>(!!usePlan || (snap?.customized ?? false))
+  const baseline = useRef<GeneratedItinerary | null>(loaded)
+  const latestItinerary = useRef<GeneratedItinerary | null>(loaded)
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(snap?.tripDetails ?? null)
   const [theme, setTheme] = useState<ThemeValue>((snap?.theme as ThemeValue | undefined) ?? "COMPLETE_CIRCUIT")
   const [priority, setPriority] = useState<Priority | null>(snap?.priority ?? null)
-  const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(snap?.itinerary ?? null)
+  const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(loaded)
   // Personalizing a ready-made theme keeps it a theme plan
   const [personalizing, setPersonalizing] = useState(false)
   // The plan being customized: its order is kept unless spots, days or priority change
   const [customizing, setCustomizing] = useState<{ picks: { spotId: string; dayNumber: number }[]; days: number; priority: Priority | null } | null>(null)
   // A fresh plan is a draft the tourist reviews and edits; the result view flips this to FINAL
-  const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>(snap?.itinerary.status === "FINAL" ? "FINAL" : "DRAFT")
+  const [itineraryStatus, setItineraryStatus] = useState<ItineraryStatus>(!usePlan && snap?.itinerary.status === "FINAL" ? "FINAL" : "DRAFT")
   // Remounts the results view for each new plan so its local edit state starts fresh
   const [planKey, setPlanKey] = useState(0)
   const followItinerary = useCallback((it: GeneratedItinerary) => {
@@ -193,13 +201,19 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, star
               setItineraryStatus(st)
             }}
             onPersonalize={() => personalize("spots")}
-            hero={mode === "auto" ? {
+            hero={usePlan && basedOn ? {
+              // A shared itinerary in use (#242): its title, back to where it was found
+              eyebrow: "Shared Itinerary", title: planName || "Shared Itinerary",
+              subtitle: `A ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}, shared by a traveler. Review it, then finalize.`,
+              image: itinerary.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" && e.stop.spot.coverImage ? [e.stop.spot.coverImage] : [])))[0] ?? null,
+              back: { label: "Back to Explore Other Itineraries", onClick: () => router.push("/itinerary/explore") },
+            } : mode === "auto" ? {
               eyebrow: "Ready-Made Itinerary", title: themeLabel,
               subtitle: `A prepared ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}.`,
               image: THEME_IMAGE[theme] ?? null,
               back: { label: "Back to Itinerary Themes", onClick: () => void handleNewPlan("themes") },
             } : {
-              eyebrow: "My Itinerary", title: "My Chosen Tourist Spots",
+              eyebrow: "My Itinerary", title: planName || "My Chosen Tourist Spots",
               subtitle: `A ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}, in the order planned for you.`,
               // The first destination's photo for a plan of chosen spots
               image: itinerary.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" && e.stop.spot.coverImage ? [e.stop.spot.coverImage] : [])))[0] ?? null,
@@ -216,6 +230,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, star
                   picks: stopPicks(latestItinerary.current),
                   itinerary: { ...latestItinerary.current, status: "FINAL" },
                   customized: customized || mode === "custom",
+                  basedOn,
                 } : null)}
                 onSaved={(key, name) => { setSavedKey(key); setPlanName(name) }} />
             ) : null}
