@@ -6,7 +6,8 @@ export const TRAVEL_GUIDE_START = "Naawan Bus Terminal"
 
 export const travelGuideStepSchema = z.object({
   transportType: z.enum(TRANSPORT_TYPES),
-  instruction: z.string().trim().min(1, "Write a short instruction for every step").max(200, "Keep each instruction under 200 characters"),
+  // One instruction per line; a guide's rides that share a route share the same instructions (#239)
+  instruction: z.string().trim().min(1, "Add at least one instruction").max(1500, "Keep the instructions under 1,500 characters"),
   boardingLocation: z.string().trim().min(1, "Add where to board for every step").max(120),
   dropOffLocation: z.string().trim().min(1, "Add where to get off for every step").max(120),
   // A registered Transport Fare Route (its current fare is used), or the step's own fare; neither → Fare Not Available

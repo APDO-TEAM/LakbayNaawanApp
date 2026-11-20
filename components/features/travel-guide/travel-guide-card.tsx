@@ -14,7 +14,7 @@ export function mapsRouteUrl(from: { lat: number; lng: number } | null | undefin
  * and View Route on Google Maps. One design for the itinerary's How to Get There, the Tourist Spot
  * Details page and the downloads, so they always look alike. The fare appears once, in the header.
  */
-export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registered, steps, mapsUrl, note, stacked = false, label, className, printed = false }: {
+export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registered, fares, steps, mapsUrl, note, stacked = false, label, className, printed = false }: {
   ride: string
   km: number | null
   minutes: number
@@ -23,6 +23,8 @@ export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registere
   /** Fare to show, or null when no fare is registered */
   fare: number | null
   registered: boolean
+  /** Several rides on the same route (#239): each one's fare, shown under the header instead of one fare */
+  fares?: { label: string; fare: number | null }[]
   steps: string[]
   mapsUrl: string
   note?: string | null
@@ -41,7 +43,7 @@ export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registere
         <span>{km != null ? `${km.toFixed(1)} km` : "— km"}</span>
         <span className="text-stone-300">•</span>
         <span>{travelTime ?? `~${minutes} min`}</span>
-        {(fare != null || !registered) && (
+        {!fares && (fare != null || !registered) && (
           <>
             <span className="text-stone-300">•</span>
             {registered && fare != null
@@ -50,6 +52,17 @@ export function TravelGuideCard({ ride, km, minutes, travelTime, fare, registere
           </>
         )}
       </p>
+      {fares && fares.length > 0 && (
+        <ul aria-label="Fares" className="flex flex-wrap gap-1.5">
+          {fares.map((f) => (
+            <li key={f.label} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5">
+              {f.fare != null
+                ? <><span className="font-semibold text-emerald-900">{f.label}: {formatCurrency(f.fare)}</span> <span className="italic text-emerald-700">(Registered Fare)</span></>
+                : <span className="font-semibold text-amber-700">{f.label}: Fare Not Registered</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className={cn("flex flex-col gap-3", !stacked && "sm:flex-row sm:items-start")}>
         <ol aria-label="Travel steps" className="flex-1 space-y-1">
           {steps.map((s, i) => (

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { NAAWAN_BUS_TERMINAL_SLUG } from "@/lib/services/itinerary.service"
 import type { SpotTravelGuideInput } from "@/lib/validations/spot-travel-guide.schema"
 import { totalFare } from "@/lib/utils/travel-guide-fares"
 
@@ -54,17 +55,19 @@ export async function getActiveTravelGuideForSpot(spotId: string) {
 
 /** Spots for the form; those that already have a guide are marked (one guide per spot). */
 export async function getTravelGuideFormOptions() {
-  const [spots, routes] = await Promise.all([
-    prisma.touristSpot.findMany({ where: { status: "PUBLISHED" }, select: { id: true, name: true, travelGuide: { select: { id: true } } }, orderBy: { name: "asc" } }),
+  const [spots, routes, terminal] = await Promise.all([
+    prisma.touristSpot.findMany({ where: { status: "PUBLISHED" }, select: { id: true, name: true, lat: true, lng: true, barangay: true, travelGuide: { select: { id: true } } }, orderBy: { name: "asc" } }),
     prisma.transportRoute.findMany({
       where: { isActive: true },
-      select: { id: true, transportType: true, fare: true, fromSpot: { select: { name: true } }, toSpot: { select: { name: true } } },
+      select: { id: true, transportType: true, fare: true, fromSpotId: true, toSpotId: true, isBidirectional: true, fromSpot: { select: { name: true } }, toSpot: { select: { name: true } } },
       orderBy: [{ fromSpot: { name: "asc" } }, { toSpot: { name: "asc" } }],
     }),
+    prisma.touristSpot.findUnique({ where: { slug: NAAWAN_BUS_TERMINAL_SLUG }, select: { id: true } }),
   ])
   return {
-    spots: spots.map((s) => ({ id: s.id, name: s.name, guideId: s.travelGuide?.id ?? null })),
-    routes: routes.map((r) => ({ id: r.id, transportType: r.transportType, fare: r.fare, from: r.fromSpot.name, to: r.toSpot.name })),
+    spots: spots.filter((s) => s.id !== terminal?.id).map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, barangay: s.barangay, guideId: s.travelGuide?.id ?? null })),
+    routes: routes.map((r) => ({ id: r.id, transportType: r.transportType, fare: r.fare, fromId: r.fromSpotId, toId: r.toSpotId, bothWays: r.isBidirectional, from: r.fromSpot.name, to: r.toSpot.name })),
+    terminalId: terminal?.id ?? null,
   }
 }
 

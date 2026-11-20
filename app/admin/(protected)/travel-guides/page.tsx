@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { isSampleRecord } from "@/lib/demo-records"
+import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TravelGuideRowActions } from "@/components/features/admin/travel-guides/travel-guide-row-actions"
 
@@ -59,7 +60,7 @@ export default async function TravelGuidesPage({ searchParams }: PageProps) {
             <TableHeader>
               <TableRow className="bg-stone-50 hover:bg-stone-50">
                 <TableHead>Tourist Spot</TableHead>
-                <TableHead>Transport Steps</TableHead>
+                <TableHead>Transportation</TableHead>
                 <TableHead>Total Fare</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -73,7 +74,7 @@ export default async function TravelGuidesPage({ searchParams }: PageProps) {
                     {/* Demo database only: a guide made by the demo seeder (#223) */}
                     {isSampleRecord(g.id) && <span title="Made by the demo seeder from the fare routes and the spot's location" className="ml-2 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Sample</span>}
                   </TableCell>
-                  <TableCell className="text-sm text-stone-600">{g.steps.length} ride{g.steps.length !== 1 ? "s" : ""}</TableCell>
+                  <TableCell className="text-sm text-stone-600">{[...new Set(g.steps.map((s) => TRANSPORT_TYPE_LABELS[s.transportType]))].join(" / ")}</TableCell>
                   <TableCell className={g.totalFare == null ? "text-sm text-amber-700" : "text-sm font-semibold text-stone-900"}>{fareLabel(g.totalFare)}</TableCell>
                   <TableCell>
                     <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${g.isActive ? "border-emerald-200 bg-emerald-50 text-emerald-700" : isSampleRecord(g.id) ? "border-amber-200 bg-amber-50 text-amber-700" : "border-stone-200 bg-stone-50 text-stone-600"}`}>

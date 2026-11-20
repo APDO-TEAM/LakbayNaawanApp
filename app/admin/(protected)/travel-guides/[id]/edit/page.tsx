@@ -13,7 +13,7 @@ export default async function EditTravelGuidePage({ params }: { params: Promise<
   const spotName = options.spots.find((s) => s.id === guide.spotId)?.name
   return (
     <div>
-      <PageHeader title={spotName ? `Edit Travel Guide: ${spotName}` : "Edit Travel Guide"} description="Step-by-step rides from Naawan Bus Terminal to this tourist spot." />
+      <PageHeader title={spotName ? `Edit Travel Guide: ${spotName}` : "Edit Travel Guide"} description="Set up the route and instructions for this tourist spot." />
       <TravelGuideForm
         mode="edit"
         guideId={id}

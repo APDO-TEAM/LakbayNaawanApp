@@ -9,6 +9,8 @@ import { haversineKm, NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
 import { estimateTravelMinutes } from "@/lib/services/itinerary-timeline"
 import { mapsRouteUrl, TravelGuideCard } from "@/components/features/travel-guide/travel-guide-card"
 import type { getActiveTravelGuideForSpot } from "@/lib/services/spot-travel-guide.service"
+import { getRouteInfo } from "@/lib/services/route-info.service"
+import { guideShape } from "@/lib/utils/travel-guide-shape"
 
 type Guide = NonNullable<Awaited<ReturnType<typeof getActiveTravelGuideForSpot>>>
 
@@ -44,7 +46,7 @@ export function guideSteps(guide: Guide, spot: { name: string; barangay?: string
  * How to Get There (#237) — ride, distance, time, the registered fare once, numbered steps from
  * Naawan Bus Terminal and View Route on Google Maps — then Plan My Itinerary.
  */
-export function SpotTravelGuide({ guide, spotName, spotSlug, spot }: {
+export async function SpotTravelGuide({ guide, spotName, spotSlug, spot }: {
   guide: Guide | null
   spotName: string
   spotSlug: string
@@ -52,6 +54,11 @@ export function SpotTravelGuide({ guide, spotName, spotSlug, spot }: {
 }) {
   const point = spot?.lat != null && spot?.lng != null ? { lat: spot.lat, lng: spot.lng } : null
   const km = point ? Math.round(haversineKm(TERMINAL.lat, TERMINAL.lng, point.lat, point.lng) * 10) / 10 : null
+  // A guide made in the editor (#239): rides on the same route, each with its fare, the admin's
+  // instructions, and the map route's distance and time (or "Route Information Unavailable")
+  const shape = guide ? guideShape(guide.steps) : null
+  const mapRoute = shape?.kind === "options" && point ? await getRouteInfo(TERMINAL, point) : null
+  const mapsUrl = point ? mapsRouteUrl(TERMINAL, point) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${spotName}, Naawan, Misamis Oriental`)}`
   return (
     <div className="space-y-3">
       <section id="travel-guide" aria-label="Travel Guide" className="scroll-mt-32 rounded-2xl border border-stone-100 bg-white p-5 sm:p-6">
@@ -64,19 +71,36 @@ export function SpotTravelGuide({ guide, spotName, spotSlug, spot }: {
         ) : (
           <div className="mt-4 space-y-3">
             <p className="flex items-center gap-1.5 text-sm text-stone-600"><MapPin className="h-3.5 w-3.5 text-emerald-600" />Starting point: <span className="font-semibold text-stone-900">{TRAVEL_GUIDE_START}</span></p>
-            <TravelGuideCard
-              label={`How to get to ${spotName}`}
-              stacked
-              className="text-sm"
-              ride={[...new Set(guide.steps.map((s) => label(s.transportType)))].join(" + ")}
-              km={km}
-              minutes={estimateTravelMinutes(km)}
-              travelTime={guide.estimatedTravelTime}
-              fare={guide.totalFare}
-              registered={guide.totalFare != null}
-              steps={guideSteps(guide, { name: spotName, barangay: spot?.barangay })}
-              mapsUrl={point ? mapsRouteUrl(TERMINAL, point) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${spotName}, Naawan, Misamis Oriental`)}`}
-            />
+            {shape?.kind === "options" ? (
+              <TravelGuideCard
+                label={`How to get to ${spotName}`}
+                stacked
+                className="text-sm"
+                ride={shape.rides.map((r) => label(r.transportType)).join(" / ")}
+                km={mapRoute?.km ?? null}
+                minutes={mapRoute?.minutes ?? 0}
+                travelTime={mapRoute ? `~${mapRoute.minutes} min` : "Route Information Unavailable"}
+                fare={null}
+                registered
+                fares={shape.rides.filter((r) => r.transportType !== "WALKING").map((r) => ({ label: label(r.transportType), fare: stepFare(r) }))}
+                steps={shape.instructions}
+                mapsUrl={mapsUrl}
+              />
+            ) : (
+              <TravelGuideCard
+                label={`How to get to ${spotName}`}
+                stacked
+                className="text-sm"
+                ride={[...new Set(guide.steps.map((s) => label(s.transportType)))].join(" + ")}
+                km={km}
+                minutes={estimateTravelMinutes(km)}
+                travelTime={guide.estimatedTravelTime}
+                fare={guide.totalFare}
+                registered={guide.totalFare != null}
+                steps={guideSteps(guide, { name: spotName, barangay: spot?.barangay })}
+                mapsUrl={mapsUrl}
+              />
+            )}
           </div>
         )}
       </section>

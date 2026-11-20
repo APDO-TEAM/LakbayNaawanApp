@@ -10,7 +10,8 @@
  *     tricycle (or Bajaj) in town; its fare is linked, so a fare change in Fare Routes shows here too
  *   - the direction (along the national highway, inland toward the spot's barangay) and the distance
  *     and time come from the coordinates; no roads, landmarks or transfers are made up
- *   - the instruction reads "Naawan Bus Terminal → … → …" (short, with arrows)
+ *   - short instruction lines, numbered on the tourist's side (#239): take the ride, tell the driver
+ *     where you're going, get off at the entrance
  *   - no registered route to the spot → the step has no fare ("Fare Not Available") and the guide is
  *     saved as Needs Review (inactive): it shows in Admin → Travel Guide but not on the public page
  *     until an admin completes and activates it
@@ -40,7 +41,12 @@ export function guideFor(terminal: Spot, spot: Spot, ride: string | null) {
         ? `${spot.lng > terminal.lng ? "east" : "west"} along the national highway to ${brgy}`
         : `${compass(terminal, spot)} toward ${brgy}`
   const dropOff = upland ? `${spot.name} entrance` : spot.name
-  const instruction = `Naawan Bus Terminal → ride a ${ride ? LABEL[ride] ?? ride : "local ride"} ${way} → get off at ${dropOff} (about ${d} km, ${minutes} min)`
+  // The editor's format (#239): one instruction per line, numbered on the tourist's side
+  const instruction = [
+    `From Naawan Bus Terminal, take a ${ride ? LABEL[ride] ?? ride : "local ride"} ${way}.`,
+    `Tell the driver you're going to ${spot.name}${spot.barangay ? ` in Brgy. ${spot.barangay}` : ""}.`,
+    `Get off at ${dropOff}.`,
+  ].join("\n")
   return { instruction, dropOff, minutes, travelTime: `${minutes}–${minutes + 10} minutes` }
 }
 

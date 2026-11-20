@@ -87,9 +87,11 @@ pnpm demo:seed:guides --remove   # remove the sample guides again
 - **The ride** is the registered fare route from the terminal to the spot: habal-habal to upland
   spots, tricycle (or Bajaj) in town. The step is linked to that route, so the guide always shows the
   route's current fare.
-- **Directions** come from the spot's coordinates and barangay, for example "Naawan Bus Terminal → ride a
-  habal-habal east, inland toward Brgy. Tagbalogo → get off at Kanapulan Falls entrance (about
-  8.9 km, 32 min)". No roads, landmarks or transfers are invented.
+- **Instructions** are short lines in the editor's format (#239), numbered on the spot page and built from
+  the spot's coordinates and barangay, for example "From Naawan Bus Terminal, take a habal-habal east,
+  inland toward Brgy. Tagbalogo." / "Tell the driver you're going to Kanapulan Falls in Brgy. Tagbalogo."
+  / "Get off at Kanapulan Falls entrance." No roads, landmarks or transfers are invented. The page shows
+  the distance and time from the map route.
 - **No registered route to the spot:** the guide is saved as **Needs Review**. It is inactive, shows in
   Admin → Travel Guide, but is not on the public page until an admin completes and activates it. Its
   fare reads "Fare Not Available".

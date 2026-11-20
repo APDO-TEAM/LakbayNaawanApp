@@ -9,7 +9,7 @@ export default async function NewTravelGuidePage() {
   const options = await getTravelGuideFormOptions()
   return (
     <div>
-      <PageHeader title="Add Travel Guide" description="Step-by-step rides from Naawan Bus Terminal to a tourist spot." />
+      <PageHeader title="Add Travel Guide" description="Set up the route and instructions for a tourist spot." />
       <TravelGuideForm mode="create" {...options} />
     </div>
   )

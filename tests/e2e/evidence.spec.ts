@@ -1372,39 +1372,22 @@ test("#163/#164 Travel Guide: admin builds ordered rides from Naawan Bus Termina
   test.skip(await existing.count() > 0, "BEAT Naawan Resort already has a real Travel Guide — leave it alone")
   await page.getByRole("link", { name: "Add Travel Guide" }).click()
 
-  // Add: tourist spot, fixed start, steps linked to a fare route or with their own fare
+  // Add (the #239 editor): tourist spot, fixed start, the ride with its registered fare, instructions
   const form = page.getByRole("form", { name: "Travel Guide" })
   await expect(form).toBeVisible({ timeout: 60_000 })
   await expect(form.locator("#guideStart")).toHaveValue("Naawan Bus Terminal")
   await form.locator("#guideSpot").selectOption({ label: "BEAT Naawan Resort" })
-  await form.locator("#type-0").selectOption("BAJAJ")
-  await form.locator("#route-0").selectOption({ label: "Naawan Bus Terminal → BEAT Naawan Resort · ₱15" })
-  await expect(form.locator("#fare-0")).toContainText("₱15 · from Transport Fare Routes") // no duplicate fare record
-  await form.locator("#instruction-0").fill("Ride a Bajaj")
-  await form.locator("#drop-0").fill("BEAT Naawan Resort gate")
-  await form.getByRole("button", { name: "Add Another Step" }).click()
-  await expect(form.locator("#board-1")).toHaveValue("BEAT Naawan Resort gate") // starts where the last ride ended
-  await form.locator("#type-1").selectOption("WALKING")
-  await form.locator("#instruction-1").fill("Walk to the resort entrance")
-  await form.locator("#drop-1").fill("the resort entrance")
-  // A missing fare is never ₱0
-  await expect(form.locator("#guideTotal")).toContainText("Fare Not Available")
-  await form.locator("#fare-1").fill("0")
-  await expect(form.locator("#guideTotal")).toContainText("₱15")
-  // Up/Down arrange the order
-  await form.getByRole("button", { name: "Move step 2 up" }).click()
-  await expect(form.locator("#instruction-0")).toHaveValue("Walk to the resort entrance")
-  await form.getByRole("button", { name: "Move step 1 down" }).click()
-  await expect(form.locator("#instruction-0")).toHaveValue("Ride a Bajaj")
-  await form.locator("#guideTime").fill("10–15 minutes")
+  await form.getByRole("checkbox", { name: "Bajaj" }).check()
+  await expect(form.getByRole("region", { name: "Select Fare Route" })).toContainText("₱15.00") // from Transport Fare Routes, no duplicate fare record
+  await form.getByRole("button", { name: "Use suggested steps" }).click()
   await shot(page, "163-a-add-travel-guide", true)
-  await form.getByRole("button", { name: "Save" }).click()
+  await form.getByRole("button", { name: "Save Travel Guide" }).click()
 
-  // Listed: steps, total, status
+  // Listed: transportation, total, status
   await page.waitForURL(/\/admin\/travel-guides$/, { timeout: 60_000 })
   const row = page.getByRole("row", { name: /BEAT Naawan Resort/ })
   await expect(row).toBeVisible({ timeout: 60_000 })
-  await expect(row).toContainText("2 rides")
+  await expect(row).toContainText("Bajaj")
   await expect(row).toContainText("₱15")
   await expect(row).toContainText("Active")
   await shot(page, "163-b-travel-guide-list")
@@ -1415,15 +1398,11 @@ test("#163/#164 Travel Guide: admin builds ordered rides from Naawan Bus Termina
     const guide = page.getByRole("region", { name: "Travel Guide" })
     await expect(guide).toBeVisible({ timeout: 60_000 })
     await expect(guide.getByText("Naawan Bus Terminal", { exact: true })).toBeVisible()
-    // The itinerary's green card (#237): ride, time, the fare once, numbered steps
     const steps = guide.getByRole("list", { name: "Travel steps" }).getByRole("listitem")
     await expect(steps).toHaveCount(3)
-    await expect(steps.nth(0)).toContainText("From Naawan Bus Terminal, take a Bajaj to BEAT Naawan Resort gate — registered fare ₱15.00.")
-    await expect(steps.nth(1)).toContainText("From BEAT Naawan Resort gate, walk to the resort entrance.")
-    await expect(steps.nth(2)).toContainText("Arrive at BEAT Naawan Resort.")
-    await expect(guide).toContainText("Bajaj + Walking")
-    await expect(guide).toContainText("₱15.00 (Registered Fare)")
-    await expect(guide).toContainText("10–15 minutes")
+    await expect(steps.nth(0)).toContainText("From Naawan Bus Terminal, take a Bajaj.")
+    await expect(steps.nth(2)).toContainText("Get off at BEAT Naawan Resort.")
+    await expect(guide).toContainText("Bajaj: ₱15.00 (Registered Fare)")
     const [g, loc, about] = await Promise.all([guide.boundingBox(), page.getByRole("region", { name: "Location & Contact" }).boundingBox(), page.getByRole("region", { name: "About BEAT Naawan Resort" }).boundingBox()])
     expect(g!.y).toBeLessThan(loc!.y) // above Location & Contact
     expect(Math.abs(g!.y - about!.y)).toBeLessThan(40) // level with About
@@ -3997,10 +3976,10 @@ test("#223 demo Travel Guide seeder: a guide for every spot from Naawan Bus Term
   // Public: arrow directions specific to the spot, and the registered habal-habal fare
   await page.goto(`${BASE}/destinations/kanapulan-falls`)
   const guide = page.getByRole("region", { name: "Travel Guide" })
-  await expect(guide).toContainText("Naawan Bus Terminal → ride a habal-habal", { timeout: 60_000 })
-  await expect(guide).toContainText("inland toward Brgy. Tagbalogo")
-  await expect(guide).toContainText("Kanapulan Falls entrance")
-  await expect(guide).toContainText(/registered fare ₱\d+/)
+  // Numbered instruction lines (the editor's format, #239) and the registered fare
+  await expect(guide).toContainText("From Naawan Bus Terminal, take a habal-habal east, inland toward Brgy. Tagbalogo.", { timeout: 60_000 })
+  await expect(guide).toContainText("Get off at Kanapulan Falls entrance.")
+  await expect(guide).toContainText(/Habal-habal: ₱\d+\.00 \(Registered Fare\)/)
   await guide.scrollIntoViewIfNeeded()
   await shot(page, "223-b-public-guide")
 
@@ -4049,8 +4028,8 @@ test("#221 demo establishments seeder: 20+ complete sample records per module, l
   await expect(page.locator("h1")).toHaveText("Patag Hilltop Viewpoint (Sample)", { timeout: 60_000 })
   await expect(page.getByText("not a real establishment")).toBeAttached()
   const guide = page.getByRole("region", { name: "Travel Guide" })
-  await expect(guide).toContainText("Naawan Bus Terminal → ride a habal-habal")
-  await expect(guide).toContainText(/registered fare ₱\d+/)
+  await expect(guide).toContainText("From Naawan Bus Terminal, take a habal-habal")
+  await expect(guide).toContainText(/Habal-habal: ₱\d+\.00 \(Registered Fare\)/)
   await shot(page, "221-c-sample-spot")
   await page.goto(`${BASE}/dining/maputi-grill-sutukil-sample`)
   await expect(page.locator("h1")).toContainText("Maputi Grill & Sutukil (Sample)", { timeout: 60_000 })
@@ -4138,9 +4117,10 @@ test("#237 Tourist Spot Details uses the itinerary's Travel Guide design; neithe
   const card = guide.getByRole("region", { name: "How to get to Kanapulan Falls" })
   await expect(card).toBeVisible({ timeout: 90_000 })
   await expect(guide).toContainText("Starting point: Naawan Bus Terminal")
-  await expect(card.getByLabel("Travel to this stop")).toContainText(/Habal-habal\s*•\s*\d+\.\d km\s*•\s*.+•\s*₱\d+\.00\s*\(Registered Fare\)/)
+  await expect(card.getByLabel("Travel to this stop")).toContainText(/Habal-habal\s*•\s*\d+\.\d km\s*•\s*~\d+ min/)
+  await expect(card.getByRole("list", { name: "Fares" })).toContainText(/Habal-habal: ₱\d+\.00 \(Registered Fare\)/)
   const steps = card.getByRole("list", { name: "Travel steps" }).getByRole("listitem")
-  await expect(steps.first()).toContainText("From Naawan Bus Terminal, take a Habal-habal — registered fare ₱")
+  await expect(steps.first()).toContainText("From Naawan Bus Terminal, take a habal-habal")
   await expect(steps.last()).toContainText("Get off at Kanapulan Falls entrance.")
   await expect(card.getByRole("link", { name: /View Route on Google Maps/ })).toHaveAttribute("href", /origin=8\.4335%2C124\.2925/)
   await expect(guide).not.toContainText("Total Fare") // the fare shows once, in the card
@@ -4272,4 +4252,60 @@ test("#245 simplified Admin Dashboard: four cards, Visitor Trends, compact Peak 
   await expect(page.getByRole("region", { name: "Total Visitors", exact: true })).toBeVisible({ timeout: 60_000 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   await shot(page, "245-c-dashboard-phone")
+})
+
+test("#239 Travel Guide editor: several rides on one route, each registered fare, plain instructions, map distance and time, Live Preview", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "edits a demo Travel Guide (demo database)")
+  test.setTimeout(300_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/travel-guides`)
+  await page.getByRole("row", { name: /Naawan Boulevard/ }).getByRole("link", { name: /Edit/ }).click()
+  const form = page.getByRole("form", { name: "Travel Guide" })
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  // No numbered circles on the section headings; the four sections of the mock-up
+  for (const h of ["Choose Transportation", "Select Fare Route", "How to Get There", "Route Details"]) await expect(form.getByRole("heading", { name: h })).toBeVisible()
+  await expect(form.locator("#guideStart")).toHaveValue("Naawan Bus Terminal")
+  // Two rides that follow the same route: each shows its own registered fare
+  await expect(form.getByRole("checkbox", { name: "Tricycle" })).toBeChecked()
+  await form.getByRole("checkbox", { name: "Bajaj" }).check()
+  const fares = form.getByRole("region", { name: "Select Fare Route" })
+  await expect(fares.getByRole("combobox", { name: "Tricycle fare route" })).toHaveValue(/.+/)
+  await expect(fares.getByRole("combobox", { name: "Bajaj fare route" })).toHaveValue(/.+/)
+  await expect(fares.getByText("Registered Fare", { exact: true })).toHaveCount(2)
+  // Instructions: plain fields, add and remove
+  const instructions = form.getByRole("region", { name: "How to Get There" })
+  await instructions.getByRole("textbox", { name: "Instruction 1" }).fill("From Naawan Bus Terminal, take a Tricycle or Bajaj.")
+  await instructions.getByRole("button", { name: "Add Instruction" }).click()
+  await instructions.getByRole("textbox", { name: "Instruction 4" }).fill("Watch for the boulevard sign.")
+  await instructions.getByRole("button", { name: "Remove instruction 4" }).click()
+  await expect(instructions.getByRole("textbox", { name: "Instruction 4" })).toHaveCount(0)
+  // Distance and time from the map route, read-only (no fields to type them)
+  await expect(form.getByLabel("Route distance and time")).toContainText(/\d+\.\d km · ~\d+ min/, { timeout: 30_000 })
+  await expect(form.getByRole("textbox", { name: /km|Travel Time/i })).toHaveCount(0)
+  // Live Preview: both rides, both fares, numbered instructions, Google Maps
+  const preview = page.getByRole("complementary", { name: "Live Preview" })
+  await expect(preview.getByLabel("Travel to this stop")).toContainText("Tricycle / Bajaj")
+  await expect(preview.getByRole("list", { name: "Fares" }).getByRole("listitem")).toHaveCount(2)
+  await expect(preview.getByRole("list", { name: "Travel steps" }).getByRole("listitem").first()).toContainText("From Naawan Bus Terminal, take a Tricycle or Bajaj.")
+  await expect(preview.getByRole("link", { name: /View Route on Google Maps/ })).toBeVisible()
+  await shot(page, "239-a-editor", true)
+  await form.getByRole("button", { name: "Update Travel Guide" }).click()
+  await expect(form.getByRole("status")).toContainText("Changes saved.", { timeout: 60_000 })
+
+  // The spot page shows the same
+  await page.goto(`${BASE}/destinations/naawan-boulevard`)
+  const guide = page.getByRole("region", { name: "Travel Guide" })
+  await expect(guide.getByLabel("Travel to this stop")).toContainText(/Tricycle \/ Bajaj\s*•\s*\d+\.\d km\s*•\s*~\d+ min/, { timeout: 60_000 })
+  await expect(guide.getByRole("list", { name: "Fares" }).getByRole("listitem")).toHaveCount(2)
+  await expect(guide).toContainText("From Naawan Bus Terminal, take a Tricycle or Bajaj.")
+  await guide.scrollIntoViewIfNeeded()
+  await shot(page, "239-b-spot-page")
+
+  // Phone: the editor and its preview stack
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goBack()
+  await page.goto(`${BASE}/admin/travel-guides`)
+  await page.getByRole("row", { name: /Naawan Boulevard/ }).getByRole("link", { name: /Edit/ }).click()
+  await expect(page.getByRole("form", { name: "Travel Guide" })).toBeVisible({ timeout: 60_000 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 })

@@ -7,6 +7,10 @@ import { writeAuditLog } from "@/lib/services/audit.service"
 import { createSpotTravelGuide, updateSpotTravelGuide, deleteSpotTravelGuide, spotSlugForGuide } from "@/lib/services/spot-travel-guide.service"
 import { spotTravelGuideSchema } from "@/lib/validations/spot-travel-guide.schema"
 import { prisma } from "@/lib/db/prisma"
+import { getRouteInfo } from "@/lib/services/route-info.service"
+import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
+
+const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 
 type ActionResult<T = void> = { success: true; data: T } | { success: false; error: string }
 
@@ -60,3 +64,12 @@ async function _deleteSpotTravelGuideAction(id: string): Promise<ActionResult> {
 export const createSpotTravelGuideAction = friendlyDbErrors(_createSpotTravelGuideAction)
 export const updateSpotTravelGuideAction = friendlyDbErrors(_updateSpotTravelGuideAction)
 export const deleteSpotTravelGuideAction = friendlyDbErrors(_deleteSpotTravelGuideAction)
+
+// The map route's distance and time from Naawan Bus Terminal to a spot, for the editor (#239)
+export async function getRouteInfoAction(spotId: string): Promise<ActionResult<{ km: number; minutes: number }>> {
+  await requireAdmin()
+  const spot = await prisma.touristSpot.findUnique({ where: { id: spotId }, select: { lat: true, lng: true } })
+  if (!spot) return { success: false, error: "Tourist spot not found" }
+  const info = await getRouteInfo(TERMINAL, spot)
+  return info ? { success: true, data: info } : { success: false, error: "Route Information Unavailable" }
+}
