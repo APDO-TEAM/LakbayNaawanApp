@@ -193,17 +193,10 @@ export function DashboardShell({
   const isItemActive = (item: NavItem) =>
     (item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)) ||
     (item.alsoActive ?? []).includes(pathname)
-  // Every group starts expanded and collapses on its own, like the design
-  // concept (Revision Report v2 §8); the current page's group re-opens itself.
-  const activeGroup =
-    navItems.find((e): e is NavGroup => isGroup(e) && (e.href === pathname || e.items.some(isItemActive)))?.group ?? null
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
-  const [prevActiveGroup, setPrevActiveGroup] = useState(activeGroup)
-  if (activeGroup !== prevActiveGroup) {
-    setPrevActiveGroup(activeGroup)
-    if (activeGroup && collapsed.has(activeGroup)) setCollapsed((c) => { const n = new Set(c); n.delete(activeGroup); return n })
-  }
-  const toggleGroup = (g: string) => setCollapsed((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n })
+  // Every dropdown starts collapsed after login (#268): a submenu opens only when its parent is
+  // clicked and closes when it's clicked again. The parent stays highlighted while one of its pages is open.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const toggleGroup = (g: string) => setExpanded((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n })
 
   // Pages below a sidebar page get "← Back to <that page>" (Revision Report v3 §1.1)
   const navTargets = navItems.flatMap((e) =>
@@ -329,7 +322,7 @@ export function DashboardShell({
           <ul className="space-y-0.5" role="list">
             {navItems.map((entry) => {
               if (!isGroup(entry)) return <li key={entry.href}>{renderLink(entry)}</li>
-              const open = !collapsed.has(entry.group)
+              const open = expanded.has(entry.group)
               const groupBadge = entry.items.reduce((n, i) => n + (navBadges[i.href] ?? 0), 0)
               const panelId = `nav-${entry.group.replace(/\W+/g, "-").toLowerCase()}`
               return (

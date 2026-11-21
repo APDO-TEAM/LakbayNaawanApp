@@ -140,6 +140,14 @@ async function openAutomated(page: Page) {
   await openPlanner(page, "Ready-Made Itinerary")
 }
 
+/** Sidebar dropdowns start collapsed (#268): open a group by clicking its parent. */
+async function openGroup(nav: ReturnType<Page["locator"]>, name: string) {
+  const esc = name.replace(/[.*+?^${}()|[\]\\&]/g, "\\$&")
+  const button = nav.getByRole("button", { name: new RegExp(`^(Expand |Collapse )?${esc}`) }).first()
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click()
+  await expect(button).toHaveAttribute("aria-expanded", "true")
+}
+
 test.describe.configure({ mode: "serial", timeout: 180_000 })
 
 // React 19 streams Suspense content into hidden <div hidden id="S:…"> nodes and
@@ -1169,6 +1177,8 @@ test("#160 admin sidebar: Things to Do and Events stand alone; Itinerary Managem
   await expect(nav.getByRole("button", { name: /^Things to Do|^Events/ })).toHaveCount(0)
   // Itinerary Management holds exactly the two pages
   const group = nav.getByRole("button", { name: /^Itinerary Management/ })
+  await expect(group).toHaveAttribute("aria-expanded", "false") // collapsed until clicked (#268)
+  await group.click()
   await expect(group).toHaveAttribute("aria-expanded", "true")
   for (const l of ["Transport Fare Routes", "Itinerary Themes"]) await expect(nav.getByRole("link", { name: l })).toBeVisible()
   await shot(page, "160-a-sidebar")
@@ -1183,6 +1193,7 @@ test("#160 admin sidebar: Things to Do and Events stand alone; Itinerary Managem
   await expect(page).toHaveURL(/\/admin\/events-ads$/, { timeout: 60_000 })
   await expect(nav.getByRole("link", { name: "Events", exact: true })).toHaveAttribute("aria-current", "page")
   await page.goto(`${BASE}/admin/transport-routes`)
+  await openGroup(nav, "Itinerary Management")
   await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toHaveAttribute("aria-current", "page", { timeout: 60_000 })
   await shot(page, "160-c-itinerary-management")
 })
@@ -1510,6 +1521,7 @@ test("#165 feedback: homepage Share Your Feedback → admin only; establishment 
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
   const nav = page.locator("aside nav")
+  await openGroup(nav, "Visitors & Reviews")
   await expect(nav.getByRole("link", { name: "Naawan Tourism Feedback" })).toBeVisible({ timeout: 60_000 })
   for (const gone of ["Feedback", "Dining Reviews", "Accommodation Reviews"]) await expect(nav.getByRole("link", { name: gone, exact: true })).toHaveCount(0)
   await expect(page.locator("main").getByText("Naawan Tourism Feedback", { exact: true }).first()).toBeVisible() // the dashboard panel
@@ -1810,6 +1822,7 @@ test("#16/#43 My Establishments: compact sections, nested sidebar, statuses, cho
   await expect(page.getByRole("heading", { name: "My Establishments", level: 1 })).toBeVisible({ timeout: 60_000 })
   // Nested sidebar sub-items, no counts beside categories
   // #95: the sidebar lists only the types this manager has (an accommodation), no counts
+  await openGroup(nav, "My Establishments")
   await expect(nav.getByRole("link", { name: "Accommodations", exact: true })).toBeVisible()
   for (const t of ["Tourist Spots", "Dining Establishments"]) await expect(nav.getByRole("link", { name: t, exact: true })).toHaveCount(0)
   await expect(page.getByText(/\(\d+\)/)).toHaveCount(0)
@@ -2991,45 +3004,48 @@ test("#50 destination page shows the connected accommodation's rooms", async ({ 
   await expect(page).toHaveURL(/\/accommodations\/beat-naawan-resort#rooms/)
 })
 
-test("#53 admin sidebar: all groups expanded and collapsible, active highlight; dashboard cards", async ({ page }) => {
+test("#53 admin sidebar: groups collapsible (collapsed by default since #268), active highlight; dashboard cards", async ({ page }) => {
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
   const nav = page.locator("aside nav")
   for (const g of ["Establishments", "Itinerary Management", "Visitors & Reviews", "Reports", "System"]) {
     await expect(nav.getByRole("button", { name: new RegExp(`^${g.replace("&", "\\&")}`) })).toBeVisible()
   }
-  // Like the concept: every group is expanded
-  await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
+  // #268: every group starts collapsed; top-level links stay visible
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toHaveCount(0)
   await expect(nav.getByRole("link", { name: "Things to Do", exact: true })).toBeVisible()
-  await expect(nav.getByRole("link", { name: "Audit Logs" })).toBeVisible()
+  await expect(nav.getByRole("link", { name: "Audit Logs" })).toHaveCount(0)
   // The simplified dashboard (#245)
   await expect(page.getByRole("region", { name: "Visitor Trends" })).toBeVisible()
   await page.waitForTimeout(1200)
   await shot(page, "53-a-dashboard-sidebar")
   await shot(page, "53-a2-dashboard-full", true)
 
-  // Each group collapses on its own; the others stay open
+  // Each group opens and closes on its own; the others stay as they are
+  await openGroup(nav, "Establishments")
+  await nav.getByRole("button", { name: /^Itinerary Management/ }).click()
+  await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toBeVisible()
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
   await nav.getByRole("button", { name: /^Itinerary Management/ }).click()
   await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toHaveCount(0)
   await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
-  await nav.getByRole("button", { name: /^Itinerary Management/ }).click()
-  await expect(nav.getByRole("link", { name: "Transport Fare Routes" })).toBeVisible()
 
-  // Navigating opens the page's group and highlights only that page
+  // Opening the page's group shows only that page highlighted
   await page.goto(`${BASE}/admin/tourism-feedback`) // #165
-  await expect(nav.getByRole("button", { name: /^Visitors & Reviews/ })).toHaveAttribute("aria-expanded", "true")
+  await openGroup(nav, "Visitors & Reviews")
   await expect(nav.getByRole("link", { name: "Naawan Tourism Feedback" })).toHaveAttribute("aria-current", "page")
   await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
   await shot(page, "53-b-visitors-reviews-active")
 
   await page.goto(`${BASE}/admin/settings`)
-  await expect(nav.getByRole("button", { name: /^System/ })).toHaveAttribute("aria-expanded", "true")
+  await openGroup(nav, "System")
   await expect(nav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page")
   await shot(page, "53-c-system-group")
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${BASE}/admin/applications`)
   await page.getByRole("button", { name: "Open navigation" }).click()
+  await openGroup(nav, "Establishments")
   await expect(nav.getByRole("link", { name: /^Applications/ })).toHaveAttribute("aria-current", "page")
   await page.waitForTimeout(400)
   await shot(page, "53-d-mobile-drawer")
@@ -4322,4 +4338,59 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   await page.getByRole("button", { name: `Delete ${title}` }).click()
   await confirmPanel(page, "Delete Event")
   await expect(page.getByRole("row", { name: new RegExp(title) })).toHaveCount(0, { timeout: 30_000 })
+
+test("#268 Admin & Manager sidebar: dropdowns collapsed after login, a submenu opens only when its parent is clicked and closes on a second click", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_DEMO, "signs in a sample manager (demo database)")
+  test.setTimeout(240_000)
+  // Admin: a fresh login
+  await page.goto(`${BASE}/admin/login`)
+  await page.locator('input[type="email"]').first().fill(process.env.E2E_ADMIN_EMAIL!)
+  await page.locator('input[type="password"]').first().fill(process.env.E2E_ADMIN_PASSWORD!)
+  await page.locator('button[type="submit"]').first().click()
+  await page.waitForURL(/\/admin(?!\/login)/, { timeout: 60_000 })
+  const nav = page.locator("aside nav")
+  const groups = ["Establishments", "Itinerary Management", "Visitors & Reviews", "Reports", "System"]
+  await expect(nav.getByRole("link", { name: "Dashboard" })).toBeVisible({ timeout: 60_000 })
+  for (const g of groups) await expect(nav.getByRole("button", { name: new RegExp(`^${g.replace("&", "\\&")}`) })).toHaveAttribute("aria-expanded", "false")
+  for (const sub of [/^Applications/, /^Tourist Spots/, "Transport Fare Routes", "Naawan Tourism Feedback", "Audit Logs"]) await expect(nav.getByRole("link", { name: sub })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Visitor Trends" })).toBeVisible({ timeout: 90_000 })
+  await page.waitForTimeout(800)
+  await shot(page, "268-a-admin-collapsed-after-login")
+  // Click a parent: its submenu opens; the others stay closed
+  const est = nav.getByRole("button", { name: /^Establishments/ })
+  await est.click()
+  await expect(est).toHaveAttribute("aria-expanded", "true")
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toBeVisible()
+  await expect(nav.getByRole("link", { name: "Audit Logs" })).toHaveCount(0)
+  await shot(page, "268-b-admin-one-group-open")
+  // Click again: it closes
+  await est.click()
+  await expect(est).toHaveAttribute("aria-expanded", "false")
+  await expect(nav.getByRole("link", { name: /^Applications/ })).toHaveCount(0)
+  // Opening a page from a submenu keeps that submenu open, with the page highlighted
+  await nav.getByRole("button", { name: /^Reports/ }).click()
+  await nav.getByRole("link", { name: "Tourism Reports" }).click()
+  await page.waitForURL(/\/admin\/reports/, { timeout: 60_000 })
+  await expect(nav.getByRole("link", { name: "Tourism Reports" })).toHaveAttribute("aria-current", "page")
+
+  // Manager: the same after login
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/admin/login`)
+  await m.locator('input[type="email"]').first().fill("manager.mapulog-pine-ridge-campsite-sample@demo.lakbaynaawan.ph")
+  await m.locator('input[type="password"]').first().fill(process.env.E2E_ADMIN_PASSWORD!)
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(/\/manager/, { timeout: 60_000 })
+  const mnav = m.locator("aside nav")
+  const toggle = mnav.getByRole("button", { name: /My Establishments/ })
+  await expect(toggle).toHaveAttribute("aria-expanded", "false", { timeout: 60_000 })
+  await expect(mnav.getByRole("link", { name: "Tourist Spots", exact: true })).toHaveCount(0)
+  await m.waitForTimeout(800)
+  await m.screenshot({ path: `${process.env.EVIDENCE_DIR}/268-c-manager-collapsed-after-login.png` })
+  await toggle.click()
+  await expect(mnav.getByRole("link", { name: "Tourist Spots", exact: true })).toBeVisible()
+  await m.screenshot({ path: `${process.env.EVIDENCE_DIR}/268-d-manager-expanded-on-click.png` })
+  await toggle.click()
+  await expect(mnav.getByRole("link", { name: "Tourist Spots", exact: true })).toHaveCount(0)
+  await ctx.close()
 })
