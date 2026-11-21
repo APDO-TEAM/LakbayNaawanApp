@@ -4338,6 +4338,7 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   await page.getByRole("button", { name: `Delete ${title}` }).click()
   await confirmPanel(page, "Delete Event")
   await expect(page.getByRole("row", { name: new RegExp(title) })).toHaveCount(0, { timeout: 30_000 })
+})
 
 test("#268 Admin & Manager sidebar: dropdowns collapsed after login, a submenu opens only when its parent is clicked and closes on a second click", async ({ page, browser }) => {
   test.skip(!process.env.E2E_DEMO, "signs in a sample manager (demo database)")
