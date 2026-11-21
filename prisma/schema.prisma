@@ -270,7 +270,9 @@ model ActivityAdvertisement {
   entranceFee Float?
   eventStartAt DateTime?
   eventEndAt   DateTime?
+  // The primary image (listing card); imageUrls holds every image, primary first (#266)
   imageUrl    String
+  imageUrls   String[] @default([])
   title       String
   description String?
   startAt     DateTime

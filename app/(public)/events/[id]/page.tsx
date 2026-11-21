@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
-import Image from "next/image"
-import Link from "next/link"
 import { notFound } from "next/navigation"
-import { CalendarDays, ChevronRight, Clock, ExternalLink, Home, MapPin, Ticket, Users } from "lucide-react"
-import { getPublicEvent } from "@/lib/services/events.service"
+import { CalendarDays, Clock, ExternalLink, MapPin, Ticket, Users } from "lucide-react"
+import { eventImages, getPublicEvent } from "@/lib/services/events.service"
+import { BackButton } from "@/components/shared/back-button"
+import { EventGallery } from "@/components/features/events/event-gallery"
 import { eventDates } from "@/lib/utils/event-dates"
 import { formatCurrency } from "@/lib/utils/format"
 import { ShareButton } from "@/components/shared/share-button"
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
 
 const time = (d: Date) => d.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" })
 
-/** One event's details (#159): poster, category, schedule, venue, fee, organizer, and its place on the map. */
+/** One event's details (#159, #266): image gallery with full-screen viewing, category, schedule, venue, fee, organizer, and its place on the map. */
 export default async function EventPage({ params }: EventPageProps) {
   const e = await getPublicEvent((await params).id)
   if (!e) notFound()
@@ -31,15 +31,10 @@ export default async function EventPage({ params }: EventPageProps) {
   return (
     <div className="min-h-screen bg-[#fbf7f0] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-stone-600">
-          <Link href="/" aria-label="Home"><Home className="h-4 w-4" /></Link><ChevronRight className="h-4 w-4" />
-          <Link href="/events" className="hover:text-emerald-700">Events</Link><ChevronRight className="h-4 w-4" />
-          <span className="truncate font-medium text-stone-900">{e.title}</span>
-        </nav>
+        {/* Back to Events replaces the breadcrumb (#266), like every other details page */}
+        <BackButton href="/events" label="Events" />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-stone-200 shadow-lg">
-            <Image src={e.imageUrl} alt={e.title} fill priority sizes="(min-width:1024px) 50vw, 100vw" className="object-cover" />
-          </div>
+          <EventGallery images={eventImages(e)} title={e.title} />
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <span className="rounded-full bg-rose-50 px-3 py-1 text-sm font-semibold text-rose-700">{EVENT_CATEGORY_LABELS[e.category as EventCategory] ?? "Other"}</span>

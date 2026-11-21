@@ -68,7 +68,8 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     <span className="absolute left-3 top-3 rounded-full bg-emerald-700 px-3 py-1 text-xs font-semibold text-white shadow-sm">{EVENT_CATEGORY_LABELS[e.category as EventCategory] ?? "Other"}</span>
                   </div>
                   <div className="flex flex-1 flex-col gap-1.5 p-5">
-                    <h2 className="text-lg font-bold leading-snug text-stone-900 group-hover:text-emerald-700">{e.title}</h2>
+                    {/* One title style for every card (#266): same font, size and weight, two lines at most */}
+                    <h2 className="line-clamp-2 min-h-[3.5rem] font-sans text-lg font-bold normal-case leading-7 tracking-normal text-stone-900 group-hover:text-emerald-700">{e.title.normalize("NFKC")}</h2>
                     <p className="flex items-center gap-1.5 text-sm text-stone-700"><CalendarDays className="h-4 w-4 shrink-0 text-emerald-700" />{eventDates(e.eventStartAt ?? e.startAt, e.eventEndAt ?? e.endAt)}</p>
                     {e.venue && <p className="flex items-center gap-1.5 text-sm text-stone-700"><MapPin className="h-4 w-4 shrink-0 text-emerald-700" />{e.venue}</p>}
                     <p className="flex items-center gap-1.5 text-sm text-stone-700"><Ticket className="h-4 w-4 shrink-0 text-emerald-700" />{e.entranceFee ? formatCurrency(e.entranceFee) : "Free"}</p>
