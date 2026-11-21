@@ -1,158 +1,144 @@
 import { prisma } from "@/lib/db/prisma"
+import { notifyAdminsAndManager, notifyManagers } from "@/lib/services/notifications.service"
+
+/**
+ * Things to Do (#246). A tourist spot's manager adds activities (their own name, photos, description,
+ * access info, best time, visitor tips); each waits for the Tourism Office (Admin) to approve or reject
+ * it, and an edit sends an approved one back for review. Only approved, not deleted activities of
+ * published spots are public. Deleting is a soft delete: hidden everywhere, kept for history.
+ * Activities belong to the tourist spot, so a new manager of the spot takes them over.
+ */
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED"
 
 const OFFERING_SELECT = {
-  id: true,
-  activityId: true,
-  spotId: true,
-  photoUrl: true,
-  photoUrls: true,
-  description: true,
-  whatToExpect: true,
-  suitableFor: true,
-  bestTimeToVisit: true,
-  whatToBring: true,
-  accessInfo: true,
-  safetyReminders: true,
-  isActive: true,
-  createdAt: true,
-  updatedAt: true,
+  id: true, name: true, activityId: true, spotId: true, photoUrl: true, photoUrls: true, description: true,
+  bestTimeToVisit: true, accessInfo: true, visitorTips: true, whatToBring: true, safetyReminders: true,
+  isActive: true, approvalStatus: true, rejectionReason: true, reviewedAt: true, createdAt: true, updatedAt: true,
   activity: { select: { id: true, name: true, slug: true, icon: true, coverImage: true, isActive: true } },
   spot: { select: { id: true, name: true, slug: true, coverImage: true, address: true, barangay: true, shortDesc: true, status: true } },
 } as const
 
+export const offeringName = (o: { name: string | null; activity?: { name: string } | null }) => o.name ?? o.activity?.name ?? "Activity"
+
 /**
- * Keeps the plain TouristSpot.activities relation equal to the spot's ACTIVE
- * offerings of active activities — the itinerary generator, search and
- * category filters read that relation.
+ * Keeps TouristSpot.activities (read by the itinerary generator and spot filters) equal to the spot's
+ * approved activities that still use an official Things to Do category.
  */
 export async function syncSpotActivities(spotId: string) {
   const active = await prisma.activityOffering.findMany({
-    where: { spotId, isActive: true, activity: { isActive: true } },
+    where: { spotId, isActive: true, deletedAt: null, approvalStatus: "APPROVED", activityId: { not: null }, activity: { isActive: true } },
     select: { activityId: true },
   })
-  await prisma.touristSpot.update({
-    where: { id: spotId },
-    data: { activities: { set: active.map((o) => ({ id: o.activityId })) } },
-  })
+  await prisma.touristSpot.update({ where: { id: spotId }, data: { activities: { set: active.map((o) => ({ id: o.activityId! })) } } })
 }
 
-export async function getOfferingsForActivity(activityId: string) {
-  return prisma.activityOffering.findMany({ where: { activityId }, select: OFFERING_SELECT, orderBy: { createdAt: "asc" } })
-}
-
+/** A spot's activities: all not deleted (manager), or only the public ones. */
 export async function getOfferingsForSpot(spotId: string, { activeOnly = false } = {}) {
   return prisma.activityOffering.findMany({
-    where: { spotId, ...(activeOnly && { isActive: true, activity: { isActive: true } }) },
+    where: { spotId, deletedAt: null, ...(activeOnly && { isActive: true, approvalStatus: "APPROVED" }) },
     select: OFFERING_SELECT,
-    orderBy: { activity: { name: "asc" } },
+    orderBy: { createdAt: "asc" },
   })
 }
 
 export async function getOfferingById(id: string) {
-  return prisma.activityOffering.findUnique({ where: { id }, select: OFFERING_SELECT })
+  return prisma.activityOffering.findFirst({ where: { id, deletedAt: null }, select: OFFERING_SELECT })
 }
 
-export interface OfferingDetails {
-  photoUrls?: string[]
-  description?: string | null
-  whatToExpect?: string | null
-  suitableFor?: string | null
-  bestTimeToVisit?: string | null
-  whatToBring?: string | null
+export interface ThingToDoFields {
+  name: string
+  photoUrls: string[]
+  description: string
   accessInfo?: string | null
-  safetyReminders?: string | null
-  isActive?: boolean
+  bestTimeToVisit?: string | null
+  visitorTips?: string | null
 }
+const fields = (d: ThingToDoFields) => ({ ...d, photoUrl: d.photoUrls[0] ?? null })
 
-// Keep the deprecated single photoUrl equal to the first photo.
-const withLegacyPhoto = <T extends OfferingDetails>(d: T) =>
-  d.photoUrls === undefined ? d : { ...d, photoUrl: d.photoUrls[0] ?? null }
-
-export async function upsertOffering(data: OfferingDetails & {
-  activityId: string
-  spotId: string
-  createdById?: string | null
-}) {
-  const { activityId, spotId, createdById, ...rest } = data
-  const fields = withLegacyPhoto(rest)
-  const offering = await prisma.activityOffering.upsert({
-    where: { activityId_spotId: { activityId, spotId } },
-    create: { activityId, spotId, createdById, ...fields },
-    update: fields,
-    select: OFFERING_SELECT,
+/** A manager's new activity: Pending Approval, and the Admin is told. */
+export async function createThingToDo(spotId: string, managerId: string, d: ThingToDoFields) {
+  const o = await prisma.activityOffering.create({
+    data: { ...fields(d), spotId, createdById: managerId, approvalStatus: "PENDING", isActive: true },
+    select: { id: true, spot: { select: { name: true } } },
   })
-  await syncSpotActivities(spotId)
-  return offering
+  await notifyAdmins("New Activity Submitted", `${d.name} at ${o.spot.name} is waiting for your review.`, o.id)
+  return o
 }
 
-export async function updateOffering(id: string, data: OfferingDetails) {
-  const offering = await prisma.activityOffering.update({ where: { id }, data: withLegacyPhoto(data), select: OFFERING_SELECT })
-  await syncSpotActivities(offering.spotId)
-  return offering
-}
-
-export async function deleteOffering(id: string) {
-  const offering = await prisma.activityOffering.delete({ where: { id }, select: { spotId: true, photoUrl: true, photoUrls: true } })
-  await syncSpotActivities(offering.spotId)
-  return offering
-}
-
-/** After an activity is activated/deactivated, re-sync every spot offering it. */
-export async function syncActivitySpots(activityId: string) {
-  const spots = await prisma.activityOffering.findMany({ where: { activityId }, select: { spotId: true } })
-  for (const { spotId } of spots) await syncSpotActivities(spotId)
-}
-
-// ─── Public (Revision Report §17.5–17.7) ─────────────────────────────────────
-
-const PUBLIC_OFFERING_WHERE = { isActive: true, spot: { status: "PUBLISHED" as const } }
-
-/** Active activities that at least one published destination currently offers. */
-export async function getPublicActivitiesWithSpots() {
-  const activities = await prisma.activity.findMany({
-    where: { isActive: true, offerings: { some: PUBLIC_OFFERING_WHERE } },
-    select: {
-      id: true, name: true, slug: true, icon: true, description: true, coverImage: true,
-      offerings: {
-        where: PUBLIC_OFFERING_WHERE,
-        select: { photoUrl: true, spot: { select: { name: true, coverImage: true } } },
-        orderBy: { spot: { name: "asc" } },
-      },
-    },
-    orderBy: { name: "asc" },
+/** Any edit goes back to Pending Approval and leaves the public site until approved again. */
+export async function updateThingToDo(id: string, d: ThingToDoFields) {
+  const before = await prisma.activityOffering.findFirst({ where: { id, deletedAt: null }, select: { approvalStatus: true } })
+  if (!before) return null
+  const o = await prisma.activityOffering.update({
+    where: { id },
+    data: { ...fields(d), approvalStatus: "PENDING", rejectionReason: null, reviewedAt: null, reviewedById: null },
+    select: { id: true, spotId: true, spot: { select: { name: true } } },
   })
-  return activities.map(({ offerings, ...a }) => ({
-    ...a,
-    spotCount: offerings.length,
-    spotNames: offerings.map((o) => o.spot.name),
-    // No admin cover yet → borrow a destination's own photo rather than an empty placeholder (v2 §5.1)
-    cardImage: a.coverImage ?? offerings.map((o) => o.photoUrl ?? o.spot.coverImage).find(Boolean) ?? null,
-  }))
+  await syncSpotActivities(o.spotId)
+  await notifyAdmins(before.approvalStatus === "REJECTED" ? "Rejected Activity Corrected and Resubmitted" : "Approved Activity Updated for Review",
+    `${d.name} at ${o.spot.name} is waiting for your review.`, o.id)
+  return o
 }
 
-/** Every published destination offering this activity, with that place's own photo/description. */
-export async function getPublicOfferingsForActivity(activityId: string) {
+/** Soft delete: off the public site and the active lists; the record stays. */
+export async function softDeleteThingToDo(id: string) {
+  const o = await prisma.activityOffering.update({ where: { id }, data: { deletedAt: new Date() }, select: { spotId: true } })
+  await syncSpotActivities(o.spotId)
+  return o
+}
+
+/** Admin: the activities to review, newest first. */
+export async function getThingsToDoForReview(status?: ApprovalStatus) {
   return prisma.activityOffering.findMany({
-    where: { activityId, ...PUBLIC_OFFERING_WHERE },
-    select: OFFERING_SELECT,
-    orderBy: { spot: { name: "asc" } },
+    where: { deletedAt: null, ...(status ? { approvalStatus: status } : {}) },
+    select: { ...OFFERING_SELECT, createdBy: { select: { name: true, email: true } } },
+    orderBy: [{ updatedAt: "desc" }],
   })
 }
 
-/** One activity at one published destination — the "Swimming at BEAT Naawan Resort" page (Revision Report v2 §5.3). */
-export async function getPublicOfferingDetail(activitySlug: string, spotSlug: string) {
+export async function countThingsToDo() {
+  const rows = await prisma.activityOffering.groupBy({ by: ["approvalStatus"], where: { deletedAt: null }, _count: true })
+  return Object.fromEntries(rows.map((r) => [r.approvalStatus, r._count])) as Partial<Record<ApprovalStatus, number>>
+}
+
+/** Admin approves or rejects (with a reason); the spot's manager is told. Admins never edit or delete. */
+export async function reviewThingToDo(id: string, adminId: string, decision: "APPROVED" | "REJECTED", reason?: string | null) {
+  // Deleted activities can't be approved or rejected
+  if (!(await prisma.activityOffering.findFirst({ where: { id, deletedAt: null }, select: { id: true } }))) return null
+  const o = await prisma.activityOffering.update({
+    where: { id },
+    data: { approvalStatus: decision, rejectionReason: decision === "REJECTED" ? reason ?? null : null, reviewedAt: new Date(), reviewedById: adminId },
+    select: { id: true, name: true, spotId: true, activity: { select: { name: true } }, spot: { select: { name: true, slug: true, managerId: true } } },
+  })
+  await syncSpotActivities(o.spotId)
+  const title = decision === "APPROVED" ? "Activity Approved" : "Activity Rejected"
+  const message = decision === "APPROVED" ? `${offeringName(o)} at ${o.spot.name} is now on the website.` : `${offeringName(o)} was rejected: ${reason}`
+  await notifyManagers(o.spot.managerId, { title, message, type: decision === "APPROVED" ? "SUCCESS" : "WARNING", link: `/manager/activities?highlight=${o.id}` })
+    .catch((err) => console.error("[things-to-do] notify manager failed", err))
+  return o
+}
+
+async function notifyAdmins(title: string, message: string, id: string) {
+  await notifyAdminsAndManager(null, { title, message, type: "INFO", link: `/admin/activities?highlight=${id}` }).catch((err) => console.error("[things-to-do] notify admins failed", err))
+}
+
+// ─── Public ──────────────────────────────────────────────────────────────────
+
+const PUBLIC_WHERE = { isActive: true, deletedAt: null, approvalStatus: "APPROVED", spot: { status: "PUBLISHED" as const } }
+
+/** One approved activity of a published spot, for its own page. */
+export async function getPublicThingToDo(spotSlug: string, id: string) {
   return prisma.activityOffering.findFirst({
-    where: { activity: { slug: activitySlug, isActive: true }, spot: { slug: spotSlug, status: "PUBLISHED" }, isActive: true },
+    where: { id, ...PUBLIC_WHERE, spot: { slug: spotSlug, status: "PUBLISHED" } },
     select: {
-      id: true, photoUrl: true, photoUrls: true, description: true, whatToExpect: true, suitableFor: true,
-      bestTimeToVisit: true, whatToBring: true, accessInfo: true, safetyReminders: true,
-      activity: { select: { id: true, name: true, slug: true, icon: true, description: true, coverImage: true } },
-      spot: {
-        select: {
-          id: true, name: true, slug: true, address: true, barangay: true, lat: true, lng: true, shortDesc: true,
-          coverImage: true, contactPhone: true, facebookUrl: true, googleMapsUrl: true,
-        },
-      },
+      id: true, name: true, photoUrl: true, photoUrls: true, description: true, bestTimeToVisit: true, accessInfo: true, visitorTips: true,
+      whatToBring: true, safetyReminders: true, activity: { select: { name: true, coverImage: true } },
+      spot: { select: { id: true, name: true, slug: true, address: true, barangay: true, lat: true, lng: true, coverImage: true, contactPhone: true, facebookUrl: true, googleMapsUrl: true } },
     },
   })
+}
+
+/** Old links (/activities/<category>/<spot>) find the spot's approved activity of that category. */
+export async function findPublicThingToDoByCategory(activitySlug: string, spotSlug: string) {
+  return prisma.activityOffering.findFirst({ where: { ...PUBLIC_WHERE, activity: { slug: activitySlug }, spot: { slug: spotSlug, status: "PUBLISHED" } }, select: { id: true } })
 }

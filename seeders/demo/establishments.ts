@@ -114,10 +114,12 @@ export async function seedEstablishments(db: Db, log = console.log) {
         if (!aid) continue
         await db.q(`insert into "_ActivityToTouristSpot"("A","B") values ($1,$2) on conflict do nothing`, [aid, id])
         await insertRows(db, "ActivityOffering", [{
-          id: sampleId(), activityId: aid, spotId: id, photoUrl: ph("activity", v), photoUrls: [ph("activity", v)],
-          description: `${a} at ${s.name.replace(" (Sample)", "")}. ${s.short}`, whatToExpect: s.about.split(". ")[0] + ".",
-          suitableFor: "Families, friends and solo travelers", bestTimeToVisit: `${s.open}–${s.close}`, whatToBring: "Water, sunscreen and comfortable clothes",
-          safetyReminders: s.safety, isActive: true, createdById: managerId, updatedAt: new Date(),
+          // #246: the manager's own activity name; sample ones are already reviewed and approved
+          id: sampleId(), activityId: aid, name: a, spotId: id, photoUrl: ph("activity", v), photoUrls: [ph("activity", v)],
+          description: `${a} at ${s.name.replace(" (Sample)", "")}. ${s.short} ${s.about.split(". ")[0]}.`,
+          bestTimeToVisit: `${s.open}–${s.close}`, accessInfo: "Included in the entrance fee",
+          visitorTips: `Bring water, sunscreen and comfortable clothes. ${s.safety}`, isActive: true, createdById: managerId,
+          approvalStatus: "APPROVED", reviewedAt: new Date(), updatedAt: new Date(),
         }])
         add("Things to Do offerings")
       }
@@ -216,7 +218,7 @@ export async function seedEstablishments(db: Db, log = console.log) {
   const total = (await db.q<Record<string, string>>(`select
     (select count(*) from "TouristSpot" where status = 'PUBLISHED' and slug <> '${TERMINAL_SLUG}') spots,
     (select count(*) from "DiningEstablishment") dining, (select count(*) from "Accommodation" where status = 'PUBLISHED') stays,
-    (select count(*) from "ActivityOffering" where "isActive") offerings, (select count(*) from "ActivityAdvertisement") events`))[0]
+    (select count(*) from "ActivityOffering" where "isActive" and "approvalStatus" = 'APPROVED' and "deletedAt" is null) offerings, (select count(*) from "ActivityAdvertisement") events`))[0]
   log(`Establishments: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing new"}`)
   log(`  now ${total.spots} tourist spots, ${total.dining} dining places, ${total.stays} accommodations, ${total.offerings} Things to Do offerings, ${total.events} events`)
 }

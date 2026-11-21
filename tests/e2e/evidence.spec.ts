@@ -7,6 +7,10 @@ import { test, expect, type Page } from "@playwright/test"
  */
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000"
+// #246: only Admin-approved Things to Do are public; on the demo database the sample spots' are approved
+const TTD_SPOT = process.env.E2E_DEMO
+  ? { slug: "mapulog-pine-ridge-campsite-sample", name: "Mapulog Pine Ridge Campsite (Sample)" }
+  : { slug: "beat-naawan-resort", name: "BEAT Naawan Resort" }
 const OUT = process.env.EVIDENCE_DIR ?? "test-results/evidence"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -190,26 +194,7 @@ test("#187 mobile navigation: one close (X) button", async ({ page }) => {
   }
 })
 
-test("#190 activity page: only Back to the spot in the cover; photos in HD, small ones never stretched", async ({ page }) => {
-  await page.goto(`${BASE}/activities/beach/beat-naawan-resort`)
-  const cover = page.getByRole("region", { name: /cover$/ })
-  await expect(cover.getByRole("link", { name: /BEAT Naawan Resort/ })).toBeVisible({ timeout: 60_000 }) // Back to BEAT Naawan Resort
-  await expect(cover.getByRole("link", { name: /View Destination/ })).toHaveCount(0)
-  const main = cover.locator("button[aria-label='Open photo full screen'] img:not([aria-hidden])")
-  await expect(main).toHaveAttribute("src", /q=90/) // HD cover (Next only serves listed qualities)
-  await imagesLoaded(page)
-  await shot(page, "190-a-cover-hd")
-  // A photo smaller than the cover: shown at its own size over a blurred fill, not stretched
-  await cover.getByRole("button", { name: "Show photo 3" }).click()
-  await expect(main).toHaveClass(/object-contain/, { timeout: 30_000 })
-  await expect(cover.locator("img[aria-hidden]")).toHaveCount(1)
-  await imagesLoaded(page)
-  await page.waitForTimeout(500)
-  await shot(page, "190-b-small-photo-not-stretched")
-  // A large photo still fills the cover
-  await cover.getByRole("button", { name: "Show photo 1" }).click()
-  await expect(main).toHaveClass(/object-cover/, { timeout: 30_000 })
-})
+// #190's category-based Things to Do pages were replaced by #246 (managers' own activities with Admin approval; see #246)
 
 test("#191 staff login panel: glass card, portal heading, Welcome back, Remember Me, Forgot password, Need help", async ({ page }) => {
   await page.goto(`${BASE}/admin/login`)
@@ -1177,7 +1162,7 @@ test("#160 admin sidebar: Things to Do and Events stand alone; Itinerary Managem
   for (const l of ["Transport Fare Routes", "Itinerary Themes"]) await expect(nav.getByRole("link", { name: l })).toBeVisible()
   await shot(page, "160-a-sidebar")
 
-  // Things to Do opens the existing category list directly; Events opens the events page
+  // Things to Do opens the Activity Review (#246); Events opens the events page
   await nav.getByRole("link", { name: "Things to Do", exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/activities$/, { timeout: 60_000 })
   await expect(page.getByRole("table")).toBeVisible({ timeout: 60_000 })
@@ -1293,26 +1278,24 @@ test("#161 Things to Do: renamed everywhere; no public Activities directory, old
   await expect(page.getByText("Page Not Found")).toHaveCount(0)
 
   // Tourist Spot Details: Things to Do tab and section, only this spot's, View Details kept
-  await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+  await page.goto(`${BASE}/destinations/${TTD_SPOT.slug}`)
   await expect(page.getByRole("link", { name: "Things to Do", exact: true }).first()).toBeVisible({ timeout: 60_000 })
   const section = page.getByRole("heading", { name: "Things to Do" })
   await section.scrollIntoViewIfNeeded()
   await expect(page.getByText("Activities Offered")).toHaveCount(0)
   await expect(page.getByText("View Details").first()).toBeVisible()
   await shot(page, "161-a-tourist-spot-things-to-do")
-  await page.getByRole("link", { name: "Swimming at BEAT Naawan Resort" }).click()
-  await expect(page.getByRole("link", { name: "Back to BEAT Naawan Resort" })).toBeVisible({ timeout: 60_000 })
-  await page.getByRole("link", { name: "Back to BEAT Naawan Resort" }).click()
-  await expect(page).toHaveURL(/\/destinations\/beat-naawan-resort#things-to-do$/, { timeout: 60_000 })
+  await page.locator('a[href*="/things-to-do/"]').first().click() // #246: own page per activity
+  await expect(page.getByRole("link", { name: `Back to ${TTD_SPOT.name}` })).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("link", { name: `Back to ${TTD_SPOT.name}` }).click()
+  await expect(page).toHaveURL(new RegExp(`/destinations/${TTD_SPOT.slug}#things-to-do$`), { timeout: 60_000 })
 
-  // Admin: Things to Do opens the category table directly; Add Category; Festival is inactive
+  // Admin: Things to Do is now the Activity Review (#246); no categories to add
   await adminLogin(page)
   await page.goto(`${BASE}/admin/activities`)
-  await expect(page.getByRole("heading", { level: 1, name: "Things to Do" })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("link", { name: "Add Category" })).toBeVisible()
-  await expect(page.getByRole("link", { name: /Add Activity/ })).toHaveCount(0)
-  await expect(page.getByRole("table")).toBeVisible()
-  if (process.env.E2E_FESTIVAL_MIGRATED) await expect(page.getByRole("row").filter({ hasText: "Festival" })).toContainText("Inactive")
+  await expect(page.getByRole("heading", { level: 1, name: "Things to Do – Activity Review" })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("link", { name: "Add Category" })).toHaveCount(0)
+  await expect(page.getByRole("table", { name: "Activities to review" })).toBeVisible()
   await shot(page, "161-b-admin-things-to-do")
 })
 
@@ -1425,7 +1408,7 @@ test("#175 responsive: no page wider than a phone or tablet, tablet menu, every 
   test.setTimeout(420_000)
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   const PUBLIC = ["/", "/destinations", "/destinations/beat-naawan-resort", "/dining", "/dining/barns-brews-cafe", "/accommodations", "/accommodations/beat-naawan-resort",
-    "/events", "/map", "/itinerary", "/register", "/review/beat-naawan-resort", "/visit/beat-naawan-resort", "/activities/swimming/beat-naawan-resort", "/about", "/contact"]
+    "/events", "/map", "/itinerary", "/register", "/review/beat-naawan-resort", "/visit/beat-naawan-resort", "/about", "/contact"]
   const ADMIN = ["/admin", "/admin/applications", "/admin/destinations", "/admin/dining", "/admin/accommodations", "/admin/activities", "/admin/events-ads",
     "/admin/transport-routes", "/admin/ai-themes", "/admin/visitors", "/admin/reports", "/admin/users", "/admin/notifications", "/admin/audit-logs", "/admin/settings/categories"]
 
@@ -1938,158 +1921,20 @@ test("#14 dining reviews only through the establishment's QR code", async ({ pag
 })
 
 // Creates and then deletes a throwaway activity through the UI.
-test("#19 admin activities: official fields only, Offered At, no spot linking in destinations", async ({ page }) => {
-  test.skip(!process.env.E2E_FIXTURES, "writes a test activity — evidence runs only")
-  const name = `E2E Kayaking ${Date.now()} (delete me)`
-  await adminLogin(page)
-  await page.goto(`${BASE}/admin/activities`)
-  await expect(page.getByRole("cell", { name: "Swimming", exact: true })).toBeVisible()
-  await shot(page, "19-a-official-activities")
+// #19's category-based Things to Do pages were replaced by #246 (managers' own activities with Admin approval; see #246)
 
-  await page.goto(`${BASE}/admin/activities/new`)
-  for (const removed of ["Slug", "Price", "Schedule", "Associated Destination"]) {
-    await expect(page.getByText(removed, { exact: false }).first()).toHaveCount(0)
-  }
-  await page.locator("#name").fill(name)
-  await page.getByRole("radio", { name: "Boating / Island hopping" }).click()
-  await page.locator("#coverInput").setInputFiles(`${process.env.E2E_FIXTURES}/photo-1.jpg`)
-  await expect(page.getByRole("img", { name: "Activity cover" })).toBeVisible({ timeout: 30_000 })
-  await page.locator("#description").fill("Paddling along the coast.")
-  await shot(page, "19-b-add-activity-form")
-  await page.getByRole("button", { name: "Create Category" }).click()
-  await expect(page.getByText("Category created!")).toBeVisible()
-
-  await page.goto(`${BASE}/admin/activities`)
-  const row = page.getByRole("row", { name: new RegExp(name.replace(/[()]/g, "\\$&")) })
-  await expect(row.getByText("0 destinations")).toBeVisible()
-
-  await page.goto(`${BASE}/admin/activities`)
-  await page.getByRole("row", { name: /Swimming/ }).first().getByRole("button").last().click()
-  await page.getByRole("menuitem", { name: /Edit/ }).click()
-  await expect(page.getByRole("heading", { name: /Offered At \(\d+\)/ })).toBeVisible({ timeout: 60_000 })
-  await page.getByRole("heading", { name: /Offered At/ }).scrollIntoViewIfNeeded()
-  await shot(page, "19-c-swimming-offered-at")
-
-  await page.goto(`${BASE}/admin/destinations`)
-  await page.getByRole("button", { name: "Actions" }).first().click()
-  await page.getByRole("menuitem", { name: "Edit" }).click()
-  await page.waitForURL(/\/admin\/destinations\/[^/]+\/edit/)
-  await page.getByRole("tab", { name: /Amenities/ }).click()
-  await expect(page.getByText(/Things to Do are added by the destination/)).toBeVisible()
-  await page.getByText(/Things to Do are added by the destination/).scrollIntoViewIfNeeded()
-  await shot(page, "19-d-destination-form-note")
-})
-
-// Throwaway manager + hidden spot (created/deleted by the evidence run).
-test("#20 manager Activities Offered: pick official activity, own photo, edit, remove", async ({ page }) => {
-  const email = process.env.E2E_SPOT_MANAGER_EMAIL
-  test.skip(!email || !process.env.E2E_FIXTURES, "needs the throwaway spot manager")
-  await page.goto(`${BASE}/admin/login`)
-  await page.locator("#email").fill(email!)
-  await page.locator("#password").fill(process.env.E2E_SPOT_MANAGER_PASSWORD!)
-  await page.locator('button[type="submit"]').first().click()
-  await page.waitForURL(/\/manager/, { timeout: 60_000 })
-
-  await page.getByRole("link", { name: "Things to Do Offered" }).click() // #161
-  await expect(page.getByRole("heading", { name: "Things to Do Offered" })).toBeVisible()
-  await page.getByRole("button", { name: "Add Thing to Do" }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("radio", { name: "Swimming" })).toBeVisible()
-  await expect(dialog.getByText("Only the Tourism Office can add new categories.")).toBeVisible() // #161
-  await dialog.getByRole("radio", { name: "Swimming" }).click()
-  // #46: several photos + the activity detail fields
-  await dialog.locator("#offeringPhotos").setInputFiles([`${process.env.E2E_FIXTURES}/photo-1.jpg`, `${process.env.E2E_FIXTURES}/photo-2.png`])
-  await expect(dialog.getByRole("img", { name: /Swimming photo \d/ })).toHaveCount(2, { timeout: 30_000 })
-  await dialog.locator("#of-description").fill("Calm cove for swimming, lifeguard on weekends.")
-  await dialog.locator("#of-whatToExpect").fill("Shallow, clear water and a sandy shore.")
-  await dialog.locator("#of-suitableFor").fill("Families, Friends, All Ages")
-  await dialog.locator("#of-bestTimeToVisit").fill("Morning – Late Afternoon")
-  await dialog.locator("#of-whatToBring").fill("Swimwear, towel, sunscreen")
-  await dialog.locator("#of-accessInfo").fill("Included in the entrance fee")
-  await dialog.locator("#of-safetyReminders").fill("Swim only in the marked area.")
-  await expect(dialog.getByText("27/200")).toBeVisible()
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
-  await shot(page, "20-a-add-activity-offered")
-  await dialog.getByRole("button", { name: "Add Thing to Do" }).click()
-  await expect(dialog).toBeHidden({ timeout: 60_000 })
-
-  // second one without a photo, then mark it inactive
-  await page.getByRole("button", { name: "Add Thing to Do" }).click()
-  await expect(page.getByRole("dialog").getByRole("radio", { name: "Swimming" })).toHaveCount(0) // already offered
-  await page.getByRole("dialog").getByRole("radio", { name: "Picnic" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Add Thing to Do" }).click()
-  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 60_000 })
-  const picnic = page.locator("div.rounded-2xl", { has: page.getByRole("heading", { name: "Picnic" }) })
-  await picnic.getByRole("button", { name: "Edit" }).click()
-  await page.getByRole("dialog").getByRole("radio", { name: "Inactive" }).check()
-  await page.getByRole("dialog").getByRole("button", { name: "Save Changes" }).click()
-  await expect(picnic.getByText("Inactive")).toBeVisible({ timeout: 60_000 })
-  await shot(page, "20-b-offerings-list")
-
-  // #46: Edit mode — activity type locked, saved details come back
-  await page.locator("div.rounded-2xl", { has: page.getByRole("heading", { name: "Swimming" }) }).getByRole("button", { name: "Edit" }).click()
-  const edit = page.getByRole("dialog")
-  await expect(edit.getByText("Thing to Do Category: Swimming")).toBeVisible()
-  await expect(edit.getByText("You cannot change the category.", { exact: false })).toBeVisible() // #161
-  await expect(edit.locator("#of-whatToBring")).toHaveValue("Swimwear, towel, sunscreen")
-  await expect(edit.getByRole("img", { name: /Swimming photo \d/ })).toHaveCount(2)
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
-  await shot(page, "46-edit-activity-offered")
-  await edit.getByRole("button", { name: "Cancel" }).click()
-
-  await picnic.getByRole("button", { name: "Remove Picnic" }).click()
-  await confirmPanel(page, "Remove")
-  await expect(page.getByRole("heading", { name: "Picnic" })).toHaveCount(0, { timeout: 60_000 })
-
-  // The admin sees it under Swimming → Offered At
-  await page.context().clearCookies()
-  await adminLogin(page)
-  await page.goto(`${BASE}/admin/activities`)
-  await page.getByRole("row", { name: /Swimming/ }).first().getByRole("button", { name: "Actions" }).click()
-  await page.getByRole("menuitem", { name: /Edit/ }).click()
-  await expect(page.getByRole("link", { name: "Test Cove (E2E delete me)" })).toBeVisible()
-  await page.getByRole("heading", { name: /Offered At/ }).scrollIntoViewIfNeeded()
-  await shot(page, "20-c-admin-offered-at")
-})
+// #20's category-based Things to Do pages were replaced by #246 (managers' own activities with Admin approval; see #246)
 
 test("#21 public Things to Do: on each tourist spot, each opens its details", async ({ page }) => {
-  await page.goto(`${BASE}/destinations/beat-naawan-resort`)
+  await page.goto(`${BASE}/destinations/${TTD_SPOT.slug}`)
   await expect(page.getByRole("heading", { name: "Things to Do" })).toBeVisible({ timeout: 60_000 }) // #161 (was Activities Offered)
   await page.getByRole("heading", { name: "Things to Do" }).scrollIntoViewIfNeeded()
   await shot(page, "21-c-destination-things-to-do")
-  // #47: the card opens the full "Swimming at BEAT Naawan Resort" page (no popup)
-  await page.getByRole("link", { name: "Swimming at BEAT Naawan Resort" }).click()
-  await expect(page).toHaveURL(/\/activities\/swimming\/beat-naawan-resort$/, { timeout: 60_000 })
+  // #246: each card opens its own page under the tourist spot (no categories)
+  await page.locator('a[href*="/things-to-do/"]').first().click()
+  await expect(page).toHaveURL(new RegExp(`/destinations/${TTD_SPOT.slug}/things-to-do/[^/]+$`), { timeout: 60_000 })
 })
-test("#47 activity details page: Swimming at BEAT Naawan Resort", async ({ page }) => {
-  await page.goto(`${BASE}/activities/swimming/beat-naawan-resort`)
-  await expect(page.getByRole("heading", { level: 1, name: "Swimming" })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("link", { name: "Back to BEAT Naawan Resort" })).toBeVisible() // #87 Back button; #161: back to the tourist spot
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0)
-  await expect(page.getByText("at BEAT Naawan Resort").first()).toBeVisible()
-  for (const h of ["About This Activity", "What to Expect", "Suitable For", "Best Time to Visit", "What to Bring", "Safety Reminders", "Location & Contact"])
-    await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible()
-  await expect(page.getByText("Clean swimming pools, exciting water slides")).toBeVisible()
-  await expect(page.getByRole("link", { name: "View on Google Maps" })).toBeVisible()
-  await imagesLoaded(page)
-  await shot(page, "47-a-details-top")
-
-  const others = page.getByRole("region", { name: "Other tourist spots offering Swimming" })
-  await others.scrollIntoViewIfNeeded()
-  await expect(others.getByRole("link", { name: "View All" })).toBeVisible()
-  await expect(others.getByRole("link", { name: "BEAT Naawan Resort" })).toHaveCount(0)
-  await imagesLoaded(page)
-  await shot(page, "47-b-details-full", true)
-
-  await page.getByRole("link", { name: "View Destination" }).first().click()
-  await expect(page).toHaveURL(/\/destinations\/beat-naawan-resort$/, { timeout: 60_000 })
-  const offered = page.getByRole("heading", { name: "Things to Do" })
-  await offered.scrollIntoViewIfNeeded()
-  await imagesLoaded(page)
-  await shot(page, "47-c-destination-activity-cards")
-  await page.getByRole("link", { name: "Swimming at BEAT Naawan Resort" }).click()
-  await expect(page.getByRole("heading", { level: 1, name: "Swimming" })).toBeVisible({ timeout: 60_000 })
-})
+// #47's category-based Things to Do pages were replaced by #246 (managers' own activities with Admin approval; see #246)
 
 // #45's Activities directory was removed by #161 (see #161)
 test("#54 Destinations page: hero with search, category chips, sort, grid/list, clickable cards", async ({ page }) => {
@@ -2269,36 +2114,7 @@ test("#138 Admin Users: establishment type and all assigned establishments, filt
   await expect(page.getByText("No users found")).toBeVisible()
 })
 
-test("#137 Thing to Do details: title-only cover (View Destination removed in #190)", async ({ page }) => {
-  // #161: the Activities directory and its pages are gone; this details page stays (View Details)
-  await page.goto(`${BASE}/activities/boating/beat-naawan-resort`)
-  await expect(page).toHaveURL(/\/activities\/boating\/beat-naawan-resort$/, { timeout: 60_000 })
-  const cover = page.getByRole("region", { name: "Boating at BEAT Naawan Resort cover" })
-  await expect(cover.getByRole("heading", { level: 1 })).toHaveText("Boating", { timeout: 60_000 })
-  await expect(cover.getByText("at BEAT Naawan Resort")).toBeVisible()
-  await expect(cover.getByText("Brgy. Maputi, Naawan, Misamis Oriental")).toBeVisible()
-  await expect(cover.getByRole("link", { name: "Back to BEAT Naawan Resort" })).toBeVisible() // #161
-  await expect(cover.getByRole("link", { name: "View Destination" })).toHaveCount(0) // #190: Back is the only navigation
-  await expect(page.getByRole("region", { name: "About this activity" }).locator("svg")).toHaveCount(0)
-  await expect(page.getByRole("complementary", { name: "Location and contact" }).getByRole("heading", { name: "Location & Contact" })).toBeVisible()
-  await imagesLoaded(page)
-  await shot(page, "137-c-boating-at-beat")
-  await shot(page, "137-d-boating-at-beat-full", true)
-
-  // Many photos: thumbnails, and still no View Destination (#190)
-  await page.goto(`${BASE}/activities/swimming/beat-naawan-resort`)
-  const swim = page.getByRole("region", { name: "Swimming at BEAT Naawan Resort cover" })
-  await expect(swim.getByRole("list", { name: "Photos" })).toBeVisible({ timeout: 60_000 })
-  await expect(swim.getByRole("link", { name: "View Destination" })).toHaveCount(0)
-  await imagesLoaded(page)
-  await shot(page, "137-e-swimming-at-beat")
-
-  // Back to BEAT Naawan Resort is how to get to the destination now (#190)
-  await page.goto(`${BASE}/activities/boating/beat-naawan-resort`)
-  await page.getByRole("region", { name: "Boating at BEAT Naawan Resort cover" }).getByRole("link", { name: "Back to BEAT Naawan Resort" }).click()
-  await expect(page).toHaveURL(/\/destinations\/beat-naawan-resort/, { timeout: 60_000 })
-
-})
+// #137's category-based Things to Do pages were replaced by #246 (managers' own activities with Admin approval; see #246)
 
 test("#136 Notifications: stale ones removed, no duplicates, specific links, unread badge and state, per-user", async ({ page }) => {
   test.skip(!process.env.E2E_NOTIF_FIXTURE, "needs tests/e2e/support/fixture136.ts create (SMTP_HOST= to skip email)")
@@ -2395,19 +2211,7 @@ test("#94 Naawan map boundary includes Linangkayan", async ({ page }) => {
 
 test("#88 confirmation panel: Cancel changes nothing; unsaved form changes ask before leaving", async ({ page }) => {
   await adminLogin(page)
-  await page.goto(`${BASE}/admin/activities`)
-  const row = page.getByRole("row", { name: /Swimming/ }).first()
-  await row.getByRole("button", { name: "Actions" }).click()
-  await page.getByRole("menuitem", { name: /Deactivate/ }).click()
-  const panel = page.getByRole("dialog")
-  await expect(panel.getByText("Deactivate this activity?")).toBeVisible()
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
-  await shot(page, "88-b-deactivate-confirmation")
-  await panel.getByRole("button", { name: "Cancel" }).click()
-  await expect(panel).toBeHidden()
-  await page.reload()
-  await expect(page.getByRole("row", { name: /Swimming/ }).first().getByText("Active", { exact: true })).toBeVisible() // unchanged
-
+  // (#246 removed the Things to Do category table this test used to deactivate from)
   await page.goto(`${BASE}/admin/transport-routes/new`)
   await page.locator("main input[type=number]").first().fill("99")
   await page.getByRole("button", { name: "Cancel" }).click()
@@ -2425,7 +2229,6 @@ test("#91 uniform detail pages: cover carousel is the gallery, text-only section
     { url: "/destinations/beat-naawan-resort", name: "BEAT Naawan Resort", back: "Back to Destinations", tabs: "Destination sections", shot: "91-a-tourist-spot" },
     { url: diningHref!, name: null, back: "Back to Dining", tabs: "Dining sections", shot: "91-b-dining" },
     { url: "/accommodations/beat-naawan-resort", name: "BEAT Naawan Resort", back: "Back to Accommodations", tabs: "Accommodation sections", shot: "91-c-stay" },
-    { url: "/activities/swimming/beat-naawan-resort", name: "Swimming at BEAT Naawan Resort", back: "Back to Swimming", tabs: "Activity sections", shot: "91-d-activity" },
   ]
   for (const p of pages) {
     await page.goto(`${BASE}${p.url}`)
@@ -4125,4 +3928,156 @@ test("#159 Events Management: create an event with its own schedule, publication
   await page.getByRole("button", { name: `Delete ${title}` }).click()
   await confirmPanel(page, "Delete Event")
   await expect(page.getByRole("row", { name: new RegExp(title) })).toHaveCount(0, { timeout: 30_000 })
+})
+
+test("#246 Things to Do approval: manager adds an activity (Pending), Admin rejects with Other reason, manager corrects and resubmits, Admin approves, it shows publicly, manager soft-deletes it", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_DEMO, "uses a sample spot's manager on the demo database")
+  test.setTimeout(300_000)
+  const spot = { slug: "mapulog-pine-ridge-campsite-sample", name: "Mapulog Pine Ridge Campsite (Sample)" }
+  const name = `Stargazing Night E2E ${Date.now() % 100000}`
+  const settle = () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+
+  // ── Manager: simplified Add Activity form ──
+  const mctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const mgr = await mctx.newPage()
+  const msettle = () => mgr.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await mgr.goto(`${BASE}/admin/login`)
+  await mgr.locator('input[type="email"]').first().fill(`manager.${spot.slug}@demo.lakbaynaawan.ph`)
+  await mgr.locator('input[type="password"]').first().fill(process.env.E2E_ADMIN_PASSWORD!)
+  await mgr.locator('button[type="submit"]').first().click()
+  await mgr.waitForURL(/\/manager/, { timeout: 60_000 })
+  await mgr.getByRole("link", { name: "Things to Do", exact: true }).click()
+  await expect(mgr.getByRole("heading", { level: 1, name: "Things to Do Management" })).toBeVisible({ timeout: 60_000 })
+  await mgr.getByRole("button", { name: "Add Activity" }).click()
+  const form = mgr.getByRole("form", { name: "Add Activity" })
+  for (const f of ["Activity Name", "Description", "Entrance / Access Information", "Best Time to Visit", "Visitor Tips"]) await expect(form.getByLabel(f)).toBeVisible()
+  await expect(form.getByText("Activity Photos")).toBeVisible()
+  for (const removed of ["What to Expect", "Suitable For", "What to Bring", "Safety Reminders", "Thing to Do Category", "Status"]) await expect(mgr.getByRole("dialog").getByText(removed, { exact: true })).toHaveCount(0)
+  await form.locator("#ttdName").fill(name)
+  await form.locator("#offeringPhotos").setInputFiles("public/demo/placeholders/nature-1.jpg")
+  await expect(form.getByRole("img", { name: "Activity photo 1" })).toBeVisible({ timeout: 60_000 })
+  await form.locator("#ttdDescription").fill("Lie back on the ridge and watch the stars with no city lights around.")
+  await form.locator("#ttdAccess").fill("₱100 per person")
+  await form.locator("#ttdBestTime").fill("Clear nights, 8 PM onwards")
+  await form.locator("#ttdTips").fill("Bring a jacket and a mat. Stay inside the marked area.")
+  await imagesLoaded(mgr)
+  await msettle()
+  await mgr.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-a-manager-add-activity.png` })
+  await form.getByRole("button", { name: "Submit for Approval" }).click()
+  await expect(mgr.getByRole("dialog")).toBeHidden({ timeout: 60_000 })
+  const mrow = mgr.getByRole("row", { name: `Open ${name}` })
+  await expect(mrow).toContainText("Pending Approval", { timeout: 60_000 })
+  await expect(mgr.getByRole("button", { name: /^View/ })).toHaveCount(0) // rows are clickable, no View buttons
+  await mgr.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-b-manager-list-pending.png` })
+
+  // Not public while pending
+  await page.goto(`${BASE}/destinations/${spot.slug}`)
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("link", { name: `${name} at ${spot.name}` })).toHaveCount(0)
+
+  // ── Admin: review list, details panel, Reject with "Other reason" ──
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/activities?highlight=never`)
+  await expect(page.getByRole("heading", { level: 1, name: "Things to Do – Activity Review" })).toBeVisible({ timeout: 60_000 })
+  for (const c of ["Total Activities", "Pending Approval", "Approved", "Rejected"]) await expect(page.getByRole("button", { name: new RegExp(c) }).first()).toBeVisible()
+  await page.getByRole("combobox", { name: "Status" }).selectOption("PENDING")
+  await page.getByRole("row", { name: `Open ${name}` }).click()
+  const details = page.getByRole("dialog")
+  await expect(details.getByText("Activity Details")).toBeVisible()
+  await expect(details.getByText(`Tourist Spot: ${spot.name}`)).toBeVisible()
+  await expect(details.getByText(/Submitted by: Demo Manager/)).toBeVisible()
+  await expect(details.getByRole("button", { name: /Edit|Delete/ })).toHaveCount(0) // the Admin can't edit or delete
+  await settle()
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-c-admin-review-details.png` })
+  await details.getByRole("button", { name: "Reject" }).click()
+  const reject = page.getByRole("dialog")
+  await expect(reject.getByText("Reject Activity")).toBeVisible()
+  const confirmBtn = reject.getByRole("button", { name: "Confirm Rejection" })
+  await expect(confirmBtn).toBeDisabled()
+  await reject.getByRole("radio", { name: "Other reason" }).check()
+  await expect(reject.locator("#otherReason")).toBeVisible() // required text field
+  await expect(confirmBtn).toBeDisabled()
+  await reject.locator("#otherReason").fill("Please add the campsite's curfew and who to contact at night.")
+  await expect(confirmBtn).toBeEnabled()
+  await settle()
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-d-admin-reject-other-reason.png` })
+  await confirmBtn.click()
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 60_000 })
+  await page.getByRole("combobox", { name: "Status" }).selectOption("")
+  await expect(page.getByRole("row", { name: `Open ${name}` })).toContainText("Rejected", { timeout: 60_000 })
+
+  // ── Manager: notified; sees the reason in the details panel; Edit Activity there resubmits ──
+  await mgr.goto(`${BASE}/manager/activities`)
+  await expect(mrow).toContainText("Rejected", { timeout: 60_000 })
+  await mrow.click()
+  const md = mgr.getByRole("dialog")
+  await expect(md.getByRole("note", { name: "Admin's Rejection Reason" })).toContainText("curfew")
+  await expect(md.getByRole("button", { name: /Resubmit/ })).toHaveCount(0) // no separate Edit & Resubmit
+  await msettle()
+  await mgr.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-e-manager-rejected-details.png` })
+  await md.getByRole("button", { name: "Edit Activity" }).click()
+  const edit = mgr.getByRole("form", { name: "Edit Activity" })
+  await expect(edit.locator("#ttdName")).toHaveValue(name)
+  await expect(edit.getByRole("img", { name: "Activity photo 1" })).toBeVisible()
+  await edit.locator("#ttdTips").fill("Bring a jacket and a mat. Campsite curfew is 10 PM; call the caretaker for help at night.")
+  await msettle()
+  await mgr.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-f-manager-edit-resubmit.png` })
+  await edit.getByRole("button", { name: "Submit for Approval" }).click()
+  await expect(mgr.getByRole("dialog")).toBeHidden({ timeout: 60_000 })
+  await expect(mrow).toContainText("Pending Approval", { timeout: 60_000 })
+
+  // ── Admin approves (opened from the notification link) ──
+  await page.goto(`${BASE}/admin/notifications`)
+  await expect(page.getByText("Rejected Activity Corrected and Resubmitted").first()).toBeVisible({ timeout: 60_000 })
+  await page.goto(`${BASE}/admin/activities`)
+  await page.getByRole("row", { name: `Open ${name}` }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click()
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 60_000 })
+  await expect(page.getByRole("row", { name: `Open ${name}` })).toContainText("Approved", { timeout: 60_000 })
+  await page.getByRole("row", { name: `Open ${name}` }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-g-admin-approved.png` })
+
+  // ── Public: shown on the tourist spot, no category, opens its own page ──
+  await page.goto(`${BASE}/destinations/${spot.slug}`)
+  const card = page.getByRole("link", { name: `${name} at ${spot.name}` })
+  await card.scrollIntoViewIfNeeded({ timeout: 60_000 })
+  await imagesLoaded(page)
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-h-public-things-to-do.png` })
+  await card.click()
+  await expect(page).toHaveURL(new RegExp(`/destinations/${spot.slug}/things-to-do/[^/]+$`), { timeout: 60_000 })
+  const publicUrl = page.url()
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 60_000 })
+  for (const h of ["About This Activity", "Entrance / Access Information", "Best Time to Visit", "Visitor Tips"]) await expect(page.getByRole("heading", { name: h })).toBeVisible()
+  await imagesLoaded(page)
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-i-public-activity-page.png`, fullPage: true })
+
+  // ── Manager: soft delete from the list with the confirmation popup ──
+  await mgr.goto(`${BASE}/manager/activities`)
+  await mgr.getByRole("button", { name: `Delete ${name}` }).click()
+  const del = mgr.getByRole("dialog")
+  await expect(del.getByText("Delete Activity?")).toBeVisible()
+  await expect(del.getByText("Are you sure you want to delete this activity? It will no longer appear on the public website or in your active activity list.")).toBeVisible()
+  await msettle()
+  await mgr.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-j-manager-delete-confirm.png` })
+  await confirmPanel(mgr, "Delete Activity")
+  await expect(mgr.getByRole("row", { name: `Open ${name}` })).toHaveCount(0, { timeout: 60_000 })
+  await page.goto(publicUrl)
+  await expect(page.getByText("Page Not Found")).toBeVisible({ timeout: 60_000 }) // hidden from the public at once
+  await page.goto(`${BASE}/admin/activities`)
+  await expect(page.getByRole("row", { name: `Open ${name}` })).toHaveCount(0, { timeout: 60_000 })
+
+  // Old category links still land on the activity's new page
+  await page.goto(`${BASE}/activities/camping/${spot.slug}`)
+  await expect(page).toHaveURL(new RegExp(`/destinations/${spot.slug}(/things-to-do/[^/]+|#things-to-do)$`), { timeout: 60_000 })
+
+  // Mobile
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/admin/activities`)
+  await expect(page.getByRole("table", { name: "Activities to review" })).toBeVisible({ timeout: 60_000 })
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-k-admin-mobile.png` })
+  await mgr.setViewportSize({ width: 390, height: 844 })
+  await mgr.reload()
+  await expect(mgr.getByRole("heading", { level: 1, name: "Things to Do Management" })).toBeVisible({ timeout: 60_000 })
+  await mgr.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-l-manager-mobile.png` })
+  await mctx.close()
 })

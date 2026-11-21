@@ -1,44 +1,6 @@
-import type { Metadata } from "next"
-import { notFound } from "next/navigation"
-import { PageHeader } from "@/components/shared/page-header"
-import { getActivityById } from "@/lib/services/activities.service"
-import { getOfferingsForActivity } from "@/lib/services/activity-offerings.service"
-import { ActivityOfferingsAdmin } from "@/components/features/admin/activities/activity-offerings-admin"
-import { ActivityListingForm } from "@/components/features/admin/activities/activity-listing-form"
-import { ActivityImageManager } from "@/components/features/admin/activities/activity-image-manager"
+import { redirect } from "next/navigation"
 
-interface EditActivityPageProps {
-  params: Promise<{ id: string }>
-}
-
-export async function generateMetadata({ params }: EditActivityPageProps): Promise<Metadata> {
-  const { id } = await params
-  const activity = await getActivityById(id)
-  return { title: activity ? `Edit: ${activity.name}` : "Edit Category" }
-}
-
-export default async function EditActivityPage({ params }: EditActivityPageProps) {
-  const { id } = await params
-  const [activity, offerings] = await Promise.all([getActivityById(id), getOfferingsForActivity(id)])
-
-  if (!activity) notFound()
-
-  const defaultValues = {
-    name: activity.name,
-    icon: activity.icon ?? "other",
-    description: activity.description ?? undefined,
-    isActive: activity.isActive,
-  }
-
-  return (
-    <div className="space-y-8">
-      <PageHeader title={`Edit: ${activity.name}`} description="Update this Things to Do category." />
-
-      <ActivityImageManager activityId={id} images={activity.images} coverImage={activity.coverImage} />
-
-      <ActivityListingForm mode="edit" activityId={id} defaultValues={defaultValues} />
-
-      <ActivityOfferingsAdmin activityId={id} offerings={offerings.map((o) => ({ ...o, photoUrl: o.photoUrls[0] ?? o.photoUrl }))} />
-    </div>
-  )
+// Things to Do categories were removed (#246): managers add their own activities; the Admin reviews them
+export default function EditActivityCategoryRedirect() {
+  redirect("/admin/activities")
 }
