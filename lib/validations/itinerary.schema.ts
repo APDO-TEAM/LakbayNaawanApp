@@ -27,7 +27,7 @@ export const tripDetailsSchema = z.object({
   // 0 = no budget set: the budget is an optional preference in the planner (#162)
   budget: z.number().min(0, "Budget can't be negative"),
   preferredTransport: z
-    .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "JEEPNEY", "WALKING"])
+    .enum(["HABAL_HABAL", "TRICYCLE", "BAJAJ", "VAN", "JEEPNEY", "WALKING", "MOTORCYCLE"])
     .optional(),
   includeMeals: z.boolean().default(false),
   includeCottage: z.boolean().default(false),

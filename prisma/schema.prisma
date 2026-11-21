@@ -63,6 +63,7 @@ enum TransportType {
   VAN
   JEEPNEY
   WALKING
+  MOTORCYCLE
 }
 
 enum ItineraryTheme {

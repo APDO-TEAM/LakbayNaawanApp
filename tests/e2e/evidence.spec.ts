@@ -4058,3 +4058,57 @@ test("#243 itinerary flow: Ready-Made theme → Trip Details → Generate; Perso
   await expect(page.getByRole("button", { name: /Plan My Itinerary/ })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole("dialog")).toHaveCount(0)
 })
+
+test("#240 Add Transportation Route: one From, several To locations and ride types, one fare; Motorcycle added; no duplicates; Walking free", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "needs the Motorcycle ride type (demo database migration)")
+  test.setTimeout(300_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/transport-routes/new`)
+  const form = page.getByRole("form", { name: "Transportation Route" })
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await form.locator("#fromSpot").selectOption({ label: "Naawan Bus Terminal" })
+  // To Location: searchable checklist with removable tags
+  await form.locator("#toSpots").click()
+  const toList = page.getByRole("listbox", { name: "To Location" })
+  for (const name of ["Patag Hilltop Viewpoint (Sample)", "Tuburan Cold Spring Pool (Sample)"]) {
+    await page.getByRole("textbox", { name: "Search To Location" }).fill(name.slice(0, 10))
+    await toList.getByRole("option", { name }).click()
+  }
+  await page.keyboard.press("Escape")
+  await expect(form.getByRole("group", { name: "To Location" })).toContainText("Patag Hilltop Viewpoint (Sample)")
+  // Transport Type: Habal-habal, Bajaj, Motorcycle, Walking — no Tricycle, Jeepney or Van
+  await form.locator("#transportTypes").click()
+  const types = page.getByRole("listbox", { name: "Transport Type" })
+  await expect(types.getByRole("option")).toHaveText(["Habal-habal", "Bajaj", "Motorcycle", "Walking"])
+  await types.getByRole("option", { name: "Motorcycle" }).click()
+  await types.getByRole("option", { name: "Walking" }).click()
+  await page.keyboard.press("Escape")
+  await form.getByLabel(/Fare Price/).fill("40")
+  await expect(form).toContainText("Walking is free")
+  await shot(page, "240-a-add-route")
+  await form.getByRole("button", { name: "Save Transportation Route" }).click()
+  await expect(form.getByRole("status")).toContainText("4 fare routes saved", { timeout: 60_000 }) // 2 destinations × 2 rides
+  // Listed: Motorcycle at ₱40, Walking free
+  await page.goto(`${BASE}/admin/transport-routes?search=Patag`)
+  const table = page.getByRole("table").first()
+  await expect(table.getByRole("row", { name: /Naawan Bus Terminal.*Patag Hilltop.*Motorcycle/ })).toContainText("₱40", { timeout: 60_000 })
+  await expect(table.getByRole("row", { name: /Naawan Bus Terminal.*Patag Hilltop.*Walking/ })).toContainText("₱0")
+  await shot(page, "240-b-routes-listed")
+  // Saving the same again: no duplicates, nothing overwritten
+  await page.goto(`${BASE}/admin/transport-routes/new`)
+  await form.locator("#fromSpot").selectOption({ label: "Naawan Bus Terminal" })
+  await form.locator("#toSpots").click()
+  await page.getByRole("textbox", { name: "Search To Location" }).fill("Patag")
+  await page.getByRole("listbox", { name: "To Location" }).getByRole("option", { name: "Patag Hilltop Viewpoint (Sample)" }).click()
+  await page.keyboard.press("Escape")
+  await form.locator("#transportTypes").click()
+  await page.getByRole("listbox", { name: "Transport Type" }).getByRole("option", { name: "Motorcycle" }).click()
+  await page.keyboard.press("Escape")
+  await form.getByLabel(/Fare Price/).fill("99")
+  await form.getByRole("button", { name: "Save Transportation Route" }).click()
+  await expect(form.getByRole("alert")).toContainText("already registered", { timeout: 60_000 })
+  // The Travel Guide editor offers the same ride types
+  await page.goto(`${BASE}/admin/travel-guides/new`)
+  await expect(page.getByRole("checkbox", { name: "Motorcycle" })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("checkbox", { name: "Van" })).toHaveCount(0)
+})

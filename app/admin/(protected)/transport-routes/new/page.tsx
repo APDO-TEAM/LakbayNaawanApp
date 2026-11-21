@@ -13,10 +13,11 @@ export const metadata: Metadata = {
 export default async function NewTransportRoutePage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; type?: string }> }) {
   const [spots, { from, to, type }] = await Promise.all([getSpotOptions(), searchParams])
   const known = (id?: string) => (id && spots.some((s) => s.id === id) ? id : undefined)
+  const t = TRANSPORT_TYPES.find((x) => x === type)
   const defaultValues = {
     fromSpotId: known(from),
-    toSpotId: known(to),
-    transportType: TRANSPORT_TYPES.find((t) => t === type),
+    toSpotIds: known(to) ? [known(to)!] : undefined,
+    transportTypes: t ? [t] : undefined,
   }
 
   return (

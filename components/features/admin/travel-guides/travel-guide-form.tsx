@@ -10,7 +10,7 @@ import { useConfirm } from "@/components/shared/confirm-dialog"
 import { cn } from "@/lib/utils"
 import { formatCurrency } from "@/lib/utils/format"
 import { NAAWAN_PRESET_LOCATIONS } from "@/lib/utils/geo"
-import { TRANSPORT_TYPES, TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
+import { FORM_TRANSPORT_TYPES, TRANSPORT_TYPES, TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
 import { TRAVEL_GUIDE_START, type SpotTravelGuideInput } from "@/lib/validations/spot-travel-guide.schema"
 import { guideShape } from "@/lib/utils/travel-guide-shape"
 import { mapsRouteUrl, TravelGuideCard } from "@/components/features/travel-guide/travel-guide-card"
@@ -157,7 +157,8 @@ export function TravelGuideForm({ mode, guideId, spots, routes, terminalId, defa
           <h2 className={sectionTitle}>Choose Transportation</h2>
           <p className={sectionHint}>Select one or more transportation types that follow the same route and instructions.</p>
           <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1">
-            {TRANSPORT_TYPES.map((t) => (
+            {/* The registered ride types (#240), plus any older type this guide already uses */}
+            {[...new Set<TransportType>([...FORM_TRANSPORT_TYPES, ...rides.map((r) => r.transportType)])].map((t) => (
               <label key={t} className="flex cursor-pointer items-center gap-2 text-sm text-stone-800">
                 <input type="checkbox" checked={rides.some((r) => r.transportType === t)} onChange={(e) => toggle(t, e.target.checked)} className="h-4 w-4 rounded border-stone-300 accent-emerald-600" />
                 {label(t)}

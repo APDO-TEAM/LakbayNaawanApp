@@ -26,8 +26,8 @@ export default async function EditTransportRoutePage({ params }: EditTransportRo
 
   const defaultValues = {
     fromSpotId: route.fromSpotId,
-    toSpotId: route.toSpotId,
-    transportType: route.transportType,
+    toSpotIds: [route.toSpotId],
+    transportTypes: [route.transportType],
     fare: route.fare,
     isBidirectional: route.isBidirectional,
     isActive: route.isActive,
