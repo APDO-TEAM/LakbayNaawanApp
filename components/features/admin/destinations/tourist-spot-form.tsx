@@ -510,8 +510,8 @@ export function TouristSpotForm({
             <h2 className="font-semibold text-stone-900 pt-2">Things to Do</h2>
             <Separator />
             <p className="text-sm text-stone-500">
-              Things to Do are added by the destination&apos;s manager under <strong>Things to Do Offered</strong>, using the
-              official categories in Admin → Things to Do. You can review where each one is offered on its edit page.
+              Things to Do are added by the destination&apos;s manager under <strong>Things to Do</strong> and appear on the
+              website once you approve them in Admin → Things to Do.
             </p>
 
             <h2 className="font-semibold text-stone-900 pt-2">Dining Options</h2>

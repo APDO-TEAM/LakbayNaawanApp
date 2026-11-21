@@ -4,11 +4,10 @@ import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireManager } from "@/lib/auth/require-manager"
 import { verifySpotOwnership } from "@/lib/auth/ownership"
-import { prisma } from "@/lib/db/prisma"
-import { upsertOffering, updateOffering, deleteOffering, getOfferingById } from "@/lib/services/activity-offerings.service"
-import { uploadImage, deleteImage } from "@/lib/services/storage.service"
+import { createThingToDo, getOfferingById, softDeleteThingToDo, updateThingToDo } from "@/lib/services/activity-offerings.service"
+import { uploadImage } from "@/lib/services/storage.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
-import { activityOfferingSchema } from "@/lib/validations/activity-offering.schema"
+import { thingToDoSchema } from "@/lib/validations/activity-offering.schema"
 
 type ActionResult<T = void> = { success: true; data: T } | { success: false; error: string }
 
@@ -16,7 +15,7 @@ const NOT_YOURS = "You do not manage this tourist spot."
 
 function revalidate(spotSlug?: string) {
   revalidatePath("/manager/activities")
-  revalidatePath("/activities")
+  revalidatePath("/admin/activities")
   if (spotSlug) revalidatePath(`/destinations/${spotSlug}`)
 }
 
@@ -32,56 +31,46 @@ async function _uploadOfferingPhotoAction(formData: FormData): Promise<ActionRes
   }
 }
 
-/** Manager picks an official activity for their spot — never creates a new activity type. */
-async function _addOfferingAction(spotId: string, formData: unknown): Promise<ActionResult<{ id: string }>> {
+// Things to Do (#246): the manager of the spot adds, edits and deletes; the Admin approves
+async function _addThingToDoAction(spotId: string, formData: unknown): Promise<ActionResult<{ id: string }>> {
   const session = await requireManager()
   if (!(await verifySpotOwnership(spotId))) return { success: false, error: NOT_YOURS }
-  const parsed = activityOfferingSchema.safeParse(formData)
+  const parsed = thingToDoSchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
-
-  const activity = await prisma.activity.findUnique({ where: { id: parsed.data.activityId }, select: { isActive: true } })
-  if (!activity?.isActive) return { success: false, error: "That activity isn't available. Choose one from the official list." }
-  const exists = await prisma.activityOffering.findUnique({
-    where: { activityId_spotId: { activityId: parsed.data.activityId, spotId } },
-    select: { id: true },
-  })
-  if (exists) return { success: false, error: "Your spot already offers this activity — edit it instead." }
-
-  const offering = await upsertOffering({ ...parsed.data, spotId, createdById: session.user.id })
-  await writeAuditLog({ userId: session.user.id, action: "CREATE", entity: "ActivityOffering", entityId: offering.id, newValues: { activity: offering.activity.name, spot: offering.spot.name } })
-  revalidate(offering.spot.slug)
-  return { success: true, data: { id: offering.id } }
+  const o = await createThingToDo(spotId, session.user.id, parsed.data)
+  await writeAuditLog({ userId: session.user.id, action: "CREATE", entity: "ThingToDo", entityId: o.id, newValues: { name: parsed.data.name } })
+  revalidate()
+  return { success: true, data: { id: o.id } }
 }
 
-async function _updateOfferingAction(offeringId: string, formData: unknown): Promise<ActionResult> {
-  const session = await requireManager()
-  const current = await getOfferingById(offeringId)
-  if (!current || !(await verifySpotOwnership(current.spotId))) return { success: false, error: NOT_YOURS }
-  const parsed = activityOfferingSchema.omit({ activityId: true }).safeParse(formData)
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+async function owned(id: string) {
+  const o = await getOfferingById(id)
+  return o && (await verifySpotOwnership(o.spotId)) ? o : null
+}
 
-  await updateOffering(offeringId, parsed.data)
-  // Delete photos the manager removed from storage.
-  const before = new Set([...current.photoUrls, ...(current.photoUrl ? [current.photoUrl] : [])])
-  for (const url of before) if (!parsed.data.photoUrls.includes(url)) await deleteImage(url)
-  await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "ActivityOffering", entityId: offeringId, newValues: parsed.data as Record<string, unknown> })
-  revalidate(current.spot.slug)
+async function _updateThingToDoAction(id: string, formData: unknown): Promise<ActionResult> {
+  const session = await requireManager()
+  const o = await owned(id)
+  if (!o) return { success: false, error: NOT_YOURS }
+  const parsed = thingToDoSchema.safeParse(formData)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+  await updateThingToDo(id, parsed.data)
+  await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "ThingToDo", entityId: id, newValues: { name: parsed.data.name, resubmitted: true } })
+  revalidate(o.spot.slug)
   return { success: true, data: undefined }
 }
 
-async function _removeOfferingAction(offeringId: string): Promise<ActionResult> {
+async function _deleteThingToDoAction(id: string): Promise<ActionResult> {
   const session = await requireManager()
-  const current = await getOfferingById(offeringId)
-  if (!current || !(await verifySpotOwnership(current.spotId))) return { success: false, error: NOT_YOURS }
-  const removed = await deleteOffering(offeringId)
-  for (const url of new Set([...removed.photoUrls, ...(removed.photoUrl ? [removed.photoUrl] : [])])) await deleteImage(url)
-  await writeAuditLog({ userId: session.user.id, action: "DELETE", entity: "ActivityOffering", entityId: offeringId, oldValues: { activity: current.activity.name } })
-  revalidate(current.spot.slug)
+  const o = await owned(id)
+  if (!o) return { success: false, error: NOT_YOURS }
+  await softDeleteThingToDo(id)
+  await writeAuditLog({ userId: session.user.id, action: "DELETE", entity: "ThingToDo", entityId: id, newValues: { softDelete: true } })
+  revalidate(o.spot.slug)
   return { success: true, data: undefined }
 }
 
-// A dropped database connection gives the form a clear message instead of an error page (#154)
 export const uploadOfferingPhotoAction = friendlyDbErrors(_uploadOfferingPhotoAction)
-export const addOfferingAction = friendlyDbErrors(_addOfferingAction)
-export const updateOfferingAction = friendlyDbErrors(_updateOfferingAction)
-export const removeOfferingAction = friendlyDbErrors(_removeOfferingAction)
+export const addThingToDoAction = friendlyDbErrors(_addThingToDoAction)
+export const updateThingToDoAction = friendlyDbErrors(_updateThingToDoAction)
+export const deleteThingToDoAction = friendlyDbErrors(_deleteThingToDoAction)

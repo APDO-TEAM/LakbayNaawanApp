@@ -207,8 +207,18 @@ model Activity {
 // generator and search keep working unchanged.
 model ActivityOffering {
   id              String      @id @default(cuid())
-  activityId      String
-  activity        Activity    @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  activityId      String?
+  activity        Activity?   @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  // Things to Do with Admin approval (#246): the manager's own name for it, Visitor Tips, review status
+  name            String?
+  visitorTips     String?
+  // PENDING, APPROVED or REJECTED; only APPROVED ones are public
+  approvalStatus  String      @default("PENDING")
+  rejectionReason String?
+  reviewedAt      DateTime?
+  reviewedById    String?
+  // Soft delete: hidden everywhere but kept for history
+  deletedAt       DateTime?
   spotId          String
   spot            TouristSpot @relation("SpotActivityOfferings", fields: [spotId], references: [id], onDelete: Cascade)
   // Deprecated: kept equal to photoUrls[0] for older code.
@@ -230,6 +240,7 @@ model ActivityOffering {
 
   @@unique([activityId, spotId])
   @@index([spotId])
+  @@index([approvalStatus])
 }
 
 model ActivityImage {

@@ -30,7 +30,7 @@ import { ShareButton } from "@/components/shared/share-button"
 import { LocationMapPreview } from "@/components/features/accommodations/location-map-preview"
 import { mapsUrlFor } from "@/components/features/accommodations/place-contact-cards"
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
-import { getOfferingsForSpot } from "@/lib/services/activity-offerings.service"
+import { getOfferingsForSpot, offeringName } from "@/lib/services/activity-offerings.service"
 import { ActivitiesOffered } from "@/components/features/destinations/activities-offered"
 import { SpotAccommodationSection } from "@/components/features/destinations/spot-accommodation-section"
 import { getAccommodationsForSpot } from "@/lib/services/accommodations.service"
@@ -244,9 +244,9 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               offerings={offerings.map((o) => ({
                 id: o.id,
                 // No offering or activity photo → the destination's own cover, never an empty tile
-                photoUrl: o.photoUrls[0] ?? o.photoUrl ?? o.activity.coverImage ?? coverImage,
+                name: offeringName(o),
+                photoUrl: o.photoUrls[0] ?? o.photoUrl ?? o.activity?.coverImage ?? coverImage,
                 description: o.description,
-                activity: { name: o.activity.name, slug: o.activity.slug, icon: o.activity.icon, coverImage: o.activity.coverImage, description: null },
               }))}
             />
 
