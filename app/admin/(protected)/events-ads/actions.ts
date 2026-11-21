@@ -3,89 +3,65 @@
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
-import {
-  createActivityAdvertisement,
-  updateActivityAdvertisement,
-  deleteActivityAdvertisement,
-} from "@/lib/services/activities.service"
+import { createEvent, deleteEvent, setEventActive, updateEvent } from "@/lib/services/events.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
-import {
-  activityAdvertisementSchema,
-  activityAdvertisementBaseSchema,
-} from "@/lib/validations/activity-advertisement.schema"
+import { eventSchema } from "@/lib/validations/event.schema"
+import { isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
 
-type ActionResult<T = void> =
-  | { success: true; data: T }
-  | { success: false; error: string }
+type ActionResult<T = void> = { success: true; data: T } | { success: false; error: string }
 
-async function _createActivityAdvertisementAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
-  const session = await requireAdmin()
-  const parsed = activityAdvertisementSchema.safeParse(formData)
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0].message }
-  }
-
-  const ad = await createActivityAdvertisement({
-    ...parsed.data,
-    startAt: new Date(parsed.data.startAt),
-    endAt: new Date(parsed.data.endAt),
-  })
-  await writeAuditLog({
-    userId: session.user.id,
-    action: "CREATE",
-    entity: "ActivityAdvertisement",
-    entityId: ad.id,
-    newValues: { title: ad.title, activityId: ad.activityId },
-  })
+// Events Management (#159): only the Tourism Office (Admin) creates, edits, publishes or removes events
+function refresh(id?: string) {
   revalidatePath("/admin/events-ads")
-  revalidatePath("/activities")
-  return { success: true, data: { id: ad.id } }
+  revalidatePath("/events")
+  if (id) revalidatePath(`/events/${id}`)
 }
 
-async function _updateActivityAdvertisementAction(
-  id: string,
-  formData: unknown
-): Promise<ActionResult<void>> {
-  const session = await requireAdmin()
-  const parsed = activityAdvertisementBaseSchema.partial().safeParse(formData)
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0].message }
-  }
+function parse(formData: unknown) {
+  const parsed = eventSchema.safeParse(formData)
+  if (!parsed.success) return { error: parsed.error.issues[0].message } as const
+  const { lat, lng } = parsed.data
+  if ((lat == null) !== (lng == null)) return { error: "Pick the event location on the map again." } as const
+  if (lat != null && lng != null && !isWithinNaawan(lat, lng)) return { error: NAAWAN_BOUNDARY_ERROR } as const
+  return { data: parsed.data } as const
+}
 
-  const { startAt, endAt, ...rest } = parsed.data
-  await updateActivityAdvertisement(id, {
-    ...rest,
-    ...(startAt !== undefined && { startAt: new Date(startAt) }),
-    ...(endAt !== undefined && { endAt: new Date(endAt) }),
-  })
-  await writeAuditLog({
-    userId: session.user.id,
-    action: "UPDATE",
-    entity: "ActivityAdvertisement",
-    entityId: id,
-    newValues: parsed.data as Record<string, unknown>,
-  })
-  revalidatePath("/admin/events-ads")
-  revalidatePath("/activities")
+async function _createEventAction(formData: unknown): Promise<ActionResult<{ id: string }>> {
+  const session = await requireAdmin()
+  const p = parse(formData)
+  if ("error" in p) return { success: false, error: p.error! }
+  const e = await createEvent(p.data)
+  await writeAuditLog({ userId: session.user.id, action: "CREATE", entity: "Event", entityId: e.id, newValues: { title: p.data.title, category: p.data.category } })
+  refresh(e.id)
+  return { success: true, data: { id: e.id } }
+}
+
+async function _updateEventAction(id: string, formData: unknown): Promise<ActionResult> {
+  const session = await requireAdmin()
+  const p = parse(formData)
+  if ("error" in p) return { success: false, error: p.error! }
+  await updateEvent(id, p.data)
+  await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "Event", entityId: id, newValues: { title: p.data.title, isActive: p.data.isActive } })
+  refresh(id)
   return { success: true, data: undefined }
 }
 
-async function _toggleActivityAdvertisementAction(id: string, isActive: boolean): Promise<ActionResult<void>> {
+async function _setEventActiveAction(id: string, isActive: boolean): Promise<ActionResult> {
   const session = await requireAdmin()
-  await updateActivityAdvertisement(id, { isActive })
-  await writeAuditLog({
-    userId: session.user.id,
-    action: "UPDATE",
-    entity: "ActivityAdvertisement",
-    entityId: id,
-    newValues: { isActive },
-  })
-  revalidatePath("/admin/events-ads")
-  revalidatePath("/activities")
+  await setEventActive(id, isActive)
+  await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "Event", entityId: id, newValues: { isActive } })
+  refresh(id)
   return { success: true, data: undefined }
 }
 
-/** Uploads an event poster to storage; the form keeps the returned URL (Revision Report v3 §12.2). */
+async function _deleteEventAction(id: string): Promise<ActionResult> {
+  const session = await requireAdmin()
+  await deleteEvent(id)
+  await writeAuditLog({ userId: session.user.id, action: "DELETE", entity: "Event", entityId: id })
+  refresh(id)
+  return { success: true, data: undefined }
+}
+
 async function _uploadEventAdImageAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
   await requireAdmin()
   const file = formData.get("image")
@@ -99,23 +75,8 @@ async function _uploadEventAdImageAction(formData: FormData): Promise<ActionResu
   }
 }
 
-async function _deleteActivityAdvertisementAction(id: string): Promise<ActionResult<void>> {
-  const session = await requireAdmin()
-  await deleteActivityAdvertisement(id)
-  await writeAuditLog({
-    userId: session.user.id,
-    action: "DELETE",
-    entity: "ActivityAdvertisement",
-    entityId: id,
-  })
-  revalidatePath("/admin/events-ads")
-  revalidatePath("/activities")
-  return { success: true, data: undefined }
-}
-
-// A dropped database connection gives the form a clear message instead of an error page (#154)
-export const createActivityAdvertisementAction = friendlyDbErrors(_createActivityAdvertisementAction)
-export const updateActivityAdvertisementAction = friendlyDbErrors(_updateActivityAdvertisementAction)
-export const toggleActivityAdvertisementAction = friendlyDbErrors(_toggleActivityAdvertisementAction)
+export const createEventAction = friendlyDbErrors(_createEventAction)
+export const updateEventAction = friendlyDbErrors(_updateEventAction)
+export const setEventActiveAction = friendlyDbErrors(_setEventActiveAction)
+export const deleteEventAction = friendlyDbErrors(_deleteEventAction)
 export const uploadEventAdImageAction = friendlyDbErrors(_uploadEventAdImageAction)
-export const deleteActivityAdvertisementAction = friendlyDbErrors(_deleteActivityAdvertisementAction)
