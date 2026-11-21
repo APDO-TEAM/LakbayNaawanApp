@@ -174,18 +174,40 @@ export async function seedEstablishments(db: Db, log = console.log) {
       add("accommodations"); add("rooms", s.rooms.length)
     }
 
-    // ── 5. Sample events (past, ongoing, upcoming and one cancelled) ──
-    const eventTitles = new Set((await db.q<{ title: string }>(`select title from "ActivityAdvertisement"`)).map((r) => r.title))
+    // ── 5. Sample events (past, ongoing, upcoming and one cancelled) — Events Management fields (#159) ──
+    const EVENT_CATEGORY: Record<string, string> = { Festival: "FESTIVAL", "Cultural Heritage": "CULTURAL", Bonfire: "ENTERTAINMENT", Boating: "ENTERTAINMENT", Sightseeing: "ENTERTAINMENT" }
     const today = new Date(); today.setHours(8, 0, 0, 0)
+    const eventFields = (title: string, activity: string, venue: string, offset: number, days: number, fee: string) => {
+      const eventStartAt = new Date(today.getTime() + offset * 86_400_000)
+      const eventEndAt = new Date(eventStartAt.getTime() + (days - 1) * 86_400_000 + 9 * 3_600_000)
+      const amount = Number(fee.match(/₱(\d+)/)?.[1] ?? 0)
+      const spot = spotRows.find((r) => r.name === venue)
+      return {
+        category: EVENT_CATEGORY[activity] ?? "COMMUNITY", venue: venue.replace(" (Sample)", ""), address: `${spot?.barangay ? `Brgy. ${spot.barangay}, ` : ""}Naawan, Misamis Oriental`,
+        lat: spot?.lat ?? null, lng: spot?.lng ?? null, organizer: "Naawan Tourism Office (sample)", entranceFee: amount > 0 ? amount : null,
+        eventStartAt, eventEndAt,
+        // Shown on the website from a month before until the event ends
+        startAt: new Date(eventStartAt.getTime() - 30 * 86_400_000), endAt: eventEndAt,
+      }
+    }
+    const existingEvents = await db.q<{ id: string; title: string; venue: string | null }>(`select id, title, venue from "ActivityAdvertisement"`)
     for (const [i, [title, activity, venue, offset, days, fee]] of EVENTS.entries()) {
-      if (eventTitles.has(title) || !activities.has(activity)) continue
-      const startAt = new Date(today.getTime() + offset * 86_400_000)
-      const endAt = new Date(startAt.getTime() + (days - 1) * 86_400_000 + 9 * 3_600_000)
+      const f = eventFields(title, activity, venue, offset, days, fee)
       const cancelled = /Cancelled/.test(title)
+      const description = `${title.replace(/ \(Sample.*\)/, "")} at ${f.venue}, Naawan. ${fee}.${cancelled ? " This event was cancelled." : ""}\n\nSample event for testing the LakbayNaawan demo.`
+      const found = existingEvents.find((e) => e.title === title)
+      if (found) {
+        // An older sample event gets the new details once
+        if (!found.venue && found.id.startsWith(TAG)) {
+          await db.q(`update "ActivityAdvertisement" set category=$2, venue=$3, address=$4, lat=$5, lng=$6, organizer=$7, "entranceFee"=$8, "eventStartAt"=$9, "eventEndAt"=$10, "startAt"=$11, "endAt"=$12, description=$13 where id=$1`,
+            [found.id, f.category, f.venue, f.address, f.lat, f.lng, f.organizer, f.entranceFee, f.eventStartAt, f.eventEndAt, f.startAt, f.endAt, description])
+          add("events completed")
+        }
+        continue
+      }
       await insertRows(db, "ActivityAdvertisement", [{
-        id: sampleId(), activityId: activities.get(activity), imageUrl: ph("event", ((i % 2) + 1) as 1 | 2), title,
-        description: `Venue: ${venue}, Naawan. Organized by the Naawan Tourism Office (sample). Starts 8:00 AM. ${fee}.${cancelled ? " This event was cancelled." : ""}\n\nSample event for testing the LakbayNaawan demo.`,
-        startAt, endAt, isActive: !cancelled, updatedAt: new Date(),
+        id: sampleId(), activityId: activities.get(activity) ?? null, imageUrl: ph("event", ((i % 2) + 1) as 1 | 2), title, description,
+        ...f, isActive: !cancelled, updatedAt: new Date(),
       }])
       add("events")
     }

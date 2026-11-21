@@ -242,10 +242,23 @@ model ActivityImage {
   createdAt  DateTime @default(now())
 }
 
+// An Event (#159, Events Management). startAt/endAt are when it's shown on the website (publication);
+// eventStartAt/eventEndAt are when it actually happens.
 model ActivityAdvertisement {
   id          String   @id @default(cuid())
-  activityId  String
-  activity    Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  activityId  String?
+  activity    Activity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  // FESTIVAL, CULTURAL, ENTERTAINMENT, COMMUNITY or OTHER
+  category    String   @default("OTHER")
+  venue       String?
+  address     String?
+  lat         Float?
+  lng         Float?
+  organizer   String?
+  // null or 0 = free
+  entranceFee Float?
+  eventStartAt DateTime?
+  eventEndAt   DateTime?
   imageUrl    String
   title       String
   description String?
@@ -257,6 +270,7 @@ model ActivityAdvertisement {
 
   @@index([isActive])
   @@index([startAt, endAt])
+  @@index([eventStartAt])
 }
 
 model TouristSpot {
