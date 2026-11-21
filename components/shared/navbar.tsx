@@ -3,21 +3,21 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { BedDouble, CalendarDays, Map, Map as MapIcon, MapPin, Menu, Utensils, X } from "lucide-react"
+import { Menu, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
 import { cn } from "@/lib/utils"
 
-// The final order with outline icons (#244): Itinerary first, Map last. No sign-in or Register —
-// establishment registration stays in the footer; staff sign in at /admin/login.
+// Itinerary first, Map last (#244); text labels only, and the Register button for establishment
+// applicants is back (#264). Staff sign in at /admin/login.
 const NAV_LINKS = [
-  { href: "/itinerary", label: "Itinerary", icon: MapIcon },
-  { href: "/destinations", label: "Tourist Spots", icon: MapPin },
-  { href: "/dining", label: "Dining", icon: Utensils },
-  { href: "/accommodations", label: "Accommodation", icon: BedDouble },
-  { href: "/events", label: "Events", icon: CalendarDays },
-  { href: "/map", label: "Map", icon: Map },
+  { href: "/itinerary", label: "Itinerary" },
+  { href: "/destinations", label: "Tourist Spots" },
+  { href: "/dining", label: "Dining" },
+  { href: "/accommodations", label: "Accommodation" },
+  { href: "/events", label: "Events" },
+  { href: "/map", label: "Map" },
 ]
 
 /** The section the current page belongs to, so detail pages keep their item highlighted. */
@@ -67,7 +67,7 @@ export function Navbar() {
         {/* Full menu from 1024px; tablets and phones use the menu button (#175) */}
         <div className="hidden lg:flex items-center gap-2 xl:gap-4">
           <nav className="flex items-center gap-0.5 xl:gap-1" aria-label="Main navigation">
-            {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => {
+            {NAV_LINKS.map(({ href, label }) => {
               const active = isActive(pathname, href)
               return (
                 <Link
@@ -83,12 +83,15 @@ export function Navbar() {
                       : "text-stone-800 hover:text-emerald-700 hover:bg-stone-50"
                   )}
                 >
-                  <Icon aria-hidden className="h-[18px] w-[18px] stroke-[1.8]" />{label}
+                  {label}
                 </Link>
               )
             })}
           </nav>
-
+          <Link href="/register" aria-current={isActive(pathname, "/register") ? "page" : undefined}
+            className="ml-1 inline-flex items-center rounded-full bg-emerald-700 px-5 py-2 text-base font-bold text-white shadow-sm transition-colors hover:bg-emerald-800">
+            Register
+          </Link>
         </div>
 
         <Sheet open={open} onOpenChange={setOpen}>
@@ -119,7 +122,7 @@ export function Navbar() {
               </Button>
             </div>
             <nav className="flex flex-col gap-1 p-4" aria-label="Mobile navigation">
-              {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => (
+              {NAV_LINKS.map(({ href, label }) => (
                 <Link
                   key={href}
                   href={href}
@@ -132,9 +135,12 @@ export function Navbar() {
                       : "text-stone-800 hover:bg-stone-50 hover:text-stone-900"
                   )}
                 >
-                  <Icon aria-hidden className="h-5 w-5 stroke-[1.8]" />{label}
+                  {label}
                 </Link>
               ))}
+              <Link href="/register" onClick={() => setOpen(false)} className="mt-2 rounded-xl bg-emerald-700 px-5 py-4 text-lg font-bold text-white">
+                Register
+              </Link>
             </nav>
           </SheetContent>
         </Sheet>
