@@ -63,6 +63,12 @@ async function _previewThemeAction(input: unknown): Promise<ActionResult<{ itine
     throw err
   }
   if (!itinerary.days.some((d) => d.timeline.some((e) => e.type === "STOP"))) return { success: false, error: "This theme has no available destinations right now. Please choose another theme." }
+  if (parsed.data.priority) {
+    // The theme picks the destinations; the Route Order Preference arranges them (#265)
+    const spotIds = itinerary.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [e.stop.spot.id] : [])))
+    const ordered = await planFromSpots({ spotIds, tripDetails, priority: parsed.data.priority })
+    itinerary = { ...ordered, generationNotes: [...new Set([...ordered.generationNotes, ...itinerary.generationNotes])] }
+  }
   return { success: true, data: { itinerary, tripDetails } }
 }
 

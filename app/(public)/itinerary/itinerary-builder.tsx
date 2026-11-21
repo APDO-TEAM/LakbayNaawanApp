@@ -2,9 +2,8 @@
 
 import { useCallback, useRef, useState } from "react"
 import Image from "next/image"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Bookmark, Sparkles } from "lucide-react"
+import { ArrowRight, Sparkles } from "lucide-react"
 import { THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
 import {
@@ -13,7 +12,7 @@ import {
 } from "@/components/features/itinerary/unified-planner"
 import type { GenerateItineraryInput, TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import type { GeneratedItinerary, ItineraryStatus } from "@/lib/services/itinerary.service"
-import type { Priority } from "@/lib/services/route-optimizer"
+import type { RouteOrder as Priority } from "@/lib/services/route-optimizer"
 import { SaveItineraryButton } from "@/components/features/itinerary/save-itinerary-button"
 import type { VisitorSnapshot } from "@/lib/services/visitor-plans.service"
 
@@ -44,7 +43,9 @@ const THEME_IMAGE: Partial<Record<ThemeValue, string>> = {
   RELAXATION_WELLNESS: "/themes/relaxation-wellness.jpg", NATURE_WATERFALLS: "/themes/nature-waterfalls.jpg",
 }
 
-const PRIORITY_LABEL: Record<Priority, string> = { SAVE_MONEY: "Save Money", SAVE_TIME: "Save Time" }
+const PRIORITY_LABEL: Record<Priority, string> = { NEARBY_FIRST: "Nearby First", FARTHEST_FIRST: "Farthest First" }
+// Plans saved before #265 carry Save Money / Save Time: they read as Nearby First
+const routeOrderOf = (p: string | null | undefined): Priority | null => (p === "FARTHEST_FIRST" ? "FARTHEST_FIRST" : p ? "NEARBY_FIRST" : null)
 
 /** A plan's stops, in visiting order */
 const stopPicks = (it: GeneratedItinerary) => it.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber }] : [])))
@@ -68,7 +69,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
   const latestItinerary = useRef<GeneratedItinerary | null>(loaded)
   const [tripDetails, setTripDetails] = useState<TripDetailsInput | null>(snap?.tripDetails ?? null)
   const [theme, setTheme] = useState<ThemeValue>((snap?.theme as ThemeValue | undefined) ?? "COMPLETE_CIRCUIT")
-  const [priority, setPriority] = useState<Priority | null>(snap?.priority ?? null)
+  const [priority, setPriority] = useState<Priority | null>(routeOrderOf(snap?.priority))
   const [itinerary, setItinerary] = useState<GeneratedItinerary | null>(loaded)
   // Personalizing a ready-made theme keeps it a theme plan
   const [personalizing, setPersonalizing] = useState(false)
@@ -112,7 +113,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
     // Choose My Tourist Spots, or a personalized ready-made plan, is the visitor's own
     setCustomized(r.kind === "spots")
     if (r.kind === "ready-made") {
-      setMode("auto"); setTheme(r.theme); setPriority(null)
+      setMode("auto"); setTheme(r.theme); setPriority(r.priority ?? null)
     } else {
       setMode(personalizing ? "auto" : "custom")
       // A kept order wasn't chosen by a priority, so a plan without one stays without one
@@ -136,7 +137,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
     const schedule = current ? current.days.flatMap((d) => d.timeline.flatMap((e) => e.type === "STOP"
       ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber, order: e.stop.order, arrivalTime: to24(e.stop.estimatedArrivalTime), durationMinutes: e.stop.estimatedDurationMinutes }]
       : [])) : null
-    openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "SAVE_MONEY", schedule: schedule?.length ? schedule : null }))
+    openPlanner(at, answersFromTrip({ ...tripDetails, theme } as GenerateItineraryInput, current ? stopIds(current) : [], { priority: priority ?? "NEARBY_FIRST", schedule: schedule?.length ? schedule : null }))
   }
 
   // Back to Itinerary (#243 §8–9): the main Itinerary page, without reopening the planner pop-up
@@ -165,7 +166,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
 
   const themeLabel = THEMES.find((t) => t.value === theme)?.label ?? "Naawan"
   const planLabel = mode === "custom"
-    ? { label: "My Chosen Tourist Spots", desc: priority ? `Travel priority: ${PRIORITY_LABEL[priority]} — the visiting order was worked out for you.` : "Your chosen destinations." }
+    ? { label: "My Chosen Tourist Spots", desc: priority ? `Route order: ${PRIORITY_LABEL[priority]} — arranged from Naawan Bus Terminal.` : "Your chosen destinations." }
     : undefined
 
   const planner = (
@@ -192,12 +193,6 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
             className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-700 px-8 py-4 text-lg font-semibold text-white shadow-2xl shadow-black/30 transition hover:bg-emerald-800 [text-shadow:none]">
             <Sparkles className="h-5 w-5" />Plan My Itinerary<ArrowRight className="h-5 w-5" />
           </button>
-          {/* Saved without an account (#241) */}
-          <p className="mt-5">
-            <Link href="/itinerary/saved" className="inline-flex items-center gap-1.5 text-sm font-semibold text-white underline-offset-4 hover:underline [text-shadow:0_1px_6px_rgba(0,0,0,.5)]">
-              <Bookmark className="h-4 w-4" />My Saved Itineraries
-            </Link>
-          </p>
         </div>
         {planner}
       </section>

@@ -15,8 +15,8 @@ export interface PlanSnapshot {
   version: 1
   mode: "auto" | "custom"
   theme: string
-  /** Travel priority chosen in the planner (#162) */
-  priority?: "SAVE_MONEY" | "SAVE_TIME"
+  /** Route Order Preference (#265); older saved plans may still say SAVE_MONEY / SAVE_TIME (#162) */
+  priority?: "NEARBY_FIRST" | "FARTHEST_FIRST" | "SAVE_MONEY" | "SAVE_TIME"
   tripDetails: TripDetailsInput
   picks: { spotId: string; dayNumber: number }[]
   itinerary: GeneratedItinerary

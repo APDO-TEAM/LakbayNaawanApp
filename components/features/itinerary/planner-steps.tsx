@@ -4,8 +4,8 @@ import { useMemo, useState, type ReactNode } from "react"
 import Image from "next/image"
 import {
   ArrowLeft, ArrowRight, BedDouble, Bus, CalendarDays, Car, Check, CheckCircle2, ChevronDown, Clock, Footprints,
-  Info, Leaf, Loader2, MapPin, Map as MapIcon, Minus, Pencil, PiggyBank, Plus, RefreshCw, Search, SlidersHorizontal,
-  Target, Users, UtensilsCrossed, X,
+  Info, Leaf, Loader2, MapPin, Route, Map as MapIcon, Minus, Pencil, Plus, RefreshCw, Search, SlidersHorizontal,
+  Users, UtensilsCrossed, X,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -460,7 +460,7 @@ export function Step3Banner({ ctx, answers: a }: { ctx: FlowContext; answers: Pl
   )
 }
 
-export function Step3Prefs({ answers: a, set, rideTypes, stays }: { answers: PlannerAnswers; set: (p: Partial<PlannerAnswers>) => void; rideTypes: LocalType[]; stays: PlannerStay[] }) {
+export function Step3Prefs({ answers: a, set, rideTypes, stays, showRouteOrder = true }: { answers: PlannerAnswers; set: (p: Partial<PlannerAnswers>) => void; rideTypes: LocalType[]; stays: PlannerStay[]; showRouteOrder?: boolean }) {
   const [more, setMore] = useState(!!a.budget)
   const [pickStay, setPickStay] = useState(false)
   const stay = stays.find((s) => s.id === a.stayId) ?? null
@@ -469,21 +469,11 @@ export function Step3Prefs({ answers: a, set, rideTypes, stays }: { answers: Pla
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-4">
-        <Card icon={Target} title="Travel Priority" subtitle="Choose what matters most for your trip.">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {[
-              { v: "SAVE_MONEY" as const, icon: PiggyBank, t: "Save Money", d: "Use lower transport fares while keeping a doable schedule." },
-              { v: "SAVE_TIME" as const, icon: Clock, t: "Save Time", d: "Shorter travel and less backtracking between stops." },
-            ].map(({ v, icon: Icon, t, d }) => (
-              <button key={v} type="button" aria-pressed={a.priority === v} aria-label={t} onClick={() => set({ priority: v, priorityChosen: true })}
-                className={cn("relative rounded-2xl border-2 p-3 text-left transition", a.priority === v ? "border-emerald-600 bg-emerald-50" : "border-stone-200 bg-white hover:border-emerald-300")}>
-                <span aria-hidden className={cn("absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border-2", a.priority === v ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300")}>{a.priority === v && <Check className="h-3 w-3" />}</span>
-                <Icon className="h-6 w-6 text-emerald-800" />
-                <span className="mt-1 block font-bold text-stone-900">{t}</span><span className="block text-sm text-stone-600">{d}</span>
-              </button>
-            ))}
-          </div>
-        </Card>
+        {showRouteOrder && (
+          <Card icon={Route} title="Route Order Preference" subtitle="Choose how your destinations should be arranged.">
+            <RouteOrderPicker value={a.priority} onChange={(v) => set({ priority: v, priorityChosen: true })} compact />
+          </Card>
+        )}
         <Card icon={Bus} title="Preferred Transportation" subtitle="Choose how you'll get around during the trip.">
           <div className="grid grid-cols-3 gap-2">
             {[
@@ -567,6 +557,35 @@ export function Step3Prefs({ answers: a, set, rideTypes, stays }: { answers: Pla
           )}
         </section>
       </div>
+    </div>
+  )
+}
+
+// ─── Route Order Preference (#265) ──────────────────────────────────────────
+
+export const ROUTE_ORDER_OPTIONS = [
+  { v: "NEARBY_FIRST" as const, t: "Nearby First", d: "Arrange destinations from nearest to farthest from Naawan Bus Terminal." },
+  { v: "FARTHEST_FIRST" as const, t: "Farthest First", d: "Arrange destinations from farthest to nearest from Naawan Bus Terminal." },
+]
+
+/** Two choices, measured from the Naawan Bus Terminal; replaces Save Money / Save Time. */
+export function RouteOrderPicker({ value, onChange, compact = false }: { value: PlannerAnswers["priority"]; onChange: (v: PlannerAnswers["priority"]) => void; compact?: boolean }) {
+  return (
+    <div className="space-y-3">
+      <div role="radiogroup" aria-label="Route Order Preference" className="grid gap-3 sm:grid-cols-2">
+        {ROUTE_ORDER_OPTIONS.map(({ v, t, d }) => (
+          <button key={v} type="button" role="radio" aria-checked={value === v} aria-label={t} onClick={() => onChange(v)}
+            className={cn("relative rounded-2xl border-2 text-left transition", compact ? "p-3" : "p-4 sm:p-5", value === v ? "border-emerald-600 bg-emerald-50" : "border-stone-200 bg-white hover:border-emerald-300")}>
+            <span aria-hidden className={cn("absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border-2", value === v ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300")}>{value === v && <Check className="h-3.5 w-3.5" />}</span>
+            <Route aria-hidden className={cn("text-emerald-700", compact ? "h-6 w-6" : "h-9 w-9")} strokeWidth={1.8} />
+            <span className={cn("mt-1 block font-extrabold text-stone-900", compact ? "text-base" : "text-xl")}>{t}</span>
+            <span className="block text-sm text-stone-600">{d}</span>
+          </button>
+        ))}
+      </div>
+      <p className="flex items-center gap-2 rounded-xl bg-emerald-50/70 px-3 py-2 text-sm text-stone-700">
+        <Info aria-hidden className="h-4 w-4 shrink-0 text-emerald-700" /><span><strong>Note:</strong> The selected option updates route order, travel time, and transportation costs.</span>
+      </p>
     </div>
   )
 }

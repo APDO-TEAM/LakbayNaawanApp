@@ -69,7 +69,7 @@ interface GeneratedItineraryViewProps {
   /** Personalize This Trip: the one place itinerary editing happens (#214) */
   onPersonalize?: () => void
   /** Optimize My Route (#162): re-orders the current stops for this priority */
-  onOptimized?: (priority: "SAVE_MONEY" | "SAVE_TIME") => void
+  onOptimized?: (priority: "NEARBY_FIRST" | "FARTHEST_FIRST") => void
   /** Create Your Own: back to the day planner with the current destinations. */
   onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
   /** Tourist Account (#177): reopen a saved plan as finalized, follow every edit, and show Save to My Plans. */
@@ -209,7 +209,7 @@ export function GeneratedItineraryView({
 
   // Optimize My Route (#162): the system re-orders the current stops (and their days) for the
   // chosen priority; every other edit keeps the tourist's own order.
-  function handleOptimize(priority: "SAVE_MONEY" | "SAVE_TIME") {
+  function handleOptimize(priority: "NEARBY_FIRST" | "FARTHEST_FIRST") {
     setRecalcError(null)
     const spotIds = currentArrangement().sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map((s) => s.spotId)
     if (!spotIds.length) return
@@ -607,7 +607,7 @@ export function GeneratedItineraryView({
           { icon: MapPin, label: "Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
           { icon: Route, label: "Total Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
           { icon: Wallet, label: "Estimated Cost", value: formatCurrency(uiGrandTotal) },
-          ...(travelPriority ? [{ icon: Bookmark, label: "Travel Priority", value: travelPriority }] : []),
+          ...(travelPriority ? [{ icon: Bookmark, label: "Route Order", value: travelPriority }] : []),
         ].map(({ icon: Icon, label, value }) => (
           <div key={label} className="flex items-center gap-3 px-3 py-1.5">
             <Icon aria-hidden className="h-6 w-6 shrink-0 text-emerald-700" />
