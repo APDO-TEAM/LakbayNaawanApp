@@ -1298,7 +1298,7 @@ test("#161 Things to Do: renamed everywhere; no public Activities directory, old
   // Public: no Activities in the navigation; old links don't break
   await page.goto(`${BASE}/`)
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Activities" })).toHaveCount(0, { timeout: 60_000 })
-  await expect(page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: "Activities" })).toHaveCount(0)
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Activities" })).toHaveCount(0)
   await page.goto(`${BASE}/activities`)
   await expect(page).toHaveURL(/\/events$/, { timeout: 60_000 })
   await page.goto(`${BASE}/activities/swimming`)
@@ -1505,23 +1505,15 @@ test("#165 feedback: homepage Share Your Feedback → admin only; establishment 
   const tourism = `Please add more benches at the boulevard. ${run} (E2E delete me)`
   const review = `Clean rooms and a quiet street. ${run} (E2E delete me)`
 
-  // 1. Homepage: Share Your Feedback, directly above the footer; no sign-in; not empty
+  // 1. Homepage: Naawan Tourism Feedback pop-up (#244); no sign-in
   await page.goto(`${BASE}/`)
-  const section = page.getByRole("region", { name: "Share Your Feedback" })
-  await section.scrollIntoViewIfNeeded()
-  await expect(section.getByRole("heading", { name: "Share Your Feedback" })).toBeVisible({ timeout: 60_000 })
-  await expect(section.getByText("Help us improve Naawan Tourism. We'd love to hear your thoughts and suggestions.")).toBeVisible()
-  await expect(section.getByText("Your feedback will only be viewed by Naawan Tourism administrators.")).toBeVisible()
-  const [s, f] = await Promise.all([section.boundingBox(), page.locator("footer").first().boundingBox()])
-  expect(s!.y + s!.height).toBeLessThanOrEqual(f!.y + 1) // above the footer
-  await section.getByRole("button", { name: "Submit Feedback" }).click()
-  await expect(section.getByRole("alert")).toHaveText("Please write your feedback first.")
-  await section.getByPlaceholder("Write your feedback or suggestions here...").fill(tourism)
-  await expect(section.getByRole("alert")).toHaveCount(0) // typing clears the message
+  await page.getByRole("button", { name: "Naawan Tourism Feedback" }).click({ timeout: 60_000 })
+  const section = page.getByRole("dialog")
+  await section.getByRole("radio", { name: "Suggestion" }).check()
+  await section.getByLabel("Your Feedback").fill(tourism)
   await shot(page, "165-a-share-your-feedback")
   await section.getByRole("button", { name: "Submit Feedback" }).click()
-  await expect(section.getByRole("status")).toContainText("Thank you for your feedback!", { timeout: 60_000 })
-  await expect(page.getByText(tourism)).toHaveCount(0) // never shown publicly
+  await expect(section.getByRole("status")).toContainText("Thank you", { timeout: 60_000 })
   await shot(page, "165-b-feedback-sent")
 
   // 2. A review of the stay manager's own inn
@@ -2221,12 +2213,9 @@ test("#55 Dining page: hero search with price/barangay, meal and cuisine chips, 
 test("#133/#139 Back to Itinerary Options in the builder; Activities in the home quick navigation", async ({ page }) => {
   // #139
   await page.goto(`${BASE}/`)
-  const quick = page.getByRole("navigation", { name: "Quick navigation" })
-  // #161: Activities left the quick navigation; Events (#158) is there
-  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Events", "Itinerary"])
-  await expect(quick.getByRole("link", { name: "Events" }).locator("svg")).toHaveCount(1)
-  await quick.scrollIntoViewIfNeeded()
-  await shot(page, "139-a-quick-nav")
+  // The home quick links were removed (#244); Events is in the main navigation
+  const quick = page.getByRole("navigation", { name: "Main navigation" })
+  await expect(page.getByRole("navigation", { name: "Quick navigation" })).toHaveCount(0)
   await quick.getByRole("link", { name: "Events" }).click()
   await expect(page).toHaveURL(/\/events$/, { timeout: 60_000 })
 
@@ -2390,34 +2379,6 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   await shot(page, "136-e-manager-opened-application")
 })
 
-test("#58 Home page: stats card, featured destinations, 3 steps, Explore Naawan, closing banner", async ({ page }) => {
-  await page.goto(`${BASE}/`)
-  // The hero/cover is unchanged
-  await expect(page.getByPlaceholder("Where do you want to go?")).toBeVisible()
-  const stats = page.getByRole("region", { name: "Naawan in numbers" })
-  for (const l of ["Destinations", "Total Visitors", "Itineraries Made", "Avg. Rating"]) await expect(stats.getByText(l, { exact: true })).toBeVisible()
-  const featured = page.getByRole("region", { name: "Featured Destinations" })
-  await expect(featured.getByRole("article")).toHaveCount(4)
-  await expect(featured.getByRole("link", { name: /View All Destinations/ })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Plan Your Visit in 3 Simple Steps" }).getByRole("listitem")).toHaveCount(3)
-  const explore = page.getByRole("region", { name: "Explore Naawan" })
-  for (const l of ["Dining", "Accommodation", "Events", "Map", "Itinerary"]) await expect(explore.getByRole("link", { name: new RegExp(`^${l}`) })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Discover the Beauty of Naawan" }).getByRole("link", { name: /Start Exploring/ })).toBeVisible()
-  await imagesLoaded(page)
-  await stats.evaluate((el) => el.scrollIntoView({ block: "start" }))
-  await page.mouse.wheel(0, -140)
-  await page.waitForTimeout(300)
-  await shot(page, "58-a-stats-featured")
-  await shot(page, "58-b-home-full", true)
-  await explore.scrollIntoViewIfNeeded()
-  await page.waitForTimeout(300)
-  await shot(page, "58-c-explore-and-banner")
-
-  await explore.getByRole("link", { name: /^Activities/ }).click()
-  await expect(page).toHaveURL(/\/activities$/, { timeout: 60_000 })
-})
-
-// Creates and deletes an "E2E Fiesta (delete me)" event ad.
 test("#102 Events Ads: renamed, direct image upload with preview, replace/remove", async ({ page }) => {
   const fx = process.env.E2E_FIXTURES
   test.skip(!fx, "uploads an image — evidence runs only")
@@ -2477,18 +2438,6 @@ test("#94 Naawan map boundary includes Linangkayan", async ({ page }) => {
   await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
   await page.waitForTimeout(800)
   await shot(page, "94-a-linangkayan-pinned")
-})
-
-test("#89 Home: stats without icons, visible quick links, spacing below the hero", async ({ page }) => {
-  await page.goto(`${BASE}/`)
-  const stats = page.getByRole("region", { name: "Naawan in numbers" })
-  for (const l of ["Destinations", "Total Visitors", "Itineraries Made", "Avg. Rating"]) await expect(stats.getByText(l, { exact: true })).toBeVisible()
-  await expect(stats.locator("svg")).toHaveCount(0)
-  for (const l of ["Tourist Spots", "Dining", "Accommodation", "Events", "Itinerary"]) await expect(page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: l, exact: true }).locator("svg")).toHaveCount(1)
-  await shot(page, "89-a-home-hero")
-  await stats.evaluate((el) => el.scrollIntoView({ block: "center" }))
-  await page.waitForTimeout(400)
-  await shot(page, "89-b-home-stats")
 })
 
 test("#88 confirmation panel: Cancel changes nothing; unsaved form changes ask before leaving", async ({ page }) => {
@@ -2771,39 +2720,6 @@ test("#123/#125 no certification; QR codes live in each establishment's page (no
   await expect(dqr.getByText("Visitor Check-In QR")).toHaveCount(0)
   await dqr.scrollIntoViewIfNeeded()
   await shot(page, "125-b-dining-qr-section")
-})
-
-test("#117/#118 public navbar: text-only, bold, active highlight, Accommodation; minimal home quick navigation", async ({ page }) => {
-  await page.goto(`${BASE}/`)
-  const quick = page.getByRole("navigation", { name: "Quick navigation" })
-  await expect(quick.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Events", "Itinerary"]) // #139
-  // White outline icons straight on the photo — no white boxes behind them
-  await expect(quick.locator(".bg-white\\/90, .rounded-2xl")).toHaveCount(0)
-  await quick.scrollIntoViewIfNeeded()
-  await shot(page, "118-a-home-quick-nav")
-
-  const nav = page.getByRole("navigation", { name: "Main navigation" })
-  await expect(nav.getByRole("link")).toHaveText(["Tourist Spots", "Dining", "Accommodation", "Events", "Map", "Itinerary"])
-  await expect(nav.locator("svg")).toHaveCount(0) // no icons on the items
-  await expect(page.locator("header").getByRole("link", { name: "Register" }).locator("svg")).toHaveCount(1) // Register keeps its icon
-  const pages = [
-    { url: "/destinations", item: "Tourist Spots" },
-    { url: "/dining", item: "Dining" },
-    { url: "/accommodations", item: "Accommodation" },
-    { url: "/events", item: "Events" },
-    { url: "/map", item: "Map" },
-    { url: "/itinerary", item: "Itinerary" },
-    { url: "/destinations/beat-naawan-resort", item: "Tourist Spots" }, // stays active on its detail pages
-  ]
-  for (const p of pages) {
-    await page.goto(`${BASE}${p.url}`)
-    const active = nav.locator('[aria-current="page"]')
-    await expect(active).toHaveCount(1, { timeout: 60_000 })
-    await expect(active).toHaveText(p.item)
-    await expect(active).toHaveClass(/bg-emerald-50/)
-    await expect(active).toHaveClass(/font-bold/)
-    await page.locator("header").screenshot({ path: `${OUT}/117-${p.url.replace(/\//g, "_")}.png` })
-  }
 })
 
 test("#119 listing cards: no category icons, no review counts, whole card clickable, no pagination", async ({ page }) => {
@@ -3385,17 +3301,9 @@ test("#219 responsive system-wide: every page fits phones and tablets, quick lin
     }
   }
 
-  // Home: the five quick links wrap (3 + 2) on a phone instead of running into each other
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`${BASE}/`)
-  const quick = page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link")
-  await expect(quick).toHaveCount(5)
-  const labels = await quick.evaluateAll((els) => els.map((el) => { const r = el.querySelector("span")!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
-  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) expect(overlap(labels[i], labels[j]), `quick links ${i} and ${j}`).toBe(false)
-  await page.getByRole("navigation", { name: "Quick navigation" }).scrollIntoViewIfNeeded()
-  await shot(page, "219-a-home-quick-links-phone")
-
   // Footer: the logo no longer runs into the Explore column
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/about`)
   const footer = page.locator("footer")
   await footer.scrollIntoViewIfNeeded()
   expect(overlap(await footer.getByRole("link").first().boundingBox(), await footer.getByRole("heading", { name: "Explore" }).boundingBox())).toBe(false)
@@ -4111,4 +4019,87 @@ test("#240 Add Transportation Route: one From, several To locations and ride typ
   await page.goto(`${BASE}/admin/travel-guides/new`)
   await expect(page.getByRole("checkbox", { name: "Motorcycle" })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("checkbox", { name: "Van" })).toHaveCount(0)
+})
+
+test("#244 homepage: sunset hero, search, Plan My Itinerary opens the three options, real numbers, feedback pop-up, Tourist Spots next; navbar order without Register", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "feedback rating and type need the demo database migration")
+  test.setTimeout(300_000)
+  await page.goto(`${BASE}/`)
+  // Navigation: Itinerary first, Map last; no Sign In or Register; Itinerary not highlighted on Home
+  const nav = page.getByRole("navigation", { name: "Main navigation" })
+  await expect(nav.getByRole("link")).toHaveText(["Itinerary", "Tourist Spots", "Dining", "Accommodation", "Events", "Map"], { timeout: 60_000 })
+  await expect(page.locator("header").getByRole("link", { name: /Register|Sign In/ })).toHaveCount(0)
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(0)
+  // Hero: heading, description, button without icons; old sections gone
+  const hero = page.getByRole("region", { name: "Plan your Naawan trip" })
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Plan your Naawan trip")
+  await expect(hero).toContainText("Plan · Explore · Experience")
+  const plan = hero.getByRole("link", { name: "Plan My Itinerary" })
+  await expect(plan.locator("svg")).toHaveCount(0)
+  for (const gone of ["Featured Destinations", "Share Your Feedback", "Explore Naawan", "Plan Your Visit in 3 Simple Steps"]) await expect(page.getByRole("region", { name: gone })).toHaveCount(0)
+  await expect(page.getByRole("navigation", { name: "Quick navigation" })).toHaveCount(0)
+  // The numbers come from the records
+  const stats = hero.getByRole("definition")
+  await expect(stats).toHaveCount(4)
+  for (const t of await stats.allInnerTexts()) expect(t).toMatch(/^[\d.,]+$/)
+  await page.waitForTimeout(800)
+  await shot(page, "244-a-hero")
+
+  // Search: suggestions from published destinations; Enter opens the spot
+  const search = page.getByRole("combobox", { name: "Search destination" })
+  await search.fill("falls")
+  await expect(page.getByRole("listbox", { name: "Destinations found" }).getByRole("option").first()).toBeVisible()
+  await shot(page, "244-b-search")
+  await search.fill("zzzz")
+  await expect(page.getByRole("listbox", { name: "Destinations found" })).toContainText("No destinations found")
+  await search.fill("Kanapulan")
+  await search.press("Enter")
+  await page.waitForURL(/\/destinations\/kanapulan-falls/, { timeout: 60_000 })
+
+  // Feedback pop-up: optional stars, a required type, 500 characters with a counter
+  await page.goto(`${BASE}/`)
+  await page.getByRole("button", { name: "Naawan Tourism Feedback" }).click()
+  const fb = page.getByRole("dialog")
+  await expect(fb).toContainText("Share your experience, suggestions, or concerns about Naawan Tourism.")
+  await expect(fb.getByRole("button", { name: "Submit Feedback" })).toBeDisabled()
+  await fb.getByRole("radio", { name: "4 stars" }).click()
+  await fb.getByRole("radio", { name: "Concern" }).check()
+  const message = `The trail sign near the falls is missing. ${Date.now().toString(36)}`
+  await fb.getByLabel("Your Feedback").fill(message)
+  await expect(fb).toContainText(`${message.length} / 500`)
+  await shot(page, "244-c-feedback-popup")
+  await fb.getByRole("button", { name: "Submit Feedback" }).click()
+  await expect(fb.getByRole("status")).toContainText("Thank you", { timeout: 60_000 })
+  await fb.getByRole("button", { name: "Close" }).first().click()
+
+  // Scrolling down: the Tourist Spots screen (reduced motion: the chevron stops bouncing)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.getByRole("link", { name: "Scroll to Tourist Spots" }).click()
+  await expect(page.getByRole("region", { name: "Tourist Spots" }).getByRole("heading", { name: /Tourist Spots/ })).toBeInViewport({ timeout: 10_000 })
+  await shot(page, "244-d-tourist-spots")
+
+  // Plan My Itinerary → the Itinerary page with the three options; the navigation still works
+  await page.goto(`${BASE}/`)
+  await page.getByRole("link", { name: "Plan My Itinerary" }).click()
+  await page.waitForURL(/\/itinerary/, { timeout: 60_000 })
+  await expect(page.getByRole("dialog").getByRole("article")).toHaveCount(3, { timeout: 60_000 })
+  await shot(page, "244-e-itinerary-options")
+  await page.locator("header").getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Dining" }).click()
+  await page.waitForURL(/\/dining/, { timeout: 60_000 })
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+
+  // The admin sees the type and rating
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/tourism-feedback`)
+  const item = page.getByRole("listitem").filter({ hasText: message })
+  await expect(item).toContainText("Concern", { timeout: 60_000 })
+  await expect(item.getByLabel("4 of 5 stars")).toBeVisible()
+
+  // Phone: everything fits
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/`)
+  await expect(page.getByRole("link", { name: "Plan My Itinerary" })).toBeVisible({ timeout: 60_000 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await page.waitForTimeout(600)
+  await shot(page, "244-f-phone")
 })

@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic"
 // "Plan My Itinerary" on a tourist spot's page opens /itinerary?spot=<slug>: the planner starts with
 // that spot chosen and Naawan Bus Terminal as the starting point (#164).
 // No accounts (#241): /itinerary?saved=<key> reopens a saved itinerary by its private key.
-export default async function ItineraryPage({ searchParams }: { searchParams: Promise<{ spot?: string; start?: string; saved?: string; use?: string }> }) {
-  const { spot: slug, start, saved, use } = await searchParams
+export default async function ItineraryPage({ searchParams }: { searchParams: Promise<{ spot?: string; start?: string; saved?: string; use?: string; plan?: string }> }) {
+  const { spot: slug, start, saved, use, plan } = await searchParams
   const savedPlan = saved && saved.length <= 40 ? await getVisitorPlan(saved) : null
   // Use This Itinerary (#242): another visitor's shared plan as a new draft
   const shared = use && use.length <= 40 ? await getSharedItinerary(use) : null
@@ -33,7 +33,9 @@ export default async function ItineraryPage({ searchParams }: { searchParams: Pr
       <ItineraryBuilder entryBackground="/itinerary-sunset.jpg" initialSpot={initialSpot ?? undefined}
         savedPlan={savedPlan ? { key: savedPlan.key, name: savedPlan.name, snapshot: savedPlan.snapshot } : undefined}
         usePlan={shared ? { key: shared.shareToken, name: shared.name, snapshot: shared.snapshot } : undefined}
-        startMode={start === "theme" ? "auto" : start === "spots" ? "custom" : undefined} />
+        startMode={start === "theme" ? "auto" : start === "spots" ? "custom" : undefined}
+        // Plan My Itinerary on the homepage opens the three options here (#244 §3)
+        openPlanner={plan === "open" && !savedPlan && !shared} />
     </div>
   )
 }

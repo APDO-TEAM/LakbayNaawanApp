@@ -32,12 +32,14 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const params = await searchParams
   const trendKey = TRENDS.some(([k]) => k === params.trend) ? (params.trend as "week" | "month" | "year") : "month"
   const peakSpots = await prisma.touristSpot.findMany({ where: { status: "PUBLISHED" }, select: { id: true, name: true }, orderBy: { name: "asc" } })
-  const [metrics, trend, { logs: recentLogs }, feedback, notifications] = await Promise.all([
+  const [metrics, trend, { logs: recentLogs }, feedback, notifications, concerns] = await Promise.all([
     getAdminDashboardMetrics(),
     getVisitorTrendFor(trendKey),
     getVisitorLogs({ page: 1, pageSize: 4 }),
     getTourismFeedback({ page: 1, pageSize: 4 }),
     getNotifications(session.user.id, 20).then((n) => n.filter((x) => !x.isRead).slice(0, 4)),
+    // Concerns not yet read need attention (#244 feedback types)
+    prisma.tourismFeedback.count({ where: { feedbackType: "CONCERN", isRead: false } }),
   ])
   // Links keep the other filters
   const trendHref = (k: string) => {
@@ -55,7 +57,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         <MetricCard title="Total Visitors" value={formatNumber(metrics.totalHeadcount)} subtitle={`From ${formatNumber(metrics.totalVisitorLogs)} visitor check-ins`} />
         <MetricCard title="Active Tourist Spots" value={formatNumber(metrics.activeSpots)} subtitle="Published destinations" />
         <MetricCard title="Generated Itineraries" value={formatNumber(metrics.totalItineraries)} subtitle="Saved itineraries" />
-        <MetricCard title="Naawan Tourism Feedback" value={formatNumber(feedback.total)} subtitle={feedback.unread ? `${formatNumber(feedback.unread)} unread` : "All read"} />
+        <MetricCard title="Naawan Tourism Feedback" value={formatNumber(feedback.total)} subtitle={feedback.unread ? `${formatNumber(feedback.unread)} unread${concerns ? ` · ${formatNumber(concerns)} concern${concerns === 1 ? "" : "s"}` : ""}` : "All read"} />
       </div>
 
       <Panel title="Visitor Trends" subtitle={`Visitor check-ins and visitors · ${trend.label}`}

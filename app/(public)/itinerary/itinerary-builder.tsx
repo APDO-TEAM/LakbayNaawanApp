@@ -34,6 +34,8 @@ interface ItineraryBuilderProps {
   usePlan?: { key: string; name: string; snapshot: VisitorSnapshot }
   /** Opens one of the planner's methods directly */
   startMode?: PlanMode
+  /** Open the Plan My Itinerary pop-up on arrival (from the homepage) */
+  openPlanner?: boolean
 }
 
 // The theme pictures of the Ready-Made cards (#212), behind the itinerary header (#214)
@@ -48,7 +50,7 @@ const PRIORITY_LABEL: Record<Priority, string> = { SAVE_MONEY: "Save Money", SAV
 const stopPicks = (it: GeneratedItinerary) => it.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber }] : [])))
 const stopIds = (it: GeneratedItinerary) => stopPicks(it).map((p) => p.spotId)
 
-export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, usePlan, startMode }: ItineraryBuilderProps) {
+export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, usePlan, startMode, openPlanner: openOnArrival = false }: ItineraryBuilderProps) {
   const router = useRouter()
   const snap = savedPlan?.snapshot ?? usePlan?.snapshot
   // The shared itinerary this working copy came from; the original is never changed
@@ -86,7 +88,7 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
     }
   }, [])
 
-  const opensDirectly = !snap && (!!initialSpot || !!startMode)
+  const opensDirectly = !snap && (!!initialSpot || !!startMode || openOnArrival)
   const [plannerOpen, setPlannerOpen] = useState(opensDirectly)
   const [screen, setScreen] = useState<PlannerScreen>(initialSpot || startMode === "custom" ? "spots" : startMode === "auto" ? "themes" : "method")
   const [answers, setAnswers] = useState<PlannerAnswers>(() => defaultAnswers(initialSpot ? { spotIds: [initialSpot.id] } : {}))

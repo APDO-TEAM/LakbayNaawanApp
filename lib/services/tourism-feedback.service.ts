@@ -3,11 +3,15 @@ import { saveOnce } from "@/lib/db/save-once"
 
 // Naawan Tourism Feedback (#165): sent from the public homepage, seen only by admins.
 
-export async function createTourismFeedback(message: string, submissionKey?: string) {
+export const FEEDBACK_TYPES = ["SUGGESTION", "COMMENDATION", "CONCERN"] as const
+export type TourismFeedbackType = (typeof FEEDBACK_TYPES)[number]
+export const FEEDBACK_TYPE_LABELS: Record<TourismFeedbackType, string> = { SUGGESTION: "Suggestion", COMMENDATION: "Commendation", CONCERN: "Concern" }
+
+export async function createTourismFeedback(message: string, submissionKey?: string, extra: { rating?: number | null; feedbackType?: TourismFeedbackType | null } = {}) {
   return saveOnce(
     submissionKey,
     (key) => prisma.tourismFeedback.findUnique({ where: { submissionKey: key }, select: { id: true } }),
-    () => prisma.tourismFeedback.create({ data: { message, submissionKey }, select: { id: true } })
+    () => prisma.tourismFeedback.create({ data: { message, submissionKey, rating: extra.rating ?? null, feedbackType: extra.feedbackType ?? null }, select: { id: true } })
   )
 }
 
