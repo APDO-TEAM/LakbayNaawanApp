@@ -997,6 +997,9 @@ model TravelGuideStep {
 model TourismFeedback {
   id            String   @id @default(cuid())
   message       String
+  // Homepage pop-up (#244): optional 1–5 stars; SUGGESTION, COMMENDATION or CONCERN (older feedback has none)
+  rating        Int?
+  feedbackType  String?
   isRead        Boolean  @default(false)
   // One per form submission, so a retry never saves it twice (#155)
   submissionKey String?  @unique

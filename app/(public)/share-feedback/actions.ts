@@ -4,7 +4,7 @@ import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { headers } from "next/headers"
 import { z } from "zod"
 import { submissionKey } from "@/lib/db/save-once"
-import { createTourismFeedback } from "@/lib/services/tourism-feedback.service"
+import { createTourismFeedback, FEEDBACK_TYPES, FEEDBACK_TYPE_LABELS } from "@/lib/services/tourism-feedback.service"
 import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 
@@ -12,7 +12,12 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-const schema = z.object({ message: z.string().trim().min(1, "Please write your feedback first.").max(2000, "Please keep it under 2,000 characters.") })
+// The compact homepage pop-up (#244): optional 1–5 stars, a required type, up to 500 characters
+const schema = z.object({
+  message: z.string().trim().min(1, "Please write your feedback first.").max(500, "Please keep it under 500 characters."),
+  rating: z.number().int().min(1).max(5).nullish(),
+  feedbackType: z.enum(FEEDBACK_TYPES, { message: "Choose a feedback type." }),
+})
 
 // "Share Your Feedback" on the homepage (#165): anyone, no sign-in; only admins see it.
 async function _shareTourismFeedbackAction(formData: unknown, key?: unknown): Promise<ActionResult<void>> {
@@ -23,10 +28,10 @@ async function _shareTourismFeedbackAction(formData: unknown, key?: unknown): Pr
   const parsed = schema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
 
-  const { record } = await createTourismFeedback(parsed.data.message, submissionKey(key))
+  const { record } = await createTourismFeedback(parsed.data.message, submissionKey(key), { rating: parsed.data.rating, feedbackType: parsed.data.feedbackType })
   const preview = parsed.data.message.length > 120 ? `${parsed.data.message.slice(0, 117)}…` : parsed.data.message
   await notifyAdminsAndManager(null, {
-    title: "New Naawan Tourism Feedback",
+    title: `New Naawan Tourism Feedback: ${FEEDBACK_TYPE_LABELS[parsed.data.feedbackType]}`,
     message: preview,
     type: "INFO",
     link: `/admin/tourism-feedback?highlight=${record.id}#tf-${record.id}`,

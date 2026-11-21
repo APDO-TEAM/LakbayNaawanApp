@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { MessageSquareHeart } from "lucide-react"
 import { requireAdmin } from "@/lib/auth/require-admin"
-import { getTourismFeedback } from "@/lib/services/tourism-feedback.service"
+import { FEEDBACK_TYPE_LABELS, getTourismFeedback } from "@/lib/services/tourism-feedback.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Input } from "@/components/ui/input"
@@ -43,6 +43,13 @@ export default async function TourismFeedbackPage({ searchParams }: { searchPara
                 <p className={cn("whitespace-pre-line leading-relaxed", f.isRead ? "text-stone-700" : "font-medium text-stone-900")}>{f.message}</p>
                 {!f.isRead && <MarkRead id={f.id} />}
               </div>
+              {/* From the homepage pop-up (#244): its type and optional stars */}
+              {(f.feedbackType || f.rating) && (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  {f.feedbackType && <span className={cn("rounded-full border px-2 py-0.5 font-semibold", f.feedbackType === "CONCERN" ? "border-amber-200 bg-amber-50 text-amber-800" : f.feedbackType === "COMMENDATION" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-sky-200 bg-sky-50 text-sky-800")}>{FEEDBACK_TYPE_LABELS[f.feedbackType as keyof typeof FEEDBACK_TYPE_LABELS] ?? f.feedbackType}</span>}
+                  {f.rating && <span aria-label={`${f.rating} of 5 stars`} className="font-semibold text-amber-600">{"★".repeat(f.rating)}<span className="text-stone-300">{"★".repeat(5 - f.rating)}</span></span>}
+                </p>
+              )}
               <p className="mt-2 text-xs text-stone-500">{when(f.createdAt)}{!f.isRead && <span className="ml-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">New</span>}</p>
             </li>
           ))}

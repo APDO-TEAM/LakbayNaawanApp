@@ -301,7 +301,11 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
+    <>
+    {/* The navigation bar stays usable while the pop-up is open (#244 §4): no page-blocking layer —
+        a dimmed backdrop below the bar, and choosing another page closes the pop-up */}
+    {open && <div aria-hidden onClick={() => { if (!busy) onOpenChange(false) }} className="fixed inset-0 z-40 bg-black/50" />}
+    <Dialog modal={false} open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
       <DialogContent aria-label="Plan My Itinerary" className={cn("gap-0 p-0 sm:p-0", "sm:max-w-4xl lg:max-w-6xl")}>
         {screen === "method" ? (
           // The approved Plan My Itinerary header (#217): map pin, divider, title, a soft green hill on the right
@@ -399,6 +403,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
         )}
       </DialogContent>
     </Dialog>
+    </>
   )
 }
 

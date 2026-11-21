@@ -3,20 +3,21 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, UserPlus } from "lucide-react"
+import { BedDouble, CalendarDays, Map, Map as MapIcon, MapPin, Menu, Utensils, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { Logo } from "@/components/shared/logo"
 import { cn } from "@/lib/utils"
 
-// Text-only, bold items (Revision Report v4 §1.1); Register keeps its icon
+// The final order with outline icons (#244): Itinerary first, Map last. No sign-in or Register —
+// establishment registration stays in the footer; staff sign in at /admin/login.
 const NAV_LINKS = [
-  { href: "/destinations", label: "Tourist Spots" },
-  { href: "/dining", label: "Dining" },
-  { href: "/accommodations", label: "Accommodation" },
-  { href: "/events", label: "Events" },
-  { href: "/map", label: "Map" },
-  { href: "/itinerary", label: "Itinerary" },
+  { href: "/itinerary", label: "Itinerary", icon: MapIcon },
+  { href: "/destinations", label: "Tourist Spots", icon: MapPin },
+  { href: "/dining", label: "Dining", icon: Utensils },
+  { href: "/accommodations", label: "Accommodation", icon: BedDouble },
+  { href: "/events", label: "Events", icon: CalendarDays },
+  { href: "/map", label: "Map", icon: Map },
 ]
 
 /** The section the current page belongs to, so detail pages keep their item highlighted. */
@@ -49,23 +50,24 @@ export function Navbar() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 w-full",
+        // Over the full-screen hero on the homepage; in the page flow elsewhere
+        isHome ? "fixed inset-x-0 top-0 z-50 w-full" : "sticky top-0 z-50 w-full",
         // No transition on initial mount — class changes instantly to avoid flash
         // Transition only added after mount via the state-driven class
         transparent
-          ? "bg-black/25 backdrop-blur-sm"
+          ? "bg-stone-950/45 backdrop-blur-md"
           : "bg-white/95 backdrop-blur-sm border-b border-stone-100 shadow-sm"
       )}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Logo variant={transparent ? "light" : "dark"} />
 
-        {/* Nav links and Register grouped together and pushed to the right,
+        {/* Nav links grouped together and pushed to the right,
             not spread across the bar — matches the provided mockup. */}
         {/* Full menu from 1024px; tablets and phones use the menu button (#175) */}
         <div className="hidden lg:flex items-center gap-2 xl:gap-4">
           <nav className="flex items-center gap-0.5 xl:gap-1" aria-label="Main navigation">
-            {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => {
+            {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => {
               const active = isActive(pathname, href)
               return (
                 <Link
@@ -73,7 +75,7 @@ export function Navbar() {
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "whitespace-nowrap px-2.5 py-2 text-base font-bold rounded-xl transition-colors xl:px-3.5",
+                    "inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-2 text-base font-bold rounded-xl transition-colors xl:px-3",
                     active
                       ? "bg-emerald-50 text-emerald-700"
                       : transparent
@@ -81,21 +83,12 @@ export function Navbar() {
                       : "text-stone-800 hover:text-emerald-700 hover:bg-stone-50"
                   )}
                 >
-                  {label}
+                  <Icon aria-hidden className="h-[18px] w-[18px] stroke-[1.8]" />{label}
                 </Link>
               )
             })}
           </nav>
 
-          <Button
-            asChild
-            className="rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
-          >
-            <Link href="/register">
-              <UserPlus className="mr-1.5 h-4 w-4" />
-              Register
-            </Link>
-          </Button>
         </div>
 
         <Sheet open={open} onOpenChange={setOpen}>
@@ -126,30 +119,22 @@ export function Navbar() {
               </Button>
             </div>
             <nav className="flex flex-col gap-1 p-4" aria-label="Mobile navigation">
-              {NAV_LINKS.map(({ href, label }: (typeof NAV_LINKS)[number]) => (
+              {NAV_LINKS.map(({ href, label, icon: Icon }: (typeof NAV_LINKS)[number]) => (
                 <Link
                   key={href}
                   href={href}
                   onClick={() => setOpen(false)}
                   aria-current={isActive(pathname, href) ? "page" : undefined}
                   className={cn(
-                    "rounded-xl px-5 py-4 text-lg font-bold transition-colors",
+                    "flex items-center gap-3 rounded-xl px-5 py-4 text-lg font-bold transition-colors",
                     isActive(pathname, href)
                       ? "bg-emerald-50 text-emerald-700"
                       : "text-stone-800 hover:bg-stone-50 hover:text-stone-900"
                   )}
                 >
-                  {label}
+                  <Icon aria-hidden className="h-5 w-5 stroke-[1.8]" />{label}
                 </Link>
               ))}
-              <Link
-                href="/register"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-4 rounded-xl px-5 py-4 text-lg font-semibold bg-emerald-600 text-white mt-2"
-              >
-                <UserPlus className="h-5 w-5 shrink-0" />
-                Register
-              </Link>
             </nav>
           </SheetContent>
         </Sheet>
