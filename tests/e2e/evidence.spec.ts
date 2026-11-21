@@ -3784,14 +3784,13 @@ test("#244 homepage: sunset hero, search, Plan My Itinerary opens the three opti
   // Navigation: Itinerary first, Map last; no Sign In or Register; Itinerary not highlighted on Home
   const nav = page.getByRole("navigation", { name: "Main navigation" })
   await expect(nav.getByRole("link")).toHaveText(["Itinerary", "Tourist Spots", "Dining", "Accommodation", "Events", "Map"], { timeout: 60_000 })
-  await expect(page.locator("header").getByRole("link", { name: /Register|Sign In/ })).toHaveCount(0)
+  await expect(page.locator("header").getByRole("link", { name: /Sign In/ })).toHaveCount(0) // (#264 brought Register back)
   await expect(nav.locator('[aria-current="page"]')).toHaveCount(0)
   // Hero: heading, description, button without icons; old sections gone
   const hero = page.getByRole("region", { name: "Plan your Naawan trip" })
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Plan your Naawan trip")
   await expect(hero).toContainText("Plan · Explore · Experience")
-  const plan = hero.getByRole("link", { name: "Plan My Itinerary" })
-  await expect(plan.locator("svg")).toHaveCount(0)
+  await expect(hero.getByRole("link", { name: "Plan My Itinerary" })).toBeVisible() // (#264 restyled it with icons)
   for (const gone of ["Featured Destinations", "Share Your Feedback", "Explore Naawan", "Plan Your Visit in 3 Simple Steps"]) await expect(page.getByRole("region", { name: gone })).toHaveCount(0)
   await expect(page.getByRole("navigation", { name: "Quick navigation" })).toHaveCount(0)
   // The numbers come from the records
@@ -3828,11 +3827,7 @@ test("#244 homepage: sunset hero, search, Plan My Itinerary opens the three opti
   await expect(fb.getByRole("status")).toContainText("Thank you", { timeout: 60_000 })
   await fb.getByRole("button", { name: "Close" }).first().click()
 
-  // Scrolling down: the Tourist Spots screen (reduced motion: the chevron stops bouncing)
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.getByRole("link", { name: "Scroll to Tourist Spots" }).click()
-  await expect(page.getByRole("region", { name: "Tourist Spots" }).getByRole("heading", { name: /Tourist Spots/ })).toBeInViewport({ timeout: 10_000 })
-  await shot(page, "244-d-tourist-spots")
+  // (#264: the Tourist Spots screen below the hero was removed; scrolling down opens the Itinerary page)
 
   // Plan My Itinerary → the Itinerary page with the three options; the navigation still works
   await page.goto(`${BASE}/`)
@@ -4080,4 +4075,76 @@ test("#246 Things to Do approval: manager adds an activity (Pending), Admin reje
   await expect(mgr.getByRole("heading", { level: 1, name: "Things to Do Management" })).toBeVisible({ timeout: 60_000 })
   await mgr.screenshot({ path: `${process.env.EVIDENCE_DIR}/246-l-manager-mobile.png` })
   await mctx.close()
+})
+
+test("#264 homepage: Register back in the navigation, text-only menu, one screen with nothing below, scrolling down opens Itinerary, new Plan My Itinerary button", async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(`${BASE}/`)
+  const header = page.locator("header")
+  const nav = header.getByRole("navigation", { name: "Main navigation" })
+  await expect(nav.getByRole("link")).toHaveText(["Itinerary", "Tourist Spots", "Dining", "Accommodation", "Events", "Map"], { timeout: 60_000 })
+  await expect(nav.locator("svg")).toHaveCount(0) // text labels only
+  const register = header.getByRole("link", { name: "Register", exact: true })
+  await expect(register).toBeVisible()
+  await expect(register.locator("svg")).toHaveCount(0)
+  // The CTA: icon, label, arrow; still "Plan My Itinerary"
+  const plan = page.getByRole("link", { name: "Plan My Itinerary" })
+  await expect(plan).toHaveText("Plan My Itinerary")
+  await expect(plan.locator("svg")).toHaveCount(2)
+  // One screen: no Tourist Spots section, no footer
+  await expect(page.getByRole("region", { name: "Tourist Spots" })).toHaveCount(0)
+  await expect(page.locator("footer")).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 2)).toBe(true)
+  await page.waitForTimeout(800)
+  await shot(page, "264-a-homepage-one-screen")
+  await plan.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/264-b-plan-my-itinerary-button.png`, clip: (await plan.boundingBox().then((b) => ({ x: b!.x - 40, y: b!.y - 30, width: b!.width + 80, height: b!.height + 60 }))) })
+
+  // Scrolling down (mouse wheel) opens the Itinerary page
+  await page.mouse.move(700, 450)
+  await page.mouse.wheel(0, 400)
+  await page.waitForURL(/\/itinerary$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 60_000 })
+  await shot(page, "264-c-scroll-opens-itinerary")
+  // The keyboard too
+  await page.goto(`${BASE}/`)
+  await expect(plan).toBeVisible({ timeout: 60_000 })
+  await page.keyboard.press("PageDown")
+  await page.waitForURL(/\/itinerary$/, { timeout: 60_000 })
+
+  // Register opens the establishment application
+  await page.goto(`${BASE}/`)
+  await header.getByRole("link", { name: "Register", exact: true }).click()
+  await page.waitForURL(/\/register$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { name: "Register Your Establishment" })).toBeVisible({ timeout: 60_000 })
+  await shot(page, "264-d-register-page")
+  // Other pages keep their footer
+  await expect(page.locator("footer")).toBeVisible()
+
+  // Phone: menu has Register, text only; swiping up on the homepage opens Itinerary
+  const ctx = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/`)
+  await expect(m.getByRole("link", { name: "Plan My Itinerary" })).toBeVisible({ timeout: 60_000 })
+  expect(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await m.waitForTimeout(800)
+  await m.screenshot({ path: `${process.env.EVIDENCE_DIR}/264-e-phone-homepage.png` })
+  await m.getByRole("button", { name: "Open navigation menu" }).click()
+  const mnav = m.getByRole("navigation", { name: "Mobile navigation" })
+  await expect(mnav.getByRole("link", { name: "Register" })).toBeVisible()
+  await expect(mnav.locator("svg")).toHaveCount(0)
+  await m.waitForTimeout(500)
+  await m.screenshot({ path: `${process.env.EVIDENCE_DIR}/264-f-phone-menu-register.png` })
+  await m.getByRole("button", { name: "Close navigation menu" }).click()
+  await expect(mnav).toBeHidden()
+  // Swipe up (touch events) at the bottom of the homepage
+  await m.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await m.evaluate(() => {
+    const t = (y: number) => new Touch({ identifier: 1, target: document.body, clientX: 200, clientY: y })
+    document.body.dispatchEvent(new TouchEvent("touchstart", { touches: [t(600)], changedTouches: [t(600)], bubbles: true }))
+    document.body.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [t(300)], bubbles: true }))
+  })
+  await m.waitForURL(/\/itinerary$/, { timeout: 60_000 })
+  await ctx.close()
 })
