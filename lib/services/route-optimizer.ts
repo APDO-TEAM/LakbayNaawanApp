@@ -1,16 +1,16 @@
-// Destination order for "Choose My Tourist Spots" (#162). The tourist picks the places; this picks
-// the order. Pure and deterministic so it can be tested without a database.
+// Destination order for the itinerary planners (#162, #265). The tourist picks the Route Order
+// Preference; this arranges the stops by their distance from the Naawan Bus Terminal:
 //
-//  1. Days: spots are grouped by direction from the starting point (a sweep around it), trying every
-//     rotation of the cut so each day stays in one area and nobody criss-crosses town.
-//  2. Each day: every visiting order is compared when there are few stops (exact), otherwise the
-//     nearest-feasible start is improved with 2-opt swaps.
-//  3. Score: Save Money compares registered fares first, then travel time; Save Time the reverse.
-//     A missing fare is never counted as ₱0 — it counts as unknown and the plan says so.
-//  4. Schedule: arrivals wait for opening time; a stop that can't be reached before closing, or a day
-//     that runs past the end of the day, is penalised and reported instead of silently dropped.
+//  • Nearby First: nearest to farthest.  • Farthest First: farthest to nearest.
+//
+// Over several days the stops are split in that same order (Day 1 gets the first ones), so each day
+// keeps the chosen direction. Travel time, fares and opening hours are still checked for every ride:
+// a missing fare is never counted as ₱0, and a stop reached after closing or a day that runs late is
+// reported instead of silently dropped. Pure and deterministic so it can be tested without a database.
 
-export type Priority = "SAVE_MONEY" | "SAVE_TIME"
+export type RouteOrder = "NEARBY_FIRST" | "FARTHEST_FIRST"
+/** @deprecated the old Save Money / Save Time choice (#162); saved plans that still carry it read as Nearby First */
+export type Priority = RouteOrder
 
 export interface OptStop {
   id: string
@@ -33,7 +33,9 @@ export interface OptimizeInput {
   start: { id: string | null; lat: number; lng: number }
   stops: OptStop[]
   days: number
-  priority: Priority
+  priority: RouteOrder
+  /** Where distances are measured from for the order (the Naawan Bus Terminal); defaults to start */
+  orderFrom?: { lat: number; lng: number }
   /** Minutes after midnight; defaults 8:00 → 18:00 */
   dayStart?: number
   dayEnd?: number
@@ -99,87 +101,35 @@ function scoreDay(order: OptStop[], input: OptimizeInput): DayScore {
   return { fare, unknown, minutes, late, warnings }
 }
 
-function cost(d: DayScore, priority: Priority) {
-  const money = d.fare + d.unknown * MISSING_FARE_PENALTY
-  const primary = priority === "SAVE_MONEY" ? money : d.minutes
-  const secondary = priority === "SAVE_MONEY" ? d.minutes : money
-  return d.late * LATE_PENALTY + primary * 1000 + secondary
+const toRad = (d: number) => (d * Math.PI) / 180
+/** Straight-line km between two points (the order only needs to compare distances). */
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
 }
 
-function permutations<T>(xs: T[]): T[][] {
-  if (xs.length <= 1) return [xs]
-  return xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]))
+/** The stops in the Route Order Preference: by distance from the terminal, nearest or farthest first. */
+export function orderStops(stops: OptStop[], order: RouteOrder, from: { lat: number; lng: number }): OptStop[] {
+  const dir = order === "FARTHEST_FIRST" ? -1 : 1
+  return [...stops].sort((a, b) => dir * (distanceKm(from, a) - distanceKm(from, b)) || a.id.localeCompare(b.id))
 }
 
-/** Best visiting order for one day's stops. */
-export function orderDay(stops: OptStop[], input: OptimizeInput): { order: OptStop[]; score: DayScore } {
-  if (stops.length === 0) return { order: [], score: { fare: 0, unknown: 0, minutes: 0, late: 0, warnings: [] } }
-  let best: OptStop[] = stops
-  let bestCost = Infinity
-  if (stops.length <= 7) {
-    // 7! = 5040 orders — small enough to compare all of them
-    for (const p of permutations(stops)) {
-      const c = cost(scoreDay(p, input), input.priority)
-      if (c < bestCost) { bestCost = c; best = p }
-    }
-  } else {
-    // Greedy start (cheapest/fastest next ride), then 2-opt until no swap helps
-    const left = [...stops]
-    const route: OptStop[] = []
-    let pos: { id: string | null; lat: number; lng: number } = input.start
-    while (left.length) {
-      left.sort((a, b) => {
-        const la = input.leg(pos, a), lb = input.leg(pos, b)
-        return input.priority === "SAVE_MONEY" ? (la.fare ?? MISSING_FARE_PENALTY) - (lb.fare ?? MISSING_FARE_PENALTY) || la.minutes - lb.minutes : la.minutes - lb.minutes
-      })
-      pos = left.shift()!
-      route.push(pos as OptStop)
-    }
-    best = route
-    bestCost = cost(scoreDay(best, input), input.priority)
-    for (let improved = true; improved;) {
-      improved = false
-      for (let i = 0; i < best.length - 1; i++) {
-        for (let j = i + 1; j < best.length; j++) {
-          const cand = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)]
-          const c = cost(scoreDay(cand, input), input.priority)
-          if (c < bestCost) { bestCost = c; best = cand; improved = true }
-        }
-      }
-    }
-  }
-  return { order: best, score: scoreDay(best, input) }
-}
-
-/** Splits the tourist's spots into days and orders each day. Every selected spot is kept. */
+/** Splits the tourist's spots into days in the chosen order. Every selected spot is kept. */
 export function optimizeRoute(input: OptimizeInput): OptimizeResult {
   const days = Math.max(1, Math.min(input.days, input.stops.length || 1))
   if (input.stops.length === 0) return { days: Array.from({ length: input.days }, () => []), unknownFares: 0, warnings: [] }
-
-  // Sweep: stops sorted by direction from the start, ties by distance
-  const angle = (s: OptStop) => Math.atan2(s.lat - input.start.lat, s.lng - input.start.lng)
-  const dist = (s: OptStop) => (s.lat - input.start.lat) ** 2 + (s.lng - input.start.lng) ** 2
-  const swept = [...input.stops].sort((a, b) => angle(a) - angle(b) || dist(a) - dist(b) || a.id.localeCompare(b.id))
+  const ordered = orderStops(input.stops, input.priority, input.orderFrom ?? input.start)
 
   // Even split sizes (the first days take the extra stops)
-  const base = Math.floor(swept.length / days), extra = swept.length % days
-  const sizes = Array.from({ length: days }, (_, i) => base + (i < extra ? 1 : 0))
-
-  let best: { days: OptStop[][]; scores: DayScore[]; cost: number } | null = null
-  for (let rot = 0; rot < (days > 1 ? swept.length : 1); rot++) {
-    const ring = [...swept.slice(rot), ...swept.slice(0, rot)]
-    const groups: OptStop[][] = []
-    let k = 0
-    for (const n of sizes) { groups.push(ring.slice(k, k + n)); k += n }
-    const ordered = groups.map((g) => orderDay(g, input))
-    const total = ordered.reduce((s, d) => s + cost(d.score, input.priority), 0)
-    if (!best || total < best.cost) best = { days: ordered.map((d) => d.order), scores: ordered.map((d) => d.score), cost: total }
-  }
-  // Days with their nearest stops first make for an easier first day
-  const result = best!.days.map((d, i) => ({ d, s: best!.scores[i] }))
+  const base = Math.floor(ordered.length / days), extra = ordered.length % days
+  const groups: OptStop[][] = []
+  let k = 0
+  for (let i = 0; i < days; i++) { const n = base + (i < extra ? 1 : 0); groups.push(ordered.slice(k, k + n)); k += n }
+  const scores = groups.map((g) => scoreDay(g, input))
   return {
-    days: [...result.map((r) => r.d.map((s) => s.id)), ...Array.from({ length: input.days - result.length }, () => [] as string[])],
-    unknownFares: result.reduce((n, r) => n + r.s.unknown, 0),
-    warnings: result.flatMap((r, i) => r.s.warnings.map((w) => (input.days > 1 ? `Day ${i + 1}: ${w}` : w))),
+    days: [...groups.map((g) => g.map((s) => s.id)), ...Array.from({ length: input.days - groups.length }, () => [] as string[])],
+    unknownFares: scores.reduce((n, s) => n + s.unknown, 0),
+    warnings: scores.flatMap((s, i) => s.warnings.map((w) => (input.days > 1 ? `Day ${i + 1}: ${w}` : w))),
   }
 }

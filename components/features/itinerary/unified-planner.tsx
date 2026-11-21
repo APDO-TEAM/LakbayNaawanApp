@@ -17,14 +17,14 @@ import type { PlannerSpot, PlannerStay, PlannerTheme } from "@/lib/services/plan
 import type { Priority } from "@/lib/services/route-optimizer"
 import type { TransportType } from "@prisma/client"
 import { autoScheduleAction, getPlannerOptionsAction, planFromSpotsAction, previewThemeAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
-import { PERSONALIZE_STEPS, Step1Banner, Step1Spots, Step2Banner, Step2Trip, Step3Banner, Step3Prefs, StepFooter, StepShell } from "./planner-steps"
+import { PERSONALIZE_STEPS, RouteOrderPicker, Step1Banner, Step1Spots, Step2Banner, Step2Trip, Step3Banner, Step3Prefs, StepFooter, StepShell } from "./planner-steps"
 
 // The unified Plan My Itinerary pop-up (#162): one entry, two ways to plan —
 //   Ready-Made Itinerary: pick an Admin theme → its prepared plan right away, no questions.
 //   Choose My Tourist Spots: pick places → Panel 1 "Tell Us About Your Trip" → Panel 2
 //   "Make Your Trip Your Way" → the system works out the visiting order.
 
-export type PlannerScreen = "method" | "themes" | "readyTrip" | "spots" | "trip" | "prefs"
+export type PlannerScreen = "method" | "themes" | "readyTrip" | "readyOrder" | "spots" | "trip" | "prefs"
 type TransportChoice = "LOCAL" | "OWN" | "WALKING"
 /** A public ride type registered in Admin → Transportation Fare Routes (#215) */
 type LocalType = Exclude<TransportType, "WALKING">
@@ -63,7 +63,7 @@ export interface PlannerAnswers {
 export interface ScheduleStop { spotId: string; dayNumber: number; order: number; arrivalTime: string; durationMinutes: number; edited?: boolean }
 
 export type PlannerResult =
-  | { kind: "ready-made"; theme: ThemeValue; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput }
+  | { kind: "ready-made"; theme: ThemeValue; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput; priority?: Priority }
   | { kind: "spots"; answers: PlannerAnswers; itinerary: GeneratedItinerary; tripDetails: GenerateItineraryInput; keptOrder?: boolean }
 
 const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
@@ -75,7 +75,7 @@ export function defaultAnswers(over: Partial<PlannerAnswers> = {}): PlannerAnswe
   return {
     spotIds: [], theme: "COMPLETE_CIRCUIT", days: 1, overnight: false, adults: 1, children: 0, seniors: 0,
     start: { choice: "bus-terminal", label: TERMINAL.label, lat: TERMINAL.lat, lng: TERMINAL.lng },
-    priority: "SAVE_MONEY", transport: "LOCAL", localType: null, meals: false, budget: "", startDate: todayLocal(),
+    priority: "NEARBY_FIRST", transport: "LOCAL", localType: null, meals: false, budget: "", startDate: todayLocal(),
     optimize: true, schedule: null, scheduleEdited: false, stayId: null, stayAuto: true,
     ...over,
   }
@@ -173,10 +173,10 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
   async function previewTheme(theme: ThemeValue) {
     setBusy("generate"); setError(null)
     const t = tripDetailsFrom({ ...answers, theme })
-    const r = await previewThemeAction({ theme, tripDetails: { startDate: t.startDate, numberOfDays: t.numberOfDays, adultCount: t.adultCount, childCount: t.childCount, seniorCount: t.seniorCount, startingLocation: t.startingLocation, startingLat: t.startingLat, startingLng: t.startingLng, includeAccommodation: t.includeAccommodation } })
+    const r = await previewThemeAction({ theme, tripDetails: { startDate: t.startDate, numberOfDays: t.numberOfDays, adultCount: t.adultCount, childCount: t.childCount, seniorCount: t.seniorCount, startingLocation: t.startingLocation, startingLat: t.startingLat, startingLng: t.startingLng, includeAccommodation: t.includeAccommodation }, priority: answers.priority })
     setBusy(null)
     if (!r.success) { setError(r.error); return }
-    onPlanned({ kind: "ready-made", theme, itinerary: { ...r.data.itinerary, status: "DRAFT" }, tripDetails: r.data.tripDetails })
+    onPlanned({ kind: "ready-made", theme, itinerary: { ...r.data.itinerary, status: "DRAFT" }, tripDetails: r.data.tripDetails, priority: answers.priority })
   }
 
   async function generate() {
@@ -258,7 +258,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           ) : (
             <StepShell step={step} ctx={ctx} steps={stepLabels} subtitle="Set your travel preferences to tailor your itinerary." banner={<Step3Banner ctx={ctx} answers={answers} />}
               footer={<StepFooter step={step} total={total} back={personalizeTheme ? { label: "Back: Tourist Spots", onClick: () => go("spots") } : { label: "Back: Trip Details", onClick: () => go("trip") }} next={{ label: "Finalize", icon: <Check className="h-5 w-5" />, onClick: () => setConfirmFinalize(true) }} busy={busy === "generate"} />}>
-              <Step3Prefs answers={answers} set={set} rideTypes={options.rideTypes} stays={options.stays} />
+              <Step3Prefs answers={answers} set={set} rideTypes={options.rideTypes} stays={options.stays} showRouteOrder={!personalizeTheme} />
               {current && (
                 <p role="note" className="mt-3 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
                   {!answers.scheduleEdited && keepsOrder(answers, current)
@@ -328,13 +328,15 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           <DialogTitle className="text-xl font-bold text-stone-900">
             {screen === "themes" ? "Ready-Made Itinerary"
               : screen === "readyTrip" ? "Trip Details"
+              : screen === "readyOrder" ? "Route Order Preference"
               : screen === "spots" ? "Choose My Tourist Spots"
               : screen === "trip" ? "Tell Us About Your Trip"
               : "Make Your Trip Your Way"}
           </DialogTitle>
           <DialogDescription className="mt-1 text-sm text-stone-500">
             {screen === "themes" ? "Choose a travel theme to start planning your Naawan trip."
-              : screen === "readyTrip" ? `${options?.themes.find((t) => t.value === answers.theme)?.label ?? "Your theme"} — set your trip details, then generate your itinerary.`
+              : screen === "readyTrip" ? `${options?.themes.find((t) => t.value === answers.theme)?.label ?? "Your theme"} — set your trip details, then proceed to route order preference.`
+              : screen === "readyOrder" ? "Choose how your destinations should be arranged."
               : screen === "spots" ? "Pick the places you want to visit. We'll work out the best order."
               : screen === "trip" ? "A few quick details so we can plan your days."
               : "Choose what matters most — we'll arrange your route around it."}
@@ -367,18 +369,25 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           {screen === "readyTrip" && options && (
             <Step2Trip tripOnly spots={options.spots} answers={answers} set={set} onAutoSchedule={() => {}} scheduling={false} scheduleNotes={[]} onDaysChange={() => {}} />
           )}
+          {screen === "readyOrder" && <RouteOrderPicker value={answers.priority} onChange={(priority) => set({ priority, priorityChosen: true })} />}
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         </div>
 
         {screen !== "method" && (
           <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-stone-100 bg-white/95 px-5 py-3 backdrop-blur sm:px-7">
             <Button type="button" variant="outline" className="rounded-xl" disabled={!!busy}
-              onClick={() => go(screen === "themes" || screen === "spots" ? "method" : screen === "readyTrip" ? "themes" : screen === "trip" ? "spots" : "trip")}>
+              onClick={() => go(screen === "themes" || screen === "spots" ? "method" : screen === "readyTrip" ? "themes" : screen === "readyOrder" ? "readyTrip" : screen === "trip" ? "spots" : "trip")}>
               <ArrowLeft className="mr-1.5 h-4 w-4" />Back
             </Button>
             {screen === "readyTrip" && (
+              <Button type="button" onClick={() => go("readyOrder")} className="rounded-xl bg-[#0f5e2f] px-5 text-white hover:bg-[#0b4a25]">
+                Next<ArrowRight className="ml-1.5 h-4 w-4" />
+              </Button>
+            )}
+            {/* Ready-Made (#265): Theme → Trip Details → Route Order Preference → Generate My Itinerary */}
+            {screen === "readyOrder" && (
               <Button type="button" disabled={!!busy} onClick={() => void previewTheme(answers.theme)} className="rounded-xl bg-[#0f5e2f] px-5 text-white hover:bg-[#0b4a25]">
-                {busy === "generate" ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Generating…</> : "Generate Itinerary"}
+                {busy === "generate" ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Generating…</> : <>Generate My Itinerary<ArrowRight className="ml-1.5 h-4 w-4" /></>}
               </Button>
             )}
             {screen === "spots" && (
@@ -413,7 +422,7 @@ function MethodScreen({ onPick }: { onPick: (m: "ready" | "spots") => void }) {
   const router = useRouter()
   const cards = [
     { m: "ready" as const, icon: Sparkles, title: "Ready-Made Itinerary", desc: "Get a prepared itinerary based on your travel preferences.", points: ["Choose your travel theme", "Set your trip details"] },
-    { m: "spots" as const, icon: MapIcon, title: "Choose My Tourist Spots", desc: "Pick the places you want to visit — we'll plan the best route.", points: ["Two quick preference panels", "Save Money or Save Time"] },
+    { m: "spots" as const, icon: MapIcon, title: "Choose My Tourist Spots", desc: "Pick the places you want to visit — we'll plan the best route.", points: ["Two quick preference panels", "Nearby First or Farthest First"] },
     // Itineraries other visitors made and shared (#242)
     { m: "explore" as const, icon: Users, title: "Explore Other Itineraries", desc: "Discover itineraries created and shared by other travelers. Use one for your own trip.", points: ["View shared travel plans", "Use or modify an itinerary"] },
   ]

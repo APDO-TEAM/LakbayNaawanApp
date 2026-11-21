@@ -1,17 +1,17 @@
 import { prisma } from "@/lib/db/prisma"
 import { NAAWAN_BUS_TERMINAL_SLUG, recalculateItinerary, startsAtHub, type GeneratedItinerary } from "@/lib/services/itinerary.service"
 import { baseStopDurationMinutes, estimateTravelMinutes } from "@/lib/services/itinerary-timeline"
-import { optimizeRoute, type Leg, type OptStop, type Priority } from "@/lib/services/route-optimizer"
+import { optimizeRoute, type Leg, type OptStop, type RouteOrder } from "@/lib/services/route-optimizer"
 import { haversineKm } from "@/lib/utils/geo"
 import type { GenerateItineraryInput } from "@/lib/validations/itinerary.schema"
 
-// "Choose My Tourist Spots" (#162): the tourist picks the places, the system picks the order from
-// registered fares, travel times and opening hours, then the usual itinerary engine prices and
-// schedules it. Every selected spot is kept; anything that doesn't fit is explained, not dropped.
+// The planners (#162, #265): the tourist picks the places and the Route Order Preference; the stops
+// are arranged by distance from the Naawan Bus Terminal, then the usual itinerary engine prices and
+// schedules the rides. Every selected spot is kept; anything that doesn't fit is explained, not dropped.
 
-export const PRIORITY_LABELS: Record<Priority, string> = { SAVE_MONEY: "Save Money", SAVE_TIME: "Save Time" }
+export const ROUTE_ORDER_LABELS: Record<RouteOrder, string> = { NEARBY_FIRST: "Nearby First", FARTHEST_FIRST: "Farthest First" }
 
-export async function planFromSpots(input: { spotIds: string[]; tripDetails: GenerateItineraryInput; priority: Priority }): Promise<GeneratedItinerary> {
+export async function planFromSpots(input: { spotIds: string[]; tripDetails: GenerateItineraryInput; priority: RouteOrder }): Promise<GeneratedItinerary> {
   const t = input.tripDetails
   const [spots, hub] = await Promise.all([
     prisma.touristSpot.findMany({
@@ -49,6 +49,8 @@ export async function planFromSpots(input: { spotIds: string[]; tripDetails: Gen
     stops: spots.map((s) => ({ ...s, visitMinutes: visit })),
     days: t.numberOfDays,
     priority: input.priority,
+    // Always measured from the Naawan Bus Terminal (#265)
+    orderFrom: hub ? { lat: hub.lat, lng: hub.lng } : start,
     leg,
   })
 
@@ -56,8 +58,8 @@ export async function planFromSpots(input: { spotIds: string[]; tripDetails: Gen
   const itinerary = await recalculateItinerary({ tripDetails: t, arrangement, mealSelections: [], accommodationSelections: [] })
 
   const notes = [
-    `Visiting order chosen for ${PRIORITY_LABELS[input.priority]}: ${input.priority === "SAVE_MONEY" ? "registered fares are compared first, then travel time" : "travel time is compared first, then registered fares"}.`,
-    ...(result.unknownFares && !t.hasOwnVehicle ? [`${result.unknownFares} ride${result.unknownFares !== 1 ? "s have" : " has"} no registered fare, so this can't be confirmed as the cheapest route.`] : []),
+    `Route order: ${ROUTE_ORDER_LABELS[input.priority]} — destinations are arranged from ${input.priority === "NEARBY_FIRST" ? "nearest to farthest" : "farthest to nearest"} from Naawan Bus Terminal.`,
+    ...(result.unknownFares && !t.hasOwnVehicle ? [`${result.unknownFares} ride${result.unknownFares !== 1 ? "s have" : " has"} no registered fare, so this can't be added to the transportation cost.`] : []),
     ...result.warnings,
     ...(spots.length < input.spotIds.length ? ["Some selected spots are no longer published and were left out."] : []),
   ]

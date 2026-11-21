@@ -44,8 +44,17 @@ async function pickDateAndDays(page: Page, days: number) {
   pendingDays.set(page, days)
 }
 
+/** Ready-Made (#265): Trip Details → Next → Route Order Preference → Generate My Itinerary. */
+async function generateReady(page: Page, order: "Nearby First" | "Farthest First" = "Nearby First") {
+  const dlg = page.getByRole("dialog")
+  await dlg.getByRole("button", { name: "Next" }).click()
+  await expect(dlg.getByRole("radiogroup", { name: "Route Order Preference" })).toBeVisible()
+  await dlg.getByRole("radio", { name: order }).click()
+  await dlg.getByRole("button", { name: "Generate My Itinerary" }).click()
+}
+
 /** Step 2 "Trip Details" + Step 3 "Preferences", then Finalize → Yes, Finalize (#216/#218). */
-async function fillPanels(page: Page, o: { days?: number; overnight?: boolean; meals?: boolean; budget?: string; priority?: "Save Money" | "Save Time"; travelers?: number } = {}) {
+async function fillPanels(page: Page, o: { days?: number; overnight?: boolean; meals?: boolean; budget?: string; priority?: "Nearby First" | "Farthest First"; travelers?: number } = {}) {
   const dlg = page.getByRole("dialog")
   await expect(dlg.getByRole("region", { name: "Trip Details" })).toBeVisible({ timeout: 60_000 })
   const days = o.days ?? 1
@@ -55,8 +64,8 @@ async function fillPanels(page: Page, o: { days?: number; overnight?: boolean; m
   const next = dlg.getByRole("button", { name: /Next: Preferences/ })
   await expect(next).toBeEnabled({ timeout: 90_000 }) // the schedule is ready
   await next.click()
-  await expect(dlg.getByRole("region", { name: "Travel Priority" })).toBeVisible()
-  if (o.priority) await dlg.getByRole("button", { name: o.priority, exact: true }).click()
+  await expect(dlg.getByRole("region", { name: "Route Order Preference" })).toBeVisible()
+  if (o.priority) await dlg.getByRole("radio", { name: o.priority, exact: true }).click()
   if (o.meals) await dlg.getByRole("switch", { name: /Include Nearby Meal Recommendations/ }).click()
   if (o.budget) {
     await dlg.getByRole("button", { name: /More Preferences/ }).click()
@@ -87,11 +96,12 @@ async function fillRestAndGenerate(page: Page, theme: RegExp = /Complete Tourism
   const days = pendingDays.get(page) ?? 1
   await dlg.getByLabel("Number of Days").selectOption(String(days), { timeout: 60_000 })
   if (days > 1) await dlg.getByRole("button", { name: "Stay overnight: Yes" }).click()
-  await dlg.getByRole("button", { name: "Generate Itinerary" }).click()
+  await generateReady(page)
   // Personalize This Trip: Tourist Spots → Preferences (the trip details are kept)
   await page.getByRole("region", { name: "Itinerary header" }).getByRole("button", { name: "Personalize This Trip" }).click({ timeout: 90_000 })
   await dlg.getByRole("button", { name: /Next: Preferences/ }).click({ timeout: 60_000 })
-  await expect(dlg.getByRole("region", { name: "Travel Priority" })).toBeVisible()
+  await expect(dlg.getByRole("region", { name: "Preferred Transportation" })).toBeVisible()
+  await expect(dlg.getByRole("region", { name: "Route Order Preference" })).toHaveCount(0) // chosen in the Ready-Made flow (#265)
   await dlg.getByRole("switch", { name: /Include Nearby Meal Recommendations/ }).click()
   await dlg.getByRole("button", { name: /More Preferences/ }).click()
   await dlg.getByLabel(/Total trip budget/).fill("30000")
@@ -317,7 +327,7 @@ test("#213 Ready-Made Itineraries use only the destinations assigned in Admin �
     await expect(card).toContainText(`${names.length} destination`, { timeout: 60_000 }) // the count matches the published assignments
     if (!names.length) { await expect(card).toBeDisabled(); continue }
     await card.click()
-    await tourist.getByRole("dialog").getByRole("button", { name: "Generate Itinerary" }).click() // the trip details step (#243)
+    await generateReady(tourist) // the trip details step (#243), then Route Order Preference (#265)
     await expect(tourist.getByRole("region", { name: "Itinerary header" })).toBeVisible({ timeout: 90_000 })
     const stops = await tourist.locator('[aria-label^="More options for "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("More options for ", "")))
     expect(stops.length).toBeGreaterThan(0)
@@ -385,7 +395,7 @@ test("#217 Plan My Itinerary modal: approved header, two even cards with icon, d
   await expect(dlg.getByRole("heading", { name: "Plan My Itinerary" })).toBeVisible()
   await expect(dlg).toContainText("How would you like to plan your Naawan trip?")
   await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible()
-  const cards = { "Ready-Made Itinerary": ["Choose your travel theme", "Set your trip details"], "Choose My Tourist Spots": ["Two quick preference panels", "Save Money or Save Time"], "Explore Other Itineraries": ["View shared travel plans", "Use or modify an itinerary"] }
+  const cards = { "Ready-Made Itinerary": ["Choose your travel theme", "Set your trip details"], "Choose My Tourist Spots": ["Two quick preference panels", "Nearby First or Farthest First"], "Explore Other Itineraries": ["View shared travel plans", "Use or modify an itinerary"] }
   const sizes: number[] = []
   for (const [title, points] of Object.entries(cards)) {
     const card = dlg.getByRole("article", { name: title })
@@ -431,14 +441,14 @@ test("#218 Choose My Tourist Spots uses the same steps as Personalize This Trip,
   await expect(dlg.getByRole("region", { name: "Schedule & Visit Time" })).toBeVisible()
   await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
   await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
-  for (const r of ["Travel Priority", "Preferred Transportation", "Include Nearby Meal Recommendations", "More Preferences"]) await expect(dlg.getByRole("region", { name: r })).toBeVisible()
+  for (const r of ["Route Order Preference", "Preferred Transportation", "Include Nearby Meal Recommendations", "More Preferences"]) await expect(dlg.getByRole("region", { name: r })).toBeVisible()
   await shot(page, "218-b-step3-same-design")
   // Finalize asks first; Cancel keeps everything
   await dlg.getByRole("button", { name: /Finalize/ }).click()
   const confirm = page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" })
   await confirm.getByRole("button", { name: "Cancel" }).click()
   await expect(confirm).toHaveCount(0)
-  await expect(dlg.getByRole("region", { name: "Travel Priority" })).toBeVisible()
+  await expect(dlg.getByRole("region", { name: "Route Order Preference" })).toBeVisible()
   await dlg.getByRole("button", { name: /Back: Trip Details/ }).click()
   await dlg.getByRole("button", { name: /Back: Tourist Spots/ }).click()
   await expect(dlg.getByRole("status").filter({ hasText: /Selected/ })).toHaveText(/^2 Spots Selected/)
@@ -447,7 +457,7 @@ test("#218 Choose My Tourist Spots uses the same steps as Personalize This Trip,
 test("#214 final itinerary design: hero with two actions, icon stats, destination cards with How to Get There inside, dining and stay cards, Day Route sidebar", async ({ page }) => {
   await openAutomated(page)
   await page.getByRole("dialog").getByRole("button", { name: /Nature & Waterfalls — select theme/ }).click({ timeout: 60_000 })
-  await page.getByRole("dialog").getByRole("button", { name: "Generate Itinerary" }).click()
+  await generateReady(page)
   const hero = page.getByRole("region", { name: "Itinerary header" })
   await expect(hero).toContainText("Ready-Made Itinerary", { timeout: 90_000 })
   await expect(hero).toContainText("Nature & Waterfalls")
@@ -527,7 +537,7 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await imagesLoaded(page)
   await shot(page, "162-c-ready-made-themes")
   await circuit.click()
-  await page.getByRole("dialog").getByRole("button", { name: "Generate Itinerary" }).click()
+  await generateReady(page)
   const ready = page.getByRole("region", { name: "Itinerary header" })
   await expect(ready.getByRole("heading", { name: "Complete Tourism Circuit" })).toBeVisible({ timeout: 90_000 })
   await expect(ready).toContainText("Ready-Made Itinerary")
@@ -584,9 +594,9 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await toPrefs.click()
 
   // Step 3: priority cards, transport, meals toggle, collapsed More Preferences
-  await expect(dlg.getByRole("region", { name: "Travel Priority" })).toBeVisible()
+  await expect(dlg.getByRole("region", { name: "Route Order Preference" })).toBeVisible()
   await expect(dlg.getByRole("button", { name: /More Preferences/ })).toHaveAttribute("aria-expanded", "false")
-  await dlg.getByRole("button", { name: "Save Time", exact: true }).click()
+  await dlg.getByRole("radio", { name: "Farthest First", exact: true }).click() // #265 (was Save Time)
   await dlg.getByRole("group", { name: "Type of local transportation" }).getByRole("button", { name: "Tricycle" }).click()
   await dlg.getByRole("switch", { name: /Include Nearby Meal Recommendations/ }).click()
   await shot(page, "162-g-panel-2-preferences")
@@ -596,7 +606,7 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await expect(dlg.getByRole("button", { name: "Stay overnight: Yes" })).toHaveAttribute("aria-pressed", "true")
   await expect(dlg.getByLabel("Children count")).toHaveText("1")
   await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
-  await expect(dlg.getByRole("button", { name: "Save Time", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(dlg.getByRole("radio", { name: "Farthest First", exact: true })).toHaveAttribute("aria-checked", "true")
   await dlg.getByRole("button", { name: /Finalize/ }).click()
   await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
 
@@ -606,7 +616,7 @@ test("#162 unified planner: one Plan My Itinerary button, Ready-Made themes, Cho
   await expect(page.getByRole("region", { name: "Itinerary header" })).toContainText("My Chosen Tourist Spots")
   await expect(stats).toContainText("2 Days")
   await expect(stats).toContainText("3 Places")
-  await expect(stats).toContainText("Save Time") // Travel Priority in the overview
+  await expect(stats).toContainText("Farthest First") // Route Order in the overview (#265)
   await imagesLoaded(page)
   await shot(page, "162-h-spots-itinerary", true)
 
@@ -805,10 +815,10 @@ test("#135 Save as PNG / PDF: dedicated itinerary layout, one image, A4 pages pe
 test("#134 fares: reverse route, Fare Not Registered between destinations, Routes Needing Fare Information, Set Fare", async ({ page }) => {
   test.skip(!process.env.E2E_FARE_FIXTURE, "writes a test fare — run tests/e2e/support/cleanup134.ts before and after")
   // A plan whose legs are: Bus Terminal → Berteri (Bajaj ₱24), Berteri → BEAT (reverse of BEAT → Berteri, ₱15), … → Sandys Beach Resort (none)
-  // Save Money puts the priced rides first, so the unpriced one comes last
+  // (#265) Nearby First: Berteri and BEAT before the farther Sandys Beach Resort, whose ride has no fare
   await openPlanner(page, "Choose My Tourist Spots")
   await pickSpots(page, ["Sandys Beach Resort", "BEAT Naawan Resort", "Berteri Resort"])
-  await fillPanels(page, { days: 1, priority: "Save Money" })
+  await fillPanels(page, { days: 1, priority: "Nearby First" })
 
   await openRides(page)
   const legs = page.getByLabel("Travel to this stop")
@@ -1103,6 +1113,7 @@ test("#183 picking Naawan Bus Terminal as the starting point uses its registered
   // Ready-made plans start at the terminal's own location
   await openAutomated(page)
   await page.getByRole("dialog").getByRole("button", { name: /Complete Tourism Circuit/i }).click({ timeout: 60_000 })
+  await generateReady(page) // Trip Details → Route Order Preference (#243, #265)
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
   // The terminal is the starting point, not an unknown custom location
   await expect(page.getByText(/No registered fare from your starting point/)).toHaveCount(0)
@@ -3655,7 +3666,7 @@ test("#242 Explore Other Itineraries: save and share, browse with search and fil
   // An untouched Ready-Made itinerary can be saved but not shared
   await openAutomated(page)
   await page.getByRole("dialog").getByRole("button", { name: /Nature & Waterfalls — select theme/ }).click({ timeout: 60_000 })
-  await page.getByRole("dialog").getByRole("button", { name: "Generate Itinerary" }).click()
+  await generateReady(page)
   await finalize()
   await page.getByRole("button", { name: "Save Itinerary" }).first().click()
   const saveDlg = page.getByRole("dialog").filter({ hasText: "No account needed" })
@@ -3663,7 +3674,7 @@ test("#242 Explore Other Itineraries: save and share, browse with search and fil
   await expect(saveDlg).toContainText("ready-made itinerary as it is, so it stays private")
 })
 
-test("#243 itinerary flow: Ready-Made theme → Trip Details → Generate; Personalize with two steps and no Optimize toggle; Back to Itinerary goes home", async ({ page }) => {
+test("#243 itinerary flow: Ready-Made theme → Trip Details → (Route Order, #265) → Generate; Personalize with two steps and no Optimize toggle; Back to Itinerary goes home", async ({ page }) => {
   test.setTimeout(300_000)
   await openPlanner(page, "Ready-Made Itinerary")
   const dlg = page.getByRole("dialog")
@@ -3681,14 +3692,13 @@ test("#243 itinerary flow: Ready-Made theme → Trip Details → Generate; Perso
   await expect(dlg.getByLabel("Starting Point")).toHaveValue("bus-terminal")
   await expect(dlg.getByLabel("Travel Date")).toBeVisible()
   await expect(dlg.getByRole("region", { name: "Schedule & Visit Time" })).toHaveCount(0) // the theme picks the places
-  const generate = dlg.getByRole("button", { name: "Generate Itinerary" })
-  await expect(generate.locator("svg")).toHaveCount(0) // no sparkle
+  await expect(dlg.getByRole("button", { name: "Next" })).toBeVisible() // #265: Route Order Preference comes next
   await shot(page, "243-a-ready-made-trip-details")
   await dlg.getByRole("button", { name: "Back" }).click()
   await expect(dlg.getByRole("button", { name: /Nature & Waterfalls — select theme/ })).toHaveAttribute("aria-pressed", "true")
   await dlg.getByRole("button", { name: /Nature & Waterfalls — select theme/ }).click()
   await expect(dlg.getByLabel("Number of Days")).toHaveValue("2") // kept
-  await dlg.getByRole("button", { name: "Generate Itinerary" }).click()
+  await generateReady(page)
 
   // The draft uses those details
   const hero = page.getByRole("region", { name: "Itinerary header" })
@@ -4147,4 +4157,83 @@ test("#264 homepage: Register back in the navigation, text-only menu, one screen
   })
   await m.waitForURL(/\/itinerary$/, { timeout: 60_000 })
   await ctx.close()
+})
+
+test("#265 itinerary: no My Saved Itineraries button; Route Order Preference (Nearby First / Farthest First from Naawan Bus Terminal) replaces Save Money / Save Time; Ready-Made: Theme → Trip Details → Route Order → Generate My Itinerary", async ({ page }) => {
+  test.setTimeout(360_000)
+  const stopNames = () => page.locator('[aria-label^="More options for "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("More options for ", "")))
+
+  // The Itinerary page: Plan My Itinerary only
+  await page.goto(`${BASE}/itinerary`)
+  await expect(page.getByRole("button", { name: /Plan My Itinerary/ })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("link", { name: "My Saved Itineraries" })).toHaveCount(0)
+  await shot(page, "265-a-itinerary-page")
+  // The three choices stay; the spots card mentions the new preference
+  await page.getByRole("button", { name: /Plan My Itinerary/ }).click()
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("article")).toHaveCount(3)
+  await expect(dlg.getByRole("article", { name: "Choose My Tourist Spots" })).toContainText("Nearby First or Farthest First")
+  await expect(dlg).not.toContainText(/Save Money|Save Time/)
+
+  // Ready-Made: Theme → Trip Details → Route Order Preference → Generate My Itinerary
+  await dlg.getByRole("article", { name: "Ready-Made Itinerary" }).getByRole("button", { name: /Continue/ }).click()
+  await dlg.getByRole("button", { name: /Complete Tourism Circuit — select theme/ }).click({ timeout: 60_000 })
+  await expect(dlg.getByRole("heading", { name: "Trip Details" })).toBeVisible()
+  await expect(dlg.getByLabel("Starting Point")).toHaveValue("bus-terminal")
+  await expect(dlg.getByRole("button", { name: /Generate/ })).toHaveCount(0) // generate moved to the next pop-up
+  await dlg.getByRole("button", { name: "Next" }).click()
+  await expect(dlg.getByRole("heading", { name: "Route Order Preference" })).toBeVisible()
+  await expect(dlg).toContainText("Choose how your destinations should be arranged.")
+  await expect(dlg.getByRole("radio", { name: "Nearby First" })).toHaveAttribute("aria-checked", "true")
+  await expect(dlg.getByRole("radio", { name: "Farthest First" })).toContainText("farthest to nearest from Naawan Bus Terminal")
+  await expect(dlg).toContainText("The selected option updates route order, travel time, and transportation costs.")
+  await page.waitForTimeout(400)
+  await shot(page, "265-b-route-order-preference")
+  // Back returns to Trip Details, Next comes back
+  await dlg.getByRole("button", { name: "Back" }).click()
+  await expect(dlg.getByRole("heading", { name: "Trip Details" })).toBeVisible()
+  await dlg.getByRole("button", { name: "Next" }).click()
+  await dlg.getByRole("button", { name: "Generate My Itinerary" }).click()
+  const hero = page.getByRole("region", { name: "Itinerary header" })
+  await expect(hero).toContainText("Complete Tourism Circuit", { timeout: 90_000 })
+  const nearby = await stopNames()
+  expect(nearby.length).toBeGreaterThan(1)
+  await expect(page.locator('dl[aria-label="Trip stats"]')).toContainText("Nearby First")
+  await shot(page, "265-c-ready-made-nearby-first")
+
+  // Personalize This Trip: Preferences without the old Travel Priority (or a route order picker)
+  await hero.getByRole("button", { name: "Personalize This Trip" }).click()
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click({ timeout: 60_000 })
+  await expect(dlg.getByRole("region", { name: "Preferred Transportation" })).toBeVisible()
+  await expect(dlg.getByRole("region", { name: /Travel Priority|Route Order Preference/ })).toHaveCount(0)
+  await expect(dlg).not.toContainText(/Save Money|Save Time/)
+  await shot(page, "265-d-personalize-no-priority")
+  await page.keyboard.press("Escape")
+
+  // Same theme, Farthest First: the same places in the reverse order
+  await openPlanner(page, "Ready-Made Itinerary")
+  await dlg.getByRole("button", { name: /Complete Tourism Circuit — select theme/ }).click({ timeout: 60_000 })
+  await generateReady(page, "Farthest First")
+  await expect(page.locator('dl[aria-label="Trip stats"]')).toContainText("Farthest First", { timeout: 90_000 })
+  const farthest = await stopNames()
+  expect(farthest).toEqual([...nearby].reverse())
+  await shot(page, "265-e-ready-made-farthest-first")
+
+  // Choose My Tourist Spots: Nearby First / Farthest First where Save Money / Save Time were
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "BEAT Naawan Resort", "Mahanggob Water Park"])
+  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+  const pref = dlg.getByRole("region", { name: "Route Order Preference" })
+  await expect(pref.getByRole("radio")).toHaveText([/Nearby First/, /Farthest First/])
+  await expect(dlg).not.toContainText(/Save Money|Save Time/)
+  await pref.getByRole("radio", { name: "Farthest First" }).click()
+  await shot(page, "265-f-customize-route-order")
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.locator('dl[aria-label="Trip stats"]')).toContainText("Farthest First", { timeout: 90_000 })
+  const custom = await stopNames()
+  expect(custom.slice().sort()).toEqual(["BEAT Naawan Resort", "Kanapulan Falls", "Mahanggob Water Park"])
+  await imagesLoaded(page)
+  await shot(page, "265-g-customize-farthest-first")
 })

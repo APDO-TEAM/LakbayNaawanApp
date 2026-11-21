@@ -54,12 +54,16 @@ export type ThemeInput = z.infer<typeof themeSchema>
 export const generateItinerarySchema = tripDetailsSchema.merge(themeSchema)
 export type GenerateItineraryInput = z.infer<typeof generateItinerarySchema>
 
-// Unified planner (#162)
-export const TRAVEL_PRIORITIES = ["SAVE_MONEY", "SAVE_TIME"] as const
+// Unified planner (#162). Route Order Preference (#265) replaced Save Money / Save Time; requests or
+// saved plans that still send the old values read as Nearby First.
+export const ROUTE_ORDERS = ["NEARBY_FIRST", "FARTHEST_FIRST"] as const
+export const routeOrderSchema = z.preprocess((v) => (v === "SAVE_MONEY" || v === "SAVE_TIME" ? "NEARBY_FIRST" : v), z.enum(ROUTE_ORDERS))
+/** @deprecated use ROUTE_ORDERS */
+export const TRAVEL_PRIORITIES = ROUTE_ORDERS
 export const planFromSpotsSchema = z.object({
   spotIds: z.array(z.string().min(1).max(40)).min(1, "Choose at least one tourist spot").max(30, "Choose up to 30 tourist spots"),
   tripDetails: generateItinerarySchema,
-  priority: z.enum(TRAVEL_PRIORITIES),
+  priority: routeOrderSchema,
   /** The plan on screen being edited (guest allowance, #162) */
   editing: z.string().max(40).nullish(),
   /**
@@ -80,7 +84,7 @@ export const planFromSpotsSchema = z.object({
 export const autoScheduleSchema = z.object({
   spotIds: z.array(z.string().min(1).max(40)).min(1).max(30),
   tripDetails: generateItinerarySchema,
-  priority: z.enum(TRAVEL_PRIORITIES),
+  priority: routeOrderSchema,
   /** Optimize My Route off: keep this order and only spread it over the days */
   optimize: z.boolean(),
 })
@@ -94,6 +98,8 @@ export const previewThemeSchema = z.object({
     startingLocation: z.string().max(120), startingLat: z.number(), startingLng: z.number(),
     includeAccommodation: z.boolean(),
   }).partial().optional(),
+  /** Route Order Preference (#265): the theme's destinations arranged from the Naawan Bus Terminal */
+  priority: routeOrderSchema.optional(),
 })
 
 export const MEAL_SLOTS = ["Breakfast", "Lunch", "Dinner"] as const
