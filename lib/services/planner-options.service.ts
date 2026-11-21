@@ -54,7 +54,7 @@ export interface PlannerStay {
 /** Public ride types with at least one active fare route (#215); Walking and Own Vehicle are separate modes. */
 export async function getActiveRideTypes(): Promise<Exclude<TransportType, "WALKING">[]> {
   const rows = await prisma.transportRoute.findMany({ where: { isActive: true, transportType: { not: "WALKING" } }, select: { transportType: true }, distinct: ["transportType"] })
-  const order: TransportType[] = ["TRICYCLE", "HABAL_HABAL", "BAJAJ", "JEEPNEY", "VAN"]
+  const order: TransportType[] = ["TRICYCLE", "HABAL_HABAL", "BAJAJ", "MOTORCYCLE", "JEEPNEY", "VAN"]
   return rows.map((r) => r.transportType as Exclude<TransportType, "WALKING">).sort((a, b) => order.indexOf(a) - order.indexOf(b))
 }
 

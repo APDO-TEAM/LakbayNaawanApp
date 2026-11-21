@@ -5,12 +5,13 @@ import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   createTransportRoute,
+  saveTransportRoutes,
   updateTransportRoute,
   setTransportRouteActive,
   deleteTransportRoute,
 } from "@/lib/services/transport-route.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
-import { transportRouteSchema } from "@/lib/validations/transport-route.schema"
+import { transportRouteBatchSchema, transportRouteSchema } from "@/lib/validations/transport-route.schema"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -94,3 +95,17 @@ export const createTransportRouteAction = friendlyDbErrors(_createTransportRoute
 export const updateTransportRouteAction = friendlyDbErrors(_updateTransportRouteAction)
 export const setTransportRouteActiveAction = friendlyDbErrors(_setTransportRouteActiveAction)
 export const deleteTransportRouteAction = friendlyDbErrors(_deleteTransportRouteAction)
+
+// Add / Edit with several destinations and ride types sharing one fare (#240)
+async function _saveTransportRoutesAction(formData: unknown, keepId?: string): Promise<ActionResult<{ created: number; updated: number; skipped: number }>> {
+  const session = await requireAdmin()
+  const parsed = transportRouteBatchSchema.safeParse(formData)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+  const r = await saveTransportRoutes(parsed.data, keepId ? { id: keepId } : undefined)
+  if (r.created + r.updated === 0) return { success: false, error: "Every selected combination is already registered. Edit those routes instead." }
+  await writeAuditLog({ userId: session.user.id, action: keepId ? "UPDATE" : "CREATE", entity: "TransportRoute", entityId: keepId ?? parsed.data.fromSpotId, newValues: { ...parsed.data, ...r } })
+  revalidatePath("/admin/transport-routes")
+  revalidatePath("/admin/travel-guides")
+  return { success: true, data: r }
+}
+export const saveTransportRoutesAction = friendlyDbErrors(_saveTransportRoutesAction)

@@ -72,6 +72,37 @@ export async function createTransportRoute(data: {
   return route
 }
 
+/**
+ * Register one fare for several destinations and ride types at once (#240): every To location × ride
+ * type becomes its own route. A combination that's already registered (either direction) is left
+ * as it is — no duplicates and no fare is overwritten. Walking is always free. When `keep` is given
+ * (Edit), that route is updated to the first combination it still matches instead of a new one.
+ */
+export async function saveTransportRoutes(data: {
+  fromSpotId: string; toSpotIds: string[]; transportTypes: TransportType[]; fare: number; isBidirectional: boolean; isActive: boolean
+}, keep?: { id: string }) {
+  const existing = await prisma.transportRoute.findMany({
+    where: { OR: [{ fromSpotId: data.fromSpotId, toSpotId: { in: data.toSpotIds } }, { toSpotId: data.fromSpotId, fromSpotId: { in: data.toSpotIds } }] },
+    select: { id: true, fromSpotId: true, toSpotId: true, transportType: true },
+  })
+  const taken = (to: string, t: TransportType) => existing.find((r) => r.id !== keep?.id && r.transportType === t &&
+    ((r.fromSpotId === data.fromSpotId && r.toSpotId === to) || (r.toSpotId === data.fromSpotId && r.fromSpotId === to)))
+  const combos = data.toSpotIds.flatMap((to) => data.transportTypes.map((t) => ({ to, t })))
+  let created = 0, updated = 0
+  const skipped: string[] = []
+  await prisma.$transaction(async (tx) => {
+    let kept = !keep
+    for (const { to, t } of combos) {
+      if (taken(to, t)) { skipped.push(`${to}:${t}`); continue }
+      const row = { fromSpotId: data.fromSpotId, toSpotId: to, transportType: t, fare: t === "WALKING" ? 0 : data.fare, isBidirectional: data.isBidirectional, isActive: data.isActive }
+      if (!kept) { await tx.transportRoute.update({ where: { id: keep!.id }, data: row }); kept = true; updated++ }
+      else { await tx.transportRoute.create({ data: row }); created++ }
+    }
+  })
+  for (const to of data.toSpotIds) if (data.isActive) await clearMissingFareRoutes(data.fromSpotId, to, data.isBidirectional)
+  return { created, updated, skipped: skipped.length }
+}
+
 export async function updateTransportRoute(
   id: string,
   data: Partial<{
