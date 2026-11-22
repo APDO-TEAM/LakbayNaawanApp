@@ -2398,7 +2398,6 @@ test("#115 navigation says Tourist Spots (link stays /destinations)", async ({ p
   const nav = page.locator("header").getByRole("link", { name: "Tourist Spots", exact: true })
   await expect(nav).toHaveAttribute("href", "/destinations")
   await expect(page.locator("header").getByRole("link", { name: "Destinations", exact: true })).toHaveCount(0)
-  await expect(page.locator("footer").getByRole("link", { name: "Tourist Spots", exact: true })).toBeVisible()
   await nav.click()
   await expect(page).toHaveURL(/\/destinations$/, { timeout: 60_000 })
   await expect(page).toHaveTitle(/Tourist Spots/)
@@ -3084,12 +3083,12 @@ test("#219 responsive system-wide: every page fits phones and tablets, quick lin
     }
   }
 
-  // Footer: the logo no longer runs into the Explore column
+  // Footer: the logo doesn't run into the links (minimal footer, #273)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${BASE}/about`)
   const footer = page.locator("footer")
   await footer.scrollIntoViewIfNeeded()
-  expect(overlap(await footer.getByRole("link").first().boundingBox(), await footer.getByRole("heading", { name: "Explore" }).boundingBox())).toBe(false)
+  expect(overlap(await footer.getByRole("link").first().boundingBox(), await footer.getByRole("link", { name: "About Us" }).boundingBox())).toBe(false)
   await shot(page, "219-b-footer-phone")
 
   // Destination cover: the photo arrows sit above the name, not on it
@@ -4394,4 +4393,99 @@ test("#268 Admin & Manager sidebar: dropdowns collapsed after login, a submenu o
   await toggle.click()
   await expect(mnav.getByRole("link", { name: "Tourist Spots", exact: true })).toHaveCount(0)
   await ctx.close()
+})
+
+test("#272 Homepage and Itinerary page share one hero: same background, title with the cursive Naawan, description and Plan My Itinerary at the same size and place; the Itinerary page has no search, numbers, scroll arrow or feedback button", async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const measure = async () => {
+    const hero = page.getByRole("region", { name: "Plan your Naawan trip" })
+    await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Plan your Naawan trip", { timeout: 60_000 })
+    const plan = hero.getByRole("button", { name: "Plan My Itinerary" }).or(hero.getByRole("link", { name: "Plan My Itinerary" }))
+    await expect(plan).toBeVisible()
+    const naawan = hero.getByRole("heading", { level: 1 }).locator("span")
+    return {
+      title: await hero.getByRole("heading", { level: 1 }).boundingBox(),
+      text: await hero.getByText(/Pick a ready-made itinerary/).boundingBox(),
+      button: await plan.boundingBox(),
+      buttonStyle: await plan.evaluate((el) => { const c = getComputedStyle(el); return `${c.backgroundColor} ${c.borderRadius} ${c.fontSize} ${c.fontWeight}` }),
+      naawanFont: await naawan.evaluate((el) => `${getComputedStyle(el).fontFamily} ${getComputedStyle(el).color}`),
+      background: await hero.locator("img").first().getAttribute("src"),
+    }
+  }
+  const same = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a) => {
+    expect(a && b).toBeTruthy()
+    for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(a![k] - b![k]), k).toBeLessThanOrEqual(3)
+  }
+
+  for (const [w, h, tag] of [[1440, 820, "desktop"], [390, 844, "phone"]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto(`${BASE}/`)
+    const home = await measure()
+    // The homepage keeps its search, numbers, scroll arrow and feedback button
+    await expect(page.getByRole("combobox", { name: "Search destination" })).toBeVisible()
+    await expect(page.getByLabel("Naawan in numbers")).toBeVisible()
+    await expect(page.getByRole("link", { name: "Go to Itinerary" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Naawan Tourism Feedback" })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 2)).toBe(true)
+    await page.waitForTimeout(800)
+    await shot(page, `272-${tag === "desktop" ? "a" : "c"}-${tag}-homepage`)
+
+    await page.goto(`${BASE}/itinerary`)
+    const itin = await measure()
+    // Only the hero on the Itinerary page
+    await expect(page.getByRole("combobox", { name: "Search destination" })).toHaveCount(0)
+    await expect(page.getByLabel("Naawan in numbers")).toHaveCount(0)
+    await expect(page.getByRole("link", { name: "Go to Itinerary" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Naawan Tourism Feedback" })).toHaveCount(0)
+    await page.waitForTimeout(800)
+    await shot(page, `272-${tag === "desktop" ? "b" : "d"}-${tag}-itinerary`)
+
+    // Same design, same size and place
+    expect(itin.background).toBe(home.background)
+    expect(itin.naawanFont).toBe(home.naawanFont)
+    expect(itin.naawanFont).toMatch(/Dancing/i)
+    expect(itin.buttonStyle).toBe(home.buttonStyle)
+    same(itin.title, home.title)
+    same(itin.text, home.text)
+    same(itin.button, home.button)
+  }
+
+  // Plan My Itinerary still opens the planner on the Itinerary page
+  await page.setViewportSize({ width: 1440, height: 820 })
+  await page.getByRole("button", { name: "Plan My Itinerary" }).click()
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 60_000 })
+  await shot(page, "272-e-itinerary-plan-my-itinerary-opens")
+})
+
+test("#273 minimal footer: logo, name and tagline with About Us, Contact, Privacy Policy and Terms of Service; copyright and location below; no Explore, Visit or Connect columns; compact on desktop and phone", async ({ page }) => {
+  test.setTimeout(180_000)
+  for (const [w, h, tag] of [[1440, 820, "desktop"], [390, 844, "phone"]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto(`${BASE}/about`)
+    const footer = page.locator("footer")
+    await footer.scrollIntoViewIfNeeded()
+    await expect(footer.getByRole("img", { name: "Municipality of Naawan" })).toBeVisible()
+    await expect(footer.getByText("Discover, explore, and experience Naawan.")).toBeVisible()
+    const links = footer.getByRole("navigation", { name: "Footer" }).getByRole("link")
+    await expect(links).toHaveText(["About Us", "Contact", "Privacy Policy", "Terms of Service"])
+    await expect(footer.getByRole("heading")).toHaveCount(0) // no Explore / Visit / Connect columns
+    for (const gone of ["Tourist Spots", "Interactive Map", "QR Check-in", "Leave Feedback", "Register Your Establishment"]) {
+      await expect(footer.getByRole("link", { name: gone })).toHaveCount(0)
+    }
+    await expect(footer.getByText(/© \d{4} LakbayNaawan/)).toBeVisible()
+    await expect(footer.getByText("Naawan, Misamis Oriental, Philippines")).toBeVisible()
+    // Dark background, compact
+    await expect(footer).toHaveClass(/bg-stone-900/)
+    const box = (await footer.boundingBox())!
+    expect(box.height).toBeLessThan(tag === "desktop" ? 200 : 300)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(500)
+    await shot(page, `273-${tag === "desktop" ? "a" : "b"}-${tag}-footer`)
+    await footer.screenshot({ path: `${process.env.EVIDENCE_DIR}/273-${tag === "desktop" ? "c" : "d"}-${tag}-footer-close-up.png` })
+  }
+  // The links work
+  await page.locator("footer").getByRole("link", { name: "Privacy Policy" }).click()
+  await page.waitForURL(/\/privacy$/, { timeout: 60_000 })
 })
