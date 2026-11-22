@@ -4329,6 +4329,27 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/266-e-full-screen-image.png` })
   await viewer.getByRole("button", { name: "Close full screen" }).click()
   await expect(viewer).toHaveCount(0)
+  // An event pinned on the map: the map doesn't show through the full-screen view (found live)
+  await page.goto(`${BASE}/events/demo913b59b5f69048bd95622`)
+  const map = page.locator('[aria-label^="Map showing"]')
+  await expect(map).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("button", { name: /full screen/ }).first().click()
+  await expect(page.getByRole("dialog", { name: /images$/ })).toBeVisible()
+  const mapBox = (await map.boundingBox())!
+  // The map's area looks the same whether the map is there or hidden: nothing of it shows on top
+  await page.waitForTimeout(1000)
+  const clip = { x: mapBox.x, y: mapBox.y, width: mapBox.width, height: mapBox.height }
+  const withMap = await page.screenshot({ clip })
+  await map.evaluate((el) => { (el as HTMLElement).style.visibility = "hidden" })
+  const withoutMap = await page.screenshot({ clip })
+  await map.evaluate((el) => { (el as HTMLElement).style.visibility = "" })
+  expect(withMap.equals(withoutMap)).toBe(true)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/266-g-full-screen-covers-the-map.png` })
+  await page.keyboard.press("Escape")
+  await page.goto(`${BASE}/events`)
+  await page.getByRole("link", { name: title }).first().click()
+  await expect(page.getByRole("link", { name: "Back to Events" })).toBeVisible({ timeout: 60_000 })
   await page.getByRole("link", { name: "Back to Events" }).click()
   await page.waitForURL(/\/events$/, { timeout: 60_000 })
 

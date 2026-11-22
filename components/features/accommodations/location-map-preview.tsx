@@ -13,7 +13,7 @@ const SinglePinMap = dynamic(() => import("./single-pin-map"), {
 /** Small, non-interactive map of where the place is (Revision Report §18.7). */
 export function LocationMapPreview({ lat, lng, label }: { lat: number; lng: number; label: string }) {
   return (
-    <div className="h-40 w-full overflow-hidden rounded-xl border border-stone-100" role="img" aria-label={`Map showing ${label}`}>
+    <div className="isolate h-40 w-full overflow-hidden rounded-xl border border-stone-100" role="img" aria-label={`Map showing ${label}`}>
       <SinglePinMap lat={lat} lng={lng} />
     </div>
   )
