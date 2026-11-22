@@ -30,7 +30,7 @@ export default async function ItineraryPage({ searchParams }: { searchParams: Pr
           That saved itinerary couldn&apos;t be found. It may have been removed.
         </p>
       )}
-      <ItineraryBuilder entryBackground="/itinerary-sunset.jpg" initialSpot={initialSpot ?? undefined}
+      <ItineraryBuilder initialSpot={initialSpot ?? undefined}
         savedPlan={savedPlan ? { key: savedPlan.key, name: savedPlan.name, snapshot: savedPlan.snapshot } : undefined}
         usePlan={shared ? { key: shared.shareToken, name: shared.name, snapshot: shared.snapshot } : undefined}
         startMode={start === "theme" ? "auto" : start === "spots" ? "custom" : undefined}

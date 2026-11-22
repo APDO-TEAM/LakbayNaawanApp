@@ -1,9 +1,8 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Sparkles } from "lucide-react"
+import { PLAN_BUTTON_CLASS, PlanButtonLabel, PlanHero } from "@/components/features/home/plan-hero"
 import { THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
 import {
@@ -24,7 +23,6 @@ export type PlanMode = "auto" | "custom"
 
 interface ItineraryBuilderProps {
   /** Full-bleed photo behind the entry (Revision Report v4 §3) */
-  entryBackground?: string
   /** Opened from a tourist spot's Plan My Itinerary (#164, #162 §14): the planner with this spot chosen */
   initialSpot?: { id: string; name: string }
   /** A saved itinerary opened by its private key (#241): shown as saved, ready to download */
@@ -51,7 +49,7 @@ const routeOrderOf = (p: string | null | undefined): Priority | null => (p === "
 const stopPicks = (it: GeneratedItinerary) => it.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber }] : [])))
 const stopIds = (it: GeneratedItinerary) => stopPicks(it).map((p) => p.spotId)
 
-export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, usePlan, startMode, openPlanner: openOnArrival = false }: ItineraryBuilderProps) {
+export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, openPlanner: openOnArrival = false }: ItineraryBuilderProps) {
   const router = useRouter()
   const snap = savedPlan?.snapshot ?? usePlan?.snapshot
   // The shared itinerary this working copy came from; the original is never changed
@@ -180,22 +178,12 @@ export function ItineraryBuilder({ entryBackground, initialSpot, savedPlan, useP
 
   if (!itinerary || !tripDetails) {
     return (
-      <section className="relative flex min-h-[calc(100vh-4rem)] items-center overflow-hidden px-4 py-12 sm:py-16">
-        {entryBackground && <Image src={entryBackground} alt="" fill priority sizes="100vw" quality={90} className="object-cover" />}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/35" />
-        <div className="relative mx-auto w-full max-w-4xl text-center text-white [text-shadow:0_2px_12px_rgba(0,0,0,.35)]">
-          <p className="text-xs sm:text-base font-medium uppercase tracking-[0.35em] text-white/90">Plan · Explore · Experience</p>
-          <h1 className="mx-auto mt-3 max-w-3xl text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight">
-            Plan your <span className="text-emerald-200">Naawan</span> trip
-          </h1>
-          <p className="mt-3 text-base sm:text-xl text-white/95">Pick a ready-made itinerary or choose your own tourist spots — we&apos;ll handle the route, schedule and costs.</p>
-          <button type="button" onClick={() => openPlanner(initialSpot ? "spots" : "method")}
-            className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-700 px-8 py-4 text-lg font-semibold text-white shadow-2xl shadow-black/30 transition hover:bg-emerald-800 [text-shadow:none]">
-            <Sparkles className="h-5 w-5" />Plan My Itinerary<ArrowRight className="h-5 w-5" />
-          </button>
-        </div>
+      // The same hero as the homepage (#272), without its search, numbers, scroll arrow and feedback button
+      <PlanHero action={
+        <button type="button" onClick={() => openPlanner(initialSpot ? "spots" : "method")} className={PLAN_BUTTON_CLASS}><PlanButtonLabel /></button>
+      }>
         {planner}
-      </section>
+      </PlanHero>
     )
   }
 
