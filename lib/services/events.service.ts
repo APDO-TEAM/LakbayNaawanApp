@@ -10,7 +10,7 @@ import type { EventCategory, EventInput } from "@/lib/validations/event.schema"
 export type EventStatus = "UPCOMING" | "ONGOING" | "COMPLETED" | "ARCHIVED"
 
 const EVENT_SELECT = {
-  id: true, title: true, description: true, imageUrl: true, category: true, venue: true, address: true, lat: true, lng: true,
+  id: true, title: true, description: true, imageUrl: true, imageUrls: true, category: true, venue: true, address: true, lat: true, lng: true,
   organizer: true, entranceFee: true, eventStartAt: true, eventEndAt: true, startAt: true, endAt: true, isActive: true,
 } satisfies Prisma.ActivityAdvertisementSelect
 
@@ -63,7 +63,7 @@ export async function getPublicEvent(id: string) {
 
 function data(d: EventInput) {
   return {
-    title: d.title, description: d.description, imageUrl: d.imageUrl, category: d.category, organizer: d.organizer,
+    title: d.title, description: d.description, imageUrl: d.imageUrls[0], imageUrls: d.imageUrls, category: d.category, organizer: d.organizer,
     entranceFee: d.entranceFee && d.entranceFee > 0 ? d.entranceFee : null, venue: d.venue, address: d.address, lat: d.lat, lng: d.lng,
     eventStartAt: new Date(d.eventStartAt), eventEndAt: new Date(d.eventEndAt), startAt: new Date(d.startAt), endAt: new Date(d.endAt), isActive: d.isActive,
   }
@@ -71,5 +71,8 @@ function data(d: EventInput) {
 
 export const createEvent = (d: EventInput) => prisma.activityAdvertisement.create({ data: data(d), select: { id: true } })
 export const updateEvent = (id: string, d: EventInput) => prisma.activityAdvertisement.update({ where: { id }, data: data(d), select: { id: true } })
+/** Every image of an event, primary first (older events have only imageUrl). */
+export const eventImages = (e: { imageUrl: string; imageUrls: string[] }) => (e.imageUrls.length ? e.imageUrls : [e.imageUrl].filter(Boolean))
+
 export const deleteEvent = (id: string) => prisma.activityAdvertisement.delete({ where: { id } })
 export const setEventActive = (id: string, isActive: boolean) => prisma.activityAdvertisement.update({ where: { id }, data: { isActive }, select: { id: true } })

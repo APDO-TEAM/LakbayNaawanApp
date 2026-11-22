@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { AlertCircle, Eye, Loader2, MapPin, Pencil, Plus, Search, Trash2, Upload } from "lucide-react"
+import { AlertCircle, Eye, Loader2, MapPin, Pencil, Plus, Search, Star, Trash2, Upload, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -13,12 +13,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 import { cn } from "@/lib/utils"
-import { EVENT_CATEGORIES, EVENT_CATEGORY_LABELS, type EventCategory, type EventInput } from "@/lib/validations/event.schema"
+import { EVENT_CATEGORIES, EVENT_CATEGORY_LABELS, MAX_EVENT_IMAGES, type EventCategory, type EventInput } from "@/lib/validations/event.schema"
 import { createEventAction, deleteEventAction, updateEventAction, uploadEventAdImageAction } from "@/app/admin/(protected)/events-ads/actions"
 
 type Status = "UPCOMING" | "ONGOING" | "COMPLETED" | "ARCHIVED"
 export interface AdminEvent {
-  id: string; title: string; description: string | null; imageUrl: string; category: string; venue: string | null; address: string | null
+  id: string; title: string; description: string | null; imageUrl: string; imageUrls: string[]; category: string; venue: string | null; address: string | null
   lat: number | null; lng: number | null; organizer: string | null; entranceFee: number | null
   eventStartAt: Date | null; eventEndAt: Date | null; startAt: Date; endAt: Date; isActive: boolean; status: Status
 }
@@ -40,6 +40,14 @@ function parts(d: Date | null | undefined) {
   return { day: s.slice(0, 10), time: s.slice(11, 16) }
 }
 const join = (day: string, time: string) => (day ? `${day}T${time || "00:00"}:00+08:00` : "")
+const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+/**
+ * An evening event that ends at 12:00 AM on its start date means midnight that night (#266):
+ * Dec 4, 7:00 PM – 12:00 AM ends on Dec 5, 12:00 AM.
+ */
+export function eventEndDay(sDay: string, sTime: string, eDay: string, eTime: string) {
+  return eDay && eDay === sDay && eTime === "00:00" && (sTime || "00:00") > "00:00" ? nextDay(eDay) : eDay
+}
 
 /**
  * Events Management (#159): the Tourism Office's events — tabs by status, search, and a table with
@@ -120,33 +128,40 @@ export function EventsManager({ events }: { events: AdminEvent[] }) {
 function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; onClose: () => void; onSaved: () => void }) {
   const s0 = parts(event?.eventStartAt ?? event?.startAt), e0 = parts(event?.eventEndAt ?? event?.endAt), p0 = parts(event?.startAt), q0 = parts(event?.endAt)
   const [f, setF] = useState({
-    title: event?.title ?? "", description: event?.description ?? "", imageUrl: event?.imageUrl ?? "", category: (event?.category ?? "") as EventCategory | "",
+    title: event?.title ?? "", description: event?.description ?? "", images: event ? (event.imageUrls.length ? event.imageUrls : [event.imageUrl].filter(Boolean)) : [] as string[], category: (event?.category ?? "") as EventCategory | "",
     organizer: event?.organizer ?? "", paid: !!event?.entranceFee, fee: event?.entranceFee ? String(event.entranceFee) : "",
     venue: event?.venue ?? "", address: event?.address ?? "", lat: event?.lat ?? null, lng: event?.lng ?? null,
     sDay: s0.day, sTime: s0.time, eDay: e0.day, eTime: e0.time, pDay: p0.day, pTime: p0.time, qDay: q0.day, qTime: q0.time, isActive: event?.isActive ?? true,
   })
-  const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }))
+  const set = (patch: Partial<typeof f>) => { setF((x) => ({ ...x, ...patch })); setError(null) }
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
-  async function upload(file: File) {
+  // Several images (#266); the first is the primary one shown on the event card
+  async function upload(files: File[]) {
     setUploading(true); setError(null)
-    const fd = new FormData(); fd.append("image", file)
-    const r = await uploadEventAdImageAction(fd)
+    const added: string[] = []
+    for (const file of files.slice(0, MAX_EVENT_IMAGES - f.images.length)) {
+      const fd = new FormData(); fd.append("image", file)
+      const r = await uploadEventAdImageAction(fd)
+      if (r.success) added.push(r.data.url); else setError(r.error)
+    }
     setUploading(false)
-    if (r.success) set({ imageUrl: r.data.url }); else setError(r.error)
+    setF((x) => ({ ...x, images: [...x.images, ...added] }))
   }
+  const endDay = eventEndDay(f.sDay, f.sTime, f.eDay, f.eTime)
 
   function save() {
     setError(null)
     const data: EventInput = {
-      title: f.title, description: f.description, imageUrl: f.imageUrl, category: f.category as EventCategory, organizer: f.organizer,
+      title: f.title, description: f.description, imageUrls: f.images, category: f.category as EventCategory, organizer: f.organizer,
       entranceFee: f.paid ? Number(f.fee) || 0 : null, venue: f.venue, address: f.address, lat: f.lat, lng: f.lng,
-      eventStartAt: join(f.sDay, f.sTime), eventEndAt: join(f.eDay, f.eTime), startAt: join(f.pDay, f.pTime), endAt: join(f.qDay, f.qTime), isActive: f.isActive,
+      eventStartAt: join(f.sDay, f.sTime), eventEndAt: join(endDay, f.eTime), startAt: join(f.pDay, f.pTime), endAt: join(f.qDay, f.qTime), isActive: f.isActive,
     }
     if (f.paid && !(Number(f.fee) > 0)) { setError("Enter the entrance fee, or choose Free"); return }
+    if (data.eventStartAt && data.eventEndAt && Date.parse(data.eventEndAt) <= Date.parse(data.eventStartAt)) { setError("The event's end date and time must be later than its start"); return }
     startTransition(async () => {
       const r = event ? await updateEventAction(event.id, data) : await createEventAction(data)
       if (!r.success) { setError(r.error); return }
@@ -194,12 +209,29 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
               </div>
             </div>
             <div className="space-y-1">
-              {lbl("Event Image")}
-              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-stone-300 p-3 hover:bg-stone-50">
-                {f.imageUrl ? <span className="relative h-16 w-24 overflow-hidden rounded-lg bg-stone-100"><Image src={f.imageUrl} alt="Event image" fill sizes="96px" className="object-cover" /></span> : <Upload className="h-6 w-6 text-stone-400" />}
-                <span className="text-sm text-stone-600">{uploading ? "Uploading…" : f.imageUrl ? "Change image" : "Upload Image"}<span className="block text-xs text-stone-400">JPG, PNG or WebP</span></span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload event image" className="sr-only" onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file) }} />
-              </label>
+              {lbl("Event Images")}
+              <p className="text-xs text-stone-500">Upload one or more images. The first (Primary) is shown on the event card.</p>
+              <ul aria-label="Event images" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {f.images.map((url, i) => (
+                  <li key={url} className="relative aspect-[4/3] overflow-hidden rounded-lg border border-stone-200 bg-stone-100">
+                    <Image src={url} alt={`Event image ${i + 1}`} fill sizes="120px" className="object-cover" />
+                    {i === 0
+                      ? <span className="absolute left-1 top-1 rounded-md bg-emerald-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">Primary</span>
+                      : <button type="button" aria-label={`Make image ${i + 1} primary`} onClick={() => set({ images: [url, ...f.images.filter((u) => u !== url)] })} className="absolute left-1 top-1 rounded-md bg-white/90 p-1 text-stone-700 hover:text-emerald-700"><Star className="h-3 w-3" /></button>}
+                    <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => set({ images: f.images.filter((u) => u !== url) })} className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"><X className="h-3 w-3" /></button>
+                  </li>
+                ))}
+                {f.images.length < MAX_EVENT_IMAGES && (
+                  <li>
+                    <label className="flex aspect-[4/3] cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-stone-300 text-center text-xs text-stone-600 hover:bg-stone-50">
+                      {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5 text-stone-400" />}
+                      {uploading ? "Uploading…" : "Add Images"}
+                      <input type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Upload event image" className="sr-only" disabled={uploading}
+                        onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) void upload(files) }} />
+                    </label>
+                  </li>
+                )}
+              </ul>
             </div>
           </section>
 
@@ -207,7 +239,9 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
             <section aria-label="Event Schedule" className="space-y-3 rounded-2xl border border-stone-200 p-4">
               <h3 className={head}>Event Schedule</h3>
               <div className="space-y-1">{lbl("Event Start")}{dateTime("Event start", f.sDay, f.sTime, (v) => set({ sDay: v }), (v) => set({ sTime: v }))}</div>
-              <div className="space-y-1">{lbl("Event End")}{dateTime("Event end", f.eDay, f.eTime, (v) => set({ eDay: v }), (v) => set({ eTime: v }))}</div>
+              <div className="space-y-1">{lbl("Event End")}{dateTime("Event end", f.eDay, f.eTime, (v) => set({ eDay: v }), (v) => set({ eTime: v }))}
+                {endDay !== f.eDay && <p role="note" className="text-xs text-emerald-700">Ends at midnight — 12:00 AM on {fmtDay(new Date(`${endDay}T00:00:00+08:00`))}.</p>}
+              </div>
             </section>
             <section aria-label="Publication Schedule" className="space-y-3 rounded-2xl border border-stone-200 p-4">
               <h3 className={head}>Publication Schedule <span className="block text-xs font-normal text-stone-500">When the event is visible on the website</span></h3>
