@@ -4416,7 +4416,7 @@ test("#268 Admin & Manager sidebar: dropdowns collapsed after login, a submenu o
   await ctx.close()
 })
 
-test("#272 Homepage and Itinerary page share one hero: same background, title with the cursive Naawan, description and Plan My Itinerary at the same size and place; the Itinerary page has no search, numbers, scroll arrow or feedback button", async ({ page }) => {
+test("#272 Homepage and Itinerary page share one hero: same background, title with the NAAWAN word design (#277), description and Plan My Itinerary at the same size and place; the Itinerary page has no search, numbers, scroll arrow or feedback button", async ({ page }) => {
   test.setTimeout(240_000)
   await page.emulateMedia({ reducedMotion: "reduce" })
   const measure = async () => {
@@ -4424,13 +4424,13 @@ test("#272 Homepage and Itinerary page share one hero: same background, title wi
     await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Plan your Naawan trip", { timeout: 60_000 })
     const plan = hero.getByRole("button", { name: "Plan My Itinerary" }).or(hero.getByRole("link", { name: "Plan My Itinerary" }))
     await expect(plan).toBeVisible()
-    const naawan = hero.getByRole("heading", { level: 1 }).locator("span")
+    const naawan = hero.getByRole("heading", { level: 1 }).locator('img[src*="naawan-wordmark"]')
     return {
       title: await hero.getByRole("heading", { level: 1 }).boundingBox(),
       text: await hero.getByText(/Pick a ready-made itinerary/).boundingBox(),
       button: await plan.boundingBox(),
       buttonStyle: await plan.evaluate((el) => { const c = getComputedStyle(el); return `${c.backgroundColor} ${c.borderRadius} ${c.fontSize} ${c.fontWeight}` }),
-      naawanFont: await naawan.evaluate((el) => `${getComputedStyle(el).fontFamily} ${getComputedStyle(el).color}`),
+      naawanFont: await naawan.evaluate((el) => `${(el as HTMLImageElement).currentSrc.includes("naawan-wordmark") ? "wordmark" : "?"} ${el.getBoundingClientRect().height.toFixed(0)}`), // the NAAWAN word design (#277)
       background: await hero.locator("img").first().getAttribute("src"),
     }
   }
@@ -4465,7 +4465,7 @@ test("#272 Homepage and Itinerary page share one hero: same background, title wi
     // Same design, same size and place
     expect(itin.background).toBe(home.background)
     expect(itin.naawanFont).toBe(home.naawanFont)
-    expect(itin.naawanFont).toMatch(/Dancing/i)
+    expect(itin.naawanFont).toMatch(/^wordmark/)
     expect(itin.buttonStyle).toBe(home.buttonStyle)
     same(itin.title, home.title)
     same(itin.text, home.text)
@@ -4509,4 +4509,34 @@ test("#273 minimal footer: logo, name and tagline with About Us, Contact, Privac
   // The links work
   await page.locator("footer").getByRole("link", { name: "Privacy Policy" }).click()
   await page.waitForURL(/\/privacy$/, { timeout: 60_000 })
+})
+
+test("#277 hero title uses the decorative NAAWAN word on the Homepage and the Itinerary page: same design, size and place; the title still reads Plan your Naawan trip; one line on phones", async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  for (const [w, h, tag] of [[1440, 820, "desktop"], [390, 844, "phone"]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    const seen: { x: number; y: number; width: number; height: number }[] = []
+    for (const [path, name] of [["/", "homepage"], ["/itinerary", "itinerary"]] as const) {
+      await page.goto(`${BASE}${path}`)
+      const title = page.getByRole("region", { name: "Plan your Naawan trip" }).getByRole("heading", { level: 1 })
+      // Screen readers and search still get the words
+      await expect(title).toHaveText("Plan your Naawan trip", { timeout: 60_000 })
+      await expect(page.getByRole("heading", { level: 1, name: "Plan your Naawan trip" })).toBeVisible()
+      const word = title.locator('img[src*="naawan-wordmark"]')
+      await expect(word).toBeVisible()
+      await expect.poll(() => word.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true)
+      // The rest of the hero is unchanged: no cursive font left in the title
+      expect(await title.locator("span:not(.sr-only)").count()).toBe(0)
+      // One line: the word sits between "Plan your" and "trip"
+      const t = (await title.boundingBox())!, img = (await word.boundingBox())!
+      expect(t.height).toBeLessThan(img.height * 1.8)
+      seen.push(img)
+      await page.waitForTimeout(600)
+      await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/277-${tag}-${name}-title.png`, clip: { x: Math.max(0, t.x - 24), y: t.y - 60, width: Math.min(w - Math.max(0, t.x - 24), t.width + 48), height: t.height + 120 } })
+      await shot(page, `277-${tag}-${name}`)
+    }
+    // Same size and place on both pages
+    for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(seen[0][k] - seen[1][k]), `${tag} ${k}`).toBeLessThanOrEqual(3)
+  }
 })

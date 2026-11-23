@@ -40,8 +40,8 @@ export default async function HomePage() {
         // Goes to the Itinerary page, which opens its Plan My Itinerary pop-up (#244 §3)
         action={<Link href="/itinerary?plan=open" className={PLAN_BUTTON_CLASS}><PlanButtonLabel /></Link>}
         bottom={
-          <div className="flex flex-col items-center px-4 pt-2 sm:px-6 lg:px-8">
-            <dl aria-label="Naawan in numbers" className="grid w-full max-w-4xl grid-cols-2 gap-y-4 rounded-2xl border border-white/35 bg-white/10 px-4 py-4 shadow-lg backdrop-blur-md sm:grid-cols-4 sm:divide-x sm:divide-white/30">
+          <div className="flex flex-col items-center px-4 pt-2 sm:px-0">
+            <dl aria-label="Naawan in numbers" className="grid w-full max-w-4xl sm:w-[calc(100%-3rem)] grid-cols-2 gap-y-4 rounded-2xl border border-white/35 bg-white/10 px-4 py-4 shadow-lg backdrop-blur-md sm:grid-cols-4 sm:divide-x sm:divide-white/30">
               {stats.map(({ icon: Icon, value, label }) => (
                 <div key={label} role="group" aria-label={label} className="flex items-center justify-center gap-3 px-2">
                   <Icon aria-hidden className="h-7 w-7 shrink-0 text-white/90" strokeWidth={1.6} />
@@ -52,7 +52,7 @@ export default async function HomePage() {
                 </div>
               ))}
             </dl>
-            <div className="relative mx-auto flex w-full max-w-7xl items-end justify-between pb-6 pt-3">
+            <div className="relative mx-auto flex w-full max-w-7xl items-end justify-between pb-6 pt-3 sm:px-6 lg:px-8">
               <span className="hidden sm:block sm:w-56" />
               <Link href="/itinerary" aria-label="Go to Itinerary" className="rounded-full p-2 text-white/90 hover:text-white motion-safe:animate-bounce">
                 <ChevronDown className="h-8 w-8" />

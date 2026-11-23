@@ -1,9 +1,6 @@
 import Image from "next/image"
-import { Dancing_Script } from "next/font/google"
 import { ArrowRight, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
-
-const script = Dancing_Script({ subsets: ["latin"], weight: ["700"] })
 
 /** The Plan My Itinerary button's look, shared by the homepage link and the Itinerary page button (#272) */
 export const PLAN_BUTTON_CLASS =
@@ -15,7 +12,7 @@ export function PlanButtonLabel() {
 
 /**
  * The Naawan sunset hero (#272), the same on the Homepage and the Itinerary page: background, title
- * with the cursive "Naawan", description and Plan My Itinerary, at the same size and position. The
+ * with the decorative NAAWAN word (#277), description and Plan My Itinerary, at the same size and position. The
  * hero sits in the middle of the screen below the navigation; the homepage adds its search (`top`) and
  * its numbers, scroll arrow and feedback button (`bottom`) around it without moving it.
  */
@@ -39,8 +36,12 @@ export function PlanHero({ action, top, bottom, overlayNav = false, children }: 
           <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.35em] text-white/90 sm:text-sm">
             <span aria-hidden className="hidden h-px w-14 bg-emerald-400 sm:block" />Plan · Explore · Experience<span aria-hidden className="hidden h-px w-14 bg-emerald-400 sm:block" />
           </p>
-          <h1 className="mt-4 text-4xl font-bold leading-tight sm:text-6xl lg:text-7xl">
-            Plan your <span className={`${script.className} text-emerald-400`}>Naawan</span> trip
+          <h1 className="mt-4 text-[1.85rem] font-bold leading-tight sm:text-6xl lg:text-7xl">
+            {/* The decorative NAAWAN word (#277), from the "Naawan is Home" artwork */}
+            Plan your{" "}<span className="sr-only">Naawan</span>
+            <Image src="/naawan-wordmark.png" alt="" aria-hidden width={582} height={130} priority
+              className="inline-block h-[0.95em] w-auto align-[-0.14em] drop-shadow-[0_3px_10px_rgba(0,0,0,.35)]" />
+            {" "}trip
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-white/95 sm:text-xl">Pick a ready-made itinerary or choose your own tourist spots — we&apos;ll handle the route, schedule, and costs.</p>
           {action}
