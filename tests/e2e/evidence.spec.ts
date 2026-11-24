@@ -4591,3 +4591,60 @@ test("#286 Destination Map: no My Location button; the map, markers, category fi
     await shot(page, `286-map-${vp.name}`)
   }
 })
+
+test("#288 manager sidebar: Feedback is now Reviews; a manager of several establishment types gets one expandable Reviews menu with Tourist Spot, Accommodation and Dining Reviews; one type gets a single Reviews link", async ({ browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture288.ts create")
+  test.setTimeout(240_000)
+  const login = async (email: string) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const m = await ctx.newPage()
+    await m.goto(`${BASE}/admin/login`)
+    await m.locator('input[type="email"]').first().fill(email)
+    await m.locator('input[type="password"]').first().fill("E2eReviews288")
+    await m.locator('button[type="submit"]').first().click()
+    await m.waitForURL(/\/manager/, { timeout: 90_000 })
+    return m
+  }
+
+  // Several types: one Reviews menu, collapsed until clicked
+  const m = await login("e2e.reviews.multi@lakbaynaawan.test")
+  const nav = m.locator("aside nav")
+  const reviews = nav.getByRole("button", { name: /^Reviews/ })
+  await expect(reviews).toHaveAttribute("aria-expanded", "false", { timeout: 60_000 })
+  await expect(nav.getByRole("link", { name: "Feedback", exact: true })).toHaveCount(0)
+  await expect(nav.getByText("Feedback", { exact: true })).toHaveCount(0)
+  await reviews.click()
+  await expect(reviews).toHaveAttribute("aria-expanded", "true")
+  const pages = [
+    { label: "Tourist Spot Reviews", url: /\/manager\/feedback$/ },
+    { label: "Accommodation Reviews", url: /\/manager\/accommodations\/feedback$/ },
+    { label: "Dining Reviews", url: /\/manager\/dining\/feedback$/ },
+  ]
+  const labels = await nav.getByRole("link").filter({ hasText: /Reviews$/ }).allInnerTexts()
+  expect(labels.map((l) => l.trim())).toEqual(pages.map((p) => p.label))
+  await m.waitForTimeout(400)
+  await nav.screenshot({ path: `${OUT}/288-a-reviews-menu-expanded.png` })
+  for (const [i, p] of pages.entries()) {
+    await nav.getByRole("link", { name: p.label, exact: true }).click()
+    await expect(m).toHaveURL(p.url, { timeout: 60_000 })
+    await expect(m.getByRole("heading", { level: 1, name: p.label })).toBeVisible({ timeout: 60_000 })
+    await expect(nav.getByRole("link", { name: p.label, exact: true })).toHaveAttribute("aria-current", "page")
+    await expect(nav.getByRole("button", { name: /^Reviews/ })).toHaveAttribute("aria-expanded", "true")
+    await m.waitForTimeout(400)
+    await m.screenshot({ path: `${OUT}/288-${"bcd"[i]}-${p.label.toLowerCase().replace(/ /g, "-")}.png` })
+  }
+  await m.context().close()
+
+  // One type: a single Reviews link, no submenu
+  const s = await login("e2e.reviews.single@lakbaynaawan.test")
+  const snav = s.locator("aside nav")
+  await expect(snav.getByRole("link", { name: "Reviews", exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(snav.getByRole("button", { name: /^Reviews/ })).toHaveCount(0)
+  await expect(snav.getByText("Feedback", { exact: true })).toHaveCount(0)
+  await snav.getByRole("link", { name: "Reviews", exact: true }).click()
+  await expect(s).toHaveURL(/\/manager\/dining\/feedback$/, { timeout: 60_000 })
+  await expect(s.getByRole("heading", { level: 1, name: "Dining Reviews" })).toBeVisible({ timeout: 60_000 })
+  await s.waitForTimeout(400)
+  await s.screenshot({ path: `${OUT}/288-e-single-type-reviews-link.png` })
+  await s.context().close()
+})

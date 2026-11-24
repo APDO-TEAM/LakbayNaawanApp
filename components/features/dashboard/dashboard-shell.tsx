@@ -27,6 +27,7 @@ import {
   ChevronDown,
   X,
   Signpost,
+  BedDouble,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -110,10 +111,23 @@ const ADMIN_NAV: NavEntry[] = [
   },
 ]
 
+/** Reviews (#288): a single Reviews link for one establishment type, an expandable menu for several */
+function reviewsEntry(pages: NavItem[]): NavEntry[] {
+  if (pages.length === 0) return []
+  if (pages.length === 1) return [{ ...pages[0], label: "Reviews", icon: Star }]
+  return [{ group: "Reviews", icon: Star, items: pages }]
+}
+
 function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
   const hasSpot = flags?.hasSpot ?? true
   const hasDining = flags?.hasDining ?? false
   const hasAccommodation = flags?.hasAccommodation ?? false
+
+  const reviewPages: NavItem[] = [
+    ...(hasSpot ? [{ href: "/manager/feedback", label: "Tourist Spot Reviews", icon: MapPin }] : []),
+    ...(hasAccommodation ? [{ href: "/manager/accommodations/feedback", label: "Accommodation Reviews", icon: BedDouble }] : []),
+    ...(hasDining ? [{ href: "/manager/dining/feedback", label: "Dining Reviews", icon: UtensilsCrossed }] : []),
+  ]
 
   // Revision Report v2 §3 / v3 §6.1: the manager's establishment types are nested
   // under My Establishments and open the type's management page.
@@ -133,14 +147,10 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
     ...(hasSpot ? [{ href: "/manager/activities", label: "Things to Do", icon: Sparkles }] : []),
     // Visitor Check-In covers tourist spots and accommodations, never dining (Revision Report v3 §10.1)
     ...(hasSpot || hasAccommodation ? [{ href: "/manager/visitors", label: "Visitors", icon: Users }] : []),
-    ...(hasSpot
-      ? [
-          { href: "/manager/feedback", label: "Feedback", icon: Star },
-          { href: "/manager/reports", label: "Reports", icon: FileBarChart },
-        ]
-      : []),
-    ...(hasDining ? [{ href: "/manager/dining/feedback", label: "Dining Reviews", icon: MessageSquare }] : []),
-    ...(hasAccommodation ? [{ href: "/manager/accommodations/feedback", label: "Accommodation Reviews", icon: MessageSquare }] : []),
+    // Reviews (#288): one entry; a manager of several establishment types gets one expandable Reviews
+    // menu with a page per type
+    ...reviewsEntry(reviewPages),
+    ...(hasSpot ? [{ href: "/manager/reports", label: "Reports", icon: FileBarChart }] : []),
     { href: "/manager/notifications", label: "Notifications", icon: Bell },
     { href: "/manager/settings", label: "Settings", icon: Settings },
   ]

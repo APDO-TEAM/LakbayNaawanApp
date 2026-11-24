@@ -19,7 +19,7 @@ import { RemovedRecordNotice } from "@/components/shared/removed-record-notice"
 type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
 export const metadata: Metadata = {
-  title: "Feedback",
+  title: "Tourist Spot Reviews",
   description: "Review visitor feedback for your assigned spot.",
 }
 
@@ -55,7 +55,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
   if (!spot) {
     return (
       <div>
-        <PageHeader title="Feedback" />
+        <PageHeader title="Tourist Spot Reviews" />
         <EmptyState
           icon={Store}
           title="No spot assigned"
@@ -88,7 +88,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
     <div>
       {pinMissing && <RemovedRecordNotice what="review" />}
       <PageHeader
-        title="Visitor Feedback"
+        title="Tourist Spot Reviews"
         description={`${total} review${total !== 1 ? "s" : ""} for ${spot.name}`}
       />
 
@@ -97,7 +97,7 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
           {params.rating && <input type="hidden" name="rating" value={params.rating} />}
           <Input
             name="search"
-            placeholder="Search feedback…"
+            placeholder="Search reviews…"
             defaultValue={params.search ?? ""}
           />
         </form>
@@ -121,8 +121,8 @@ export default async function ManagerFeedbackPage({ searchParams }: PageProps) {
       {feedback.length === 0 ? (
         <EmptyState
           icon={MessageSquare}
-          title="No feedback yet"
-          description="Visitor feedback submitted via QR code or feedback forms will appear here."
+          title="No reviews yet"
+          description="Visitor reviews submitted via the QR code will appear here."
         />
       ) : (
         <div className="space-y-3">
