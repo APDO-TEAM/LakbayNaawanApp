@@ -10,8 +10,10 @@ import type { ReviewMember } from "@/lib/services/review-place.service"
  * once it's approved: a Visitor Check-In QR for a tourist spot or a stand-alone
  * accommodation (never dining), and the one Review QR of the physical place.
  */
-export async function EstablishmentQRSection({ member, title = "QR Codes", subtitle }: {
+export async function EstablishmentQRSection({ member, title = "QR Codes", subtitle, sharesReviewQrWith }: {
   member: ReviewMember
+  /** #300: another establishment above already shows this place's one Review QR */
+  sharesReviewQrWith?: string
   /** The QR Codes page (#287) lists every establishment, each under its own name */
   title?: string
   subtitle?: string
@@ -53,7 +55,13 @@ export async function EstablishmentQRSection({ member, title = "QR Codes", subti
             Dining establishments have no Visitor Check-In QR; visitors check in at tourist spots and accommodations.
           </p>
         )}
-        <ReviewQRCard member={member} />
+        {sharesReviewQrWith ? (
+          <p className="rounded-2xl border border-dashed border-stone-200 bg-white p-5 text-sm text-stone-500">
+            Uses the same Review QR Code as <strong className="text-stone-700">{sharesReviewQrWith}</strong> above. Visitors scan it and choose this service.
+          </p>
+        ) : (
+          <ReviewQRCard member={member} />
+        )}
       </div>
     </section>
   )

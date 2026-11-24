@@ -5,9 +5,8 @@ import { Button } from "@/components/ui/button"
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
 
-/** Preview → Print of the fixed Naawan Tourism Review QR template (Revision Report v3 §9.5). */
-export function ReviewQRPrintButton({ dataUrl, name, location, services }: { dataUrl: string; name: string; location: string; services: string[] }) {
-  function open() {
+/** Opens the fixed Naawan Tourism Review QR print template (Revision Report v3 §9.5). */
+export function openReviewQRPrint({ dataUrl, name, location, services }: { dataUrl: string; name: string; location: string; services: string[] }) {
     const w = window.open("", "_blank", "width=720,height=960")
     if (!w) return
     const logo = `${window.location.origin}/naawan-logo.png`
@@ -49,9 +48,12 @@ export function ReviewQRPrintButton({ dataUrl, name, location, services }: { dat
   <p class="foot">Reviews are checked by the Naawan Tourism Office before they appear. · LakbayNaawan</p>
 </div></body></html>`)
     w.document.close()
-  }
+}
+
+/** Preview → Print of the fixed Naawan Tourism Review QR template. */
+export function ReviewQRPrintButton(props: { dataUrl: string; name: string; location: string; services: string[] }) {
   return (
-    <Button type="button" variant="outline" className="rounded-xl" onClick={open}>
+    <Button type="button" variant="outline" className="rounded-xl" onClick={() => openReviewQRPrint(props)}>
       <Printer className="mr-1.5 h-4 w-4" />Preview &amp; Print
     </Button>
   )
