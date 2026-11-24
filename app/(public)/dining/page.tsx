@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { FilterSelect } from "@/components/shared/filter-select"
+import { diningTagChips } from "@/lib/utils/filter-chips"
 import { BroadLeaf, PalmFrond } from "@/components/features/home/decor"
 import { cn } from "@/lib/utils"
 import type { DiningCategory } from "@prisma/client"
@@ -72,6 +73,8 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
   if (sort === "rating") places.sort((a, b) => b.rating - a.rating)
   if (sort === "price") places.sort((a, b) => (a.priceMin ?? Infinity) - (b.priceMin ?? Infinity))
 
+  // #281: Breakfast/Lunch/Dinner only in the Meal Type dropdown; each cuisine/dietary tag once
+  const chips = diningTagChips(tags)
   // Links keep every other filter; `undefined` drops one.
   const href = (over: Partial<Params>) => {
     const q = new URLSearchParams()
@@ -121,20 +124,10 @@ export default async function DiningPage({ searchParams }: DiningPageProps) {
         <PalmFrond className="absolute -left-16 bottom-10 h-80 w-80 text-amber-900/[0.06]" />
       </div>
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 space-y-4">
-        <nav aria-label="Meal and cuisine filters" className="-mx-4 px-4 sm:mx-0 sm:px-0 flex items-center gap-2 overflow-x-auto pb-1">
-          <Link href={href({ meal: undefined, tagId: undefined })} aria-current={!activeMeal && !params.tagId ? "page" : undefined}
-            className={cn(chip, !activeMeal && !params.tagId ? "bg-emerald-800 text-white px-5" : chipOff)}>All</Link>
-          {MEALS.map((m) => {
-            const c = MEAL_CONFIG[m]
-            const on = activeMeal === m
-            return (
-              <Link key={m} href={href({ meal: on ? undefined : m })} aria-current={on ? "page" : undefined}
-                className={cn(chip, on ? "bg-emerald-800 text-white" : chipOff)}>
-                {c.label}
-              </Link>
-            )
-          })}
-          {tags.map((t) => {
+        <nav aria-label="Cuisine and dietary filters" className="-mx-4 px-4 sm:mx-0 sm:px-0 flex items-center gap-2 overflow-x-auto pb-1">
+          <Link href={href({ tagId: undefined })} aria-current={!params.tagId ? "page" : undefined}
+            className={cn(chip, !params.tagId ? "bg-emerald-800 text-white px-5" : chipOff)}>All</Link>
+          {chips.map((t) => {
             const on = params.tagId === t.id
             return (
               <Link key={t.id} href={href({ tagId: on ? undefined : t.id })} aria-current={on ? "page" : undefined}

@@ -2006,7 +2006,7 @@ test("#54 Destinations page: hero with search, category chips, sort, grid/list, 
 test("#90 Destinations, Dining and Stay heroes: script title with green underline, text-only filter chips", async ({ page }) => {
   const pages = [
     { url: "/destinations", region: "Explore Naawan's Tourist Spots", script: "Tourist Spots", nav: "Destination categories", shot: "90-a-destinations" },
-    { url: "/dining", region: "Dining in Naawan", script: "Naawan", nav: "Meal and cuisine filters", shot: "90-b-dining" },
+    { url: "/dining", region: "Dining in Naawan", script: "Naawan", nav: "Cuisine and dietary filters", shot: "90-b-dining" },
     { url: "/accommodations", region: "Where to Stay in Naawan", script: "Naawan", nav: "Accommodation types", shot: "90-c-stay" },
   ]
   for (const p of pages) {
@@ -2035,8 +2035,10 @@ test("#55 Dining page: hero search with price/barangay, meal and cuisine chips, 
   await expect(hero.getByLabel("Search dining places")).toBeVisible()
   await expect(hero.getByLabel("Price range")).toBeVisible()
   await expect(hero.getByLabel("Barangay")).toBeVisible()
-  const chips = page.getByRole("navigation", { name: "Meal and cuisine filters" })
-  for (const c of ["All", "Breakfast", "Lunch", "Dinner"]) await expect(chips.getByRole("link", { name: c, exact: true })).toBeVisible()
+  const chips = page.getByRole("navigation", { name: "Cuisine and dietary filters" })
+  await expect(chips.getByRole("link", { name: "All", exact: true })).toBeVisible()
+  // #281: meal types only in the Meal Type dropdown
+  for (const c of ["Breakfast", "Lunch", "Dinner"]) await expect(chips.getByRole("link", { name: c, exact: true })).toHaveCount(0)
   await expect(page.getByText(/\d+ dining establishments? in Naawan/)).toBeVisible()
   const card = page.getByRole("article").first()
   await expect(card.getByText(/per person/)).toBeVisible()
@@ -2047,9 +2049,8 @@ test("#55 Dining page: hero search with price/barangay, meal and cuisine chips, 
   await imagesLoaded(page)
   await shot(page, "55-a-dining")
 
-  await chips.getByRole("link", { name: "Breakfast", exact: true }).click()
+  await page.getByLabel("Meal type").selectOption("BREAKFAST")
   await expect(page).toHaveURL(/meal=BREAKFAST/)
-  await expect(chips.getByRole("link", { name: "Breakfast", exact: true })).toHaveAttribute("aria-current", "page")
   await page.getByLabel("Price range").selectOption("300")
   await expect(page).toHaveURL(/maxPrice=300/)
   await expect(page.getByLabel("Meal type")).toHaveValue("BREAKFAST")
@@ -2667,7 +2668,7 @@ test("#23/#49/#57 Stay page (hero, chips, sort, grid/list/map), accommodation de
   await expect(beat.getByText("View Details")).toHaveCount(0) // the whole card is the link (v4 §2)
   const chips = page.getByRole("navigation", { name: "Accommodation types" })
   await expect(chips.getByRole("link", { name: "All types" })).toHaveAttribute("aria-current", "page")
-  await expect(chips.getByRole("link", { name: "Budget Friendly" })).toBeVisible()
+  await expect(chips.getByRole("link", { name: "Budget Friendly" })).toHaveCount(0) // #281: only accommodation types in this row
   await expect(page.getByText(/Check Availability/i)).toHaveCount(0) // tourists contact the place directly (v2 §9.3)
   await expect(page.getByRole("region", { name: "Map of accommodations" })).toHaveCount(0) // 4-column grid, like the concept
   await imagesLoaded(page)
@@ -4932,4 +4933,63 @@ test("#284 Admin Tourist Spots: no Status filter (Category and Search stay), no 
   await dialog.getByRole("button", { name: "Discard Changes" }).click()
   await expect(page).toHaveURL(/\/admin\/destinations$/, { timeout: 60_000 })
   await expect(page.getByRole("main").getByText(`${original} (changed)`)).toHaveCount(0)
+})
+
+test("#281 Dining & Accommodation filters: Breakfast/Lunch/Dinner only in Meal Type; cuisine and dietary tags once each; the Stay row has only accommodation types; every filter shows only matching places", async ({ page }) => {
+  test.setTimeout(240_000)
+  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim()
+
+  // Dining
+  await page.goto(`${BASE}/dining`)
+  const chips = page.getByRole("navigation", { name: "Cuisine and dietary filters" })
+  await expect(chips).toBeVisible({ timeout: 60_000 })
+  const names = (await chips.getByRole("link").allInnerTexts()).map((t) => t.trim())
+  expect(names[0]).toBe("All")
+  for (const meal of ["Breakfast", "Lunch", "Dinner"]) expect(names).not.toContain(meal)
+  expect(new Set(names.map(norm)).size).toBe(names.length)
+  // Meal Type keeps exactly Breakfast, Lunch and Dinner
+  const meal = page.getByLabel("Meal type")
+  expect((await meal.locator("option").allInnerTexts()).map((t) => t.trim())).toEqual(["Meal Type", "Breakfast", "Lunch", "Dinner"])
+  for (const f of ["Search dining", "Price range", "Barangay", "Sort by"]) await expect(page.getByLabel(f).first()).toBeVisible()
+  await expect(page.getByRole("link", { name: "List view" })).toBeVisible()
+  await shot(page, "281-a-dining-filters")
+  // A tag shows only places with that tag
+  const tag = chips.getByRole("link").nth(1)
+  const tagName = (await tag.innerText()).trim()
+  await tag.click()
+  await expect(page).toHaveURL(/tagId=/)
+  await expect(chips.getByRole("link", { name: tagName, exact: true })).toHaveAttribute("aria-current", "page")
+  const cards = page.getByRole("article")
+  const n = await cards.count()
+  for (let i = 0; i < n; i++) await expect(cards.nth(i).getByText(tagName, { exact: true }).first()).toBeAttached()
+  // Meal Type with the tag keeps both
+  await meal.selectOption("LUNCH")
+  await expect(page).toHaveURL(/meal=LUNCH/)
+  await expect(page).toHaveURL(/tagId=/)
+  await shot(page, "281-b-dining-tag-and-meal")
+
+  // Accommodation
+  await page.goto(`${BASE}/accommodations`)
+  const types = page.getByRole("navigation", { name: "Accommodation types" })
+  await expect(types).toBeVisible({ timeout: 60_000 })
+  const typeNames = (await types.getByRole("link").allInnerTexts()).map((t) => t.trim())
+  expect(typeNames[0]).toBe("All types")
+  expect(new Set(typeNames.map(norm)).size).toBe(typeNames.length)
+  const ALLOWED = ["Resort", "Beach Resort", "Hotel", "Inn", "Lodge", "Guesthouse", "Pension House", "Homestay", "Transient House"] // ACCOMMODATION_TYPES
+  for (const t of typeNames.slice(1)) expect(ALLOWED.map(norm), `${t} is an accommodation type`).toContain(norm(t))
+  for (const gone of ["Budget Friendly", "Parking", "WiFi", "Restroom", "Lifeguard", "Food Stalls"]) await expect(types.getByRole("link", { name: gone, exact: true })).toHaveCount(0)
+  await expect(page.getByLabel("Price").first()).toBeVisible()
+  await expect(page.getByLabel("Sort by").first()).toBeVisible()
+  for (const v of ["Grid view", "List view", "Map view"]) await expect(page.getByRole("link", { name: v })).toBeVisible()
+  await shot(page, "281-c-stay-filters")
+  // A type shows only that type
+  const t1 = types.getByRole("link").nth(1)
+  const t1Name = (await t1.innerText()).trim()
+  await t1.click()
+  await expect(page).toHaveURL(/type=/)
+  const stays = page.getByRole("article")
+  const m = await stays.count()
+  expect(m).toBeGreaterThan(0)
+  for (let i = 0; i < m; i++) await expect(stays.nth(i).getByText(t1Name, { exact: true }).first()).toBeAttached()
+  await shot(page, "281-d-stay-one-type")
 })

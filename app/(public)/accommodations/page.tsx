@@ -3,10 +3,10 @@ import Link from "next/link"
 import Image from "next/image"
 import { Hotel, MapPin, Search, ArrowRight, LayoutGrid, List, Map as MapIcon, Star, Building2, Home, Tent, BedDouble, Castle, Waves, type LucideIcon } from "lucide-react"
 import { getPublishedAccommodations, getPublishedAccommodationTypes, getAccommodationVisitCounts } from "@/lib/services/accommodations.service"
-import { getAmenities } from "@/lib/services/amenities.service"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 import { EmptyState } from "@/components/shared/empty-state"
 import { AmenityIcon } from "@/components/shared/amenity-icon"
+import { accommodationTypeChips } from "@/lib/utils/filter-chips"
 import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { StayMap } from "@/components/features/accommodations/stay-map"
@@ -23,7 +23,6 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic"
 
 const PRICE_OPTIONS = [1500, 3000, 5000, 8000]
-const BUDGET_FRIENDLY = 1500
 // Most Visited (recorded accommodation check-ins) is the default order (#247)
 const SORTS = { visited: "Most Visited", price_asc: "Price: Low to High", price_desc: "Price: High to Low", rating: "Top Rated" } as const
 type Sort = keyof typeof SORTS
@@ -54,9 +53,8 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
   const maxPrice = params.maxPrice ? Number(params.maxPrice) || undefined : undefined
   const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "visited"
   const view = params.view === "list" ? "list" : params.view === "map" ? "map" : "grid"
-  const [{ accommodations, total }, amenities, types, visits] = await Promise.all([
+  const [{ accommodations, total }, types, visits] = await Promise.all([
     getPublishedAccommodations({ search: params.search, accommodationType: type, maxPrice, amenityId: params.amenity || undefined, pageSize: 50 }),
-    getAmenities(),
     getPublishedAccommodationTypes(),
     getAccommodationVisitCounts(),
   ])
@@ -118,25 +116,14 @@ export default async function AccommodationsPage({ searchParams }: Accommodation
       </div>
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-5 space-y-5">
+        {/* #281: only Accommodation Types here; price, sort and view stay below, amenities are shown on each listing */}
         <nav aria-label="Accommodation types" className="-mx-4 px-4 sm:mx-0 sm:px-0 flex items-center gap-2 overflow-x-auto py-1">
           <Link href={href({ type: undefined })} aria-current={!type ? "page" : undefined} className={cn(chip, !type ? chipOn : chipOff)}>All types</Link>
-          {types.map((t) => {
+          {accommodationTypeChips(types).map((t) => {
             const on = type === t
             return (
               <Link key={t} href={href({ type: on ? undefined : t })} aria-current={on ? "page" : undefined} className={cn(chip, on ? chipOn : chipOff)}>
                 {t}
-              </Link>
-            )
-          })}
-          <Link href={href({ maxPrice: maxPrice === BUDGET_FRIENDLY ? undefined : String(BUDGET_FRIENDLY) })} aria-current={maxPrice === BUDGET_FRIENDLY ? "page" : undefined}
-            className={cn(chip, maxPrice === BUDGET_FRIENDLY ? chipOn : chipOff)}>
-            Budget Friendly
-          </Link>
-          {amenities.map((a) => {
-            const on = params.amenity === a.id
-            return (
-              <Link key={a.id} href={href({ amenity: on ? undefined : a.id })} aria-current={on ? "page" : undefined} className={cn(chip, on ? chipOn : chipOff)}>
-                {a.name}
               </Link>
             )
           })}
