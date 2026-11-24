@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { removeManagerIfOrphaned } from "@/lib/services/manager-accounts.service"
 import type { DiningCategory, DiningAvailability } from "@prisma/client"
 
 const DINING_CARD_SELECT = {
@@ -227,8 +228,11 @@ export async function toggleDiningAvailability(id: string, availability: DiningA
   })
 }
 
+/** Permanent delete; the manager account goes too when it manages nothing else (#285). */
 export async function deleteDining(id: string) {
-  return prisma.diningEstablishment.delete({ where: { id } })
+  const deleted = await prisma.diningEstablishment.delete({ where: { id } })
+  const managerCleanup = await removeManagerIfOrphaned(deleted.managerId)
+  return { ...deleted, managerCleanup }
 }
 
 export async function addDiningImage(data: {

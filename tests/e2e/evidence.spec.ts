@@ -5076,3 +5076,96 @@ test("#282 Admin & Manager notifications: no Notifications in the sidebar; the b
   await add.getByRole("link", { name: "View Previous Notifications" }).click()
   await expect(page.getByRole("heading", { level: 1, name: "All Notifications" })).toBeVisible({ timeout: 60_000 })
 })
+
+test("#285 Archive hides an establishment and keeps its manager; Restore publishes it again; permanent delete removes a manager with no other establishment (signed out, can't sign in) and keeps one who has others", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture285.ts create (demo database)")
+  test.setTimeout(600_000)
+  const PASS = "E2eArchive285"
+  const signIn = async (email: string) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const p = await ctx.newPage()
+    await p.goto(`${BASE}/admin/login`)
+    await p.locator('input[type="email"]').first().fill(email)
+    await p.locator('input[type="password"]').first().fill(PASS)
+    await p.locator('button[type="submit"]').first().click()
+    return p
+  }
+  const rowMenu = async (path: string, name: string) => {
+    await page.goto(`${BASE}${path}`)
+    const row = page.getByRole("row").filter({ hasText: name })
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    await row.getByRole("button", { name: "Actions" }).click()
+    return row
+  }
+  await adminLogin(page)
+
+  // 1. Archive: hidden from the public website; information and the manager stay
+  const spotName = "Archive Test Cove (E2E 285)"
+  await rowMenu("/admin/destinations?search=Archive%20Test%20Cove", spotName)
+  await page.getByRole("menuitem", { name: "Archive" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Archive" }).click()
+  await expect(page.getByRole("row").filter({ hasText: spotName })).toContainText("Archived", { timeout: 60_000 })
+  await shot(page, "285-a-archived-in-admin")
+  const pub = await browser.newPage()
+  // The details page is Not Found (the status can stay 200 while the page streams)
+  await pub.goto(`${BASE}/destinations/archive-test-cove-e2e-285`)
+  await expect(pub.getByRole("heading", { name: /Not Found/i }).first()).toBeVisible({ timeout: 60_000 })
+  await expect(pub.getByRole("heading", { level: 1, name: /Archive Test Cove/ })).toHaveCount(0)
+  await pub.screenshot({ path: `${OUT}/285-a2-archived-public-not-found.png` })
+  await pub.goto(`${BASE}/destinations?search=Archive%20Test%20Cove`)
+  await expect(pub.getByText(spotName)).toHaveCount(0)
+  const spotMgr = await signIn("e2e.285.spot@lakbaynaawan.test")
+  await spotMgr.waitForURL(/\/manager/, { timeout: 90_000 })
+  await spotMgr.context().close()
+
+  // 2. Restore: Published and visible to tourists right away
+  await rowMenu("/admin/destinations?search=Archive%20Test%20Cove", spotName)
+  await page.getByRole("menuitem", { name: "Restore" }).click()
+  await expect(page.getByRole("dialog")).toContainText("published again")
+  await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click()
+  await expect(page.getByRole("row").filter({ hasText: spotName })).toContainText("Published", { timeout: 60_000 })
+  await shot(page, "285-b-restored-published")
+  await pub.goto(`${BASE}/destinations/archive-test-cove-e2e-285`)
+  await expect(pub.getByRole("heading", { level: 1 })).toContainText("Archive Test Cove")
+  await pub.screenshot({ path: `${OUT}/285-c-restored-public-page.png` })
+  await pub.close()
+
+  // 3. Delete the only establishment of a signed-in manager: the account is gone and the session ends
+  const single = await signIn("e2e.285.single@lakbaynaawan.test")
+  await single.waitForURL(/\/manager/, { timeout: 90_000 })
+  await rowMenu("/admin/accommodations?search=Lone%20Stay", "Lone Stay Inn (E2E 285)")
+  await page.getByRole("menuitem", { name: "Delete" }).click()
+  await expect(page.getByRole("dialog")).toContainText("manager account is also deleted")
+  await page.waitForTimeout(300)
+  await shot(page, "285-d-delete-dialog")
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator("tr", { hasText: "Lone Stay Inn (E2E 285)" })).toHaveCount(0, { timeout: 60_000 })
+  await single.goto(`${BASE}/manager/settings`)
+  await expect(single).toHaveURL(/\/admin\/login\?removed=1/, { timeout: 60_000 })
+  await expect(single.getByText("Your account is no longer active.").first()).toBeVisible()
+  await single.goto(`${BASE}/manager`)
+  await expect(single).toHaveURL(/\/admin\/login/, { timeout: 60_000 })
+  await single.screenshot({ path: `${OUT}/285-e-deleted-manager-signed-out.png` })
+  await single.context().close()
+  const again = await signIn("e2e.285.single@lakbaynaawan.test")
+  await expect(again.getByRole("alert")).toBeVisible({ timeout: 60_000 })
+  await expect(again).toHaveURL(/\/admin\/login/)
+  await again.screenshot({ path: `${OUT}/285-f-deleted-manager-cannot-sign-in.png` })
+  await again.context().close()
+  await page.goto(`${BASE}/admin/users?search=e2e.285.single`)
+  await expect(page.getByText("e2e.285.single@lakbaynaawan.test")).toHaveCount(0, { timeout: 60_000 })
+
+  // 4. A manager with another establishment keeps the account
+  await rowMenu("/admin/accommodations?search=Harbor%20Delete", "Harbor Delete Inn (E2E 285)")
+  await page.getByRole("menuitem", { name: "Delete" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator("tr", { hasText: "Harbor Delete Inn (E2E 285)" })).toHaveCount(0, { timeout: 60_000 })
+  const multi = await signIn("e2e.285.multi@lakbaynaawan.test")
+  await multi.waitForURL(/\/manager/, { timeout: 90_000 })
+  await expect(multi.getByText("Harbor Keep Inn (E2E 285)").first()).toBeVisible({ timeout: 60_000 })
+  await expect(multi.getByText("Harbor Delete Inn (E2E 285)")).toHaveCount(0)
+  await multi.screenshot({ path: `${OUT}/285-g-manager-keeps-other-establishment.png` })
+  await multi.context().close()
+})

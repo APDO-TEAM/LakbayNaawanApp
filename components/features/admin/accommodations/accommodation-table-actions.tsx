@@ -46,7 +46,7 @@ export function AccommodationTableActions({ id, name, slug, status }: Accommodat
 
   function handleRestore() {
     startTransition(async () => {
-      await updateAccommodationAction(id, { status: "DRAFT" })
+      await updateAccommodationAction(id, { status: "PUBLISHED" }) // #285: restoring publishes it again
       router.refresh()
     })
   }
@@ -109,7 +109,8 @@ export function AccommodationTableActions({ id, name, slug, status }: Accommodat
           <DialogHeader>
             <DialogTitle>Delete accommodation?</DialogTitle>
             <DialogDescription>
-              &ldquo;{name}&rdquo; will be permanently deleted. This cannot be undone.
+              &ldquo;{name}&rdquo; will be permanently deleted. This cannot be undone. Its manager account is also deleted
+              (and signed out) unless it manages other establishments.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

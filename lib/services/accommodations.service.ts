@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
+import { removeManagerIfOrphaned } from "@/lib/services/manager-accounts.service"
 import type { AccommodationStatus } from "@prisma/client"
 
 const ACCOMMODATION_CARD_SELECT = {
@@ -201,8 +202,11 @@ export async function updateAccommodation(
   })
 }
 
+/** Permanent delete; the manager account goes too when it manages nothing else (#285). */
 export async function deleteAccommodation(id: string) {
-  return prisma.accommodation.delete({ where: { id } })
+  const deleted = await prisma.accommodation.delete({ where: { id } })
+  const managerCleanup = await removeManagerIfOrphaned(deleted.managerId)
+  return { ...deleted, managerCleanup }
 }
 
 export async function assignAccommodationManager(accommodationId: string, managerId: string | null) {

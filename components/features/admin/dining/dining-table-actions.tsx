@@ -94,7 +94,8 @@ export function DiningTableActions({ id, name, availability }: DiningTableAction
           <DialogHeader>
             <DialogTitle>Delete dining place?</DialogTitle>
             <DialogDescription>
-              &ldquo;{name}&rdquo; will be permanently deleted. This cannot be undone.
+              &ldquo;{name}&rdquo; will be permanently deleted. This cannot be undone. Its manager account is also deleted
+              (and signed out) unless it manages other establishments.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

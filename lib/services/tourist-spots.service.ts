@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
+import { removeManagerIfOrphaned } from "@/lib/services/manager-accounts.service"
 import type { SpotStatus, ItineraryTheme } from "@prisma/client"
 import { NAAWAN_BUS_TERMINAL_SLUG } from "@/lib/services/itinerary.service"
 import { FORMER_SPOT_PREFIX } from "@/lib/services/visitor-logs.service"
@@ -266,10 +267,11 @@ export async function archiveSpot(id: string) {
   })
 }
 
+/** Restoring an archived tourist spot publishes it again, so tourists see it right away (#285). */
 export async function restoreSpot(id: string) {
   return prisma.touristSpot.update({
     where: { id },
-    data: { status: "DRAFT" },
+    data: { status: "PUBLISHED" },
     select: { id: true, name: true, status: true },
   })
 }
@@ -386,25 +388,10 @@ export async function deleteSpot(id: string, confirmName: string) {
     prisma.touristSpot.delete({ where: { id } }),
   ])).at(-1) as Awaited<ReturnType<typeof prisma.touristSpot.delete>>
 
-  // A manager account with no other establishment left to manage is
-  // orphaned — clean it up too so it doesn't linger on the Users page. A
-  // manager can now be linked to spots, dining establishments, and
-  // accommodations at once, so this must check all three before deleting
-  // the account, not just remaining TouristSpots.
-  if (spot?.managerId) {
-    const [remainingSpots, remainingDining, remainingAccommodations] = await Promise.all([
-      prisma.touristSpot.count({ where: { managerId: spot.managerId } }),
-      prisma.diningEstablishment.count({ where: { managerId: spot.managerId } }),
-      prisma.accommodation.count({ where: { managerId: spot.managerId } }),
-    ])
-    if (remainingSpots === 0 && remainingDining === 0 && remainingAccommodations === 0) {
-      await prisma.user.delete({ where: { id: spot.managerId } }).catch(() => {
-        // Best-effort — if this somehow fails, the spot deletion above still succeeded.
-      })
-    }
-  }
+  // #285: the manager account goes too when it manages nothing else (sessions end with it)
+  const managerCleanup = await removeManagerIfOrphaned(spot?.managerId)
 
-  return { ...deleted, impact }
+  return { ...deleted, impact, managerCleanup }
 }
 
 

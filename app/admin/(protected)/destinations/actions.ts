@@ -175,6 +175,7 @@ async function _restoreSpotAction(id: string): Promise<ActionResult<void>> {
     entityId: id,
   })
   revalidatePath("/admin/destinations")
+  revalidatePath("/destinations")
   return { success: true, data: undefined }
 }
 

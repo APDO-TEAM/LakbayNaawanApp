@@ -109,7 +109,7 @@ export function SpotTableActions({ id, name, slug, status }: SpotTableActionsPro
               {confirmAction === "archive"
                 ? `"${name}" will be archived and removed from the public catalog.`
                 : confirmAction === "restore"
-                ? `"${name}" will be restored to Draft status.`
+                ? `"${name}" will be published again and visible to tourists right away.`
                 : `This destination will be removed from the system and will no longer be available for AI-generated itineraries.`}
             </DialogDescription>
           </DialogHeader>
