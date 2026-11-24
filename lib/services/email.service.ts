@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer"
+import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 function getTransport() {
   const host = process.env.SMTP_HOST
@@ -24,7 +25,35 @@ const FROM_ADDRESS = process.env.SMTP_FROM ?? "LakbayNaawan <noreply@lakbaynaawa
 export type EmailStatus = "sent" | "not-configured" | "failed" | "not-requested"
 export type EmailResult = { sent: boolean; status: EmailStatus; error?: string }
 
-async function deliver(mail: { to: string; subject: string; text: string; html: string }, what: string): Promise<EmailResult> {
+type Mail = { to: string; subject: string; text: string; html: string }
+
+/**
+ * Sends through Resend's API (#279) when RESEND_API_KEY is set. Without a verified domain Resend only
+ * delivers to the account owner's address, which is the Manager credentials recipient, so the sender
+ * defaults to Resend's own onboarding address.
+ */
+async function deliverViaResend(mail: Mail, what: string, key: string): Promise<EmailResult> {
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: process.env.RESEND_FROM || "LakbayNaawan <onboarding@resend.dev>", to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html }),
+    })
+    if (res.ok) return { sent: true, status: "sent" }
+    const body = (await res.json().catch(() => ({}))) as { message?: string }
+    const error = body.message ?? `Resend responded ${res.status}`
+    console.error(`[email] Resend failed to send ${what} to ${mail.to}:`, error)
+    return { sent: false, status: "failed", error }
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err)
+    console.error(`[email] Resend failed to send ${what} to ${mail.to}:`, error)
+    return { sent: false, status: "failed", error }
+  }
+}
+
+async function deliver(mail: Mail, what: string, opts: { preferResend?: boolean } = {}): Promise<EmailResult> {
+  const resendKey = process.env.RESEND_API_KEY?.trim()
+  if (opts.preferResend && resendKey) return deliverViaResend(mail, what, resendKey)
   const transport = getTransport()
   if (!transport) {
     // No SMTP configured — a missing mail server mustn't block creating the
@@ -50,12 +79,18 @@ const ESTABLISHMENT_TYPE_LABELS: Record<string, string> = {
   ACCOMMODATION: "Accommodation",
 }
 
+/**
+ * Manager account credentials (new accounts and regenerated passwords). Sent to the designated
+ * recipient (MANAGER_CREDENTIALS_RECIPIENT, #279) — not to the manager — with the manager's registered
+ * login email, temporary password and assigned establishment.
+ */
 export async function sendManagerCredentialsEmail(params: {
+  /** The manager's registered login email (unchanged; shown in the email) */
   to: string
   name: string
   tempPassword: string
   spotName: string
-  /** DESTINATION | DINING | ACCOMMODATION — shown so the manager knows what they were assigned. */
+  /** DESTINATION | DINING | ACCOMMODATION — shown so it's clear what was assigned. */
   establishmentType?: string
   address?: string | null
 }): Promise<EmailResult> {
@@ -69,34 +104,38 @@ export async function sendManagerCredentialsEmail(params: {
 
   return deliver(
     {
-      to: params.to,
-      subject: `Your LakbayNaawan manager account for ${params.spotName}`,
-      text: `Hi ${params.name},
+      to: MANAGER_CREDENTIALS_RECIPIENT,
+      subject: `Manager account credentials: ${params.spotName} (${params.to})`,
+      text: `Manager account credentials — LakbayNaawan
 
-An account has been created for you to manage "${params.spotName}" on LakbayNaawan.
+A manager account is ready for ${params.name} to manage "${params.spotName}".
 
+Assigned establishment
 ${assignedLines.join("\n")}
 
-Your login details
+Manager login details
+Manager: ${params.name}
 Email: ${params.to}
 Temporary password: ${params.tempPassword}
 
-Sign in at ${loginUrl} and change your password after logging in.
+Sign in at ${loginUrl}. The manager should change the password after logging in.
 
 — LakbayNaawan Tourism Office`,
       html: `
-      <p>Hi ${params.name},</p>
-      <p>An account has been created for you to manage <strong>${params.spotName}</strong> on LakbayNaawan.</p>
-      <p>${assignedLines.map((l) => l.replace(/^([^:]+):/, "<strong>$1:</strong>")).join("<br/>")}</p>
-      <p><strong>Your login details</strong><br/>
+      <p><strong>Manager account credentials — LakbayNaawan</strong></p>
+      <p>A manager account is ready for <strong>${params.name}</strong> to manage <strong>${params.spotName}</strong>.</p>
+      <p><strong>Assigned establishment</strong><br/>${assignedLines.map((l) => l.replace(/^([^:]+):/, "<strong>$1:</strong>")).join("<br/>")}</p>
+      <p><strong>Manager login details</strong><br/>
+        Manager: <strong>${params.name}</strong><br/>
         Email: <strong>${params.to}</strong><br/>
         Temporary password: <strong>${params.tempPassword}</strong>
       </p>
-      <p>Sign in at <a href="${loginUrl}">${loginUrl}</a> and change your password after logging in.</p>
+      <p>Sign in at <a href="${loginUrl}">${loginUrl}</a>. The manager should change the password after logging in.</p>
       <p>— LakbayNaawan Tourism Office</p>
     `,
     },
-    `manager credentials for "${params.spotName}"`
+    `manager credentials for "${params.spotName}" (${params.to})`,
+    { preferResend: true }
   )
 }
 

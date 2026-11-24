@@ -26,6 +26,7 @@ import {
   markUnderReviewAction,
 } from "@/app/admin/(protected)/applications/actions"
 import type { ApplicationStatus } from "@prisma/client"
+import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 interface ApplicationReviewPanelProps {
   id: string
@@ -148,9 +149,9 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
               <p className="flex items-center gap-1.5">
                 <Mail className="h-3.5 w-3.5" />
                 {approveResult.managerCredentials.emailStatus === "sent"
-                  ? "Credentials email sent successfully."
+                  ? `Credentials email sent to ${MANAGER_CREDENTIALS_RECIPIENT}.`
                   : approveResult.managerCredentials.emailStatus === "not-configured"
-                    ? "Email isn't set up on the server (SMTP settings missing) — share the temporary password directly."
+                    ? "Email isn't set up on the server (Resend or SMTP settings missing) — share the temporary password directly."
                     : `Email failed to send${approveResult.managerCredentials.emailError ? ` (${approveResult.managerCredentials.emailError})` : ""} — use Resend below, or share the temporary password directly.`}
               </p>
               {!approveResult.managerCredentials.emailSent && (

@@ -17,14 +17,14 @@ const text = (emailStatus: EmailStatus, emailError?: string) =>
 describe("CredentialsEmailNotice", () => {
   it("confirms delivery and hides the password when sent", () => {
     const t = text("sent")
-    expect(t).toContain("Login credentials sent to manager@example.com.")
+    expect(t).toContain("Login credentials for manager@example.com sent to rubiejane.jabagat@msunaawan.edu.ph.")
     expect(t).not.toContain("Temp-1234")
   })
 
   it("says SMTP isn't set up — not a generic failure — when not configured", () => {
     const t = text("not-configured")
     expect(t).toContain("email isn't set up on the server yet")
-    expect(t).toContain("The SMTP settings are missing")
+    expect(t).toContain("The email settings (Resend or SMTP) are missing")
     expect(t).toContain("Temporary password: Temp-1234")
   })
 

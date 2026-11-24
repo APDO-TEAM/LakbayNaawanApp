@@ -1,10 +1,11 @@
 import { AlertCircle, CheckCircle2, Info } from "lucide-react"
 import type { EmailStatus } from "@/lib/services/email.service"
+import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 const MESSAGES: Record<Exclude<EmailStatus, "sent">, { title: string; detail?: string }> = {
   "not-configured": {
     title: "Manager account created, but email isn't set up on the server yet.",
-    detail: "The SMTP settings are missing, so no email was sent.",
+    detail: "The email settings (Resend or SMTP) are missing, so no email was sent.",
   },
   failed: { title: "Manager account created, but the credential email failed to send." },
   "not-requested": { title: "Manager account created. No email was sent (you turned it off)." },
@@ -26,7 +27,7 @@ export function CredentialsEmailNotice({
     return (
       <p className="text-sm text-emerald-800 font-medium flex items-center gap-2">
         <CheckCircle2 className="h-4 w-4 shrink-0" />
-        Login credentials sent to {email}.
+        Login credentials for {email} sent to {MANAGER_CREDENTIALS_RECIPIENT}.
       </p>
     )
   }

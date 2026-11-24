@@ -4540,3 +4540,27 @@ test("#277 hero title uses the decorative NAAWAN word on the Homepage and the It
     for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(seen[0][k] - seen[1][k]), `${tag} ${k}`).toBeLessThanOrEqual(3)
   }
 })
+
+test("#279 Manager account credentials go to rubiejane.jabagat@msunaawan.edu.ph: Add Tourist Spot, Dining and Accommodation say so; the manager's own login email stays what was typed", async ({ page }) => {
+  test.setTimeout(180_000)
+  const RECIPIENT = "rubiejane.jabagat@msunaawan.edu.ph"
+  await adminLogin(page)
+  for (const [path, name] of [["destinations", "tourist-spot"], ["dining", "dining"], ["accommodations", "accommodation"]] as const) {
+    await page.goto(`${BASE}/admin/${path}/new`)
+    const tab = page.getByRole("tab", { name: "Manager Account" })
+    if (await tab.count()) await tab.click()
+    const email = page.locator("#newManagerEmail")
+    await email.scrollIntoViewIfNeeded()
+    await email.fill("sample.manager@example.com")
+    const box = page.locator("#sendManagerCredentials")
+    if (!(await box.isChecked())) await box.check()
+    const section = page.locator("div").filter({ has: page.locator("#newManagerEmail") }).filter({ hasText: "When this" }).last()
+    await expect(section.getByText(`The system will generate a temporary password and email the credentials to ${RECIPIENT}.`)).toBeVisible()
+    await expect(section.getByText(`Email the credentials to ${RECIPIENT}`, { exact: true })).toBeVisible()
+    await expect(section.getByText(/email it to the manager/i)).toHaveCount(0)
+    // The manager keeps the login email that was typed; only the recipient of the credentials changes
+    await expect(email).toHaveValue("sample.manager@example.com")
+    await section.scrollIntoViewIfNeeded()
+    await section.screenshot({ path: `${OUT}/279-${name}-manager-account.png` })
+  }
+})

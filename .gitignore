@@ -45,3 +45,7 @@ AGENT.md
 /.env.staging
 /vercel_api_key
 /.seed-live-backup.json
+
+# Resend API key (local only)
+/resend_creds.txt
+/brevo_smtp.txt
