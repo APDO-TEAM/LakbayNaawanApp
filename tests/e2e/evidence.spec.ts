@@ -5392,3 +5392,57 @@ test("#301 Back navigation: every inner, detail and manage page of the Admin and
   }
   await ctx.close()
 })
+
+test("#302 Manager assignment: an accommodation at a tourist spot linked to a different manager is flagged, Use <spot manager> fixes it, and each manager then sees only their own establishments", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture302.ts create (demo database)")
+  test.setTimeout(420_000)
+  const signIn = async (email: string) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const p = await ctx.newPage()
+    await p.goto(`${BASE}/admin/login`)
+    await p.locator('input[type="email"]').first().fill(email)
+    await p.locator('input[type="password"]').first().fill("E2eAssign302")
+    await p.locator('button[type="submit"]').first().click()
+    await p.waitForURL(/\/manager/, { timeout: 90_000 })
+    return p
+  }
+  const establishments = async (p: Page) => {
+    await p.goto(`${BASE}/manager/profile`)
+    return (await p.getByRole("region", { name: "Assigned Establishments" }).getByRole("link").allInnerTexts()).map((t) => t.trim())
+  }
+  // Before: the accommodation shows in the other manager's portal
+  const b = await signIn("e2e.302.other@lakbaynaawan.test")
+  expect(await establishments(b)).toContain("Concepcion Cove Rooms (E2E 302)")
+
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/accommodations?search=Concepcion%20Cove`)
+  const row = page.getByRole("row").filter({ hasText: "Concepcion Cove Rooms (E2E 302)" })
+  await row.getByRole("button", { name: "Actions" }).click()
+  await page.getByRole("menuitem", { name: /Edit/ }).click()
+  await expect(page).toHaveURL(/\/admin\/accommodations\/[^/]+\/edit/, { timeout: 60_000 })
+  const warning = page.getByRole("alert").filter({ hasText: "which is managed by" })
+  await expect(warning).toContainText("Concepcion Cove (E2E 302)", { timeout: 60_000 })
+  await expect(warning).toContainText("Arnel Test 302")
+  await warning.scrollIntoViewIfNeeded()
+  await shot(page, "302-a-mismatched-manager-warning")
+  await warning.getByRole("button", { name: "Use Arnel Test 302" }).click()
+  await expect(warning).toHaveCount(0)
+  await expect(page.getByRole("combobox", { name: "Assign existing manager" })).toContainText("Arnel Test 302")
+  await page.getByRole("button", { name: /Save Changes|Save/ }).last().click()
+  await expect(page.getByText("Changes saved.")).toBeVisible({ timeout: 90_000 })
+  await shot(page, "302-b-saved-correct-manager")
+
+  // After: each manager sees only their own establishments
+  expect(await establishments(b)).toEqual(["Green Village (E2E 302)"])
+  await b.screenshot({ path: `${OUT}/302-c-other-manager-only-own.png` })
+  await b.goto(`${BASE}/manager/accommodations`)
+  await expect(b.getByText("Concepcion Cove Rooms (E2E 302)")).toHaveCount(0)
+  await b.context().close()
+  const a = await signIn("e2e.302.spot@lakbaynaawan.test")
+  const mine = await establishments(a)
+  expect(mine).toContain("Concepcion Cove (E2E 302)")
+  expect(mine).toContain("Concepcion Cove Rooms (E2E 302)")
+  expect(mine).not.toContain("Green Village (E2E 302)")
+  await a.screenshot({ path: `${OUT}/302-d-spot-manager-has-both.png` })
+  await a.context().close()
+})

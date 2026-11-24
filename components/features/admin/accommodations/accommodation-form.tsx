@@ -53,7 +53,7 @@ interface AccommodationFormProps {
   amenities: { id: string; name: string; icon: string | null }[]
   managers: { id: string; name: string | null; email: string }[]
   /** Tourist spots, for "same place as" linking (Revision Report v2 §6.6). */
-  spots?: { id: string; name: string }[]
+  spots?: { id: string; name: string; managerId?: string | null }[]
 }
 
 export function AccommodationForm({
@@ -129,6 +129,9 @@ export function AccommodationForm({
   const facebookUrlValue = watch("facebookUrl")
   const googleMapsUrlValue = watch("googleMapsUrl")
   const newManagerEmailValue = watch("newManagerEmail")
+  const managerIdValue = watch("managerId")
+  const linkedSpot = spots.find((sp) => sp.id === watch("spotId"))
+  const linkedSpotManager = linkedSpot?.managerId ? managers.find((m) => m.id === linkedSpot.managerId) ?? null : null
   const descriptionValue = watch("description")
   const barangayValue = watch("barangay")
   const contactPhoneValue = watch("contactPhone")
@@ -496,8 +499,8 @@ export function AccommodationForm({
         <div className="space-y-1.5">
           <Label>Assign Existing Manager</Label>
           <Select
-            defaultValue={defaultValues?.managerId ?? "none"}
-            onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
+            value={managerIdValue ?? "none"}
+            onValueChange={(v) => setValue("managerId", v === "none" ? null : v, { shouldDirty: true })}
           >
             <SelectTrigger aria-label="Assign existing manager"><SelectValue placeholder="No manager assigned" /></SelectTrigger>
             <SelectContent>
@@ -505,6 +508,19 @@ export function AccommodationForm({
               {managers.map((m) => <SelectItem key={m.id} value={m.id}>{m.name ?? m.email}</SelectItem>)}
             </SelectContent>
           </Select>
+          {/* #302: an accommodation at a tourist spot normally has that spot's manager; a different one is flagged */}
+          {linkedSpotManager && managerIdValue && managerIdValue !== linkedSpotManager.id && (
+            <div role="alert" className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+              <span>
+                This accommodation is part of <strong>{linkedSpot?.name}</strong>, which is managed by <strong>{linkedSpotManager.name ?? linkedSpotManager.email}</strong>.
+                Check that the manager chosen here is the right one.
+              </span>
+              <Button type="button" size="sm" variant="outline" className="shrink-0 rounded-lg border-amber-300 bg-white"
+                onClick={() => setValue("managerId", linkedSpotManager.id, { shouldDirty: true })}>
+                Use {linkedSpotManager.name ?? linkedSpotManager.email}
+              </Button>
+            </div>
+          )}
         </div>
 
         {mode === "create" && (

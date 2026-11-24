@@ -146,7 +146,8 @@ export async function getPublishedSpots(params: Omit<GetSpotsParams, "status"> =
 
 export async function getSpotOptions() {
   return prisma.touristSpot.findMany({
-    select: { id: true, name: true },
+    // The spot's manager lets the Accommodation form flag a mismatched manager (#302)
+    select: { id: true, name: true, managerId: true },
     orderBy: { name: "asc" },
   })
 }
