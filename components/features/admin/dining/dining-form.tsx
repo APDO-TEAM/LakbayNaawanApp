@@ -380,24 +380,6 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
             {err("availability") && <p className="text-xs text-red-600">{err("availability")}</p>}
           </div>
         </div>
-
-        {/* Featured */}
-        <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
-          <input
-            id="featured"
-            type="checkbox"
-            className="h-4 w-4 rounded border-stone-300 text-emerald-600"
-            {...register("featured")}
-          />
-          <div>
-            <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">
-              Feature this dining place
-            </label>
-            <p className="text-xs text-stone-500">
-              Featured places appear in AI dining recommendations.
-            </p>
-          </div>
-        </div>
       </div>
 
       {/* Hours, Wait Time & Dietary Tags */}

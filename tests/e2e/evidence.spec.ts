@@ -1466,7 +1466,8 @@ test("#175 responsive: no page wider than a phone or tablet, tablet menu, every 
   }
   await page.goto(`${BASE}/admin/destinations`)
   const table = page.getByRole("table")
-  for (const h of ["Category", "Status", "Featured", "Manager"]) await expect(table.getByRole("columnheader", { name: h })).toHaveCount(1)
+  for (const h of ["Category", "Status", "Manager"]) await expect(table.getByRole("columnheader", { name: h })).toHaveCount(1)
+  await expect(table.getByRole("columnheader", { name: "Featured" })).toHaveCount(0) // #284
   const box = page.locator('[data-slot="table-container"]').first()
   expect(await box.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === "auto")).toBe(true)
   await box.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
@@ -4853,4 +4854,82 @@ test("#280 Admin & Manager Security Settings: one card each for Change Password,
   await page.goto(`${BASE}/admin/settings/account`)
   await page.screenshot({ path: `${OUT}/280-e-admin-security-settings.png`, fullPage: true })
   await checkPage(page, process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph", "f-admin")
+})
+
+test("#284 Admin Tourist Spots: no Status filter (Category and Search stay), no Featured column or Featured options in the forms; leaving an unsaved Add/Edit form asks Continue Editing or Discard Changes", async ({ page }) => {
+  test.setTimeout(240_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/destinations`)
+  const main = page.getByRole("main")
+  const table = main.getByRole("table")
+  await expect(table).toBeVisible({ timeout: 60_000 })
+  // Filters: Search and Category only
+  await expect(main.getByPlaceholder("Search spots…")).toBeVisible()
+  const combos = main.getByRole("combobox")
+  await expect(combos).toHaveCount(1)
+  await expect(combos.first()).toContainText("All Categories")
+  await combos.first().click()
+  await expect(page.getByRole("option", { name: "All Statuses" })).toHaveCount(0)
+  const cat = page.getByRole("option").nth(1)
+  const catName = (await cat.innerText()).trim()
+  await cat.click()
+  await expect(page).toHaveURL(/categoryId=/)
+  await expect(table.getByRole("row").nth(1)).toBeVisible({ timeout: 60_000 })
+  for (const c of await table.getByRole("row").filter({ has: page.getByRole("cell") }).locator("td:nth-child(2)").allInnerTexts()) expect(c.trim()).toBe(catName)
+  // Table: Status stays, Featured is gone
+  await expect(table.getByRole("columnheader", { name: "Status" })).toHaveCount(1)
+  await expect(table.getByRole("columnheader", { name: "Featured" })).toHaveCount(0)
+  await expect(table.getByText("Published").first()).toBeVisible()
+  await shot(page, "284-a-tourist-spots-filters-and-table")
+
+  // Forms: no Featured option (tourist spot, dining, accommodation)
+  for (const p of ["/admin/destinations/new", "/admin/dining/new", "/admin/accommodations/new"]) {
+    await page.goto(`${BASE}${p}`)
+    await expect(page.getByRole("main").locator("form, [role=tabpanel]").first()).toBeVisible({ timeout: 60_000 })
+    for (const tab of await page.getByRole("tab").all()) { await tab.click(); await expect(page.locator("#featured")).toHaveCount(0) }
+    await expect(page.locator("#featured")).toHaveCount(0)
+    await expect(page.getByText(/Feature this/)).toHaveCount(0)
+  }
+
+  // Unsaved changes on Add Tourist Spot: a sidebar link asks first
+  await page.goto(`${BASE}/admin/destinations/new`)
+  const name = page.locator("#name")
+  await name.fill("Unsaved Test Spot")
+  await page.locator("aside nav").getByRole("link", { name: "Dashboard" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Unsaved Changes" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Continue Editing" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Discard Changes" })).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  await shot(page, "284-b-unsaved-changes-dialog")
+  await dialog.getByRole("button", { name: "Continue Editing" }).click()
+  await expect(page).toHaveURL(/\/admin\/destinations\/new$/)
+  await expect(name).toHaveValue("Unsaved Test Spot")
+  // The Back button asks too; Discard Changes leaves
+  await page.getByRole("main").getByRole("link", { name: /^Back to/ }).first().click()
+  await expect(dialog.getByRole("heading", { name: "Unsaved Changes" })).toBeVisible()
+  await dialog.getByRole("button", { name: "Discard Changes" }).click()
+  await expect(page).toHaveURL(/\/admin\/destinations$/, { timeout: 60_000 })
+  // An untouched form leaves without asking
+  await page.goto(`${BASE}/admin/destinations/new`)
+  await expect(name).toBeVisible({ timeout: 60_000 })
+  await page.locator("aside nav").getByRole("link", { name: "Dashboard" }).click()
+  await expect(page).toHaveURL(`${BASE}/admin`, { timeout: 60_000 })
+
+  // Edit Tourist Spot: Cancel with a change asks; nothing is saved
+  await page.goto(`${BASE}/admin/destinations`)
+  await page.getByRole("main").getByRole("table").getByRole("row").nth(1).getByRole("button").last().click()
+  await page.getByRole("menuitem", { name: /Edit/ }).click()
+  await expect(page).toHaveURL(/\/admin\/destinations\/[^/]+\/edit$/, { timeout: 60_000 })
+  const original = await name.inputValue()
+  await name.fill(`${original} (changed)`)
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(dialog.getByRole("heading", { name: "Unsaved Changes" })).toBeVisible()
+  await dialog.getByRole("button", { name: "Continue Editing" }).click()
+  await expect(name).toHaveValue(`${original} (changed)`)
+  await shot(page, "284-c-edit-form-continue-editing")
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await dialog.getByRole("button", { name: "Discard Changes" }).click()
+  await expect(page).toHaveURL(/\/admin\/destinations$/, { timeout: 60_000 })
+  await expect(page.getByRole("main").getByText(`${original} (changed)`)).toHaveCount(0)
 })

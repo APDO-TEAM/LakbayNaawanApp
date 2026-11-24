@@ -7,7 +7,7 @@ import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   Loader2, AlertCircle, CheckCircle2, Hotel, Globe, MapPin, Upload, Images, Sparkles, Phone, Mail,
-  Clock, UserCog, Building2, X, Star, Eye, Share2, Map as MapIcon, BedDouble,
+  Clock, UserCog, Building2, X, Eye, Share2, Map as MapIcon, BedDouble,
 } from "lucide-react"
 import { FormSection } from "@/components/features/shared/form-section"
 import { Button } from "@/components/ui/button"
@@ -300,14 +300,6 @@ export function AccommodationForm({
               )}
             />
             <p className="text-[11px] text-stone-400">Active listings appear on Stay → Accommodation List.</p>
-          </div>
-          <div className="flex items-center gap-3 p-4 rounded-xl bg-amber-50/60 border border-amber-100">
-            <input id="featured" type="checkbox" className="h-4 w-4 rounded border-stone-300 text-emerald-600" {...register("featured")} />
-            <Star className="h-4 w-4 text-amber-500 shrink-0" />
-            <div>
-              <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">Feature this accommodation</label>
-              <p className="text-xs text-stone-500">Featured places appear in accommodation recommendations.</p>
-            </div>
           </div>
         </div>
       </FormSection>

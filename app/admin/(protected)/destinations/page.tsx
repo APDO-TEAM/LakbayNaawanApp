@@ -45,7 +45,7 @@ export default async function AdminDestinationsPage({
   const [{ spots, total, totalPages }, categories] = await Promise.all([
     getSpots({
       search: params.search,
-      status: (params.status as SpotStatus | "ALL") ?? "ALL",
+      status: "ALL", // #284: no status filter
       categoryId: params.categoryId,
       page,
       pageSize: 20,
@@ -87,7 +87,6 @@ export default async function AdminDestinationsPage({
                 <TableHead className="text-stone-600">Name</TableHead>
                 <TableHead className="text-stone-600">Category</TableHead>
                 <TableHead className="text-stone-600">Status</TableHead>
-                <TableHead className="text-stone-600">Featured</TableHead>
                 <TableHead className="text-stone-600">Manager</TableHead>
                 <TableHead className="text-stone-600 w-10" />
               </TableRow>
@@ -124,15 +123,6 @@ export default async function AdminDestinationsPage({
                   </TableCell>
                   <TableCell className="">
                     <SpotStatusBadge status={spot.status as SpotStatus} />
-                  </TableCell>
-                  <TableCell className="">
-                    {spot.featured ? (
-                      <Badge className="rounded-full text-xs bg-amber-100 text-amber-700 border-amber-200" variant="outline">
-                        Featured
-                      </Badge>
-                    ) : (
-                      <span className="text-xs text-stone-400">—</span>
-                    )}
                   </TableCell>
                   <TableCell className="text-sm text-stone-500">
                     {spot.manager ? (

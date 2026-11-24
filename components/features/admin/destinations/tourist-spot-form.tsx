@@ -28,7 +28,7 @@ import { THEMES, DISPLAYED_THEME_VALUES } from "@/lib/constants/itinerary-themes
 import { slugify } from "@/lib/utils/format"
 import { createSpotAction, updateSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { CategoryListItem } from "@/lib/services/categories.service"
-import { useConfirm } from "@/components/shared/confirm-dialog"
+import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes"
 import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 const FIELD_LABELS: Record<string, string> = {
@@ -79,7 +79,8 @@ export function TouristSpotForm({
     watch,
     setValue,
     control,
-    formState: { errors, isValid, isDirty },
+    reset,
+    formState: { errors, isValid, dirtyFields },
   } = useForm({
     // Edit mode must validate against the partial schema — create-only
     // fields like newManagerEmail aren't shown/editable here, so requiring
@@ -98,12 +99,11 @@ export function TouristSpotForm({
     },
   })
 
-  const confirm = useConfirm()
-  // Leaving with unsaved changes asks first (Revision Report v3 §1.2)
-  async function cancelEdit(to: string) {
-    if (isDirty && !(await confirm({ title: "Discard your changes?", description: "You have unsaved changes on this form. They will be lost.", confirmLabel: "Discard Changes", cancelLabel: "Keep Editing", tone: "danger" }))) return
-    router.push(to)
-  }
+  // Leaving with unsaved changes asks first — Continue Editing or Discard Changes — from Cancel, the
+  // sidebar, Back or any other link, and the browser warns on close/reload (Revision Report v3 §1.2, #284)
+  const [saved, setSaved] = useState(false)
+  // Counts only fields the admin changed (the form-wide isDirty is already true on an untouched new form)
+  const cancelEdit = useUnsavedChanges(Object.keys(dirtyFields).length > 0 && !saved)
 
   const nameValue = watch("name")
   const selectedAmenityIds = watch("amenityIds") ?? []
@@ -146,6 +146,9 @@ export function TouristSpotForm({
         setErrorMsg(result.error)
         return
       }
+      // Saved: nothing left to lose (a new spot then leaves the form; an edited one stays guarded for further edits)
+      if (mode === "create") setSaved(true)
+      else reset(data, { keepValues: true })
       setSuccessMsg(mode === "create" ? "Tourist spot created!" : "Changes saved.")
       if (mode === "create" && result.data) {
         const credentials = "managerCredentials" in result.data ? result.data.managerCredentials : undefined
@@ -670,22 +673,6 @@ export function TouristSpotForm({
               )}
             </div>
 
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
-              <input
-                id="featured"
-                type="checkbox"
-                className="h-4 w-4 rounded border-stone-300 text-emerald-600"
-                {...register("featured")}
-              />
-              <div>
-                <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">
-                  Feature this spot
-                </label>
-                <p className="text-xs text-stone-500">
-                  Featured spots appear prominently on the homepage.
-                </p>
-              </div>
-            </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">

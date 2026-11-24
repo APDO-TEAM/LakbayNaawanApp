@@ -17,6 +17,7 @@ interface Category {
   name: string
 }
 
+// #284: Search and Category only; the Published/Archived badge in the table shows each spot's status
 export function DestinationsFilter({ categories }: { categories: Category[] }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -46,20 +47,6 @@ export function DestinationsFilter({ categories }: { categories: Category[] }) {
           onChange={(e) => update({ search: e.target.value || undefined })}
         />
       </div>
-      <Select
-        value={searchParams.get("status") ?? "ALL"}
-        onValueChange={(v) => update({ status: v })}
-      >
-        <SelectTrigger className="w-full sm:w-36">
-          <SelectValue placeholder="Status" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="ALL">All Statuses</SelectItem>
-          <SelectItem value="PUBLISHED">Published</SelectItem>
-          <SelectItem value="DRAFT">Draft</SelectItem>
-          <SelectItem value="ARCHIVED">Archived</SelectItem>
-        </SelectContent>
-      </Select>
       <Select
         value={searchParams.get("categoryId") ?? "ALL"}
         onValueChange={(v) => update({ categoryId: v })}
