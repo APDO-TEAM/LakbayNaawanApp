@@ -92,21 +92,21 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {/* #283: each role's own account page (there is no /profile); Admins also reach the platform Settings */}
         <DropdownMenuItem asChild>
-          <a href="/profile" className="cursor-pointer">
+          <a href={role === "ADMIN" ? "/admin/settings/account" : "/manager/settings"} className="cursor-pointer">
             <User className="mr-2 h-4 w-4" />
-            My Profile
+            My Account
           </a>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <a
-            href={role === "ADMIN" ? "/admin/settings" : "/manager/settings"}
-            className="cursor-pointer"
-          >
-            <Settings className="mr-2 h-4 w-4" />
-            Settings
-          </a>
-        </DropdownMenuItem>
+        {role === "ADMIN" && (
+          <DropdownMenuItem asChild>
+            <a href="/admin/settings" className="cursor-pointer">
+              <Settings className="mr-2 h-4 w-4" />
+              Settings
+            </a>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={() => setConfirmOpen(true)}

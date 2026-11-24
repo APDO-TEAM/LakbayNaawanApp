@@ -1,11 +1,17 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Tag, Sparkles, ArrowRight, UtensilsCrossed } from "lucide-react"
+import { Tag, Sparkles, ArrowRight, UtensilsCrossed, UserCog } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 
 export const metadata: Metadata = { title: "Settings" }
 
 const SETTINGS_LINKS = [
+  {
+    href: "/admin/settings/account",
+    icon: UserCog,
+    label: "My Account",
+    desc: "Your account information, password and login email",
+  },
   {
     href: "/admin/settings/categories",
     icon: Tag,

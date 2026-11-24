@@ -4703,3 +4703,70 @@ test("#287 manager QR Codes page: every establishment's Visitor Check-In and Rev
   await dining.screenshot({ path: `${OUT}/287-d-dining-review-qr.png` })
   await ctx.close()
 })
+
+test("#283 RBAC: a Manager can't open Admin pages (direct URLs included) and an Admin can't open Manager pages; each role's My Account and Settings open its own page with the signed-in user's information", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture287.ts create (demo database)")
+  test.setTimeout(300_000)
+  const ADMIN_PAGES = ["/admin", "/admin/settings", "/admin/settings/account", "/admin/settings/categories", "/admin/users", "/admin/destinations", "/admin/applications", "/admin/reports"]
+  const MANAGER_PAGES = ["/manager", "/manager/settings", "/manager/qr-codes", "/manager/spot", "/manager/visitors", "/manager/reports"]
+
+  // Signed out: both panels go to the staff sign-in
+  for (const p of ["/admin/settings", "/manager/settings"]) {
+    await page.goto(`${BASE}${p}`)
+    await expect(page).toHaveURL(/\/admin\/login/, { timeout: 60_000 })
+  }
+
+  // Manager
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/admin/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.qr.manager@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eQrCodes287")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(/\/manager/, { timeout: 90_000 })
+  for (const p of ADMIN_PAGES) {
+    await m.goto(`${BASE}${p}`)
+    await expect(m, `${p} must not open for a Manager`).toHaveURL(`${BASE}/manager`, { timeout: 60_000 })
+    await expect(m.getByText("Manager Panel", { exact: false }).first()).toBeVisible()
+  }
+  const mnav = m.locator("aside nav")
+  for (const adminOnly of ["Users", "Applications", "Categories", "Audit Logs"]) await expect(mnav.getByRole("link", { name: adminOnly, exact: true })).toHaveCount(0)
+  await m.getByRole("button", { name: "User menu" }).click()
+  const mmenu = m.getByRole("menu")
+  await expect(mmenu.getByRole("menuitem", { name: "My Account" })).toHaveAttribute("href", "/manager/settings")
+  await expect(mmenu.getByRole("menuitem", { name: "Settings" })).toHaveCount(0)
+  await m.waitForTimeout(300)
+  await m.screenshot({ path: `${OUT}/283-a-manager-user-menu.png` })
+  await mmenu.getByRole("menuitem", { name: "My Account" }).click()
+  await expect(m).toHaveURL(/\/manager\/settings$/, { timeout: 60_000 })
+  await expect(m.getByTestId("account-email")).toHaveText("e2e.qr.manager@lakbaynaawan.test")
+  await expect(m.getByTestId("account-name")).toHaveText("E2E QR Manager")
+  await expect(m.getByTestId("account-role")).toHaveText("Manager")
+  await expect(mnav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page")
+  await m.screenshot({ path: `${OUT}/283-b-manager-settings-own-account.png` })
+  await ctx.close()
+
+  // Admin
+  await adminLogin(page)
+  for (const p of MANAGER_PAGES) {
+    await page.goto(`${BASE}${p}`)
+    await expect(page, `${p} must not open for an Admin`).toHaveURL(`${BASE}/admin`, { timeout: 60_000 })
+  }
+  await page.getByRole("button", { name: "User menu" }).click()
+  const amenu = page.getByRole("menu")
+  await expect(amenu.getByRole("menuitem", { name: "My Account" })).toHaveAttribute("href", "/admin/settings/account")
+  await expect(amenu.getByRole("menuitem", { name: "Settings" })).toHaveAttribute("href", "/admin/settings")
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${OUT}/283-c-admin-user-menu.png` })
+  await amenu.getByRole("menuitem", { name: "My Account" }).click()
+  await expect(page).toHaveURL(/\/admin\/settings\/account$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { level: 1, name: "My Account" })).toBeVisible()
+  await expect(page.getByTestId("account-email")).toHaveText(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
+  await expect(page.getByTestId("account-role")).toHaveText("Admin")
+  await expect(page.getByRole("link", { name: /\/manager\// })).toHaveCount(0)
+  expect(await page.locator('a[href^="/manager"]').count()).toBe(0)
+  await page.screenshot({ path: `${OUT}/283-d-admin-my-account.png` })
+  await page.goto(`${BASE}/admin/settings`)
+  await expect(page.getByRole("link", { name: /My Account/ })).toHaveAttribute("href", "/admin/settings/account")
+  await page.screenshot({ path: `${OUT}/283-e-admin-settings-hub.png` })
+})

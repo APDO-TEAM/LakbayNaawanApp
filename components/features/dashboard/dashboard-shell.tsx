@@ -107,7 +107,7 @@ const ADMIN_NAV: NavEntry[] = [
       { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/audit-logs", label: "Audit Logs", icon: FileText },
       { href: "/admin/settings/categories", label: "Categories", icon: Tag },
-      { href: "/admin/settings", label: "Settings", icon: Settings, exact: true },
+      { href: "/admin/settings", label: "Settings", icon: Settings, exact: true, alsoActive: ["/admin/settings/account"] },
     ],
   },
 ]
