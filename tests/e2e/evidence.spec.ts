@@ -5314,3 +5314,81 @@ test("#299 System Configuration (Admin only, sliders icon, Categories/Amenities/
   await m.screenshot({ path: `${OUT}/299-g-manager-account-settings.png`, fullPage: true })
   await ctx.close()
 })
+
+test("#301 Back navigation: every inner, detail and manage page of the Admin and Manager panels has the same Back to … button at the top left, pointing to the right page; top-level pages have none", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES || !process.env.IDS_FILE, "needs tests/e2e/support/fixture287.ts create and tests/e2e/support/ids301.ts (demo database)")
+  test.setTimeout(600_000)
+  const { readFileSync } = await import("fs")
+  const ids = JSON.parse(readFileSync(process.env.IDS_FILE!, "utf8")) as Record<string, string>
+  let style: string | null = null
+  async function expectBack(p: Page, path: string, label: string | null, to?: string) {
+    await p.goto(`${BASE}${path}`)
+    await expect(p.locator("main h1, main h2").first()).toBeVisible({ timeout: 90_000 })
+    const back = p.getByRole("main").getByRole("link", { name: /^Back to / })
+    if (label === null) { await expect(back, `${path} is a top-level page`).toHaveCount(0); return }
+    await expect(back, `${path} has Back to ${label}`).toHaveCount(1)
+    await expect(back).toHaveText(`Back to ${label}`)
+    if (to) await expect(back).toHaveAttribute("href", to)
+    // Same look and place everywhere: first thing in the page, at the top left
+    const cls = await back.getAttribute("class")
+    style ??= cls
+    expect(cls).toBe(style)
+    const box = (await back.boundingBox())!
+    const main = (await p.getByRole("main").boundingBox())!
+    expect(box.x - main.x).toBeLessThan(60)
+    expect(box.y - main.y).toBeLessThan(60)
+  }
+
+  await adminLogin(page)
+  const ADMIN: [string, string | null, string?][] = [
+    ["/admin/destinations/new", "Tourist Spots", "/admin/destinations"],
+    [`/admin/destinations/${ids.spot}/edit`, "Tourist Spots", "/admin/destinations"],
+    ["/admin/dining/new", "Dining Establishments", "/admin/dining"],
+    [`/admin/dining/${ids.dining}/edit`, "Dining Establishments", "/admin/dining"],
+    ["/admin/accommodations/new", "Accommodations", "/admin/accommodations"],
+    [`/admin/accommodations/${ids.stay}/edit`, "Accommodations", "/admin/accommodations"],
+    ["/admin/transport-routes/new", "Transport Fare Routes", "/admin/transport-routes"],
+    [`/admin/transport-routes/${ids.route}/edit`, "Transport Fare Routes", "/admin/transport-routes"],
+    ["/admin/travel-guides/new", "Travel Guide", "/admin/travel-guides"],
+    [`/admin/travel-guides/${ids.guide}/edit`, "Travel Guide", "/admin/travel-guides"],
+    [`/admin/applications/${ids.app}`, "Applications", "/admin/applications"],
+    ["/admin/settings/categories", "System Configuration", "/admin/settings"],
+    ["/admin/settings/amenities", "System Configuration", "/admin/settings"],
+    ["/admin/settings/dining-tags", "System Configuration", "/admin/settings"],
+    ["/admin/notifications", "Dashboard", "/admin"],
+    ["/admin", null], ["/admin/destinations", null], ["/admin/settings", null], ["/admin/settings/account", null], ["/admin/profile", null],
+  ]
+  for (const [path, label, to] of ADMIN.filter(([p]) => !p.includes("undefined"))) {
+    await expectBack(page, path, label, to)
+    if (path === "/admin/destinations/new") await shot(page, "301-a-admin-add-tourist-spot")
+    if (path.startsWith("/admin/applications/")) await shot(page, "301-b-admin-application-detail")
+    if (path === "/admin/settings/categories") await shot(page, "301-c-admin-categories")
+    if (path === "/admin/notifications") await shot(page, "301-d-admin-all-notifications")
+  }
+  // The button goes back to the right page
+  await page.goto(`${BASE}/admin/travel-guides/new`)
+  await page.getByRole("main").getByRole("link", { name: "Back to Travel Guide" }).click()
+  await expect(page).toHaveURL(/\/admin\/travel-guides$/, { timeout: 60_000 })
+
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/admin/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.qr.manager@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eQrCodes287")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(/\/manager/, { timeout: 90_000 })
+  const MANAGER: [string, string | null, string?][] = [
+    ["/manager/establishments/new", "My Establishments", "/manager/establishments"],
+    ["/manager/spot", "My Establishments", "/manager/establishments"],
+    ["/manager/dining", "My Establishments", "/manager/establishments"],
+    ["/manager/accommodations", "My Establishments", "/manager/establishments"],
+    ["/manager/notifications", "Dashboard", "/manager"],
+    ["/manager", null], ["/manager/establishments", null], ["/manager/qr-codes", null], ["/manager/settings", null], ["/manager/profile", null],
+  ]
+  for (const [path, label, to] of MANAGER) {
+    await expectBack(m, path, label, to)
+    if (path === "/manager/spot") await m.screenshot({ path: `${OUT}/301-e-manager-manage-spot.png` })
+    if (path === "/manager/establishments/new") await m.screenshot({ path: `${OUT}/301-f-manager-new-establishment.png` })
+  }
+  await ctx.close()
+})

@@ -112,6 +112,19 @@ const ADMIN_NAV: NavEntry[] = [
   },
 ]
 
+/**
+ * Back navigation (#301) for inner pages that aren't below a sidebar page: the full notification history,
+ * and a Manager's establishment management pages (opened from
+ * My Establishments). Everything else below a sidebar page gets "Back to <that page>" automatically.
+ */
+const EXTRA_BACK: Record<string, { href: string; label: string }> = {
+  "/admin/notifications": { href: "/admin", label: "Dashboard" },
+  "/manager/notifications": { href: "/manager", label: "Dashboard" },
+  "/manager/spot": { href: "/manager/establishments", label: "My Establishments" },
+  "/manager/dining": { href: "/manager/establishments", label: "My Establishments" },
+  "/manager/accommodations": { href: "/manager/establishments", label: "My Establishments" },
+}
+
 /** Reviews (#288): a single Reviews link for one establishment type, an expandable menu for several */
 function reviewsEntry(pages: NavItem[]): NavEntry[] {
   if (pages.length === 0) return []
@@ -214,11 +227,11 @@ export function DashboardShell({
   const navTargets = navItems.flatMap((e) =>
     isGroup(e) ? [...(e.href ? [{ href: e.href, label: e.group }] : []), ...e.items.map((i) => ({ href: i.href, label: i.label }))] : [{ href: e.href, label: e.label }]
   )
-  const backTarget = navTargets.some((t) => t.href === pathname)
+  const backTarget = EXTRA_BACK[pathname] ?? (navTargets.some((t) => t.href === pathname)
     ? null
     : navTargets
         .filter((t) => pathname.startsWith(`${t.href}/`) && t.href.split("/").length > 2)
-        .sort((a, b) => b.href.length - a.href.length)[0] ?? null
+        .sort((a, b) => b.href.length - a.href.length)[0] ?? null)
 
   function renderLink(item: NavItem, nested = false) {
     const active = isItemActive(item)
