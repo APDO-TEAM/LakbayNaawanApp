@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { LogOut, User, Settings } from "lucide-react"
+import { LogOut, User } from "lucide-react"
 import { getRoleBadgeColor } from "@/lib/auth/permissions"
 import type { UserRole } from "@/types/user"
 
@@ -92,21 +92,13 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {/* #283: each role's own account page (there is no /profile); Admins also reach the platform Settings */}
+        {/* #299: only My Profile and Sign Out; Account Settings and System Configuration are in the sidebar */}
         <DropdownMenuItem asChild>
-          <a href={role === "ADMIN" ? "/admin/settings/account" : "/manager/settings"} className="cursor-pointer">
+          <a href={role === "ADMIN" ? "/admin/profile" : "/manager/profile"} className="cursor-pointer">
             <User className="mr-2 h-4 w-4" />
-            My Account
+            My Profile
           </a>
         </DropdownMenuItem>
-        {role === "ADMIN" && (
-          <DropdownMenuItem asChild>
-            <a href="/admin/settings" className="cursor-pointer">
-              <Settings className="mr-2 h-4 w-4" />
-              Settings
-            </a>
-          </DropdownMenuItem>
-        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={() => setConfirmOpen(true)}

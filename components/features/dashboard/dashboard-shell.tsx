@@ -11,7 +11,6 @@ import {
   BarChart2,
   UserCog,
   Settings,
-  Tag,
   Building2,
   Star,
   MessageSquare,
@@ -27,6 +26,7 @@ import {
   X,
   Signpost,
   BedDouble,
+  SlidersHorizontal,
   QrCode,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -104,8 +104,10 @@ const ADMIN_NAV: NavEntry[] = [
     items: [
       { href: "/admin/users", label: "Accounts", icon: UserCog },
       { href: "/admin/audit-logs", label: "Audit Logs", icon: FileText },
-      { href: "/admin/settings/categories", label: "Categories", icon: Tag },
-      { href: "/admin/settings", label: "Settings", icon: Settings, exact: true, alsoActive: ["/admin/settings/account"] },
+      // #299: System Configuration (reference data, Admin only) and the Admin's own Account Settings
+      { href: "/admin/settings", label: "System Configuration", icon: SlidersHorizontal, exact: true,
+        alsoActive: ["/admin/settings/categories", "/admin/settings/amenities", "/admin/settings/dining-tags", "/admin/settings/activities"] },
+      { href: "/admin/settings/account", label: "Account Settings", icon: Settings },
     ],
   },
 ]
@@ -152,7 +154,7 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
     ...(hasSpot ? [{ href: "/manager/reports", label: "Reports", icon: FileBarChart }] : []),
     // QR Codes (#287): every establishment's Check-In and Review QR in one place
     ...(hasSpot || hasDining || hasAccommodation ? [{ href: "/manager/qr-codes", label: "QR Codes", icon: QrCode }] : []),
-    { href: "/manager/settings", label: "Settings", icon: Settings },
+    { href: "/manager/settings", label: "Account Settings", icon: Settings },
   ]
 }
 
