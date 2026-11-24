@@ -4760,7 +4760,7 @@ test("#283 RBAC: a Manager can't open Admin pages (direct URLs included) and an 
   await page.screenshot({ path: `${OUT}/283-c-admin-user-menu.png` })
   await amenu.getByRole("menuitem", { name: "My Account" }).click()
   await expect(page).toHaveURL(/\/admin\/settings\/account$/, { timeout: 60_000 })
-  await expect(page.getByRole("heading", { level: 1, name: "My Account" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "Security Settings" })).toBeVisible()
   await expect(page.getByTestId("account-email")).toHaveText(process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph")
   await expect(page.getByTestId("account-role")).toHaveText("Admin")
   await expect(page.getByRole("link", { name: /\/manager\// })).toHaveCount(0)
@@ -4769,4 +4769,88 @@ test("#283 RBAC: a Manager can't open Admin pages (direct URLs included) and an 
   await page.goto(`${BASE}/admin/settings`)
   await expect(page.getByRole("link", { name: /My Account/ })).toHaveAttribute("href", "/admin/settings/account")
   await page.screenshot({ path: `${OUT}/283-e-admin-settings-hub.png` })
+})
+
+test("#280 Admin & Manager Security Settings: one card each for Change Password, Change Login Email and Notifications; Show/Hide on every password field; requirements and messages shown; current email read-only, new email and password empty; password change still works", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture287.ts create (demo database)")
+  test.setTimeout(300_000)
+  const EMAIL = "e2e.qr.manager@lakbaynaawan.test", PASS = "E2eQrCodes287", NEW = "E2eSecure280x"
+
+  async function checkPage(p: Page, email: string, tag: string) {
+    await expect(p.getByRole("heading", { level: 1, name: "Security Settings" })).toBeVisible({ timeout: 60_000 })
+    await expect(p.getByText("Manage your password and login email securely.")).toBeVisible()
+    for (const card of ["Change Password", "Change Login Email", "Notifications"]) await expect(p.getByRole("region", { name: card, exact: true })).toBeVisible()
+    const pw = p.getByRole("region", { name: "Change Password", exact: true })
+    const em = p.getByRole("region", { name: "Change Login Email", exact: true })
+    // Show/Hide on every password field
+    for (const [box, id] of [[pw, "currentPassword"], [pw, "newPassword"], [pw, "confirmPassword"], [em, "emailCurrentPassword"]] as const) {
+      const input = box.locator(`#${id}`)
+      await expect(input).toHaveAttribute("type", "password")
+      await input.fill("Secret123")
+      await box.locator(`button[aria-controls="${id}"]`).click()
+      await expect(input).toHaveAttribute("type", "text")
+      await expect(box.locator(`button[aria-controls="${id}"]`)).toHaveAccessibleName("Hide password")
+      await box.locator(`button[aria-controls="${id}"]`).click()
+      await expect(input).toHaveAttribute("type", "password")
+      await input.fill("")
+    }
+    // Current email read-only; new email and its password empty
+    await expect(em.locator("#currentEmail")).toHaveValue(email)
+    await expect(em.locator("#currentEmail")).toHaveAttribute("readonly", "")
+    await expect(em.locator("#newEmail")).toHaveValue("")
+    await expect(em.locator("#emailCurrentPassword")).toHaveValue("")
+    await expect(em.getByText("A verification code will be sent to your new email.")).toBeVisible()
+    // Requirements are listed and checked while typing; messages on submit
+    const rules = pw.getByRole("list", { name: "Password requirements" })
+    await pw.locator("#newPassword").fill("abc")
+    await expect(rules.getByRole("listitem").filter({ hasText: "A letter" })).toHaveAttribute("data-met", "true")
+    await expect(rules.getByRole("listitem").filter({ hasText: "At least 8 characters" })).toHaveAttribute("data-met", "false")
+    await expect(rules.getByRole("listitem").filter({ hasText: "A number" })).toHaveAttribute("data-met", "false")
+    await pw.locator("#currentPassword").fill("whatever1")
+    await pw.locator("#confirmPassword").fill("abd")
+    await pw.getByRole("button", { name: "Update Password" }).click()
+    await expect(pw.getByText("New password must be at least 8 characters.")).toBeVisible()
+    await expect(pw.getByText("New passwords don't match.")).toBeVisible()
+    await p.waitForTimeout(300)
+    await p.screenshot({ path: `${OUT}/280-${tag}-validation.png`, fullPage: true })
+    await pw.locator("#currentPassword").fill("")
+    await pw.locator("#newPassword").fill("")
+    await pw.locator("#confirmPassword").fill("")
+  }
+
+  // Manager: the design, then a real password change and back
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/admin/login`)
+  await m.locator('input[type="email"]').first().fill(EMAIL)
+  await m.locator('input[type="password"]').first().fill(PASS)
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(/\/manager/, { timeout: 90_000 })
+  await m.goto(`${BASE}/manager/settings`)
+  await expect(m.getByRole("heading", { level: 1, name: "Security Settings" })).toBeVisible({ timeout: 60_000 })
+  await m.screenshot({ path: `${OUT}/280-a-manager-security-settings.png`, fullPage: true })
+  await checkPage(m, EMAIL, "b-manager")
+  const pw = m.getByRole("region", { name: "Change Password", exact: true })
+  for (const [from, to] of [[PASS, NEW], [NEW, PASS]]) {
+    await pw.locator("#currentPassword").fill(from)
+    await pw.locator("#newPassword").fill(to)
+    await pw.locator("#confirmPassword").fill(to)
+    for (const item of await pw.getByRole("list", { name: "Password requirements" }).getByRole("listitem").all()) await expect(item).toHaveAttribute("data-met", "true")
+    await pw.getByRole("button", { name: "Update Password" }).click()
+    await expect(pw.getByRole("status")).toContainText("Password updated", { timeout: 60_000 })
+    if (to === NEW) await m.screenshot({ path: `${OUT}/280-c-manager-password-updated.png` })
+  }
+  // Phone
+  await m.setViewportSize({ width: 390, height: 844 })
+  await m.reload()
+  await expect(m.getByRole("heading", { level: 1, name: "Security Settings" })).toBeVisible({ timeout: 60_000 })
+  expect(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await m.screenshot({ path: `${OUT}/280-d-manager-phone.png`, fullPage: true })
+  await ctx.close()
+
+  // Admin: the same design on My Account
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/settings/account`)
+  await page.screenshot({ path: `${OUT}/280-e-admin-security-settings.png`, fullPage: true })
+  await checkPage(page, process.env.E2E_ADMIN_EMAIL ?? "admin@lakbaynaawan.ph", "f-admin")
 })
