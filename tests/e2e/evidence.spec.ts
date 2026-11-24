@@ -4564,3 +4564,30 @@ test("#279 Manager account credentials go to rubiejane.jabagat@msunaawan.edu.ph:
     await section.screenshot({ path: `${OUT}/279-${name}-manager-account.png` })
   }
 })
+
+test("#286 Destination Map: no My Location button; the map, markers, category filters and destination list still work and the filter row stays aligned", async ({ page }) => {
+  test.setTimeout(180_000)
+  for (const vp of [{ width: 1440, height: 900, name: "desktop" }, { width: 390, height: 844, name: "phone" }]) {
+    await page.setViewportSize(vp)
+    await page.goto(`${BASE}/map`)
+    await expect(page.locator(".leaflet-container")).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole("button", { name: /My Location|Locating/i })).toHaveCount(0)
+    await expect(page.getByText(/Your location/i)).toHaveCount(0)
+    // Markers and the category filters still work
+    const markers = page.locator(".leaflet-marker-icon")
+    await expect(markers.first()).toBeVisible()
+    const all = page.getByRole("button", { name: /^All\s*\d+/ })
+    const total = Number((await all.innerText()).replace(/\D/g, ""))
+    expect(total).toBeGreaterThan(0)
+    const cat = all.locator("xpath=following-sibling::button").first()
+    const catCount = Number((await cat.locator("span").innerText()).replace(/\D/g, ""))
+    await cat.click()
+    await expect(page.getByText(new RegExp(`^${catCount} destinations?$`))).toBeVisible()
+    await all.click()
+    await expect(page.getByText(new RegExp(`^${total} destinations?$`))).toBeVisible()
+    // The filter row doesn't overflow the page
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.waitForTimeout(1200)
+    await shot(page, `286-map-${vp.name}`)
+  }
+})

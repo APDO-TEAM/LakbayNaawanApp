@@ -58,25 +58,10 @@ interface PublicMapProps {
 export function PublicMap({ spots, categories }: PublicMapProps) {
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null)
   const [selectedSpot, setSelectedSpot] = useState<MapSpot | null>(null)
-  const [userLocation, setUserLocation] = useState<[number, number] | null>(null)
-  const [locating, setLocating] = useState(false)
 
   const filteredSpots = activeCategoryId
     ? spots.filter((s: MapSpot) => s.category?.id === activeCategoryId)
     : spots
-
-  function handleLocate() {
-    if (!navigator.geolocation) return
-    setLocating(true)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUserLocation([pos.coords.latitude, pos.coords.longitude])
-        setLocating(false)
-      },
-      () => setLocating(false),
-      { timeout: 8000 }
-    )
-  }
 
   return (
     <div className="flex flex-col h-full">
@@ -127,16 +112,6 @@ export function PublicMap({ spots, categories }: PublicMapProps) {
           )
         })}
 
-        <div className="ml-auto shrink-0">
-          <button
-            onClick={handleLocate}
-            disabled={locating}
-            className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors whitespace-nowrap disabled:opacity-60"
-          >
-            <Navigation className={cn("h-3.5 w-3.5", locating && "animate-spin")} />
-            {locating ? "Locating…" : "My Location"}
-          </button>
-        </div>
       </div>
 
       {/* Map + sidebar */}
@@ -146,7 +121,6 @@ export function PublicMap({ spots, categories }: PublicMapProps) {
           <LeafletMapInner
             spots={filteredSpots}
             selectedSpot={selectedSpot}
-            userLocation={userLocation}
             onSelectSpot={setSelectedSpot}
           />
 
