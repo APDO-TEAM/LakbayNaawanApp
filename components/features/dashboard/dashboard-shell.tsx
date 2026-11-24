@@ -15,7 +15,6 @@ import {
   Building2,
   Star,
   MessageSquare,
-  Bell,
   FileText,
   FileBarChart,
   Route,
@@ -104,7 +103,6 @@ const ADMIN_NAV: NavEntry[] = [
     icon: Settings,
     items: [
       { href: "/admin/users", label: "Accounts", icon: UserCog },
-      { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/audit-logs", label: "Audit Logs", icon: FileText },
       { href: "/admin/settings/categories", label: "Categories", icon: Tag },
       { href: "/admin/settings", label: "Settings", icon: Settings, exact: true, alsoActive: ["/admin/settings/account"] },
@@ -154,7 +152,6 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
     ...(hasSpot ? [{ href: "/manager/reports", label: "Reports", icon: FileBarChart }] : []),
     // QR Codes (#287): every establishment's Check-In and Review QR in one place
     ...(hasSpot || hasDining || hasAccommodation ? [{ href: "/manager/qr-codes", label: "QR Codes", icon: QrCode }] : []),
-    { href: "/manager/notifications", label: "Notifications", icon: Bell },
     { href: "/manager/settings", label: "Settings", icon: Settings },
   ]
 }
@@ -262,8 +259,6 @@ export function DashboardShell({
   // Red counts beside nav items (Revision Report v2 §7/§8).
   const navBadges: Record<string, number> = {
     "/admin/applications": liveNewApplications,
-    "/admin/notifications": liveUnreadCount,
-    "/manager/notifications": liveUnreadCount,
   }
 
   useEffect(() => {

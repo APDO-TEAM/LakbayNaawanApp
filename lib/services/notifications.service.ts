@@ -135,3 +135,22 @@ export async function markAllRead(userId: string) {
     data: { isRead: true },
   })
 }
+
+/**
+ * One page of the caller's notifications (#282), newest first, all or unread only, with the counts the
+ * All / Unread filters show. Stale ones are removed first.
+ */
+export async function listNotifications(userId: string, o: { unread?: boolean; page?: number; pageSize?: number } = {}) {
+  await pruneStaleNotifications(userId)
+  const pageSize = Math.min(Math.max(o.pageSize ?? 10, 1), 50)
+  const page = Math.max(o.page ?? 1, 1)
+  const where = { userId, ...(o.unread ? { isRead: false } : {}) }
+  const [items, total, all, unread] = await Promise.all([
+    prisma.notification.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize,
+      select: { id: true, title: true, message: true, type: true, isRead: true, link: true, createdAt: true } }),
+    prisma.notification.count({ where }),
+    prisma.notification.count({ where: { userId } }),
+    prisma.notification.count({ where: { userId, isRead: false } }),
+  ])
+  return { items, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)), counts: { all, unread } }
+}

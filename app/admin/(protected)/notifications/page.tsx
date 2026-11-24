@@ -1,19 +1,12 @@
 import type { Metadata } from "next"
 import { requireAdmin } from "@/lib/auth/require-admin"
-import { getNotifications } from "@/lib/services/notifications.service"
-import { PageHeader } from "@/components/shared/page-header"
-import { NotificationsList } from "./notifications-list"
+import { AllNotifications } from "@/components/features/notifications/all-notifications"
 
-export const metadata: Metadata = { title: "Notifications" }
+export const metadata: Metadata = { title: "All Notifications" }
 
-export default async function AdminNotificationsPage() {
+// Full history (#282), opened from the bell's View Previous Notifications (no longer in the sidebar)
+export default async function AdminNotificationsPage({ searchParams }: { searchParams: Promise<{ filter?: string; page?: string }> }) {
   const session = await requireAdmin()
-  const notifications = await getNotifications(session.user.id, 50)
-
-  return (
-    <div>
-      <PageHeader title="Notifications" description="Your recent notifications and alerts." />
-      <NotificationsList notifications={notifications} userId={session.user.id} />
-    </div>
-  )
+  const { filter, page } = await searchParams
+  return <AllNotifications userId={session.user.id} panel="admin" filter={filter} page={page} />
 }

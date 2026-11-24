@@ -2146,11 +2146,13 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   test.skip(!process.env.E2E_NOTIF_FIXTURE, "needs tests/e2e/support/fixture136.ts create (SMTP_HOST= to skip email)")
   await adminLogin(page)
   await page.goto(`${BASE}/admin`)
-  const bell = page.locator("header").getByRole("link", { name: /unread notifications|^Notifications$/ })
+  const bell = page.locator("header").getByRole("button", { name: /unread notifications|^Notifications$/ })
   await expect(bell.getByTestId("unread-badge")).toBeVisible({ timeout: 60_000 })
   await shot(page, "136-a-bell-badge")
 
+  // The bell opens its dropdown (#282); the full list is View Previous Notifications
   await bell.click()
+  await page.getByRole("link", { name: "View Previous Notifications" }).click()
   await expect(page).toHaveURL(/\/admin\/notifications$/)
   const list = page.locator("[data-notification]")
   // The bell counts exactly the unread ones listed — the stale one isn't counted (other tests in a full run may add their own)
@@ -2169,9 +2171,6 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   await expect(review).toHaveClass(/bg-emerald-50/)
   await expect(list.filter({ hasText: "New Accommodation Review Received" }).first()).toBeVisible() // other types stay listed
   await expect(list.locator("xpath=self::*[@data-notification='read']").first()).toHaveClass(/bg-white/)
-  const times = await list.locator("p.text-xs").allTextContents()
-  const parsed = times.map((t) => Date.parse(t.replace(",", "")))
-  expect(parsed.every((t, i) => i === 0 || !(t > parsed[i - 1]))).toBe(true)
   await shot(page, "136-b-admin-list")
 
   // Opens that exact review, marks it read, and the bell updates
@@ -2195,6 +2194,7 @@ test("#136 Notifications: stale ones removed, no duplicates, specific links, unr
   await page.waitForURL(/\/manager/, { timeout: 60_000 })
   await expect(bell).toHaveAccessibleName("1 unread notifications", { timeout: 60_000 })
   await bell.click()
+  await page.getByRole("link", { name: "View Previous Notifications" }).click()
   await expect(page).toHaveURL(/\/manager\/notifications$/, { timeout: 60_000 })
   await expect(list).toHaveCount(1)
   await expect(page.getByText("E2E Reviewer")).toHaveCount(0)
@@ -2418,7 +2418,7 @@ test("#126 admin dashboard: personalized greeting, minimal uniform design", asyn
   for (const t of ["Total Visitors", "Active Tourist Spots", "Generated Itineraries", "Naawan Tourism Feedback"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
   for (const t of ["Visitor Trends", "Peak Visitor Analytics", "Recent Activity"]) await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
   await expect(page.getByRole("region", { name: "Total Visitors", exact: true }).locator("svg.lucide")).toHaveCount(0) // text-only tiles
-  await expect(page.locator("header").getByRole("link", { name: /Notifications|unread notifications/ })).toBeVisible()
+  await expect(page.locator("header").getByRole("button", { name: /Notifications|unread notifications/ })).toBeVisible()
   await expect(page.locator("header").getByRole("searchbox")).toHaveCount(0)
   await page.locator(".recharts-surface").first().waitFor({ timeout: 20_000 }).catch(() => {})
   await page.waitForTimeout(2000) // chart animations
@@ -4992,4 +4992,87 @@ test("#281 Dining & Accommodation filters: Breakfast/Lunch/Dinner only in Meal T
   expect(m).toBeGreaterThan(0)
   for (let i = 0; i < m; i++) await expect(stays.nth(i).getByText(t1Name, { exact: true }).first()).toBeAttached()
   await shot(page, "281-d-stay-one-type")
+})
+
+test("#282 Admin & Manager notifications: no Notifications in the sidebar; the bell opens a dropdown with All / Unread, New, Today and Earlier, unread in light green, Mark all as read, and View Previous Notifications to the full history", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture282.ts create (demo database)")
+  test.setTimeout(300_000)
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/admin/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.notif282@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eNotif282")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(/\/manager/, { timeout: 90_000 })
+
+  // No Notifications in the sidebar; the bell stays with the unread count
+  await expect(m.locator("aside nav").getByRole("link", { name: /Notifications/ })).toHaveCount(0)
+  const bell = m.locator("header").getByRole("button", { name: "2 unread notifications" })
+  await expect(bell.getByTestId("unread-badge")).toHaveText("2", { timeout: 60_000 })
+
+  // Dropdown: All, grouped New / Today / Earlier, recent ones only
+  await bell.click()
+  const dd = m.getByRole("dialog", { name: "Notifications" })
+  await expect(dd.getByRole("heading", { name: "Notifications" })).toBeVisible()
+  await expect(dd.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(dd.getByRole("button", { name: "Unread (2)" })).toBeVisible()
+  await expect(dd.getByRole("region", { name: "New" }).locator("[data-notification]")).toHaveCount(2, { timeout: 60_000 })
+  await expect(dd.getByRole("region", { name: "Today" }).locator("[data-notification]")).toHaveCount(2)
+  await expect(dd.getByRole("region", { name: "Earlier" }).locator("[data-notification]")).toHaveCount(4) // only the 8 most recent
+  for (const n of await dd.locator("[data-notification='unread']").all()) await expect(n).toHaveClass(/bg-emerald-50/)
+  await expect(dd.locator("[data-notification='read']").first()).not.toHaveClass(/bg-emerald-50/)
+  await expect(dd.getByText("2m ago")).toBeVisible()
+  await expect(dd.getByRole("link", { name: "See all" })).toHaveAttribute("href", "/manager/notifications")
+  await m.waitForTimeout(400)
+  await m.screenshot({ path: `${OUT}/282-a-dropdown-all.png` })
+
+  // Unread filter
+  await dd.getByRole("button", { name: "Unread (2)" }).click()
+  await expect(dd.locator("[data-notification]")).toHaveCount(2, { timeout: 60_000 })
+  await expect(dd.locator("[data-notification='read']")).toHaveCount(0)
+  await m.screenshot({ path: `${OUT}/282-b-dropdown-unread.png` })
+
+  // Clicking a notification opens its page and marks it read; the bell count follows
+  await dd.locator("[data-notification]").filter({ hasText: "Visitor Check-in Recorded" }).getByRole("link").click()
+  await expect(m).toHaveURL(/\/manager\/visitors/, { timeout: 60_000 })
+  await expect(m.locator("header").getByRole("button", { name: "1 unread notifications" })).toBeVisible({ timeout: 60_000 })
+
+  // View Previous Notifications → the full history
+  await m.locator("header").getByRole("button", { name: "1 unread notifications" }).click()
+  await m.getByRole("link", { name: "View Previous Notifications" }).click()
+  await expect(m).toHaveURL(/\/manager\/notifications$/, { timeout: 60_000 })
+  await expect(m.getByRole("heading", { level: 1, name: "All Notifications" })).toBeVisible()
+  await expect(m.getByRole("link", { name: "All (14)" })).toHaveAttribute("aria-current", "page")
+  await expect(m.getByRole("link", { name: "Unread (1)" })).toBeVisible()
+  await expect(m.locator("[data-notification]")).toHaveCount(10)
+  await expect(m.getByText("Showing 1–10 of 14 notifications")).toBeVisible()
+  for (const g of ["New", "Today", "Earlier"]) await expect(m.getByRole("region", { name: g })).toBeVisible()
+  await m.screenshot({ path: `${OUT}/282-c-all-notifications-page.png`, fullPage: true })
+  await m.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "2", exact: true }).click()
+  await expect(m).toHaveURL(/page=2/)
+  await expect(m.locator("[data-notification]")).toHaveCount(4)
+  // Mark as Read and Mark All as Read keep the bell in step
+  await m.getByRole("link", { name: "Unread (1)" }).click()
+  await expect(m.locator("[data-notification]")).toHaveCount(1, { timeout: 60_000 })
+  await m.getByRole("button", { name: /^Mark ".*" as read$/ }).click()
+  await expect(m.locator("[data-notification]")).toHaveCount(0, { timeout: 60_000 })
+  await expect(m.locator("header").getByRole("button", { name: "Notifications", exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(m.getByText("You're all caught up.")).toBeVisible()
+  await ctx.close()
+
+  // Admin: the same bell and dropdown; no Notifications in the sidebar
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin`)
+  const nav = page.locator("aside nav")
+  const collapsed = nav.getByRole("button", { expanded: false })
+  for (let i = 0; i < 10 && (await collapsed.count()) > 0; i++) { await collapsed.first().click(); await page.waitForTimeout(150) }
+  await expect(nav.getByRole("link", { name: /Notifications/ })).toHaveCount(0)
+  await page.locator("header").getByRole("button", { name: /Notifications|unread notifications/ }).click()
+  const add = page.getByRole("dialog", { name: "Notifications" })
+  await expect(add.getByRole("button", { name: /^Unread \(\d+\)$/ })).toBeVisible()
+  await expect(add.getByRole("link", { name: "View Previous Notifications" })).toHaveAttribute("href", "/admin/notifications")
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `${OUT}/282-d-admin-dropdown.png` })
+  await add.getByRole("link", { name: "View Previous Notifications" }).click()
+  await expect(page.getByRole("heading", { level: 1, name: "All Notifications" })).toBeVisible({ timeout: 60_000 })
 })
