@@ -10,7 +10,12 @@ import type { ReviewMember } from "@/lib/services/review-place.service"
  * once it's approved: a Visitor Check-In QR for a tourist spot or a stand-alone
  * accommodation (never dining), and the one Review QR of the physical place.
  */
-export async function EstablishmentQRSection({ member }: { member: ReviewMember }) {
+export async function EstablishmentQRSection({ member, title = "QR Codes", subtitle }: {
+  member: ReviewMember
+  /** The QR Codes page (#287) lists every establishment, each under its own name */
+  title?: string
+  subtitle?: string
+}) {
   const checkIn =
     "spotId" in member
       ? await prisma.touristSpot.findUnique({ where: { id: member.spotId }, select: { id: true, slug: true, name: true, status: true } }).then((s) => s && { ...s, accommodation: false, published: s.status === "PUBLISHED" })
@@ -20,10 +25,10 @@ export async function EstablishmentQRSection({ member }: { member: ReviewMember 
         : null
 
   return (
-    <section aria-label="QR Codes" id="qr-codes" className="scroll-mt-24 space-y-4">
+    <section aria-label={title} id={title === "QR Codes" ? "qr-codes" : undefined} className="scroll-mt-24 space-y-4">
       <div>
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900"><QrCode className="h-5 w-5 text-stone-500" />QR Codes</h2>
-        <p className="text-sm text-stone-500">Generated automatically for this establishment. View, download, copy the link, and print.</p>
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900"><QrCode className="h-5 w-5 text-stone-500" />{title}</h2>
+        <p className="text-sm text-stone-500">{subtitle ?? "Generated automatically for this establishment. View, download, copy the link, and print."}</p>
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {checkIn && (checkIn.published ? (
@@ -43,6 +48,11 @@ export async function EstablishmentQRSection({ member }: { member: ReviewMember 
             The Visitor Check-In QR becomes available once this listing is published.
           </p>
         ))}
+        {"diningId" in member && (
+          <p className="rounded-2xl border border-dashed border-stone-200 bg-white p-5 text-sm text-stone-500">
+            Dining establishments have no Visitor Check-In QR; visitors check in at tourist spots and accommodations.
+          </p>
+        )}
         <ReviewQRCard member={member} />
       </div>
     </section>

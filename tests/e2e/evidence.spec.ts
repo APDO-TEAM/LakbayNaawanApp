@@ -4648,3 +4648,58 @@ test("#288 manager sidebar: Feedback is now Reviews; a manager of several establ
   await s.screenshot({ path: `${OUT}/288-e-single-type-reviews-link.png` })
   await s.context().close()
 })
+
+test("#287 manager QR Codes page: every establishment's Visitor Check-In and Review QR codes, to view, download and print", async ({ browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture287.ts create (demo database)")
+  test.setTimeout(240_000)
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/admin/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.qr.manager@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eQrCodes287")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(/\/manager/, { timeout: 90_000 })
+
+  // The sidebar has QR Codes
+  const nav = m.locator("aside nav")
+  await nav.getByRole("link", { name: "QR Codes", exact: true }).click()
+  await expect(m).toHaveURL(/\/manager\/qr-codes$/, { timeout: 60_000 })
+  await expect(m.getByRole("heading", { level: 1, name: "QR Codes" })).toBeVisible({ timeout: 60_000 })
+  await expect(nav.getByRole("link", { name: "QR Codes", exact: true })).toHaveAttribute("aria-current", "page")
+
+  const spot = m.getByRole("region", { name: "Mat-i Farm Trail & Orchard (Sample)" })
+  const stay = m.getByRole("region", { name: /Baybay Homestay/ })
+  const dining = m.getByRole("region", { name: /Linangkayan Lutong Bahay/ })
+  for (const r of [spot, stay, dining]) await expect(r).toBeVisible()
+
+  // Tourist spot and stand-alone accommodation: a Visitor Check-In QR and a Review QR
+  for (const r of [spot, stay]) {
+    await expect(r.getByRole("img", { name: /Visitor Check-In QR QR code for/ })).toBeVisible({ timeout: 60_000 })
+    await expect(r.getByRole("img", { name: /^Review QR code for/ })).toBeVisible()
+    await expect(r.getByRole("button", { name: "Print" }).first()).toBeEnabled()
+    // Downloads give PNG files
+    const [dl] = await Promise.all([m.waitForEvent("download"), r.getByRole("link", { name: "Download", exact: true }).click()])
+    expect(dl.suggestedFilename()).toMatch(/\.png$/i)
+    const [rdl] = await Promise.all([m.waitForEvent("download"), r.getByRole("link", { name: /Download QR \(PNG\)/ }).click()])
+    expect(rdl.suggestedFilename()).toMatch(/\.png$/i)
+  }
+  // Dining: Review QR (dining has no Visitor Check-In)
+  await expect(dining.getByRole("img", { name: /^Review QR code for/ })).toBeVisible()
+  await expect(dining.getByText(/Dining establishments have no Visitor Check-In QR/)).toBeVisible()
+
+  // Print opens the printable page
+  const [popup] = await Promise.all([m.waitForEvent("popup"), spot.getByRole("button", { name: "Print" }).first().click()])
+  await expect(popup.locator("h1")).toContainText("Mat-i Farm Trail & Orchard")
+  await popup.close()
+
+  await imagesLoaded(m)
+  await m.evaluate(() => window.scrollTo(0, 0))
+  await m.waitForTimeout(400)
+  await m.screenshot({ path: `${OUT}/287-a-qr-codes-page.png` })
+  await spot.screenshot({ path: `${OUT}/287-b-tourist-spot-qr-codes.png` })
+  await stay.scrollIntoViewIfNeeded()
+  await stay.screenshot({ path: `${OUT}/287-c-accommodation-qr-codes.png` })
+  await dining.scrollIntoViewIfNeeded()
+  await dining.screenshot({ path: `${OUT}/287-d-dining-review-qr.png` })
+  await ctx.close()
+})

@@ -28,6 +28,7 @@ import {
   X,
   Signpost,
   BedDouble,
+  QrCode,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -151,6 +152,8 @@ function buildManagerNav(flags?: ManagerNavFlags): NavEntry[] {
     // menu with a page per type
     ...reviewsEntry(reviewPages),
     ...(hasSpot ? [{ href: "/manager/reports", label: "Reports", icon: FileBarChart }] : []),
+    // QR Codes (#287): every establishment's Check-In and Review QR in one place
+    ...(hasSpot || hasDining || hasAccommodation ? [{ href: "/manager/qr-codes", label: "QR Codes", icon: QrCode }] : []),
     { href: "/manager/notifications", label: "Notifications", icon: Bell },
     { href: "/manager/settings", label: "Settings", icon: Settings },
   ]
