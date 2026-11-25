@@ -97,12 +97,16 @@ export const setTransportRouteActiveAction = friendlyDbErrors(_setTransportRoute
 export const deleteTransportRouteAction = friendlyDbErrors(_deleteTransportRouteAction)
 
 // Add / Edit with several destinations and ride types sharing one fare (#240)
-async function _saveTransportRoutesAction(formData: unknown, keepId?: string): Promise<ActionResult<{ created: number; updated: number; skipped: number }>> {
+async function _saveTransportRoutesAction(formData: unknown, keepId?: string): Promise<ActionResult<{ created: number; updated: number; skipped: number; duplicates: { to: string; type: string; deactivated: boolean }[] }>> {
   const session = await requireAdmin()
   const parsed = transportRouteBatchSchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
   const r = await saveTransportRoutes(parsed.data, keepId ? { id: keepId } : undefined)
-  if (r.created + r.updated === 0) return { success: false, error: "Every selected combination is already registered. Edit those routes instead." }
+  // #332: duplicates (same origin, destination and transport type, either direction) are never saved again
+  if (r.created + r.updated === 0) {
+    const anyDeactivated = r.duplicates.some((d) => d.deactivated)
+    return { success: false, error: `This transportation fare route already exists.${anyDeactivated ? " It is deactivated — reactivate it in the Deactivated Routes tab." : " To change its fare, use Edit."}` }
+  }
   await writeAuditLog({ userId: session.user.id, action: keepId ? "UPDATE" : "CREATE", entity: "TransportRoute", entityId: keepId ?? parsed.data.fromSpotId, newValues: { ...parsed.data, ...r } })
   revalidatePath("/admin/transport-routes")
   revalidatePath("/admin/travel-guides")

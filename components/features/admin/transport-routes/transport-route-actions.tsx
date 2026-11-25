@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 import { setTransportRouteActiveAction, deleteTransportRouteAction } from "@/app/admin/(protected)/transport-routes/actions"
 
 interface TransportRouteActionsProps {
@@ -32,7 +33,13 @@ export function TransportRouteActions({ id, isActive, label }: TransportRouteAct
   const [isPending, startTransition] = useTransition()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  function handleToggleActive() {
+  const confirm = useConfirm()
+  async function handleToggleActive() {
+    // #333: deactivated routes move to the Deactivated Routes tab; Reactivate brings them back
+    const ok = await confirm(isActive
+      ? { title: "Deactivate this fare route?", description: `${label} moves to Deactivated Routes and is no longer used in travel guides, itineraries or transport costs. Nothing is deleted.`, confirmLabel: "Deactivate", tone: "danger" }
+      : { title: "Reactivate this fare route?", description: `${label} moves back to Active Routes and is used again in travel guides, itineraries and transport costs.`, confirmLabel: "Reactivate" })
+    if (!ok) return
     startTransition(async () => {
       await setTransportRouteActiveAction(id, !isActive)
       router.refresh()
@@ -69,7 +76,7 @@ export function TransportRouteActions({ id, isActive, label }: TransportRouteAct
             ) : (
               <>
                 <ToggleRight className="mr-2 h-4 w-4 text-emerald-600" />
-                Activate
+                Reactivate
               </>
             )}
           </DropdownMenuItem>

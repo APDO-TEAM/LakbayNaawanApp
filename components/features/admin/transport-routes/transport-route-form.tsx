@@ -38,6 +38,8 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
   const [dirty, setDirty] = useState(false)
   const [ok, setOk] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [dupWarning, setDupWarning] = useState<string | null>(null)
+  const TYPE_LABEL = (t: string) => TRANSPORT_TYPE_LABELS[t as TransportType] ?? t
 
   // An older route keeps its own ride type available on Edit (e.g. Tricycle)
   const typeOptions = [...new Set<string>([...FORM_TRANSPORT_TYPES, ...(defaultValues?.transportTypes ?? [])])]
@@ -52,7 +54,7 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    setOk(null); setError(null)
+    setOk(null); setError(null); setDupWarning(null)
     if (!from) { setError("Select a From location"); return }
     if (!to.length) { setError("Select at least one To location"); return }
     if (!types.length) { setError("Select at least one transport type"); return }
@@ -63,8 +65,10 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
       if (!r.success) { setError(r.error); return }
       const n = r.data.created + r.data.updated
       setDirty(false)
-      setOk(`${n} fare route${n === 1 ? "" : "s"} saved.${r.data.skipped ? ` ${r.data.skipped} already registered ${r.data.skipped === 1 ? "was" : "were"} left unchanged.` : ""}`)
-      if (mode === "create") setTimeout(() => router.push("/admin/transport-routes"), 1200)
+      setOk(`${n} fare route${n === 1 ? "" : "s"} saved.`)
+      // #332: tell which selected combinations already existed (left as they were)
+      setDupWarning(r.data.duplicates.length ? `This transportation fare route already exists: ${r.data.duplicates.map((d) => `${d.to} (${TYPE_LABEL(d.type)})${d.deactivated ? " — deactivated" : ""}`).join(", ")}. Existing fares were not changed; use Edit to change a fare.` : null)
+      if (mode === "create" && !r.data.duplicates.length) setTimeout(() => router.push("/admin/transport-routes"), 1200)
       else router.refresh()
     })
   }
@@ -78,6 +82,7 @@ export function TransportRouteForm({ mode, routeId, defaultValues, spots }: Tran
       </p>
       {ok && <p role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><CheckCircle2 className="h-4 w-4" />{ok}</p>}
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertCircle className="h-4 w-4" />{error}</p>}
+      {dupWarning && <p role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{dupWarning}</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="space-y-1.5">

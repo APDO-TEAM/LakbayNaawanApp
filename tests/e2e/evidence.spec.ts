@@ -3797,7 +3797,7 @@ test("#240 Add Transportation Route: one From, several To locations and ride typ
   await page.keyboard.press("Escape")
   await form.getByLabel(/Fare Price/).fill("99")
   await form.getByRole("button", { name: "Save Transportation Route" }).click()
-  await expect(form.getByRole("alert")).toContainText("already registered", { timeout: 60_000 })
+  await expect(form.getByRole("alert")).toContainText("This transportation fare route already exists.", { timeout: 60_000 }) // #332
   // The Travel Guide editor offers the same ride types
   await page.goto(`${BASE}/admin/travel-guides/new`)
   await expect(page.getByRole("checkbox", { name: "Motorcycle" })).toBeVisible({ timeout: 60_000 })
@@ -5822,4 +5822,79 @@ test("#326 Manager credentials: the email's link opens the Manager Portal sign-i
   await expect(n.locator("aside nav")).toBeVisible({ timeout: 60_000 })
   await expect(n.getByRole("heading", { name: "Set your new password" })).toHaveCount(0)
   await c2.close()
+})
+
+test("#332 #333 fare routes: one fare for several destinations saves each route; a duplicate (same origin, destination and transport type, either direction) is refused with This transportation fare route already exists.; Active and Deactivated Routes tabs with Reactivate", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture332.ts create (demo database)")
+  test.setTimeout(420_000)
+  await adminLogin(page)
+  const A = "Alpha Cove (E2E 332)", B = "Bravo Falls (E2E 332)", C = "Charlie Peak (E2E 332)"
+  const form = page.getByRole("form", { name: "Transportation Route" })
+  async function add(from: string, tos: string[], types: string[], fare: string) {
+    await page.goto(`${BASE}/admin/transport-routes/new`)
+    await page.locator("#fromSpot").selectOption({ label: from })
+    await page.locator("#toSpots").click()
+    for (const t of tos) await page.getByRole("listbox", { name: "To Location" }).getByRole("option", { name: t }).click()
+    await page.keyboard.press("Escape")
+    await page.locator("#transportTypes").click()
+    for (const t of types) await page.getByRole("listbox", { name: "Transport Type" }).getByRole("option", { name: t, exact: true }).click()
+    await page.keyboard.press("Escape")
+    await page.locator("#fare").fill(fare)
+    await form.getByRole("button", { name: /Save/ }).click()
+  }
+  const rowsFor = (name: string) => page.getByRole("row").filter({ hasText: name })
+
+  // #332: two destinations, one fare → two routes
+  await add(A, [B, C], ["Bajaj"], "30")
+  await expect(form.getByRole("status")).toContainText("2 fare routes saved.", { timeout: 60_000 })
+  await expect(form.getByRole("alert")).toHaveCount(0)
+  await shot(page, "332-a-two-destinations-saved")
+  await page.goto(`${BASE}/admin/transport-routes?search=E2E%20332`)
+  await expect(rowsFor(B).filter({ hasText: "Bajaj" })).toContainText("₱30")
+  await expect(rowsFor(C).filter({ hasText: "Bajaj" })).toContainText("₱30")
+  // #332: the same route again is refused
+  await add(A, [B], ["Bajaj"], "99")
+  await expect(form.getByRole("alert")).toContainText("This transportation fare route already exists.", { timeout: 60_000 })
+  await shot(page, "332-b-duplicate-refused")
+  // …also the other way round
+  await add(C, [A], ["Bajaj"], "99")
+  await expect(form.getByRole("alert")).toContainText("This transportation fare route already exists.", { timeout: 60_000 })
+  // New ride type for both: the new ones save, the existing Bajaj routes are reported and keep their fare
+  await add(A, [B, C], ["Bajaj", "Habal-habal"], "50")
+  await expect(form.getByRole("status")).toContainText("2 fare routes saved.", { timeout: 60_000 })
+  await expect(form.getByRole("alert")).toContainText("This transportation fare route already exists")
+  await expect(form.getByRole("alert")).toContainText("Existing fares were not changed")
+  await shot(page, "332-c-partly-new-partly-existing")
+  await page.goto(`${BASE}/admin/transport-routes?search=E2E%20332`)
+  await expect(rowsFor(B).filter({ hasText: "Bajaj" })).toContainText("₱30") // not overwritten
+  await expect(rowsFor(B).filter({ hasText: "Habal-habal" })).toContainText("₱50")
+  await expect(page.getByRole("row").filter({ hasText: "E2E 332" })).toHaveCount(4)
+
+  // #333: tabs, Deactivate moves a route to Deactivated Routes, Reactivate brings it back
+  const tabs = page.getByRole("navigation", { name: "Fare route lists" })
+  await expect(tabs.getByRole("link", { name: /Active Routes/ })).toHaveAttribute("aria-current", "page")
+  await rowsFor(B).filter({ hasText: "Habal-habal" }).getByRole("button", { name: "Actions" }).click()
+  await page.getByRole("menuitem", { name: "Deactivate" }).click()
+  await expect(page.getByRole("dialog")).toContainText("Nothing is deleted")
+  await page.getByRole("dialog").getByRole("button", { name: "Deactivate" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator("tr", { hasText: B }).filter({ hasText: "Habal-habal" })).toHaveCount(0, { timeout: 60_000 })
+  await tabs.getByRole("link", { name: /Deactivated Routes/ }).click()
+  await expect(page).toHaveURL(/tab=deactivated/)
+  const deact = rowsFor(B).filter({ hasText: "Habal-habal" })
+  await expect(deact).toBeVisible({ timeout: 60_000 })
+  await expect(deact).toContainText("₱50")
+  await shot(page, "333-a-deactivated-routes-tab")
+  // A duplicate of a deactivated route points to Reactivate
+  await add(A, [B], ["Habal-habal"], "70")
+  await expect(form.getByRole("alert")).toContainText("reactivate it in the Deactivated Routes tab", { timeout: 60_000 })
+  await page.goto(`${BASE}/admin/transport-routes?tab=deactivated&search=E2E%20332`)
+  await rowsFor(B).filter({ hasText: "Habal-habal" }).getByRole("button", { name: "Actions" }).click()
+  await page.getByRole("menuitem", { name: "Reactivate" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Reactivate" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator("tr", { hasText: B }).filter({ hasText: "Habal-habal" })).toHaveCount(0, { timeout: 60_000 })
+  await page.goto(`${BASE}/admin/transport-routes?search=E2E%20332`)
+  await expect(rowsFor(B).filter({ hasText: "Habal-habal" })).toContainText("₱50")
+  await shot(page, "333-b-reactivated")
 })

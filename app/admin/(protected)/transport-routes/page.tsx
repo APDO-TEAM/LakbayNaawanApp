@@ -29,11 +29,14 @@ export default async function TransportRoutesPage({ searchParams }: PageProps) {
   const params = await searchParams
   const page = Number(params.page ?? "1")
 
-  const tab = params.tab === "missing" ? "missing" : "registered"
+  // #333: Active Routes and Deactivated Routes are separate tabs
+  const tab = params.tab === "missing" ? "missing" : params.tab === "deactivated" ? "deactivated" : "registered"
 
-  const [{ routes, total, totalPages }, missing] = await Promise.all([
-    getTransportRoutes({ search: params.search, page, pageSize: 20 }),
+  const [{ routes, total, totalPages }, missing, activeCount, deactivatedCount] = await Promise.all([
+    getTransportRoutes({ search: params.search, page, pageSize: 20, isActive: tab !== "deactivated" }),
     getMissingFareRoutes(),
+    getTransportRoutes({ pageSize: 1, isActive: true }).then((r) => r.total),
+    getTransportRoutes({ pageSize: 1, isActive: false }).then((r) => r.total),
   ])
 
   function buildUrl(overrides: Record<string, string | undefined>) {
@@ -46,7 +49,7 @@ export default async function TransportRoutesPage({ searchParams }: PageProps) {
     <div>
       <PageHeader
         title="Transportation Fare Routes"
-        description={`${total} route${total !== 1 ? "s" : ""} registered. Instead of assigning transport costs based on a driver, the system calculates transportation based on the actual route between destinations.`}
+        description={`${activeCount} active route${activeCount !== 1 ? "s" : ""}. Instead of assigning transport costs based on a driver, the system calculates transportation based on the actual route between destinations.`}
       >
         <Button asChild className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">
           <Link href="/admin/transport-routes/new">
@@ -58,7 +61,8 @@ export default async function TransportRoutesPage({ searchParams }: PageProps) {
 
       <nav aria-label="Fare route lists" className="mb-5 flex gap-1 border-b border-stone-200">
         {[
-          { key: "registered", label: "Registered Fare Routes", count: total, href: "/admin/transport-routes" },
+          { key: "registered", label: "Active Routes", count: activeCount, href: "/admin/transport-routes" },
+          { key: "deactivated", label: "Deactivated Routes", count: deactivatedCount, href: "/admin/transport-routes?tab=deactivated" },
           { key: "missing", label: "Routes Needing Fare Information", count: missing.length, href: "/admin/transport-routes?tab=missing" },
         ].map((t) => (
           <Link key={t.key} href={t.href} aria-current={tab === t.key ? "page" : undefined}
@@ -115,6 +119,7 @@ export default async function TransportRoutesPage({ searchParams }: PageProps) {
       ) : (
       <>
       <form className="max-w-sm mb-6" action="/admin/transport-routes" method="GET">
+        {tab === "deactivated" && <input type="hidden" name="tab" value="deactivated" />}
         <Input name="search" placeholder="Search by destination…" defaultValue={params.search ?? ""} />
       </form>
 
@@ -122,8 +127,8 @@ export default async function TransportRoutesPage({ searchParams }: PageProps) {
         {routes.length === 0 ? (
           <EmptyState
             icon={RouteIcon}
-            title="No routes yet"
-            description="Add a route to start pricing transportation between destinations."
+            title={tab === "deactivated" ? "No deactivated routes" : "No routes yet"}
+            description={tab === "deactivated" ? "Deactivated fare routes appear here, ready to be reactivated." : "Add a route to start pricing transportation between destinations."}
             className="py-12"
           />
         ) : (

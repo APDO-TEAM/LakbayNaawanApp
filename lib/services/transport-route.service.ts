@@ -83,24 +83,30 @@ export async function saveTransportRoutes(data: {
 }, keep?: { id: string }) {
   const existing = await prisma.transportRoute.findMany({
     where: { OR: [{ fromSpotId: data.fromSpotId, toSpotId: { in: data.toSpotIds } }, { toSpotId: data.fromSpotId, fromSpotId: { in: data.toSpotIds } }] },
-    select: { id: true, fromSpotId: true, toSpotId: true, transportType: true },
+    select: { id: true, fromSpotId: true, toSpotId: true, transportType: true, isActive: true, toSpot: { select: { name: true } }, fromSpot: { select: { name: true } } },
   })
   const taken = (to: string, t: TransportType) => existing.find((r) => r.id !== keep?.id && r.transportType === t &&
     ((r.fromSpotId === data.fromSpotId && r.toSpotId === to) || (r.toSpotId === data.fromSpotId && r.fromSpotId === to)))
   const combos = data.toSpotIds.flatMap((to) => data.transportTypes.map((t) => ({ to, t })))
   let created = 0, updated = 0
-  const skipped: string[] = []
+  // #332: the combinations already registered (each with whether it is deactivated), to tell the Admin
+  const skipped: { to: string; type: TransportType; deactivated: boolean }[] = []
   await prisma.$transaction(async (tx) => {
     let kept = !keep
     for (const { to, t } of combos) {
-      if (taken(to, t)) { skipped.push(`${to}:${t}`); continue }
+      const dup = taken(to, t)
+      if (dup) {
+        const other = dup.fromSpotId === data.fromSpotId ? dup.toSpot.name : dup.fromSpot.name
+        skipped.push({ to: other, type: t, deactivated: !dup.isActive })
+        continue
+      }
       const row = { fromSpotId: data.fromSpotId, toSpotId: to, transportType: t, fare: t === "WALKING" ? 0 : data.fare, isBidirectional: data.isBidirectional, isActive: data.isActive }
       if (!kept) { await tx.transportRoute.update({ where: { id: keep!.id }, data: row }); kept = true; updated++ }
       else { await tx.transportRoute.create({ data: row }); created++ }
     }
   })
   for (const to of data.toSpotIds) if (data.isActive) await clearMissingFareRoutes(data.fromSpotId, to, data.isBidirectional)
-  return { created, updated, skipped: skipped.length }
+  return { created, updated, skipped: skipped.length, duplicates: skipped }
 }
 
 export async function updateTransportRoute(
