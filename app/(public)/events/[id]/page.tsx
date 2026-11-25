@@ -44,7 +44,7 @@ export default async function EventPage({ params }: EventPageProps) {
             {e.status === "COMPLETED" && <p className="w-fit rounded-full bg-stone-100 px-3 py-1 text-sm font-semibold text-stone-600">This event has ended</p>}
             <dl aria-label="Event details" className="space-y-3 text-stone-800">
               <div className="flex items-center gap-3"><dt className="sr-only">Date</dt><CalendarDays className="h-5 w-5 text-emerald-700" /><dd>{eventDates(start, end)}</dd></div>
-              <div className="flex items-center gap-3"><dt className="sr-only">Starts</dt><Clock className="h-5 w-5 text-emerald-700" /><dd>Starts at {time(start)}</dd></div>
+              <div className="flex items-center gap-3"><dt className="sr-only">Time</dt><Clock className="h-5 w-5 text-emerald-700" /><dd>{time(start)} – {time(end)}</dd></div>
               {where && <div className="flex items-center gap-3"><dt className="sr-only">Venue</dt><MapPin className="h-5 w-5 text-emerald-700" /><dd>{where}</dd></div>}
               <div className="flex items-center gap-3"><dt className="sr-only">Entrance fee</dt><Ticket className="h-5 w-5 text-emerald-700" /><dd>{e.entranceFee ? formatCurrency(e.entranceFee) : "Free"}</dd></div>
               {e.organizer && <div className="flex items-center gap-3"><dt className="sr-only">Organizer</dt><Users className="h-5 w-5 text-emerald-700" /><dd>Organizer: {e.organizer}</dd></div>}

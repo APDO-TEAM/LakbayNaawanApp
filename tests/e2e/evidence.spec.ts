@@ -3931,7 +3931,7 @@ test("#159 Events Management: create an event with its own schedule, publication
   await card.click()
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible({ timeout: 60_000 })
   const details = page.locator('dl[aria-label="Event details"]')
-  await expect(details).toContainText("Starts at 8:00")
+  await expect(details).toContainText(/8:00\s?AM – /) // start – end time (#330)
   await expect(details).toContainText("Organizer: Naawan Tourism Office")
   await expect(page.getByRole("region", { name: "Event Location" }).getByRole("link", { name: /View on Map/ })).toBeVisible()
   await shot(page, "159-d-event-details")
@@ -4284,7 +4284,7 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   await dlg.getByLabel("Publish start date").fill(day(-1)); await dlg.getByLabel("Publish start time").fill("08:00")
   await dlg.getByLabel("Publish end date").fill(day(6)); await dlg.getByLabel("Publish end time").fill("23:00")
   await dlg.getByRole("button", { name: "Save Event" }).click()
-  await expect(dlg.getByRole("alert")).toContainText("The event's end date and time must be later than its start")
+  await expect(dlg.getByRole("alert").first()).toContainText(/must be later than/) // #331: also shown as you pick
   await shot(page, "266-a-end-before-start-error")
   // 7:00 PM – 12:00 AM: midnight, accepted
   await dlg.getByLabel("Event end time").fill("00:00")
@@ -4297,7 +4297,9 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   await page.getByRole("button", { name: `Edit ${title}` }).click()
   const edit = page.getByRole("dialog", { name: "Edit Event" })
   await expect(edit.getByRole("list", { name: "Event images" }).getByRole("img")).toHaveCount(3, { timeout: 60_000 })
-  await edit.getByLabel("Event end date").fill(day(5)); await edit.getByLabel("Event end time").fill("23:00")
+  // Ending at midnight on the start date opens as a Same-Day Event (#330); the end date then follows the start
+  if (!(await edit.getByLabel(/Same-Day Event/).isChecked())) await edit.getByLabel("Event end date").fill(day(5))
+  await edit.getByLabel("Event end time").fill("23:00")
   await edit.getByRole("button", { name: "Save Event" }).click()
   await expect(edit).toHaveCount(0, { timeout: 60_000 })
 
@@ -5716,4 +5718,54 @@ test("#328 notification history: Previous, Next and page numbers at the bottom; 
   await m.locator("[data-notification]").first().getByRole("link").click()
   await expect(m).toHaveURL(/\/manager\/dining\/feedback/, { timeout: 60_000 })
   await ctx.close()
+})
+
+test("#330 #331 events: Same-Day Event sets the end date to the start date with its own end time; start and end are compared as they're picked (no earlier end date, end time after start time); the same-day schedule saves and shows on the public page", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture330.ts create (demo database)")
+  test.setTimeout(300_000)
+  const TITLE = "Sunset Lantern Walk (E2E 330)"
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/events-ads`)
+  await page.getByRole("button", { name: `Edit ${TITLE}` }).click()
+  const dlg = page.getByRole("dialog", { name: "Edit Event" })
+  const sched = dlg.getByRole("region", { name: "Event Schedule" })
+  await expect(sched).toBeVisible({ timeout: 60_000 })
+  const day = new Date(Date.now() + 7 * 86_400_000 + 8 * 3_600_000).toISOString().slice(0, 10)
+  // #331: the end date can't be earlier than the start date
+  await sched.getByLabel("Event start date").fill(day)
+  await expect(sched.getByLabel("Event end date")).toHaveAttribute("min", day)
+  // #330: Same-Day Event — the end date follows the start date; only the end time is chosen
+  await sched.getByLabel(/Same-Day Event/).check()
+  await expect(sched.getByLabel("Event end date")).toBeDisabled()
+  await sched.getByLabel("Event start time").fill("16:00")
+  await sched.getByLabel("Event end time").fill("15:00")
+  await expect(sched.getByRole("alert")).toHaveText("The end time must be later than the start time.")
+  await sched.scrollIntoViewIfNeeded()
+  await shot(page, "330-a-same-day-end-before-start")
+  await dlg.getByRole("button", { name: "Save Event" }).click()
+  await expect(dlg).toBeVisible() // not saved
+  await sched.getByLabel("Event end time").fill("21:00")
+  await expect(sched.getByRole("alert")).toHaveCount(0)
+  await shot(page, "330-b-same-day-valid")
+  await dlg.getByRole("button", { name: "Save Event" }).click()
+  await expect(dlg).toHaveCount(0, { timeout: 60_000 })
+  // Saved and shown on the public Events page as one day, 4:00 PM – 9:00 PM
+  const row = page.getByRole("row").filter({ hasText: TITLE })
+  await expect(row).toBeVisible()
+  await expect(row).not.toContainText("–")
+  const href = await page.getByRole("link", { name: TITLE }).first().getAttribute("href").catch(() => null)
+  await page.goto(`${BASE}/events`)
+  await page.getByRole("link", { name: new RegExp(TITLE.replace(/[()]/g, "\\$&")) }).first().click()
+  await expect(page.getByRole("heading", { level: 1, name: TITLE })).toBeVisible({ timeout: 60_000 })
+  const details = page.getByRole("list", { name: "Event details" }).or(page.locator('dl[aria-label="Event details"]'))
+  await expect(details).toContainText(/4:00\s?PM – 9:00\s?PM/)
+  await shot(page, "330-c-public-event-same-day")
+  void href
+  // Multi-day again: unchecking lets the end date differ
+  await page.goto(`${BASE}/admin/events-ads`)
+  await page.getByRole("button", { name: `Edit ${TITLE}` }).click()
+  await expect(sched.getByLabel(/Same-Day Event/)).toBeChecked()
+  await sched.getByLabel(/Same-Day Event/).uncheck()
+  await expect(sched.getByLabel("Event end date")).toBeEnabled()
+  await expect(sched.getByLabel("Event end date")).toHaveAttribute("min", day)
 })

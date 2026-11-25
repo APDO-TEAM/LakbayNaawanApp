@@ -131,7 +131,9 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
     title: event?.title ?? "", description: event?.description ?? "", images: event ? (event.imageUrls.length ? event.imageUrls : [event.imageUrl].filter(Boolean)) : [] as string[], category: (event?.category ?? "") as EventCategory | "",
     organizer: event?.organizer ?? "", paid: !!event?.entranceFee, fee: event?.entranceFee ? String(event.entranceFee) : "",
     venue: event?.venue ?? "", address: event?.address ?? "", lat: event?.lat ?? null, lng: event?.lng ?? null,
-    sDay: s0.day, sTime: s0.time, eDay: e0.day, eTime: e0.time, pDay: p0.day, pTime: p0.time, qDay: q0.day, qTime: q0.time, isActive: event?.isActive ?? true,
+    sDay: s0.day, sTime: s0.time, eDay: e0.day, eTime: e0.time,
+    // #330: an event that starts and ends on the same day (an existing one opens with it checked)
+    sameDay: !!event && !!s0.day && (s0.day === e0.day || (e0.time === "00:00" && eventEndDay(s0.day, s0.time, s0.day, "00:00") === e0.day)), pDay: p0.day, pTime: p0.time, qDay: q0.day, qTime: q0.time, isActive: event?.isActive ?? true,
   })
   const set = (patch: Partial<typeof f>) => { setF((x) => ({ ...x, ...patch })); setError(null) }
   const [error, setError] = useState<string | null>(null)
@@ -151,7 +153,15 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
     setUploading(false)
     setF((x) => ({ ...x, images: [...x.images, ...added] }))
   }
-  const endDay = eventEndDay(f.sDay, f.sTime, f.eDay, f.eTime)
+  // Same-Day Event: the end date follows the start date (#330)
+  const eDay = f.sameDay ? f.sDay : f.eDay
+  const endDay = eventEndDay(f.sDay, f.sTime, eDay, f.eTime)
+  // #331: start and end are compared as you pick them
+  const scheduleError = f.sDay && eDay && f.sTime && f.eTime && Date.parse(join(endDay, f.eTime)) <= Date.parse(join(f.sDay, f.sTime))
+    ? (f.sameDay || eDay === f.sDay ? "The end time must be later than the start time." : "The event's end date and time must be later than its start.")
+    : f.sDay && eDay && eDay < f.sDay ? "The end date can't be earlier than the start date." : null
+  const publishError = f.pDay && f.qDay && f.pTime && f.qTime && Date.parse(join(f.qDay, f.qTime)) <= Date.parse(join(f.pDay, f.pTime))
+    ? "The publication's end must be later than its start." : null
 
   function save() {
     setError(null)
@@ -161,7 +171,8 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
       eventStartAt: join(f.sDay, f.sTime), eventEndAt: join(endDay, f.eTime), startAt: join(f.pDay, f.pTime), endAt: join(f.qDay, f.qTime), isActive: f.isActive,
     }
     if (f.paid && !(Number(f.fee) > 0)) { setError("Enter the entrance fee, or choose Free"); return }
-    if (data.eventStartAt && data.eventEndAt && Date.parse(data.eventEndAt) <= Date.parse(data.eventStartAt)) { setError("The event's end date and time must be later than its start"); return }
+    if (scheduleError) { setError(scheduleError); return }
+    if (publishError) { setError(publishError); return }
     startTransition(async () => {
       const r = event ? await updateEventAction(event.id, data) : await createEventAction(data)
       if (!r.success) { setError(r.error); return }
@@ -172,9 +183,9 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
   const field = "h-10 rounded-xl"
   const head = "text-sm font-bold text-stone-900"
   const lbl = (t: string, req = true) => <span className="text-sm font-medium text-stone-800">{t}{req && <span className="text-red-500"> *</span>}</span>
-  const dateTime = (name: string, day: string, time: string, onDay: (v: string) => void, onTime: (v: string) => void) => (
+  const dateTime = (name: string, day: string, time: string, onDay: (v: string) => void, onTime: (v: string) => void, minDay?: string) => (
     <div className="grid grid-cols-2 gap-2">
-      <Input type="date" aria-label={`${name} date`} value={day} onChange={(e) => onDay(e.target.value)} className={field} />
+      <Input type="date" aria-label={`${name} date`} value={day} min={minDay || undefined} onChange={(e) => onDay(e.target.value)} className={field} />
       <Input type="time" aria-label={`${name} time`} value={time} onChange={(e) => onTime(e.target.value)} className={field} />
     </div>
   )
@@ -238,15 +249,28 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
           <div className="space-y-4">
             <section aria-label="Event Schedule" className="space-y-3 rounded-2xl border border-stone-200 p-4">
               <h3 className={head}>Event Schedule</h3>
-              <div className="space-y-1">{lbl("Event Start")}{dateTime("Event start", f.sDay, f.sTime, (v) => set({ sDay: v }), (v) => set({ sTime: v }))}</div>
-              <div className="space-y-1">{lbl("Event End")}{dateTime("Event end", f.eDay, f.eTime, (v) => set({ eDay: v }), (v) => set({ eTime: v }))}
-                {endDay !== f.eDay && <p role="note" className="text-xs text-emerald-700">Ends at midnight — 12:00 AM on {fmtDay(new Date(`${endDay}T00:00:00+08:00`))}.</p>}
+              <label className="flex items-center gap-2 text-sm font-medium text-stone-800">
+                <input type="checkbox" checked={f.sameDay} onChange={(e) => set({ sameDay: e.target.checked, ...(e.target.checked ? { eDay: f.sDay } : {}) })} className="h-4 w-4 accent-emerald-600" />
+                Same-Day Event <span className="font-normal text-stone-500">(starts and ends on the same date)</span>
+              </label>
+              <div className="space-y-1">{lbl("Event Start")}{dateTime("Event start", f.sDay, f.sTime, (v) => set({ sDay: v, ...(f.sameDay || (f.eDay && f.eDay < v) ? { eDay: v } : {}) }), (v) => set({ sTime: v }))}</div>
+              <div className="space-y-1">{lbl("Event End")}
+                {f.sameDay ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input aria-label="Event end date" value={f.sDay ? fmtDay(new Date(`${f.sDay}T00:00:00+08:00`)) : "Same as the start date"} readOnly disabled className={field} />
+                    <Input type="time" aria-label="Event end time" value={f.eTime} onChange={(e) => set({ eTime: e.target.value })} className={field} />
+                  </div>
+                ) : dateTime("Event end", f.eDay, f.eTime, (v) => set({ eDay: v }), (v) => set({ eTime: v }), f.sDay)}
+                {endDay !== eDay && <p role="note" className="text-xs text-emerald-700">Ends at midnight — 12:00 AM on {fmtDay(new Date(`${endDay}T00:00:00+08:00`))}.</p>}
+                {scheduleError && <p role="alert" className="text-xs font-medium text-red-700">{scheduleError}</p>}
               </div>
             </section>
             <section aria-label="Publication Schedule" className="space-y-3 rounded-2xl border border-stone-200 p-4">
               <h3 className={head}>Publication Schedule <span className="block text-xs font-normal text-stone-500">When the event is visible on the website</span></h3>
               <div className="space-y-1">{lbl("Publish Start")}{dateTime("Publish start", f.pDay, f.pTime, (v) => set({ pDay: v }), (v) => set({ pTime: v }))}</div>
-              <div className="space-y-1">{lbl("Publish End")}{dateTime("Publish end", f.qDay, f.qTime, (v) => set({ qDay: v }), (v) => set({ qTime: v }))}</div>
+              <div className="space-y-1">{lbl("Publish End")}{dateTime("Publish end", f.qDay, f.qTime, (v) => set({ qDay: v }), (v) => set({ qTime: v }), f.pDay)}
+                {publishError && <p role="alert" className="text-xs font-medium text-red-700">{publishError}</p>}
+              </div>
               <label className="flex items-center gap-2 text-sm font-medium text-stone-800"><input type="checkbox" checked={f.isActive} onChange={(e) => set({ isActive: e.target.checked })} className="h-4 w-4 accent-emerald-600" />Active (publicly visible within the publication schedule)</label>
             </section>
             <section aria-label="Event Location" className="space-y-3 rounded-2xl border border-stone-200 p-4">
