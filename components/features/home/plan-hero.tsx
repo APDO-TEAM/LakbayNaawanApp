@@ -30,7 +30,8 @@ export function PlanHero({ action, top, bottom, overlayNav = false, children }: 
       <Image src="/itinerary-sunset.jpg" alt="" fill priority sizes="100vw" quality={85} className="-z-10 object-cover" />
       <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/45 via-black/15 to-black/40" />
 
-      <div className="grid flex-1 grid-rows-[1fr_auto_1fr]">
+      {/* #309: the hero content sits slightly above the middle (same on the Itinerary page) */}
+      <div className="grid flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[0.6fr_auto_1fr]">
         <div className="self-start">{top}</div>
         <div className="mx-auto flex w-full max-w-5xl flex-col items-center px-4 py-6 text-center [text-shadow:0_2px_14px_rgba(0,0,0,.35)]">
           <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.35em] text-white/90 sm:text-sm">

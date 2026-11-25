@@ -3830,10 +3830,10 @@ test("#244 homepage: sunset hero, search, Plan My Itinerary opens the three opti
   // Search: suggestions from published destinations; Enter opens the spot
   const search = page.getByRole("combobox", { name: "Search destination" })
   await search.fill("falls")
-  await expect(page.getByRole("listbox", { name: "Destinations found" }).getByRole("option").first()).toBeVisible()
+  await expect(page.getByRole("listbox", { name: "Search results" }).getByRole("option").first()).toBeVisible()
   await shot(page, "244-b-search")
   await search.fill("zzzz")
-  await expect(page.getByRole("listbox", { name: "Destinations found" })).toContainText("No destinations found")
+  await expect(page.getByRole("listbox", { name: "Search results" })).toContainText("No results found")
   await search.fill("Kanapulan")
   await search.press("Enter")
   await page.waitForURL(/\/destinations\/kanapulan-falls/, { timeout: 60_000 })
@@ -4438,7 +4438,8 @@ test("#272 Homepage and Itinerary page share one hero: same background, title wi
   }
   const same = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a) => {
     expect(a && b).toBeTruthy()
-    for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(a![k] - b![k]), k).toBeLessThanOrEqual(3)
+    // Same size and horizontal place; since #309 the homepage's search and numbers sit inside the hero block, so it starts higher
+    for (const k of ["x", "width", "height"] as const) expect(Math.abs(a![k] - b![k]), k).toBeLessThanOrEqual(3)
   }
 
   for (const [w, h, tag] of [[1440, 820, "desktop"], [390, 844, "phone"]] as const) {
@@ -4538,8 +4539,8 @@ test("#277 hero title uses the decorative NAAWAN word on the Homepage and the It
       await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/277-${tag}-${name}-title.png`, clip: { x: Math.max(0, t.x - 24), y: t.y - 60, width: Math.min(w - Math.max(0, t.x - 24), t.width + 48), height: t.height + 120 } })
       await shot(page, `277-${tag}-${name}`)
     }
-    // Same size and place on both pages
-    for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(seen[0][k] - seen[1][k]), `${tag} ${k}`).toBeLessThanOrEqual(3)
+    // Same size and horizontal place on both pages (the homepage block is taller since #309)
+    for (const k of ["x", "width", "height"] as const) expect(Math.abs(seen[0][k] - seen[1][k]), `${tag} ${k}`).toBeLessThanOrEqual(3)
   }
 })
 
@@ -5521,4 +5522,73 @@ test("#336 #337 #338 System Configuration: name-only Add/Edit forms (Add Categor
     }
     if (k.path === "categories") await shot(page, "337-c-table-actions")
   }
+})
+
+test("#309 #310 #311 homepage: search centred under Plan My Itinerary (~72% of the numbers' width, 25–30px above them), feedback at the upper right; search finds tourist spots, dining and accommodations under their categories, with an All / Tourist Spots / Dining / Accommodation filter", async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto(`${BASE}/`)
+  const hero = page.getByRole("region", { name: "Plan your Naawan trip" })
+  const plan = hero.getByRole("link", { name: /Plan My Itinerary/ })
+  const search = hero.getByRole("search", { name: "Search Naawan" })
+  const stats = hero.getByRole("list", { name: "Naawan in numbers" }).or(hero.locator('dl[aria-label="Naawan in numbers"]'))
+  const feedback = page.getByRole("button", { name: "Naawan Tourism Feedback" })
+  await expect(search).toBeVisible({ timeout: 60_000 })
+  // #309 layout
+  const [b, s, n, f, nav] = await Promise.all([plan.boundingBox(), search.boundingBox(), stats.boundingBox(), feedback.boundingBox(), page.getByRole("banner").boundingBox()])
+  expect(s!.y).toBeGreaterThan(b!.y + b!.height) // below the button
+  expect(Math.abs((s!.x + s!.width / 2) - (n!.x + n!.width / 2))).toBeLessThan(3) // centred
+  expect(s!.width / n!.width).toBeGreaterThan(0.68)
+  expect(s!.width / n!.width).toBeLessThan(0.76)
+  const gap = n!.y - (s!.y + s!.height)
+  expect(gap).toBeGreaterThanOrEqual(25)
+  expect(gap).toBeLessThanOrEqual(30)
+  expect(f!.y).toBeGreaterThanOrEqual(nav!.y + nav!.height) // below the navigation…
+  expect(f!.y).toBeLessThan(nav!.y + nav!.height + 40) // …at the top
+  expect(f!.x + f!.width).toBeGreaterThan(1440 - 140) // right side
+  expect(f!.height).toBeGreaterThanOrEqual(44) // slightly larger
+  await shot(page, "309-a-homepage-layout")
+
+  // #310: dining and accommodations are found too, under their categories, and open their pages
+  const box = page.getByLabel("Search destination")
+  const results = page.getByRole("listbox", { name: "Search results" })
+  await box.fill("Sample")
+  for (const g of ["Tourist Spots", "Dining", "Accommodation"]) await expect(results.getByRole("group", { name: g })).toBeVisible()
+  await page.waitForTimeout(300)
+  await shot(page, "310-a-results-by-category")
+  await box.fill("Linangkayan")
+  await expect(results.getByRole("group", { name: "Dining" }).getByRole("option").first()).toContainText("Linangkayan")
+  await results.getByRole("group", { name: "Dining" }).getByRole("button").first().click()
+  await expect(page).toHaveURL(/\/dining\/[^/]+$/, { timeout: 60_000 })
+  await page.goto(`${BASE}/`)
+  await page.getByLabel("Search destination").fill("Baybay")
+  await expect(results.getByRole("group", { name: "Accommodation" })).toContainText("Baybay")
+  await results.getByRole("group", { name: "Accommodation" }).getByRole("button").first().click()
+  await expect(page).toHaveURL(/\/accommodations\/[^/]+$/, { timeout: 60_000 })
+
+  // #311: the filter (All by default) narrows the results to one category
+  await page.goto(`${BASE}/`)
+  const filter = page.getByLabel("Search in")
+  await expect(filter).toHaveValue("all")
+  expect((await filter.locator("option").allInnerTexts()).map((t) => t.trim())).toEqual(["All", "Tourist Spots", "Dining", "Accommodation"])
+  const fb = (await filter.boundingBox())!, sb = (await page.getByLabel("Search destination").boundingBox())!
+  expect(fb.x).toBeGreaterThan(sb.x + sb.width - 5) // on the right of the search field
+  await page.getByLabel("Search destination").fill("Sample")
+  await filter.selectOption("dining")
+  await expect(results.getByRole("group")).toHaveCount(1)
+  await expect(results.getByRole("group", { name: "Dining" })).toBeVisible()
+  await page.waitForTimeout(300)
+  await shot(page, "311-a-filter-dining")
+  await filter.selectOption("stay")
+  await expect(results.getByRole("group")).toHaveCount(1)
+  await expect(results.getByRole("group", { name: "Accommodation" })).toBeVisible()
+  await filter.selectOption("spot")
+  await expect(results.getByRole("group", { name: "Tourist Spots" })).toBeVisible()
+  await expect(results.getByRole("group")).toHaveCount(1)
+
+  // Phone: everything fits
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${BASE}/`)
+  await expect(page.getByLabel("Search destination")).toBeVisible({ timeout: 60_000 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await shot(page, "309-b-homepage-phone")
 })

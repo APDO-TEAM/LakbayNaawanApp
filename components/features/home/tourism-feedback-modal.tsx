@@ -44,9 +44,9 @@ export function TourismFeedbackButton() {
 
   return (
     <>
-      <button type="button" onClick={() => { reset(); setOpen(true) }}
-        className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/95 px-4 py-2.5 text-sm font-semibold text-emerald-800 shadow-lg transition hover:bg-white">
-        <MessageCircleMore className="h-5 w-5" />Naawan Tourism Feedback
+      <button type="button" onClick={() => { reset(); setOpen(true) }} aria-label="Naawan Tourism Feedback"
+        className="inline-flex items-center gap-2.5 rounded-full border border-white/70 bg-white/95 px-5 py-3 text-sm font-semibold text-emerald-800 shadow-lg transition hover:bg-white sm:text-base">
+        <MessageCircleMore className="h-6 w-6" /><span className="sm:hidden">Feedback</span><span className="hidden sm:inline">Naawan Tourism Feedback</span>
       </button>
       <Dialog open={open} onOpenChange={(o) => { if (!isPending) setOpen(o) }}>
         <DialogContent className="sm:max-w-lg">
