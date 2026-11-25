@@ -55,7 +55,9 @@ export function AdminLoginForm({ notice }: { notice?: string } = {}) {
     })
 
     if (result?.error) {
-      setAuthError("Invalid email or password. Please try again.")
+      setAuthError(result.code === "too_many_attempts"
+        ? "Too many wrong passwords for this account. Please wait 15 minutes, then try again."
+        : "Invalid email or password. Please try again.")
       return
     }
 

@@ -4,7 +4,13 @@ import { headers } from "next/headers"
 import { compare } from "bcryptjs"
 import { z } from "zod"
 import { prisma } from "@/lib/db/prisma"
-import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
+import { CredentialsSignin } from "next-auth"
+import { rateLimit, isRateLimited, clearRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
+
+/** Shown to the user instead of "wrong password" when sign-ins are paused for too many failures */
+class TooManyAttempts extends CredentialsSignin {
+  code = "too_many_attempts"
+}
 
 // Shared by the two sign-ins (#193): the staff portal (Admin, Manager) and the Tourist Account each
 // have their own session, so signing in to one never replaces the other in the same browser.
@@ -26,8 +32,16 @@ export function credentialsFor(portal: Portal) {
       if (!parsed.success) return null
 
       const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
-      if (!rateLimit(`login:${ip}`, RATE_LIMITS.LOGIN_ATTEMPT).allowed) {
-        console.warn("[auth] Rate limit hit for login attempt", { ip })
+      const email = parsed.data.email.trim().toLowerCase()
+      // Only wrong passwords count (per email and per network); a correct sign-in clears that email's count.
+      const perEmail = `login:${ip}:${email}`, perNetwork = `login-net:${ip}`
+      if (isRateLimited(perEmail, RATE_LIMITS.LOGIN_ATTEMPT).limited || isRateLimited(perNetwork, RATE_LIMITS.LOGIN_ATTEMPT_PER_NETWORK).limited) {
+        console.warn("[auth] Too many failed sign-ins", { ip })
+        throw new TooManyAttempts()
+      }
+      const fail = () => {
+        rateLimit(perEmail, RATE_LIMITS.LOGIN_ATTEMPT)
+        rateLimit(perNetwork, RATE_LIMITS.LOGIN_ATTEMPT_PER_NETWORK)
         return null
       }
 
@@ -41,11 +55,12 @@ export function credentialsFor(portal: Portal) {
         console.error("[auth] DB error during login:", err)
         return null
       }
-      if (!user?.password) return null
-      if (user.status === "INACTIVE" || user.status === "BANNED") return null // blocked accounts
-      if (!(await compare(parsed.data.password, user.password))) return null
+      if (!user?.password) return fail()
+      if (user.status === "INACTIVE" || user.status === "BANNED") return fail() // blocked accounts
+      if (!(await compare(parsed.data.password, user.password))) return fail()
       // Each portal signs in only its own roles
-      if (!(PORTAL_ROLES[portal] as readonly string[]).includes(user.role)) return null
+      if (!(PORTAL_ROLES[portal] as readonly string[]).includes(user.role)) return fail()
+      clearRateLimit(perEmail)
 
       return { id: user.id, email: user.email, name: user.name, image: user.image, role: user.role, status: user.status }
     },
