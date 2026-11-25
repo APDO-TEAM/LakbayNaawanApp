@@ -64,12 +64,12 @@ export async function AllNotifications({ userId, panel, filter, page }: { userId
           <p className="text-sm text-stone-500">Showing {from}–{to} of {data.total} notification{data.total !== 1 ? "s" : ""}</p>
           {data.pages > 1 && (
             <nav aria-label="Pages" className="flex items-center gap-1.5">
-              <PageLink href={data.page > 1 ? href({ page: data.page - 1 }) : null} label="Previous page"><ChevronLeft className="h-4 w-4" /></PageLink>
+              <PageLink href={data.page > 1 ? href({ page: data.page - 1 }) : null} label="Previous page"><ChevronLeft className="h-4 w-4" />Previous</PageLink>
               {pages.map((p, i) => p === "…"
                 ? <span key={`gap${i}`} className="px-1 text-stone-400">…</span>
                 : <Link key={p} href={href({ page: p })} aria-current={p === data.page ? "page" : undefined}
                     className={cn("flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-sm font-semibold", p === data.page ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-200 bg-white text-stone-700 hover:border-emerald-300")}>{p}</Link>)}
-              <PageLink href={data.page < data.pages ? href({ page: data.page + 1 }) : null} label="Next page"><ChevronRight className="h-4 w-4" /></PageLink>
+              <PageLink href={data.page < data.pages ? href({ page: data.page + 1 }) : null} label="Next page">Next<ChevronRight className="h-4 w-4" /></PageLink>
             </nav>
           )}
         </div>
@@ -79,8 +79,9 @@ export async function AllNotifications({ userId, panel, filter, page }: { userId
 }
 
 function PageLink({ href, label, children }: { href: string | null; label: string; children: React.ReactNode }) {
-  const cls = "flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-700"
-  return href ? <Link href={href} aria-label={label} className={cn(cls, "hover:border-emerald-300")}>{children}</Link> : <span aria-label={label} aria-disabled className={cn(cls, "opacity-40")}>{children}</span>
+  // #328: Previous / Next with their names, beside the page numbers
+  const cls = "flex h-9 items-center justify-center gap-1 rounded-lg border border-stone-200 bg-white px-3 text-sm font-semibold text-stone-700"
+  return href ? <Link href={href} aria-label={label} className={cn(cls, "hover:border-emerald-300")}>{children}</Link> : <span role="link" aria-label={label} aria-disabled="true" className={cn(cls, "opacity-40")}>{children}</span>
 }
 
 /** 1 2 3 … 13 style page numbers */
