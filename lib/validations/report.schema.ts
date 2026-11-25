@@ -23,7 +23,7 @@ export const reportFiltersSchema = z.object({
     }
     return true
   },
-  { message: "Start date must be before or equal to end date." }
+  { message: "Please select a valid date range.", path: ["dateTo"] }
 )
 
 export type ReportFiltersInput = z.infer<typeof reportFiltersSchema>

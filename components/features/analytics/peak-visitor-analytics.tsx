@@ -37,10 +37,16 @@ export async function PeakVisitorAnalytics({ params, spots, all, compact = false
         <h2 className="text-base font-bold text-stone-900">Peak Visitor Analytics</h2>
         <p className="text-xs text-stone-500">When tourist spots receive the most visitors, from visitor check-in records · {scope} · {range.label}</p>
       </div>
-      <PeakFilters range={range.key} from={range.key === "custom" ? range.fromDay : ""} to={range.key === "custom" ? range.toDay : ""}
+      <PeakFilters range={range.invalid ? "custom" : range.key}
+        from={range.invalid ? params.peakFrom ?? "" : range.key === "custom" ? range.fromDay : ""}
+        to={range.invalid ? params.peakTo ?? "" : range.key === "custom" ? range.toDay : ""}
         spotId={selected?.id ?? ""} spots={all || spots.length > 1 ? spots : undefined} allSpotsLabel={all ? "All Tourist Spots" : "All your tourist spots"} />
 
-      {data.totalVisitors === 0 ? (
+      {range.invalid ? (
+        <div role="alert" className="mt-5 flex items-center justify-center rounded-xl border border-red-200 bg-red-50 py-8 text-sm font-semibold text-red-700">
+          Please select a valid date range.
+        </div>
+      ) : data.totalVisitors === 0 ? (
         <div role="status" className="mt-5 flex flex-col items-center justify-center rounded-xl bg-stone-50 py-12 text-stone-500">
           <CalendarDays className="mb-2 h-8 w-8 opacity-40" />
           <p className="font-semibold">No Visitor Data Available</p>

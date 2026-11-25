@@ -71,6 +71,9 @@ export function ReportGenerator() {
   })
 
   const reportType = watch("type")
+  // #335: an end date before the start date is not a valid range — no report until it's fixed
+  const dateFrom = watch("dateFrom"), dateTo = watch("dateTo")
+  const badRange = reportType === "CUSTOM" && !!dateFrom && !!dateTo && dateFrom > dateTo
 
   function onSubmit(data: unknown) {
     setError(null)
@@ -99,7 +102,11 @@ export function ReportGenerator() {
         <Separator className="mb-4" />
 
         <form
-          onSubmit={handleSubmit(onSubmit as Parameters<typeof handleSubmit>[0])}
+          onSubmit={handleSubmit(onSubmit as Parameters<typeof handleSubmit>[0], (errs) => {
+            const e = errs as Record<string, { message?: string } | undefined>
+            setReport(null)
+            setError(e.dateTo?.message ?? e.root?.message ?? e[""]?.message ?? "Please complete the report settings.")
+          })}
           className="space-y-4"
           noValidate
         >
@@ -191,6 +198,7 @@ export function ReportGenerator() {
                         value={field.value ?? undefined}
                         onChange={(v) => field.onChange(v ?? "")}
                         placeholder="Start date"
+                        maxDate={dateTo ? new Date(`${dateTo}T00:00:00`) : undefined}
                       />
                     )}
                   />
@@ -205,6 +213,7 @@ export function ReportGenerator() {
                         value={field.value ?? undefined}
                         onChange={(v) => field.onChange(v ?? "")}
                         placeholder="End date"
+                        minDate={dateFrom ? new Date(`${dateFrom}T00:00:00`) : undefined}
                       />
                     )}
                   />
@@ -213,7 +222,12 @@ export function ReportGenerator() {
             )}
           </div>
 
-          {error && (
+          {badRange && (
+            <p role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
+              <AlertCircle className="h-4 w-4 shrink-0" />Please select a valid date range.
+            </p>
+          )}
+          {error && !badRange && (
             <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
               <AlertCircle className="h-4 w-4 shrink-0" />
               {error}
@@ -222,7 +236,7 @@ export function ReportGenerator() {
 
           <Button
             type="submit"
-            disabled={isPending}
+            disabled={isPending || badRange}
             className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
           >
             {isPending ? (

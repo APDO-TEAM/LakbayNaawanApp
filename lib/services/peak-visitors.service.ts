@@ -9,7 +9,7 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 export type PeakRangeKey = "week" | "month" | "year" | "custom"
-export interface PeakRange { key: PeakRangeKey; from: Date; to: Date; label: string; fromDay: string; toDay: string }
+export interface PeakRange { key: PeakRangeKey; from: Date; to: Date; label: string; fromDay: string; toDay: string; /** a custom range whose end is before its start (#335) */ invalid?: boolean }
 
 /** "2026-11-14" for an instant, in Manila. */
 export const manilaDay = (d: Date) => new Date(d.getTime() + MANILA_MS).toISOString().slice(0, 10)
@@ -25,11 +25,13 @@ export function peakRange(params: { range?: string; from?: string; to?: string }
   const [y, m] = today.split("-").map(Number)
   let key: PeakRangeKey = params.range === "week" || params.range === "month" || params.range === "custom" ? params.range : "year"
   let fromDay: string, toDay: string
+  let invalid = false
   if (key === "custom" && isDay(params.from) && isDay(params.to) && params.from <= params.to) {
     fromDay = params.from
     toDay = params.to
   } else {
-    if (key === "custom") key = "year" // an incomplete custom range falls back to This Year
+    // An incomplete custom range falls back to This Year; an end before the start is flagged (#335)
+    if (key === "custom") { invalid = isDay(params.from) && isDay(params.to) && params.from > params.to; key = "year" }
     if (key === "week") {
       const dow = new Date(Date.parse(`${today}T00:00:00Z`)).getUTCDay() // 0 = Sunday
       fromDay = addDays(today, -((dow + 6) % 7))
@@ -43,7 +45,7 @@ export function peakRange(params: { range?: string; from?: string; to?: string }
     }
   }
   const label = key === "week" ? "This Week" : key === "month" ? "This Month" : key === "year" ? "This Year" : `${prettyDay(fromDay)} – ${prettyDay(toDay)}`
-  return { key, from: manilaMidnight(fromDay), to: manilaMidnight(addDays(toDay, 1)), label, fromDay, toDay }
+  return { key, from: manilaMidnight(fromDay), to: manilaMidnight(addDays(toDay, 1)), label, fromDay, toDay, invalid }
 }
 
 export interface PeakSummary {

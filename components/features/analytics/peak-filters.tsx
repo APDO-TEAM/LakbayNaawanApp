@@ -57,6 +57,7 @@ export function PeakFilters({ range, from, to, spotId, spots, allSpotsLabel }: {
               <input type="date" value={t} min={f || undefined} onChange={(e) => setT(e.target.value)} required className="mt-1 block h-10 rounded-lg border border-stone-200 bg-white px-3 text-sm text-stone-900" />
             </label>
             <button type="submit" disabled={!f || !t || f > t} className="h-10 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50">Apply</button>
+            {f && t && f > t && <p role="alert" className="basis-full text-sm font-medium text-red-700">Please select a valid date range.</p>}
           </form>
         )}
       </div>
