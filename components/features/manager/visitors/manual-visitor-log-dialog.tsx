@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { visitorLogSchema, VISIT_TYPE_CHOICES, type VisitType } from "@/lib/validations/visitor-log.schema"
-import { createManualLogAction } from "@/app/manager/visitors/actions"
+import { createManualLogAction } from "@/app/manager/(protected)/visitors/actions"
 
 interface ManualVisitorLogDialogProps {
   /** The manager's places; each lists the visit types it offers (Revision Report v3 §10.4). */

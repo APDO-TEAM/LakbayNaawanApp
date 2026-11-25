@@ -46,7 +46,10 @@ describe("sendManagerCredentialsEmail", () => {
     expect(mail.text).toContain("Establishment: BEAT Naawan Resort")
     expect(mail.text).toContain("Type: Accommodation")
     expect(mail.text).toContain("Address: Brgy. Maputi, Naawan")
-    expect(mail.text).toContain("/admin/login")
+    // #326: the link opens the Manager Portal's sign-in page, not the Admin Portal
+    expect(mail.text).toContain("/manager/login")
+    expect(mail.text).not.toContain("/admin/login")
+    expect(mail.html).toContain('href="http://localhost:3000/manager/login"')
   })
 
   it("reports failed with the SMTP error instead of throwing", async () => {

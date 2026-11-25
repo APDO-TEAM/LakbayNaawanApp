@@ -94,7 +94,8 @@ export async function sendManagerCredentialsEmail(params: {
   establishmentType?: string
   address?: string | null
 }): Promise<EmailResult> {
-  const loginUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/admin/login`
+  // #326: managers sign in at the Manager Portal
+  const loginUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/manager/login`
   const typeLabel = params.establishmentType ? ESTABLISHMENT_TYPE_LABELS[params.establishmentType] ?? params.establishmentType : null
   const assignedLines = [
     `Establishment: ${params.spotName}`,
@@ -118,7 +119,7 @@ Manager: ${params.name}
 Email: ${params.to}
 Temporary password: ${params.tempPassword}
 
-Sign in at ${loginUrl}. The manager should change the password after logging in.
+Sign in to the Manager Portal at ${loginUrl}. The manager will be asked to set a new password at the first sign-in.
 
 — LakbayNaawan Tourism Office`,
       html: `
@@ -130,7 +131,7 @@ Sign in at ${loginUrl}. The manager should change the password after logging in.
         Email: <strong>${params.to}</strong><br/>
         Temporary password: <strong>${params.tempPassword}</strong>
       </p>
-      <p>Sign in at <a href="${loginUrl}">${loginUrl}</a>. The manager should change the password after logging in.</p>
+      <p>Sign in to the Manager Portal at <a href="${loginUrl}">${loginUrl}</a>. The manager will be asked to set a new password at the first sign-in.</p>
       <p>— LakbayNaawan Tourism Office</p>
     `,
     },
@@ -145,7 +146,7 @@ export async function sendApplicationApprovedEmail(params: {
   establishmentName: string
   hasExistingAccount: boolean
 }): Promise<EmailResult> {
-  const loginUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/admin/login`
+  const loginUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/manager/login`
   const accountLine = params.hasExistingAccount
     ? `It's now linked to your existing manager account — sign in at ${loginUrl} to manage it alongside your other listings.`
     : `A separate email with your manager login details is on its way.`

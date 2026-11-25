@@ -14,7 +14,7 @@ import {
   managerSpotUpdateSchema,
   type ManagerSpotUpdateInput,
 } from "@/lib/validations/feedback.schema"
-import { updateManagerSpotAction } from "@/app/manager/spot/actions"
+import { updateManagerSpotAction } from "@/app/manager/(protected)/spot/actions"
 
 interface ManagerSpotFormProps {
   spotId: string

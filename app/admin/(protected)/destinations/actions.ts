@@ -69,6 +69,7 @@ async function _createSpotAction(
         email: newManagerEmail,
         phone: newManagerPhone || undefined,
         password: await hash(tempPassword, 12),
+        mustChangePassword: true, // #326
         role: "MANAGER",
         status: "ACTIVE",
       },

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { useConfirm } from "@/components/shared/confirm-dialog"
-import { deleteThingToDoAction } from "@/app/manager/activities/actions"
+import { deleteThingToDoAction } from "@/app/manager/(protected)/activities/actions"
 import { ActivityCell, StatusBadge, STATUS_LABEL, submittedDate, ThingToDoDetails, type ApprovalStatus, type ThingToDoRow } from "@/components/features/things-to-do/thing-to-do-details"
 import { ThingToDoForm } from "./thing-to-do-form"
 

@@ -33,7 +33,7 @@ import {
 import { uploadBusinessPermitAction, submitApplicationAction } from "@/app/(public)/register/actions"
 import { PhotoUploader } from "@/components/features/register/photo-uploader"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
-import { submitManagerApplicationAction } from "@/app/manager/establishments/actions"
+import { submitManagerApplicationAction } from "@/app/manager/(protected)/establishments/actions"
 import type { ApplicationEstablishmentType } from "@prisma/client"
 
 const TYPE_ICONS = {

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { formatCurrency } from "@/lib/utils/format"
 import { bedsLabel } from "@/lib/utils/rooms"
 import { cn } from "@/lib/utils"
-import { managerDeleteRoomTypeAction } from "@/app/manager/accommodations/actions"
+import { managerDeleteRoomTypeAction } from "@/app/manager/(protected)/accommodations/actions"
 import { RoomEditDialog, type RoomRecord } from "./room-edit-dialog"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 

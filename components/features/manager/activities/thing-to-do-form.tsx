@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { MAX_OFFERING_PHOTOS, OFFERING_LIMITS } from "@/lib/validations/activity-offering.schema"
-import { addThingToDoAction, updateThingToDoAction, uploadOfferingPhotoAction } from "@/app/manager/activities/actions"
+import { addThingToDoAction, updateThingToDoAction, uploadOfferingPhotoAction } from "@/app/manager/(protected)/activities/actions"
 import type { ThingToDoRow } from "@/components/features/things-to-do/thing-to-do-details"
 
 type Values = { name: string; photoUrls: string[]; description: string; accessInfo: string; bestTimeToVisit: string; visitorTips: string }

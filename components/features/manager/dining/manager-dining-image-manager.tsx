@@ -9,7 +9,7 @@ import {
   managerUploadDiningImageAction,
   managerDeleteDiningImageAction,
   managerSetDiningCoverImageAction,
-} from "@/app/manager/dining/actions"
+} from "@/app/manager/(protected)/dining/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 
 type DiningImageType = "GENERAL" | "MENU"

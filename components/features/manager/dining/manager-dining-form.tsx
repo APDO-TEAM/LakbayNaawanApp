@@ -15,7 +15,7 @@ import {
   type ManagerDiningUpdateInput,
 } from "@/lib/validations/manager-establishment.schema"
 import { DINING_MEALS, DINING_MEAL_LABELS } from "@/lib/validations/dining.schema"
-import { updateManagerDiningAction } from "@/app/manager/dining/actions"
+import { updateManagerDiningAction } from "@/app/manager/(protected)/dining/actions"
 
 interface ManagerDiningFormProps {
   diningId: string

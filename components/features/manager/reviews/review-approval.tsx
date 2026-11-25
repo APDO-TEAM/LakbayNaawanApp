@@ -1,7 +1,7 @@
 "use client"
 
 import { ReviewApprovalControls } from "@/components/shared/review-approval-controls"
-import { setReviewApprovalAction, type ReviewKind } from "@/app/manager/reviews/actions"
+import { setReviewApprovalAction, type ReviewKind } from "@/app/manager/(protected)/reviews/actions"
 
 /** Approve / Hide on the manager's own review pages (#165). */
 export function ManagerReviewApproval({ kind, id, isApproved, showStatus = false }: { kind: ReviewKind; id: string; isApproved: boolean; showStatus?: boolean }) {

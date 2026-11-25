@@ -20,7 +20,7 @@ const FIELD = "h-12 rounded-full border-white/80 bg-white/60 px-5 text-base text
 // Remember Me keeps the email on this device for next time (#191)
 const REMEMBER_KEY = "ln-staff-remember-email"
 
-export function AdminLoginForm({ notice }: { notice?: string } = {}) {
+export function AdminLoginForm({ notice, portal = "staff" }: { notice?: string; portal?: "staff" | "manager" } = {}) {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
@@ -89,7 +89,7 @@ export function AdminLoginForm({ notice }: { notice?: string } = {}) {
     <GlassPanel label="Staff sign in" footer={
       <p className="text-center text-xs text-white/85 mt-4 drop-shadow">Unauthorized access attempts are logged and monitored.</p>
     }>
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-900 sm:text-[13px]">Tourism Officer &amp; Establishment Manager Portal</p>
+      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-900 sm:text-[13px]">{portal === "manager" ? "Establishment Manager Portal" : <>Tourism Officer &amp; Establishment Manager Portal</>}</p>
       <h1 className="mt-3 text-4xl font-extrabold tracking-tight text-emerald-950 sm:text-5xl">Welcome back</h1>
       <p className="mt-2 text-sm text-stone-800 sm:text-base">Sign in to your account to manage tourism information, establishments, and visitor services.</p>
 

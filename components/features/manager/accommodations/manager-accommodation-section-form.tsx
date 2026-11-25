@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
-import { updateManagerAccommodationAction } from "@/app/manager/accommodations/actions"
+import { updateManagerAccommodationAction } from "@/app/manager/(protected)/accommodations/actions"
 
 export interface ManagerAccommodationValues {
   name: string

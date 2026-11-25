@@ -19,7 +19,7 @@ async function verifyCurrentPassword(userId: string, currentPassword: string) {
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
   const user = await verifyCurrentPassword(userId, currentPassword)
   if (!user) return { ok: false as const, error: "Current password is incorrect." }
-  await prisma.user.update({ where: { id: userId }, data: { password: await hash(newPassword, 12) } })
+  await prisma.user.update({ where: { id: userId }, data: { password: await hash(newPassword, 12), mustChangePassword: false } })
   return { ok: true as const }
 }
 

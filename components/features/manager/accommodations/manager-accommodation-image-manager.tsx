@@ -9,7 +9,7 @@ import {
   managerUploadAccommodationImageAction,
   managerDeleteAccommodationImageAction,
   managerSetAccommodationCoverImageAction,
-} from "@/app/manager/accommodations/actions"
+} from "@/app/manager/(protected)/accommodations/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ManagerAccommodationImageManagerProps {

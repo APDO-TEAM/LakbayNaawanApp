@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog"
-import { editVisitorLogAction } from "@/app/manager/visitors/actions"
+import { editVisitorLogAction } from "@/app/manager/(protected)/visitors/actions"
 
 const schema = z
   .object({

@@ -12,7 +12,7 @@ vi.mock("@/lib/services/accommodations.service", () => ({ updateRoomType, delete
 vi.mock("@/lib/services/audit.service", () => ({ writeAuditLog: vi.fn() }))
 vi.mock("@/lib/services/storage.service", () => ({ deleteImage: vi.fn(), uploadImage: vi.fn() }))
 
-const { managerUpdateRoomTypeAction, managerDeleteRoomTypeAction } = await import("@/app/manager/accommodations/actions")
+const { managerUpdateRoomTypeAction, managerDeleteRoomTypeAction } = await import("@/app/manager/(protected)/accommodations/actions")
 
 beforeEach(() => vi.clearAllMocks())
 

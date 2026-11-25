@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { MessageSquareReply, Loader2, X, Check, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { setManagerDiningReplyAction } from "@/app/manager/dining/actions"
+import { setManagerDiningReplyAction } from "@/app/manager/(protected)/dining/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ManagerDiningReplyFormProps {

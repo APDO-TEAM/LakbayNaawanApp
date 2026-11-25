@@ -346,6 +346,7 @@ export async function approveApplication(
         email: application.applicantEmail,
         phone: application.applicantPhone || undefined,
         password: await hash(tempPassword, 12),
+        mustChangePassword: true, // #326
         role: "MANAGER",
         status: "ACTIVE",
       },
@@ -537,7 +538,7 @@ export async function retryManagerCredentialsEmail(applicationId: string): Promi
 
   // The temp password itself is never stored, so retrying issues a fresh one.
   const tempPassword = generateTempPassword()
-  await prisma.user.update({ where: { id: manager.id }, data: { password: await hash(tempPassword, 12) } })
+  await prisma.user.update({ where: { id: manager.id }, data: { password: await hash(tempPassword, 12), mustChangePassword: true } })
 
   const result = await sendManagerCredentialsEmail({
     to: application.applicantEmail,

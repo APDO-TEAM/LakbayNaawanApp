@@ -15,7 +15,7 @@ import {
   FEE_SCHEDULE_DAY_TYPES,
   FEE_SCHEDULE_DAY_TYPE_LABELS,
 } from "@/lib/validations/fee-schedule.schema"
-import { upsertManagerFeeSchedulesAction } from "@/app/manager/spot/actions"
+import { upsertManagerFeeSchedulesAction } from "@/app/manager/(protected)/spot/actions"
 import type { FeeScheduleDayType } from "@prisma/client"
 
 interface ScheduleRow {

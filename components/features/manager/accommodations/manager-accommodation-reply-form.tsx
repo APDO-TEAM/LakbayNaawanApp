@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { MessageSquareReply, Loader2, X, Check, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { setManagerAccommodationReplyAction } from "@/app/manager/accommodations/actions"
+import { setManagerAccommodationReplyAction } from "@/app/manager/(protected)/accommodations/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ManagerAccommodationReplyFormProps {

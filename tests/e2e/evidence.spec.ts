@@ -4718,7 +4718,8 @@ test("#283 RBAC: a Manager can't open Admin pages (direct URLs included) and an 
   // Signed out: both panels go to the staff sign-in
   for (const p of ["/admin/settings", "/manager/settings"]) {
     await page.goto(`${BASE}${p}`)
-    await expect(page).toHaveURL(/\/admin\/login/, { timeout: 60_000 })
+    // each portal's own sign-in page (#326: /manager/login)
+    await expect(page).toHaveURL(p.startsWith("/admin") ? /\/admin\/login/ : /\/manager\/login/, { timeout: 60_000 })
   }
 
   // Manager
@@ -5768,4 +5769,57 @@ test("#330 #331 events: Same-Day Event sets the end date to the start date with 
   await sched.getByLabel(/Same-Day Event/).uncheck()
   await expect(sched.getByLabel("Event end date")).toBeEnabled()
   await expect(sched.getByLabel("Event end date")).toHaveAttribute("min", day)
+})
+
+test("#326 Manager credentials: the email's link opens the Manager Portal sign-in; a new manager signs in with the temporary password, must set a new password before using the portal, and can't open the Admin Portal", async ({ browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture326.ts create (demo database)")
+  test.setTimeout(300_000)
+  const EMAIL = "e2e.326.manager@lakbaynaawan.test"
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  // Signed out, the Manager Portal sends you to its own sign-in page
+  await m.goto(`${BASE}/manager`)
+  await expect(m).toHaveURL(/\/manager\/login/, { timeout: 60_000 })
+  await expect(m.getByText("Establishment Manager Portal")).toBeVisible()
+  await m.screenshot({ path: `${OUT}/326-a-manager-portal-sign-in.png` })
+  await m.locator('input[type="email"]').first().fill(EMAIL)
+  await m.locator('input[type="password"]').first().fill("Temp-326-abcd")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(/\/manager(?!\/login)/, { timeout: 90_000 })
+  // First sign-in: set a new password before anything else
+  await expect(m.getByRole("heading", { name: "Set your new password" })).toBeVisible({ timeout: 60_000 })
+  await expect(m.locator("aside nav")).toHaveCount(0)
+  await m.screenshot({ path: `${OUT}/326-b-first-login-set-password.png` })
+  for (const p of ["/manager/spot", "/manager/settings", "/manager/qr-codes"]) {
+    await m.goto(`${BASE}${p}`)
+    await expect(m.getByRole("heading", { name: "Set your new password" })).toBeVisible({ timeout: 60_000 })
+  }
+  await m.getByLabel("Temporary password").fill("Temp-326-abcd")
+  await m.getByLabel("New password", { exact: true }).fill("MyOwnPass326")
+  await m.getByLabel("Confirm new password").fill("MyOwnPass326")
+  await m.getByRole("button", { name: "Set Password and Continue" }).click()
+  // Then the Manager Portal opens with the assigned establishment
+  await expect(m.locator("aside nav")).toBeVisible({ timeout: 90_000 })
+  await expect(m.getByRole("heading", { name: "Set your new password" })).toHaveCount(0)
+  await m.goto(`${BASE}/manager/profile`)
+  await expect(m.getByRole("region", { name: "Assigned Establishments" })).toContainText("First Login Cove (E2E 326)", { timeout: 60_000 })
+  await m.screenshot({ path: `${OUT}/326-c-manager-portal-after-new-password.png` })
+  // Admin Portal stays closed to managers
+  await m.goto(`${BASE}/admin`)
+  await expect(m).toHaveURL(`${BASE}/manager`, { timeout: 60_000 })
+  await ctx.close()
+  // The temporary password no longer works; the new one signs straight in (no second prompt)
+  const c2 = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const n = await c2.newPage()
+  await n.goto(`${BASE}/manager/login`)
+  await n.locator('input[type="email"]').first().fill(EMAIL)
+  await n.locator('input[type="password"]').first().fill("Temp-326-abcd")
+  await n.locator('button[type="submit"]').first().click()
+  await expect(n.getByText(/Invalid email or password/)).toBeVisible({ timeout: 60_000 })
+  await n.locator('input[type="password"]').first().fill("MyOwnPass326")
+  await n.locator('button[type="submit"]').first().click()
+  await n.waitForURL(/\/manager(?!\/login)/, { timeout: 90_000 })
+  await expect(n.locator("aside nav")).toBeVisible({ timeout: 60_000 })
+  await expect(n.getByRole("heading", { name: "Set your new password" })).toHaveCount(0)
+  await c2.close()
 })

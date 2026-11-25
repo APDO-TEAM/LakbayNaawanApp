@@ -9,7 +9,7 @@ import {
   managerUploadImageAction,
   managerDeleteImageAction,
   managerSetCoverAction,
-} from "@/app/manager/spot/actions"
+} from "@/app/manager/(protected)/spot/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 
 interface ManagerImageManagerProps {

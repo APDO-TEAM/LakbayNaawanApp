@@ -56,7 +56,7 @@ export async function resetPasswordWithCode(email: string, code: string, newPass
     return invalid
   }
   await prisma.$transaction([
-    prisma.user.update({ where: { id: user.id }, data: { password: await hash(newPassword, 12) } }),
+    prisma.user.update({ where: { id: user.id }, data: { password: await hash(newPassword, 12), mustChangePassword: false } }),
     prisma.verificationToken.deleteMany({ where: { identifier: { startsWith: identifier } } }),
   ])
   return { ok: true }

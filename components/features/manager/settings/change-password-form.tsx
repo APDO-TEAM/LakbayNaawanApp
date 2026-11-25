@@ -8,13 +8,13 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { changePasswordSchema, type ChangePasswordInput } from "@/lib/validations/account.schema"
-import { changePasswordAction } from "@/app/manager/settings/actions"
+import { changePasswordAction } from "@/app/manager/(protected)/settings/actions"
 import { cn } from "@/lib/utils"
 
 type PasswordAction = (data: ChangePasswordInput) => Promise<{ success: true } | { success: false; error: string }>
 
 /** Admin and Manager Security Settings (#280): every field has Show/Hide password; the requirements are shown and checked as you type. */
-export function ChangePasswordForm({ action = changePasswordAction as PasswordAction }: { action?: PasswordAction } = {}) {
+export function ChangePasswordForm({ action = changePasswordAction as PasswordAction, submitLabel = "Update Password", currentLabel = "Current password" }: { action?: PasswordAction; submitLabel?: string; currentLabel?: string } = {}) {
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
@@ -57,7 +57,7 @@ export function ChangePasswordForm({ action = changePasswordAction as PasswordAc
         </p>
       )}
       <div className="space-y-1.5">
-        <Label htmlFor="currentPassword">Current password</Label>
+        <Label htmlFor="currentPassword">{currentLabel}</Label>
         <PasswordInput id="currentPassword" autoComplete="current-password" placeholder="Enter your current password" className="h-11"
           aria-invalid={!!errors.currentPassword} {...register("currentPassword")} />
         {errors.currentPassword && <p className="text-xs text-red-600">{errors.currentPassword.message}</p>}
@@ -85,7 +85,7 @@ export function ChangePasswordForm({ action = changePasswordAction as PasswordAc
         ))}
       </ul>
       <Button type="submit" disabled={isPending} className="h-11 rounded-xl bg-emerald-700 px-6 font-semibold hover:bg-emerald-800 text-white">
-        {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Update Password"}
+        {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : submitLabel}
       </Button>
     </form>
   )

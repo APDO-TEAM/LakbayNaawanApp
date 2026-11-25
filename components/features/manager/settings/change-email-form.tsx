@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
-import { requestEmailChangeAction, confirmEmailChangeAction } from "@/app/manager/settings/actions"
+import { requestEmailChangeAction, confirmEmailChangeAction } from "@/app/manager/(protected)/settings/actions"
 
 /** Security Settings (#280). Two steps: (1) new email + current password → code sent to the new email, (2) enter the code. */
 export function ChangeEmailForm({ currentEmail }: { currentEmail: string }) {

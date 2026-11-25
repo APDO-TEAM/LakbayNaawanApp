@@ -91,6 +91,8 @@ model User {
   password                 String?
   role                     UserRole                   @default(TOURIST)
   status                   UserStatus                 @default(ACTIVE)
+  /// #326: signed in with a temporary password; must set their own before using the portal
+  mustChangePassword       Boolean                    @default(false)
   phone                    String?
   phoneVerified            Boolean                    @default(false)
   bio                      String?

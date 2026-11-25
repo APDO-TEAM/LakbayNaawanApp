@@ -30,7 +30,7 @@ export default auth((req: NextRequest & { auth: { user?: { role?: string; status
   // ── Manager routes: MANAGER only ─────────────────────────────────────
   if (pathname.startsWith("/manager")) {
     if (!staff?.user) {
-      const url = new URL("/admin/login", req.url)
+      const url = new URL("/manager/login", req.url) // the Manager Portal's sign-in (#326)
       url.searchParams.set("callbackUrl", pathname)
       return NextResponse.redirect(url)
     }
@@ -48,5 +48,6 @@ export const config = {
   // that layout's comment for why the login page can't be nested under it). The "already
   // signed in" bounce for that page is handled server-side in app/admin/login/page.tsx.
   // /admin/forgot-password (#191) is open for the same reason: it's used while signed out.
-  matcher: ["/admin", "/admin/((?!login|forgot-password).*)", "/manager/:path*"],
+  // /manager/login (#326) is the Manager Portal's own sign-in page, open while signed out
+  matcher: ["/admin", "/admin/((?!login|forgot-password).*)", "/manager", "/manager/((?!login).*)"],
 }

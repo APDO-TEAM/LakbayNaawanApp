@@ -4,7 +4,7 @@ import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { CheckCircle2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { markManagerDiningFeedbackReviewedAction } from "@/app/manager/dining/actions"
+import { markManagerDiningFeedbackReviewedAction } from "@/app/manager/(protected)/dining/actions"
 
 export function ManagerDiningFeedbackReviewButton({ feedbackId }: { feedbackId: string }) {
   const router = useRouter()

@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { ROOM_BED_TYPES } from "@/lib/validations/accommodation.schema"
-import { managerCreateRoomTypeAction, managerUpdateRoomTypeAction, managerUploadRoomPhotoAction } from "@/app/manager/accommodations/actions"
+import { managerCreateRoomTypeAction, managerUpdateRoomTypeAction, managerUploadRoomPhotoAction } from "@/app/manager/(protected)/accommodations/actions"
 
 export interface RoomRecord {
   id: string
