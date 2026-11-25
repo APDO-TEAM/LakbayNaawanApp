@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
-import { useCallback } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Search, ArrowRight, Star, SlidersHorizontal } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FilterSelect } from "@/components/shared/filter-select"
@@ -45,6 +45,17 @@ function useUpdateParams() {
 /** Hero search pill + Sort and Rating dropdowns (Revision Report v2 §9.1 concept). */
 export function DestinationsSearch({ activeMinRating, activeSort = "visits" }: { activeMinRating?: number; activeSort?: SortOption }) {
   const { update, searchParams } = useUpdateParams()
+  const applied = searchParams.get("search") ?? ""
+  const [q, setQ] = useState(applied)
+  const latest = useRef(applied)
+  // #312: the search applies as you type (shortly after you stop), so sorting, the view and the other
+  // filters always keep it — before, a search typed without pressing Enter was dropped by them
+  useEffect(() => {
+    const term = q.trim()
+    if (term === latest.current.trim()) return
+    const t = setTimeout(() => { latest.current = term; update({ search: term || undefined }) }, 350)
+    return () => clearTimeout(t)
+  }, [q, update])
   return (
     <div className="flex flex-col lg:flex-row gap-3 max-w-5xl">
       <form
@@ -52,8 +63,8 @@ export function DestinationsSearch({ activeMinRating, activeSort = "visits" }: {
         className="relative flex-1"
         onSubmit={(e) => {
           e.preventDefault()
-          const q = new FormData(e.currentTarget).get("search")?.toString().trim()
-          update({ search: q || undefined })
+          latest.current = q.trim()
+          update({ search: q.trim() || undefined })
         }}
       >
         <Search className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-stone-500" />
@@ -61,7 +72,8 @@ export function DestinationsSearch({ activeMinRating, activeSort = "visits" }: {
           name="search"
           aria-label="Search destinations"
           placeholder="Search tourist spots, beaches, waterfalls…"
-          defaultValue={searchParams.get("search") ?? ""}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
           className="h-12 w-full rounded-full border-0 bg-white pl-12 pr-14 text-sm text-stone-900 shadow-lg placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
         />
         <button type="submit" aria-label="Search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
