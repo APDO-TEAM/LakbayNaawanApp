@@ -88,8 +88,8 @@ export default async function EditDestinationPage({ params }: EditPageProps) {
         mode="edit"
         spotId={id}
         defaultValues={defaultValues}
-        categories={categories}
-        amenities={amenities}
+        categories={categories.filter((c) => c.isActive || c.id === spot.categoryId)}
+        amenities={amenities.filter((a) => a.isActive || spot.amenities.some((x) => x.id === a.id))}
         diningOptions={diningOptions}
         managers={managers}
       />

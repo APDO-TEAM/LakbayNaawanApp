@@ -10,8 +10,8 @@ export const metadata: Metadata = { title: "Add Tourist Spot" }
 
 export default async function NewDestinationPage() {
   const [categories, amenities, managers, diningOptions] = await Promise.all([
-    getCategories(true),
-    getAmenities(true),
+    getCategories(),
+    getAmenities(),
     getAvailableManagers(),
     getDiningOptions(),
   ])

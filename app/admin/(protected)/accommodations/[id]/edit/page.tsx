@@ -76,7 +76,7 @@ export default async function EditAccommodationPage({ params }: EditAccommodatio
         accommodationId={id}
         defaultValues={defaultValues}
         coverImage={accommodation.coverImage}
-        amenities={amenities}
+        amenities={amenities.filter((a) => a.isActive || accommodation.amenities.some((x) => x.id === a.id))}
         managers={managers}
         spots={spots}
       />

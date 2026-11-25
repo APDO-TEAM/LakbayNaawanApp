@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default async function NewAccommodationPage() {
   const [amenities, managers, spots] = await Promise.all([
-    getAmenities(true),
+    getAmenities(),
     getAvailableManagers(),
     getSpotOptions(),
   ])

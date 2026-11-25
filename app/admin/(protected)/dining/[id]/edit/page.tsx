@@ -79,7 +79,7 @@ export default async function EditDiningPage({ params }: EditDiningPageProps) {
         diningId={id}
         defaultValues={defaultValues}
         coverImage={dining.coverImage}
-        tags={tags}
+        tags={tags.filter((t) => t.isActive || dining.tags.some((x: DiningTagItem) => x.id === t.id))}
         managers={managers}
         places={places}
       />

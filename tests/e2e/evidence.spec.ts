@@ -5446,3 +5446,79 @@ test("#302 Manager assignment: an accommodation at a tourist spot linked to a di
   await a.screenshot({ path: `${OUT}/302-d-spot-manager-has-both.png` })
   await a.context().close()
 })
+
+test("#336 #337 #338 System Configuration: name-only Add/Edit forms (Add Category, no Slug or Icon), Activate/Deactivate in the table with confirmation, saving works and duplicate names are refused; amenity changes show in the forms", async ({ page }) => {
+  test.setTimeout(480_000)
+  await adminLogin(page)
+  const KINDS = [
+    { path: "categories", singular: "Category", name: "Hilltop Test (E2E 338)" },
+    { path: "amenities", singular: "Amenity", name: "Hammock Area (E2E 338)" },
+    { path: "dining-tags", singular: "Dining Tag", name: "Kinilaw Specialty (E2E 338)" },
+  ]
+  for (const k of KINDS) {
+    await page.goto(`${BASE}/admin/settings/${k.path}`)
+    const main = page.getByRole("main")
+    await main.getByRole("button", { name: `Add ${k.singular}` }).click()
+    const dialog = page.getByRole("dialog")
+    // #336: title, only Name and Active
+    await expect(dialog.getByRole("heading", { name: `Add ${k.singular}` })).toBeVisible()
+    await expect(dialog.getByText(/Categorie\b|Amenitie\b/)).toHaveCount(0)
+    await expect(dialog.locator("input")).toHaveCount(2)
+    await expect(dialog.getByLabel(`${k.singular} Name`)).toBeVisible()
+    await expect(dialog.getByLabel("Active")).toBeChecked()
+    await expect(dialog.getByText(/Slug|Icon/)).toHaveCount(0)
+    await dialog.getByLabel(`${k.singular} Name`).fill(k.name)
+    if (k.path === "categories") await shot(page, "338-a-add-category-form")
+    await dialog.getByRole("button", { name: "Save" }).click()
+    // #338: saves without an error
+    await expect(dialog).toHaveCount(0, { timeout: 60_000 })
+    const row = main.getByRole("row").filter({ hasText: k.name })
+    await expect(row).toContainText("Active", { timeout: 60_000 })
+    // #338: the same name again (different case and spacing) is refused with a clear message
+    await main.getByRole("button", { name: `Add ${k.singular}` }).click()
+    await dialog.getByLabel(`${k.singular} Name`).fill(`  ${k.name.toLowerCase()} `)
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog.getByRole("alert")).toContainText("already exists", { timeout: 60_000 })
+    if (k.path === "categories") await shot(page, "338-b-duplicate-refused")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(main.getByRole("row").filter({ hasText: k.name })).toHaveCount(1)
+    // #336/#337: Edit has only the name (no Active checkbox); renaming saves
+    await row.getByRole("button", { name: `Edit ${k.name}` }).click()
+    await expect(dialog.getByRole("heading", { name: `Edit ${k.singular}` })).toBeVisible()
+    await expect(dialog.getByLabel("Active")).toHaveCount(0)
+    await expect(dialog.locator("input")).toHaveCount(1)
+    const renamed = k.name.replace(" (E2E 338)", " Renamed (E2E 338)")
+    await dialog.getByLabel(`${k.singular} Name`).fill(renamed)
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog).toHaveCount(0, { timeout: 60_000 })
+    const row2 = main.getByRole("row").filter({ hasText: renamed })
+    await expect(row2).toBeVisible({ timeout: 60_000 })
+    // #337: Deactivate / Activate from the table, with a confirmation
+    await row2.getByRole("button", { name: `Deactivate ${renamed}` }).click()
+    await expect(dialog).toContainText("Nothing is deleted")
+    if (k.path === "categories") { await page.waitForTimeout(300); await shot(page, "337-a-deactivate-confirmation") }
+    await dialog.getByRole("button", { name: "Deactivate" }).click()
+    await expect(row2).toContainText("Inactive", { timeout: 60_000 })
+    if (k.path === "amenities") {
+      // #338: a deactivated amenity is not offered for new selections
+      await page.goto(`${BASE}/admin/accommodations/new`)
+      await expect(page.getByRole("main")).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByText(renamed)).toHaveCount(0)
+      await page.goto(`${BASE}/admin/settings/${k.path}`)
+    }
+    if (k.path === "categories") await shot(page, "337-b-deactivated")
+    await main.getByRole("row").filter({ hasText: renamed }).getByRole("button", { name: `Activate ${renamed}` }).click()
+    await dialog.getByRole("button", { name: "Activate" }).click()
+    await expect(main.getByRole("row").filter({ hasText: renamed })).toContainText("Active", { timeout: 60_000 })
+    if (k.path === "amenities") {
+      // …and an active one is offered right away (registration and admin forms)
+      await page.goto(`${BASE}/admin/accommodations/new`)
+      await expect(page.getByText(renamed).first()).toBeAttached({ timeout: 60_000 })
+      await page.goto(`${BASE}/register`)
+      await expect(page.getByRole("main")).toBeVisible({ timeout: 60_000 })
+      await page.goto(`${BASE}/admin/settings/${k.path}`)
+      await shot(page, "338-c-amenities-saved-and-active")
+    }
+    if (k.path === "categories") await shot(page, "337-c-table-actions")
+  }
+})

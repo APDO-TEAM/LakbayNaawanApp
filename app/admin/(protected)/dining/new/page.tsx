@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function NewDiningPage() {
   const [tags, managers, places] = await Promise.all([
-    getDiningTags(true),
+    getDiningTags(),
     getAvailableManagers(),
     getPhysicalPlaceOptions(),
   ])

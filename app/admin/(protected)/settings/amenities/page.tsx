@@ -1,36 +1,18 @@
 import type { Metadata } from "next"
 import { getAmenities } from "@/lib/services/amenities.service"
-type AmenityWithCount = Awaited<ReturnType<typeof getAmenities>>[number]
 import { TaxonomyTable } from "@/components/features/admin/taxonomy/taxonomy-table"
-import { createAmenityAction, updateAmenityAction } from "./actions"
 import { PageHeader } from "@/components/shared/page-header"
 
 export const metadata: Metadata = { title: "Amenities" }
 
+// System Configuration (#336–#338): name-only forms, Activate/Deactivate in the table, duplicate names refused
 export default async function AmenitiesPage() {
-  const amenities = await getAmenities(true)
-
-  async function handleSave(id: string | null, data: Record<string, unknown>) {
-    "use server"
-    if (id) return updateAmenityAction(id, data)
-    return createAmenityAction(data)
-  }
-
+  const rows = await getAmenities(true)
   return (
     <div>
-      <PageHeader title="Amenities" description="Manage available amenities for tourist spots." />
-      <TaxonomyTable
-        title="Amenities"
-        items={amenities.map((a: AmenityWithCount) => ({
-          id: a.id,
-          name: a.name,
-          slug: a.slug,
-          icon: a.icon,
-          isActive: a.isActive,
-          _count: a._count,
-        }))}
-        onSave={handleSave}
-      />
+      <PageHeader title="Amenities" description="Amenities that tourist spots and accommodations can offer (Parking, Restroom, Food Stalls…)." />
+      <TaxonomyTable kind="amenity" title="Amenities" singular="Amenity" countLabel="Tourist Spots"
+        items={rows.map((c) => ({ id: c.id, name: c.name, isActive: c.isActive, count: c._count.spots }))} />
     </div>
   )
 }

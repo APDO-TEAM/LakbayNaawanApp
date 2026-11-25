@@ -219,7 +219,7 @@ export default async function ManagerAccommodationPage({ searchParams }: Manager
           <p className="mt-2 text-xs text-stone-400">Room-specific photos are managed inside each room (Rooms tab).</p>
         </TabsContent>
         <TabsContent value="amenities" className="mt-4">
-          <ManagerAccommodationSectionForm accommodationId={accommodation.id} section="amenities" initial={initial} amenities={amenities.map((a) => ({ id: a.id, name: a.name }))} />
+          <ManagerAccommodationSectionForm accommodationId={accommodation.id} section="amenities" initial={initial} amenities={amenities.filter((a) => a.isActive || accommodation.amenities.some((x) => x.id === a.id)).map((a) => ({ id: a.id, name: a.name }))} />
         </TabsContent>
         <TabsContent value="contact" className="mt-4">
           <ManagerAccommodationSectionForm accommodationId={accommodation.id} section="contact" initial={initial} />

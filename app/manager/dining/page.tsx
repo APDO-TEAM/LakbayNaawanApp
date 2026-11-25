@@ -122,7 +122,7 @@ export default async function ManagerDiningPage({ searchParams }: ManagerDiningP
           You can update descriptions, pricing, hours, tags, and contact details. Availability and
           location are managed by the admin.
         </p>
-        <ManagerDiningForm diningId={dining.id} defaultValues={defaultValues} tags={tags} />
+        <ManagerDiningForm diningId={dining.id} defaultValues={defaultValues} tags={tags.filter((t) => t.isActive || dining.tags.some((x: DiningTagItem) => x.id === t.id))} />
       </div>
     </div>
   )
