@@ -168,6 +168,8 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
     ...(offerings.length ? [{ href: "#things-to-do", label: "Things to Do" }] : []),
     ...(spotAccommodations.length ? [{ href: "#accommodation", label: "Accommodations" }] : []),
     ...(spot.amenities.length ? [{ href: "#amenities", label: "Amenities" }] : []),
+    // #314: the Travel Guide (How to Get There from Naawan Bus Terminal) has its own tab
+    { href: "#travel-guide", label: "Travel Guide" },
     { href: "#location", label: "Location & Contact" },
   ]
   const longAbout = spot.description.length > 320

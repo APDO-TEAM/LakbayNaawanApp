@@ -6106,3 +6106,23 @@ test("#318 Ready-Made Itinerary: Day 1 has 4 tourist spots by default when enoug
   await expect(main).toContainText(/Total|Estimated/)
   await shot(page, "318-a-ready-made-day1-four-spots", true)
 })
+
+test("#314 Tourist Spot details: a Travel Guide tab beside Overview, Things to Do, Accommodations, Amenities and Location & Contact opens the travel guide", async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto(`${BASE}/destinations/${TTD_SPOT.slug}`)
+  const tabs = page.getByRole("navigation", { name: "Destination sections" })
+  await expect(tabs).toBeVisible({ timeout: 60_000 })
+  const names = (await tabs.getByRole("link").allInnerTexts()).map((t) => t.trim())
+  expect(names).toContain("Travel Guide")
+  expect(names.indexOf("Travel Guide")).toBe(names.indexOf("Location & Contact") - 1)
+  // Same look as the other tabs
+  const cls = async (n: string) => (await tabs.getByRole("link", { name: n, exact: true }).getAttribute("class"))!.replace(/border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600\/30|border-emerald-200 bg-white text-stone-800 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800/, "")
+  expect(await cls("Travel Guide")).toBe(await cls("Location & Contact"))
+  await tabs.getByRole("link", { name: "Travel Guide", exact: true }).click()
+  await expect(page).toHaveURL(/#travel-guide$/)
+  await expect(tabs.getByRole("link", { name: "Travel Guide", exact: true })).toHaveAttribute("aria-current", "true")
+  const guide = page.getByRole("region", { name: "Travel Guide" })
+  await expect(guide).toBeInViewport()
+  await page.waitForTimeout(800)
+  await shot(page, "314-a-travel-guide-tab")
+})
