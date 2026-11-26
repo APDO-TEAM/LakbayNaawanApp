@@ -3706,7 +3706,7 @@ test("#242 Explore Other Itineraries: save and share, browse with search and fil
 
   // Preview: simple, with Trip Overview and Included Destinations on the right and one Use This Itinerary
   await page.goto(`${BASE}/itinerary/explore?q=${encodeURIComponent(title)}`)
-  await page.getByRole("listitem", { name: title }).getByRole("link", { name: "View Itinerary" }).click()
+  await page.getByRole("listitem", { name: title }).getByRole("link", { name: title }).click() // #363: the card opens it
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText("Shared by a Traveler")).toBeVisible()
   await expect(page.getByRole("region", { name: "Trip Overview" })).toContainText("Est. Budget")
@@ -6845,4 +6845,32 @@ test("#362 Events date filter: clicking the date menu or choosing All Dates, Upc
   await page.keyboard.press("Escape")
   await form.getByRole("button", { name: "Change date" }).click()
   await expect(cal).toBeVisible()
+})
+
+test("#363 Explore Other Itineraries: the whole card opens the itinerary's details (no View Itinerary button); Use This Itinerary still works", async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto(`${BASE}/itinerary/explore`)
+  const cards = page.getByRole("list", { name: "Shared itineraries" }).getByRole("listitem")
+  await expect(cards.first()).toBeVisible({ timeout: 90_000 })
+  const card = cards.first()
+  const name = (await card.getAttribute("aria-label"))!
+  await expect(page.getByRole("link", { name: "View Itinerary" })).toHaveCount(0)
+  await expect(card.getByRole("link", { name: "Use This Itinerary" })).toBeVisible()
+  await card.hover()
+  await shot(page, "363-a-cards-no-view-button")
+  // Clicking anywhere on the card (here its photo and its place list) opens the details
+  const box = (await card.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + 40)
+  await expect(page).toHaveURL(/\/itinerary\/explore\/[\w-]+$/, { timeout: 60_000 })
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible({ timeout: 60_000 })
+  await shot(page, "363-b-card-opened-details")
+  await page.goBack()
+  await expect(cards.first()).toBeVisible({ timeout: 60_000 })
+  const used = (await cards.first().locator("p").filter({ hasText: /^Used \d+ time/ }).boundingBox())!
+  await page.mouse.click(used.x + 10, used.y + used.height / 2) // the text itself, under the card's link
+  await expect(page).toHaveURL(/\/itinerary\/explore\/[\w-]+$/, { timeout: 60_000 })
+  await page.goBack()
+  // Use This Itinerary keeps its own action
+  await cards.first().getByRole("link", { name: "Use This Itinerary" }).click()
+  await expect(page).toHaveURL(/\/itinerary\?use=[\w-]+$/, { timeout: 60_000 })
 })

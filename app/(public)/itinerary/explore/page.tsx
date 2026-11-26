@@ -70,13 +70,16 @@ export default async function ExploreItinerariesPage({ searchParams }: { searchP
                 const cover = it.stops.find((s) => s.spot.coverImage)?.spot.coverImage
                 const places = [...new Set(it.stops.map((s) => s.spot.name))]
                 return (
-                  <li key={it.shareToken} aria-label={it.name} className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+                  <li key={it.shareToken} aria-label={it.name} className="group relative flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-within:ring-2 focus-within:ring-emerald-500">
                     <div className="relative h-36 bg-emerald-50">
                       {cover && <Image src={cover} alt="" fill sizes="(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw" className="object-cover" />}
                       <span className="absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-emerald-800 shadow">{it.label}</span>
                     </div>
                     <div className="flex flex-1 flex-col gap-2 p-4">
-                      <h2 className="text-lg font-bold text-stone-900">{it.name}</h2>
+                      {/* #363: the whole card opens the itinerary's details */}
+                      <h2 className="text-lg font-bold text-stone-900 group-hover:text-emerald-800">
+                        <Link href={`/itinerary/explore/${it.shareToken}`} className="outline-none after:absolute after:inset-0 after:content-['']">{it.name}</Link>
+                      </h2>
                       <p className="flex gap-4 text-sm text-stone-600">
                         <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-emerald-700" />{it.numberOfDays} Day{it.numberOfDays === 1 ? "" : "s"}</span>
                         <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4 text-emerald-700" />{it.groupSize} Traveler{it.groupSize === 1 ? "" : "s"}</span>
@@ -84,8 +87,7 @@ export default async function ExploreItinerariesPage({ searchParams }: { searchP
                       <p data-testid="uses" className="text-xs font-medium text-stone-500">Used {it.uses} time{it.uses === 1 ? "" : "s"}</p>
                       <p className="flex items-start gap-1.5 text-sm text-stone-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><span className="line-clamp-2">{places.join(", ")}</span></p>
                       <div className="mt-auto flex justify-end gap-2 pt-2">
-                        <Link href={`/itinerary/explore/${it.shareToken}`} className="rounded-xl border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">View Itinerary</Link>
-                        <Link href={`/itinerary?use=${it.shareToken}`} className="rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Use This Itinerary</Link>
+                        <Link href={`/itinerary?use=${it.shareToken}`} className="relative z-10 rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Use This Itinerary</Link>
                       </div>
                     </div>
                   </li>
