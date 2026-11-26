@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { format } from "date-fns"
 import { CalendarDays, ChevronDown, Search } from "lucide-react"
 import { Calendar } from "@/components/ui/calendar"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 
 const WHEN = [["", "All Dates"], ["upcoming", "Upcoming"], ["month", "This Month"], ["custom", "Custom Date"]] as const
 
@@ -49,16 +49,20 @@ export function EventsSearch() {
       <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search events" placeholder="Search events, festivals, or activities…"
         className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-stone-900 outline-none" />
       <Popover open={calOpen} onOpenChange={setCalOpen}>
-        <PopoverTrigger asChild>
+        {/* #362: the menu only anchors the calendar; it opens for Custom Date alone */}
+        <PopoverAnchor asChild>
           <span className="relative flex h-9 shrink-0 items-center border-l border-stone-200 pl-2">
-            <CalendarDays aria-hidden className="pointer-events-none absolute left-3 h-4 w-4 text-emerald-700" />
-            <select aria-label="Date" value={when} onChange={(e) => chooseWhen(e.target.value)} onClick={(e) => { if ((e.target as HTMLSelectElement).value === "custom") setCalOpen(true) }}
+            {when === "custom"
+              // A custom date is set: its calendar icon reopens the calendar to change it
+              ? <button type="button" aria-label="Change date" onClick={() => setCalOpen(true)} className="absolute left-2 z-10 rounded-full p-1 text-emerald-700 hover:bg-emerald-50"><CalendarDays className="h-4 w-4" /></button>
+              : <CalendarDays aria-hidden className="pointer-events-none absolute left-3 h-4 w-4 text-emerald-700" />}
+            <select aria-label="Date" value={when} onChange={(e) => chooseWhen(e.target.value)}
               className="h-9 cursor-pointer appearance-none rounded-full bg-transparent pl-7 pr-7 text-sm font-semibold text-stone-800 outline-none">
               {WHEN.map(([v, l]) => <option key={v} value={v}>{v === "custom" && on ? format(new Date(`${on}T00:00:00`), "MMM d, yyyy") : l}</option>)}
             </select>
             <ChevronDown aria-hidden className="pointer-events-none absolute right-2 h-4 w-4 text-stone-500" />
           </span>
-        </PopoverTrigger>
+        </PopoverAnchor>
         <PopoverContent align="end" className="w-auto p-2" aria-label="Choose a date">
           <Calendar mode="single" selected={picked} onSelect={setPicked} autoFocus />
           <div className="flex justify-end gap-2 border-t border-stone-100 px-2 pt-2">

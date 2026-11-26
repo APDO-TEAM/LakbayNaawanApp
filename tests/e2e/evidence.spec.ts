@@ -6210,7 +6210,7 @@ test("#315 Events: results follow the search as you type (no Search button); a d
   const form = page.getByRole("search", { name: "Find events" })
   await expect(form).toBeVisible({ timeout: 60_000 })
   await expect(form.getByRole("button", { name: "Search" })).toHaveCount(0)
-  const date = form.getByLabel("Date")
+  const date = form.getByLabel("Date", { exact: true })
   await expect(date).toHaveValue("")
   expect((await date.locator("option").allInnerTexts()).map((t) => t.trim())).toEqual(["All Dates", "Upcoming", "This Month", "Custom Date"])
   const sb = (await form.getByLabel("Search events").boundingBox())!, db = (await date.boundingBox())!
@@ -6806,4 +6806,43 @@ test("#317 day-by-day planning: Trip Details first, then 2–4 tourist spots for
   }
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot(page, "317-e-itinerary-by-day")
+})
+
+test("#362 Events date filter: clicking the date menu or choosing All Dates, Upcoming or This Month never opens the calendar; only Custom Date does (and Change date reopens it)", async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto(`${BASE}/events`)
+  const form = page.getByRole("search", { name: "Find events" })
+  const date = form.getByLabel("Date", { exact: true })
+  const cal = page.getByRole("dialog", { name: "Choose a date" })
+  await expect(date).toBeVisible({ timeout: 90_000 })
+  // Clicking the menu itself: no calendar
+  await date.click()
+  await page.waitForTimeout(500)
+  await expect(cal).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  for (const [v, label] of [["upcoming", "Upcoming"], ["month", "This Month"], ["", "All Dates"]]) {
+    await date.selectOption(v)
+    await page.waitForTimeout(400)
+    await expect(cal, `${label} must not open the calendar`).toHaveCount(0)
+    await date.click()
+    await page.waitForTimeout(300)
+    await expect(cal).toHaveCount(0)
+    await page.keyboard.press("Escape")
+  }
+  await shot(page, "362-a-no-calendar-for-other-options")
+  // Custom Date: the calendar
+  await date.selectOption("custom")
+  await expect(cal).toBeVisible()
+  await shot(page, "362-b-custom-date-calendar")
+  await cal.getByRole("gridcell").filter({ hasText: /^15$/ }).first().click()
+  await cal.getByRole("button", { name: "Apply" }).click()
+  await expect(cal).toHaveCount(0)
+  await expect(page).toHaveURL(/on=\d{4}-\d{2}-15/)
+  // With a custom date set, clicking the menu still doesn't pop the calendar; Change date does
+  await date.click()
+  await page.waitForTimeout(400)
+  await expect(cal).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await form.getByRole("button", { name: "Change date" }).click()
+  await expect(cal).toBeVisible()
 })
