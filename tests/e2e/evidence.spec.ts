@@ -119,6 +119,15 @@ async function confirmPanel(page: Page, confirmLabel: string) {
   await expect(panel).toBeHidden({ timeout: 20_000 })
 }
 
+/** #324: the province is chosen from the searchable list */
+async function pickProvince(scope: Page | ReturnType<Page["locator"]>, id = "province", name = "Misamis Oriental") {
+  const box = scope.locator(`#${id}`)
+  await box.click()
+  await box.fill(name.slice(0, 7))
+  const page = "page" in scope ? scope.page() : scope
+  await page.getByRole("listbox", { name: "Province" }).getByRole("option", { name, exact: true }).click()
+}
+
 // Logs in once per run and reuses the session cookies: the app allows only
 // 5 login attempts per IP per 15 minutes, successful ones included.
 let adminCookies: Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>> | null = null
@@ -1008,6 +1017,7 @@ test("#155 reviews and check-ins survive a dropped connection and are never save
   await page.locator("#maleCount").fill("1")
   await page.locator("#femaleCount").fill("1")
   await page.locator("#residence").fill("Cagayan de Oro City")
+  await pickProvince(page)
   await page.getByRole("button", { name: /Submit Check-in/ }).click()
   await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toBeVisible({ timeout: 60_000 })
   await shot(page, "155-c-check-in-saved")
@@ -2312,6 +2322,7 @@ test("#100 Visitor Check-In: Visit Type (Tourist Spot / Accommodation / Both), o
     await page.locator("#maleCount").fill("1")
     await page.locator("#femaleCount").fill(String(size - 1))
     await page.locator("#residence").fill("Cagayan de Oro City")
+    await pickProvince(page)
   }
 
   // C: BEAT Naawan Resort is a tourist spot and an accommodation → ask first; "Both" is one record
@@ -2386,6 +2397,7 @@ test("#100 Visitor Check-In: Visit Type (Tourist Spot / Accommodation / Both), o
   await expect(dialog.getByRole("radiogroup", { name: "Visit type" })).toHaveCount(0)
   await dialog.locator('input[name="visitorName"]').fill("Walk-in Guests (E2E delete me)")
   await dialog.locator('input[name="residence"]').fill("Iligan City")
+  await pickProvince(dialog, "m-province", "Lanao del Norte")
   await dialog.getByRole("button", { name: "Submit Log" }).click()
   const row = page.getByRole("row", { name: /Walk-in Guests \(E2E delete me\)/ })
   await expect(row).toBeVisible({ timeout: 20_000 })
@@ -6034,4 +6046,45 @@ test("#322 #323 Explore Other Itineraries: no Apply button, Most Used (successfu
   await expect(page).toHaveURL(/days=1/)
   await expect(form.getByLabel("Search itineraries")).toHaveValue(title)
   await shot(page, "322-b-search-filter-sort-together")
+})
+
+test("#324 visitor check-in: Province is a searchable list of every Philippine province (no free text), required for visitors from the Philippines", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "writes a test check-in (demo database)")
+  test.setTimeout(240_000)
+  await page.goto(`${BASE}/visit/mat-i-farm-trail-orchard-sample`)
+  const choice = page.getByRole("radiogroup", { name: "Visit type" })
+  if (await choice.isVisible({ timeout: 30_000 }).catch(() => false)) {
+    await choice.getByRole("radio", { name: /^Tourist Spot Visit/ }).click()
+    await page.getByRole("button", { name: "Next", exact: true }).click()
+  }
+  await expect(page.locator("#visitorName")).toBeVisible({ timeout: 60_000 })
+  await page.locator("#visitorName").fill("Province Check (E2E 324)")
+  await page.locator("#groupSize").fill("2")
+  await page.locator("#maleCount").fill("1")
+  await page.locator("#femaleCount").fill("1")
+  await page.locator("#residence").fill("Cagayan de Oro City")
+  const province = page.getByRole("combobox", { name: "Province" })
+  await expect(province).toBeVisible()
+  // Typing narrows the list; typed text alone isn't accepted
+  await province.click()
+  const list = page.getByRole("listbox", { name: "Province" })
+  await expect(list.getByRole("option")).toHaveCount(83)
+  await province.fill("misamis")
+  await expect(list.getByRole("option")).toHaveText(["Misamis Occidental", "Misamis Oriental"])
+  await page.waitForTimeout(200)
+  await shot(page, "324-a-searchable-province")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: /Submit Check-in/ }).click()
+  await expect(page.getByText("Select your province from the list")).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toHaveCount(0)
+  await shot(page, "324-b-province-required")
+  // Picking from the list
+  await province.click()
+  await province.fill("oriental")
+  await list.getByRole("option", { name: "Misamis Oriental", exact: true }).click()
+  await expect(province).toHaveAttribute("placeholder", "Misamis Oriental")
+  await expect(page.getByText("Select your province from the list")).toHaveCount(0)
+  await page.getByRole("button", { name: /Submit Check-in/ }).click()
+  await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toBeVisible({ timeout: 60_000 })
+  await shot(page, "324-c-checked-in")
 })

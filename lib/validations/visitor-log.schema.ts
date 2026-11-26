@@ -1,3 +1,4 @@
+import { findProvince, isPhilippines } from "@/lib/constants/provinces"
 import { z } from "zod"
 
 /** Where a visitor checked in (Revision Report v3 §10). "BOTH" is one record for a place that is a tourist spot and an accommodation. */
@@ -29,6 +30,10 @@ export const visitorLogSchema = z.object({
 }).refine(
   (d) => d.maleCount + d.femaleCount <= d.groupSize,
   { message: "Male + female count cannot exceed group size", path: ["femaleCount"] }
+).refine(
+  // #324: visitors from the Philippines pick their province from the list
+  (d) => !isPhilippines(d.country) || !!findProvince(d.province),
+  { message: "Select your province from the list", path: ["province"] }
 )
 
 export type VisitorLogInput = z.infer<typeof visitorLogSchema>

@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react"
 import { useForm } from "react-hook-form"
+import { SearchableSelect } from "@/components/shared/searchable-select"
+import { PH_PROVINCES } from "@/lib/constants/provinces"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import { z } from "zod"
 import { Pencil, Loader2, AlertCircle } from "lucide-react"
@@ -42,7 +44,7 @@ export function EditVisitorLogDialog({ logId, defaultValues }: EditVisitorLogDia
   const [serverError, setServerError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
-  const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       maleCount: 0,
@@ -114,7 +116,8 @@ export function EditVisitorLogDialog({ logId, defaultValues }: EditVisitorLogDia
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="province">Province</Label>
-              <Input id="province" placeholder="e.g. Misamis Oriental" {...register("province")} />
+              <SearchableSelect id="province" label="Province" options={PH_PROVINCES} value={watch("province") ?? ""}
+                onChange={(v) => setValue("province", v, { shouldValidate: true, shouldDirty: true })} placeholder="Select province" />
             </div>
           </div>
 

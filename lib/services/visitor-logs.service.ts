@@ -1,3 +1,4 @@
+import { findProvince } from "@/lib/constants/provinces"
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import { saveOnce } from "@/lib/db/save-once"
@@ -156,7 +157,7 @@ export async function createVisitorLog(data: CreateVisitorLogData) {
         maleCount: data.maleCount,
         femaleCount: data.femaleCount,
         residence: data.residence,
-        province: data.province,
+        province: findProvince(data.province) ?? (data.province?.trim() || null), // the listed spelling (#324)
         country: data.country,
         visitPurpose: data.visitPurpose,
         notes: data.notes,

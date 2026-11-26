@@ -4,6 +4,8 @@ import { useState, useTransition } from "react"
 import { newSubmissionKey } from "@/lib/utils/submission-key"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
+import { SearchableSelect } from "@/components/shared/searchable-select"
+import { PH_PROVINCES } from "@/lib/constants/provinces"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import { Plus, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -42,6 +44,8 @@ export function ManualVisitorLogDialog({ places }: ManualVisitorLogDialogProps) 
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(visitorLogSchema),
@@ -163,8 +167,10 @@ export function ManualVisitorLogDialog({ places }: ManualVisitorLogDialogProps) 
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Province</Label>
-                <Input placeholder="Misamis Oriental" {...register("province")} />
+                <Label htmlFor="m-province">Province</Label>
+                <SearchableSelect id="m-province" label="Province" options={PH_PROVINCES} value={watch("province") ?? ""}
+                  onChange={(v) => setValue("province", v, { shouldValidate: true })} placeholder="Select province" invalid={!!errors.province} />
+                {errors.province && <p className="text-xs text-red-600">{errors.province.message as string}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Country</Label>

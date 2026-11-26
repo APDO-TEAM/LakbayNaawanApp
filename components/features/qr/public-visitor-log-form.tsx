@@ -4,6 +4,8 @@ import { useState, useTransition } from "react"
 import { newSubmissionKey } from "@/lib/utils/submission-key"
 import Link from "next/link"
 import { useForm } from "react-hook-form"
+import { SearchableSelect } from "@/components/shared/searchable-select"
+import { PH_PROVINCES, isPhilippines } from "@/lib/constants/provinces"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
   Loader2, CheckCircle2, AlertCircle, Users,
@@ -44,7 +46,7 @@ export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }
   const [visitType, setVisitType] = useState<VisitType | null>(choose ? null : visitTypes[0])
   const [picked, setPicked] = useState(!choose)
 
-  const { register, handleSubmit, watch, formState: { errors } } = useForm({
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(visitorLogSchema),
     defaultValues: { groupSize: 1, maleCount: 0, femaleCount: 0 },
   })
@@ -245,8 +247,11 @@ export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor="province">Province</Label>
-          <Input id="province" placeholder="Misamis Oriental" className="h-11 text-base" {...register("province")} />
+          <Label htmlFor="province">Province{isPhilippines(watch("country")) && " *"}</Label>
+          {/* #324: a searchable list of every Philippine province, not free text */}
+          <SearchableSelect id="province" label="Province" options={PH_PROVINCES} value={watch("province") ?? ""}
+            onChange={(v) => setValue("province", v, { shouldValidate: true })} placeholder="Select province" invalid={!!errors.province} />
+          {errors.province && <p className="text-xs text-red-600">{errors.province.message as string}</p>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="country">Country</Label>
