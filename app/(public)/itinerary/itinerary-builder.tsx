@@ -91,7 +91,7 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
 
   const opensDirectly = !snap && (!!initialSpot || !!startMode || openOnArrival)
   const [plannerOpen, setPlannerOpen] = useState(opensDirectly)
-  const [screen, setScreen] = useState<PlannerScreen>(initialSpot || startMode === "custom" ? "spots" : startMode === "auto" ? "themes" : "method")
+  const [screen, setScreen] = useState<PlannerScreen>(initialSpot || startMode === "custom" ? "trip" : startMode === "auto" ? "themes" : "method")
   const [answers, setAnswers] = useState<PlannerAnswers>(() => defaultAnswers(initialSpot ? { spotIds: [initialSpot.id] } : {}))
 
   function top() { window.scrollTo({ top: 0, behavior: "smooth" }) }
@@ -183,7 +183,7 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
       // The same hero as the homepage (#272), without its search, numbers, scroll arrow and feedback button
       <PlanHero action={
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <button type="button" onClick={() => openPlanner(initialSpot ? "spots" : "method")} className={PLAN_BUTTON_CLASS.replace("mt-8 ", "")}><PlanButtonLabel /></button>
+          <button type="button" onClick={() => openPlanner(initialSpot ? "trip" : "method")} className={PLAN_BUTTON_CLASS.replace("mt-8 ", "")}><PlanButtonLabel /></button>
           {/* #321: the itineraries saved on this browser, without making a new one (Itinerary page only) */}
           <Link href="/itinerary/saved"
             className="inline-flex items-center gap-3 rounded-2xl border border-white/90 bg-transparent px-8 py-[15px] text-lg font-bold text-white transition hover:bg-white/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60 [text-shadow:none] sm:px-10">

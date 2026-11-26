@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/prisma"
 import { NAAWAN_BUS_TERMINAL_SLUG, recalculateItinerary, startsAtHub, type GeneratedItinerary } from "@/lib/services/itinerary.service"
 import { baseStopDurationMinutes, estimateTravelMinutes } from "@/lib/services/itinerary-timeline"
-import { optimizeRoute, type Leg, type OptStop, type RouteOrder } from "@/lib/services/route-optimizer"
+import { optimizeRoute, orderStops, type Leg, type OptStop, type RouteOrder } from "@/lib/services/route-optimizer"
 import { haversineKm } from "@/lib/utils/geo"
 import type { GenerateItineraryInput } from "@/lib/validations/itinerary.schema"
 
@@ -62,6 +62,30 @@ export async function planFromSpots(input: { spotIds: string[]; tripDetails: Gen
     ...(result.unknownFares && !t.hasOwnVehicle ? [`${result.unknownFares} ride${result.unknownFares !== 1 ? "s have" : " has"} no registered fare, so this can't be added to the transportation cost.`] : []),
     ...result.warnings,
     ...(spots.length < input.spotIds.length ? ["Some selected spots are no longer published and were left out."] : []),
+  ]
+  return { ...itinerary, generationNotes: [...notes, ...itinerary.generationNotes] }
+}
+
+/**
+ * #317: the tourist chose the spots of each day. Every spot stays on its day; the Route Order Preference
+ * (Nearby First / Farthest First, from the Naawan Bus Terminal) only arranges the stops within a day.
+ */
+export async function planFromDayPicks(input: { dayPicks: string[][]; tripDetails: GenerateItineraryInput; priority: RouteOrder; accommodationSelections?: { afterDayNumber: number; accommodationId: string }[] }): Promise<GeneratedItinerary> {
+  const ids = input.dayPicks.flat()
+  const [spots, hub] = await Promise.all([
+    prisma.touristSpot.findMany({ where: { id: { in: ids }, status: "PUBLISHED" }, select: { id: true, lat: true, lng: true } }),
+    prisma.touristSpot.findFirst({ where: { slug: NAAWAN_BUS_TERMINAL_SLUG }, select: { lat: true, lng: true } }),
+  ])
+  const t = input.tripDetails
+  const from = hub ?? { lat: t.startingLat ?? 8.4335, lng: t.startingLng ?? 124.2925 }
+  const byId = new Map(spots.map((s) => [s.id, s]))
+  const arrangement = input.dayPicks.slice(0, t.numberOfDays).flatMap((day, d) =>
+    orderStops(day.flatMap((id) => { const s = byId.get(id); return s ? [{ ...s, name: "", openingTime: null, closingTime: null, visitMinutes: 0 } as OptStop] : [] }), input.priority, from)
+      .map((s, i) => ({ spotId: s.id, dayNumber: d + 1, order: i + 1, selectedActivityIds: [] })))
+  const itinerary = await recalculateItinerary({ tripDetails: t, arrangement, mealSelections: [], accommodationSelections: input.accommodationSelections ?? [] })
+  const notes = [
+    `Route order: ${ROUTE_ORDER_LABELS[input.priority]} — each day's destinations are arranged from ${input.priority === "NEARBY_FIRST" ? "nearest to farthest" : "farthest to nearest"} from Naawan Bus Terminal.`,
+    ...(spots.length < ids.length ? ["Some selected spots are no longer published and were left out."] : []),
   ]
   return { ...itinerary, generationNotes: [...notes, ...itinerary.generationNotes] }
 }

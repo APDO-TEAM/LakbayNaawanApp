@@ -79,6 +79,8 @@ export const planFromSpotsSchema = z.object({
   })).max(30).optional(),
   /** The stay picked in Preferences for every night (#216) */
   accommodationId: z.string().max(40).nullish(),
+  /** #317: the tourist's spots for each day (Day 1 first); the route order then only arranges each day */
+  dayPicks: z.array(z.array(z.string().min(1).max(40)).max(4)).max(7).optional(),
 })
 /** Auto Set Schedule (#216): the spots spread over the days, with times, without making a plan */
 export const autoScheduleSchema = z.object({
@@ -87,6 +89,8 @@ export const autoScheduleSchema = z.object({
   priority: routeOrderSchema,
   /** Optimize My Route off: keep this order and only spread it over the days */
   optimize: z.boolean(),
+  /** #317: the tourist's spots for each day (Day 1 first); the route order then only arranges each day */
+  dayPicks: z.array(z.array(z.string().min(1).max(40)).max(4)).max(7).optional(),
 })
 // Ready-Made Itinerary (#243): the theme and the visitor's trip details (the rest are the theme defaults)
 export const previewThemeSchema = z.object({

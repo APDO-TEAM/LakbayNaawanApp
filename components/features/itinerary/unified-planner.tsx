@@ -17,21 +17,27 @@ import type { PlannerSpot, PlannerStay, PlannerTheme } from "@/lib/services/plan
 import type { Priority } from "@/lib/services/route-optimizer"
 import type { TransportType } from "@prisma/client"
 import { autoScheduleAction, getPlannerOptionsAction, planFromSpotsAction, previewThemeAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
-import { PERSONALIZE_STEPS, RouteOrderPicker, Step1Banner, Step1Spots, Step2Banner, Step2Trip, Step3Banner, Step3Prefs, StepFooter, StepShell } from "./planner-steps"
+import { DAY_MIN, DaySpots, PERSONALIZE_STEPS, RouteOrderPicker, Step1Banner, Step2Trip, Step3Banner, Step3Prefs, StepFooter, StepShell } from "./planner-steps"
+
+/** #317: Trip Details first, then the Tourist Spots of each day, then Preferences */
+const TRIP_STEPS = ["Trip Details", "Tourist Spots", "Preferences"] as const
 
 // The unified Plan My Itinerary pop-up (#162): one entry, two ways to plan —
 //   Ready-Made Itinerary: pick an Admin theme → its prepared plan right away, no questions.
 //   Choose My Tourist Spots: pick places → Panel 1 "Tell Us About Your Trip" → Panel 2
 //   "Make Your Trip Your Way" → the system works out the visiting order.
 
-export type PlannerScreen = "method" | "themes" | "readyTrip" | "readyOrder" | "spots" | "trip" | "prefs"
+export type PlannerScreen = "method" | "themes" | "readyTrip" | "readyOrder" | "spots" | "trip" | "schedule" | "prefs"
 type TransportChoice = "LOCAL" | "OWN" | "WALKING"
 /** A public ride type registered in Admin → Transportation Fare Routes (#215) */
 type LocalType = Exclude<TransportType, "WALKING">
 type StartChoice = "bus-terminal" | "municipal-hall" | "map" | "gps"
 
 export interface PlannerAnswers {
+  /** Every chosen spot (all days), in day order */
   spotIds: string[]
+  /** #317: the spots chosen for each day — Day 1 first */
+  dayPicks: string[][]
   /** Kept when personalizing a ready-made theme */
   theme: ThemeValue
   days: number
@@ -71,13 +77,26 @@ const HALL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "municipal-hall")!
 
 const todayLocal = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date())
 
+/** #317: the chosen spots per day, resized to the number of days (picks of removed days are dropped) */
+export function resizePicks(picks: string[][], days: number): string[][] {
+  return Array.from({ length: days }, (_, i) => picks[i] ?? [])
+}
+
 export function defaultAnswers(over: Partial<PlannerAnswers> = {}): PlannerAnswers {
+  const spotIds = over.spotIds ?? []
+  const days = over.days ?? 1
+  // A plan's schedule gives each spot its day; otherwise the spots start on Day 1
+  const dayPicks = over.dayPicks ?? (over.schedule?.length
+    ? resizePicks(Array.from({ length: days }, (_, d) => over.schedule!.filter((x) => x.dayNumber === d + 1).sort((x, y) => x.order - y.order).map((x) => x.spotId)), days)
+    : resizePicks([spotIds], days))
   return {
-    spotIds: [], theme: "COMPLETE_CIRCUIT", days: 1, overnight: false, adults: 1, children: 0, seniors: 0,
+    dayPicks, spotIds: [], theme: "COMPLETE_CIRCUIT", days: 1, overnight: false, adults: 1, children: 0, seniors: 0,
     start: { choice: "bus-terminal", label: TERMINAL.label, lat: TERMINAL.lat, lng: TERMINAL.lng },
     priority: "NEARBY_FIRST", transport: "LOCAL", localType: null, meals: false, budget: "", startDate: todayLocal(),
     optimize: true, schedule: null, scheduleEdited: false, stayId: null, stayAuto: true,
     ...over,
+    // kept in step with the days' picks
+    ...(over.dayPicks || over.schedule?.length ? { spotIds: dayPicks.flat() } : {}),
   }
 }
 
@@ -184,7 +203,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
     const tripDetails = tripDetailsFrom(answers)
     const keptOrder = !!current && !answers.scheduleEdited && keepsOrder(answers, current)
     // The tourist's own schedule is used as it is when they changed it, or kept their own order (#216)
-    const schedule = answers.schedule && (answers.scheduleEdited || !answers.optimize)
+    const schedule = answers.schedule && answers.scheduleEdited
       ? answers.schedule.map((s) => ({ spotId: s.spotId, dayNumber: s.dayNumber, order: s.order, ...(s.edited ? { arrivalTime: s.arrivalTime, durationMinutes: s.durationMinutes } : {}) }))
       : undefined
     // Keeping the order only re-times and re-prices the same plan, so it never counts as a new one
@@ -194,7 +213,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           arrangement: current.picks.map((p, i, all) => ({ spotId: p.spotId, dayNumber: p.dayNumber, order: all.slice(0, i).filter((q) => q.dayNumber === p.dayNumber).length + 1, selectedActivityIds: [] })),
           mealSelections: [], accommodationSelections: [],
         }).then((x) => (x.success ? { success: true as const, data: { itinerary: x.data } } : x))
-      : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority, schedule, accommodationId: answers.overnight ? answers.stayId : null })
+      : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority, schedule, dayPicks: answers.dayPicks, accommodationId: answers.overnight ? answers.stayId : null })
     setBusy(null)
     if (!r.success) { setError(r.error); return }
     onPlanned({ kind: "spots", answers, itinerary: { ...r.data.itinerary, status: "DRAFT" }, tripDetails, keptOrder })
@@ -205,25 +224,33 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
     const a = { ...latest.current, ...over }
     if (a.scheduleEdited && !force) { setConfirmReschedule(true); return }
     setScheduling(true); setError(null)
-    const r = await autoScheduleAction({ spotIds: a.spotIds, tripDetails: tripDetailsFrom(a), priority: a.priority, optimize: a.optimize })
+    const r = await autoScheduleAction({ spotIds: a.spotIds, tripDetails: tripDetailsFrom(a), priority: a.priority, optimize: a.optimize, dayPicks: a.dayPicks })
     setScheduling(false)
     if (!r.success) { setError(r.error); return }
     // Dropped if the tourist has since changed the spots, the days or the order setting
     const now = latest.current
-    if (now.days !== a.days || now.optimize !== a.optimize || now.spotIds.join() !== a.spotIds.join()) return
+    if (now.days !== a.days || now.optimize !== a.optimize || JSON.stringify(now.dayPicks) !== JSON.stringify(a.dayPicks)) return
     setScheduleNotes(r.data.notes)
     onAnswersChange((prev) => ({ ...prev, schedule: r.data.stops, scheduleEdited: false }))
   }
 
-  const go = (s: PlannerScreen) => {
+  // #317: the day being chosen in Step 2
+  const [day, setDay] = useState(1)
+  // Opening the planner starts the daily selection at Day 1
+  useEffect(() => { if (open) setDay(1) }, [open])
+  const go = (s: PlannerScreen, toDay?: number) => {
     setError(null); onScreenChange(s)
-    // Entering Trip Details without a schedule yet: set one up from the selected spots
-    if (s === "trip" && !answers.schedule && answers.spotIds.length) void autoSchedule(true)
+    if (toDay) setDay(toDay)
+    // Schedule & Visit Time (after every day is chosen): set one up from the days' spots
+    if (s === "schedule" && !latest.current.schedule && latest.current.spotIds.length) void autoSchedule(true)
   }
-  // Personalize This Trip reuses the trip details given earlier: Tourist Spots → Preferences (#243 §7)
+  const setDayPicks = (picks: string[][]) => set({ dayPicks: picks, spotIds: picks.flat(), schedule: null, scheduleEdited: false })
+  const dayReady = (answers.dayPicks[day - 1]?.length ?? 0) >= DAY_MIN
+  // #317: Trip Details → Tourist Spots (each day, then Schedule & Visit Time) → Preferences.
+  // Personalize This Trip keeps the trip details given earlier: Tourist Spots → Preferences (#243 §7)
   const flowStep = personalizeTheme
-    ? (screen === "spots" ? 0 : screen === "prefs" ? 1 : -1)
-    : (screen === "spots" ? 0 : screen === "trip" ? 1 : screen === "prefs" ? 2 : -1)
+    ? (screen === "spots" || screen === "schedule" ? 0 : screen === "prefs" ? 1 : -1)
+    : (screen === "trip" ? 0 : screen === "spots" || screen === "schedule" ? 1 : screen === "prefs" ? 2 : -1)
   const stepLabels = personalizeTheme ? PERSONALIZE_STEPS : undefined
   const total = personalizeTheme ? 2 : 3
   const isPrefs = screen === "prefs"
@@ -237,27 +264,39 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
       <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
         <DialogContent aria-label={personalizeTheme ? "Personalize This Trip" : "Choose My Tourist Spots"} className="gap-0 p-0 sm:max-w-6xl sm:p-0">
           <DialogTitle className="sr-only">{personalizeTheme ? "Personalize This Trip" : "Choose My Tourist Spots"}</DialogTitle>
-          <DialogDescription className="sr-only">Step {step + 1} of {total}: {(stepLabels ?? ["Tourist Spots", "Trip Details", "Preferences"])[step]}</DialogDescription>
+          <DialogDescription className="sr-only">Step {step + 1} of {total}: {(stepLabels ?? TRIP_STEPS)[step]}</DialogDescription>
           {!options ? (
             loadError
               ? <p role="alert" className="m-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>
               : <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-emerald-600" aria-label="Loading" /></div>
-          ) : step === 0 ? (
-            <StepShell step={0} ctx={ctx} steps={stepLabels} subtitle={personalizeTheme ? "Choose the destinations you want to keep, replace, or add within your selected theme." : "Pick the places you want to visit. We'll work out the best order."}
-              banner={<Step1Banner ctx={ctx} />}
-              footer={<StepFooter step={0} total={total} back={{ label: "Back", onClick: () => (personalizeTheme ? onOpenChange(false) : go("method")) }}
-                next={personalizeTheme ? { label: "Next: Preferences", onClick: () => go("prefs") } : { label: "Next: Trip Details", onClick: () => go("trip") }} disabled={answers.spotIds.length === 0} />}>
-              <Step1Spots ctx={ctx} spots={options.spots} answers={answers} set={set} />{errorBox}
+          ) : screen === "trip" ? (
+            // Step 1 — Trip Details (#317): the number of days sets how many daily selections follow
+            <StepShell step={0} ctx={ctx} steps={TRIP_STEPS} subtitle="Pick the places you want to visit and organize them by day."
+              footer={<StepFooter step={0} total={total} back={{ label: "Back", onClick: () => go("method") }} next={{ label: "Next: Tourist Spots", onClick: () => go("spots", 1) }} />}>
+              <Step2Trip mode="trip" spots={options.spots} answers={answers} set={set} onAutoSchedule={() => {}} scheduling={false} scheduleNotes={[]}
+                onDaysChange={(days) => onAnswersChange((prev) => { const picks = resizePicks(prev.dayPicks, days); return { ...prev, dayPicks: picks, spotIds: picks.flat(), schedule: null, scheduleEdited: false } })} />{errorBox}
             </StepShell>
-          ) : step === 1 && !isPrefs ? (
-            <StepShell step={1} ctx={ctx} subtitle="Adjust your trip details, schedule, and travel setup." banner={<Step2Banner ctx={ctx} spots={options.spots} answers={answers} />}
-              footer={<StepFooter step={1} back={{ label: "Back: Tourist Spots", onClick: () => go("spots") }} next={{ label: "Next: Preferences", onClick: () => go("prefs") }} disabled={!answers.schedule} />}>
-              <Step2Trip spots={options.spots} answers={answers} set={set} onAutoSchedule={() => void autoSchedule()} scheduling={scheduling} scheduleNotes={scheduleNotes}
-                onDaysChange={(days) => { if (!latest.current.scheduleEdited) void autoSchedule(true, { days, overnight: days === 1 ? false : latest.current.overnight }) }} />{errorBox}
+          ) : screen === "spots" ? (
+            // Step 2 — Tourist Spots, one day at a time
+            <StepShell step={personalizeTheme ? 0 : 1} ctx={ctx} steps={stepLabels ?? TRIP_STEPS}
+              subtitle={personalizeTheme ? "Choose the destinations for each day within your selected theme." : "Pick the places you want to visit and organize them by day."}
+              banner={<Step1Banner ctx={ctx} />}
+              footer={<StepFooter step={personalizeTheme ? 0 : 1} total={total}
+                back={day > 1 ? { label: `Back: Day ${day - 1}`, onClick: () => setDay(day - 1) } : personalizeTheme ? { label: "Back", onClick: () => onOpenChange(false) } : { label: "Back: Trip Details", onClick: () => go("trip") }}
+                next={day < answers.days ? { label: `Next: Day ${day + 1}`, onClick: () => setDay(day + 1) } : { label: "Review Schedule", onClick: () => go("schedule") }}
+                disabled={!dayReady} />}>
+              <DaySpots ctx={ctx} spots={options.spots} answers={answers} day={day} onDay={setDay} setDayPicks={setDayPicks} />{errorBox}
+            </StepShell>
+          ) : screen === "schedule" ? (
+            // Step 2 — Schedule & Visit Time, once every day is chosen
+            <StepShell step={personalizeTheme ? 0 : 1} ctx={ctx} steps={stepLabels ?? TRIP_STEPS} subtitle="Review and adjust the schedule of each day."
+              footer={<StepFooter step={personalizeTheme ? 0 : 1} total={total} back={{ label: `Back: Day ${answers.days}`, onClick: () => go("spots", answers.days) }}
+                next={{ label: "Next: Preferences", onClick: () => go("prefs") }} disabled={!answers.schedule || scheduling} />}>
+              <Step2Trip mode="schedule" spots={options.spots} answers={answers} set={set} onAutoSchedule={() => void autoSchedule()} scheduling={scheduling} scheduleNotes={scheduleNotes} onDaysChange={() => {}} />{errorBox}
             </StepShell>
           ) : (
-            <StepShell step={step} ctx={ctx} steps={stepLabels} subtitle="Set your travel preferences to tailor your itinerary." banner={<Step3Banner ctx={ctx} answers={answers} />}
-              footer={<StepFooter step={step} total={total} back={personalizeTheme ? { label: "Back: Tourist Spots", onClick: () => go("spots") } : { label: "Back: Trip Details", onClick: () => go("trip") }} next={{ label: "Finalize", icon: <Check className="h-5 w-5" />, onClick: () => setConfirmFinalize(true) }} busy={busy === "generate"} />}>
+            <StepShell step={step} ctx={ctx} steps={stepLabels ?? TRIP_STEPS} subtitle="Set your travel preferences to tailor your itinerary." banner={<Step3Banner ctx={ctx} answers={answers} />}
+              footer={<StepFooter step={step} total={total} back={{ label: "Back: Schedule & Visit Time", onClick: () => go("schedule") }} next={{ label: "Finalize", icon: <Check className="h-5 w-5" />, onClick: () => setConfirmFinalize(true) }} busy={busy === "generate"} />}>
               <Step3Prefs answers={answers} set={set} rideTypes={options.rideTypes} stays={options.stays} showRouteOrder={!personalizeTheme} />
               {current && (
                 <p role="note" className="mt-3 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
@@ -343,7 +382,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
           </DialogDescription>
           {flowStep >= 0 && (
             <ol aria-label="Planner steps" className="mt-3 flex items-center gap-2 text-xs font-semibold">
-              {["Tourist Spots", "Trip Details", "Preferences"].map((l, i) => (
+              {TRIP_STEPS.map((l, i) => (
                 <li key={l} aria-current={i === flowStep ? "step" : undefined} className="flex items-center gap-2">
                   <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px]",
                     i < flowStep ? "bg-emerald-600 text-white" : i === flowStep ? "bg-emerald-700 text-white ring-4 ring-emerald-100" : "bg-stone-200 text-stone-500")}>
@@ -359,7 +398,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
         )}
 
         <div className="px-5 py-5 sm:px-7">
-          {screen === "method" && <MethodScreen onPick={(m) => go(m === "ready" ? "themes" : "spots")} />}
+          {screen === "method" && <MethodScreen onPick={(m) => go(m === "ready" ? "themes" : "trip")} />}
           {screen !== "method" && !options && (
             loadError
               ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>

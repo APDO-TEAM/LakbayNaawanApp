@@ -200,6 +200,114 @@ export function Step1Spots({ ctx, spots, answers: a, set }: { ctx: FlowContext; 
   )
 }
 
+/** #317: 2 to 4 tourist spots per day */
+export const DAY_MIN = 2
+export const DAY_MAX = 4
+
+/**
+ * Step 2 — Tourist Spots, one day at a time (#317): "Choose Tourist Spots for Day N", 2 to 4 spots, a spot
+ * already on another day can't be picked again, and the search, categories and sorting stay. Going back
+ * to an earlier day keeps every day's picks.
+ */
+export function DaySpots({ ctx, spots, answers: a, day, onDay, setDayPicks }: {
+  ctx: FlowContext; spots: PlannerSpot[]; answers: PlannerAnswers; day: number
+  onDay: (d: number) => void
+  setDayPicks: (picks: string[][]) => void
+}) {
+  const [q, setQ] = useState("")
+  const [cat, setCat] = useState("All")
+  const [sort, setSort] = useState<SortBy>("name")
+  const pool = useMemo(() => (ctx.theme ? spots.filter((s) => s.themes.includes(ctx.theme!.value)) : spots), [spots, ctx.theme])
+  const cats = useMemo(() => ["All", ...[...new Set(pool.map((s) => s.category?.name).filter((c): c is string => !!c))].sort()], [pool])
+  const fee = (s: PlannerSpot) => s.adultFee ?? s.entryFee ?? 0
+  const picks = Array.from({ length: a.days }, (_, i) => a.dayPicks[i] ?? [])
+  const mine = picks[day - 1]
+  const dayOf = new Map(picks.flatMap((d, i) => d.map((id) => [id, i + 1] as const)))
+  const shown = pool
+    .filter((s) => (cat === "All" || s.category?.name === cat) && (!q.trim() || `${s.name} ${s.barangay ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())))
+    .sort((x, y) => (sort === "fee" ? fee(x) - fee(y) : 0) || x.name.localeCompare(y.name))
+  const toggle = (id: string) => {
+    const next = picks.map((d) => [...d])
+    next[day - 1] = mine.includes(id) ? mine.filter((x) => x !== id) : [...mine, id]
+    setDayPicks(next)
+  }
+  const left = pool.filter((s) => !dayOf.has(s.id)).length
+  const canGoTo = (d: number) => d >= 1 && d <= a.days && picks.slice(0, d - 1).every((p) => p.length >= DAY_MIN)
+
+  return (
+    <section aria-label={`Day ${day} tourist spots`} className="space-y-4 rounded-2xl border border-stone-200 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <span className="flex items-start gap-3">
+          <CalendarDays className="mt-1 h-7 w-7 shrink-0 text-emerald-700" />
+          <span>
+            <span className="block text-xl font-extrabold text-stone-900">Choose Tourist Spots for Day {day}</span>
+            <span className="block text-sm text-stone-600">Select {DAY_MIN} to {DAY_MAX} tourist spots for this day.</span>
+          </span>
+        </span>
+        <span className="flex items-center gap-2" role="group" aria-label="Days">
+          <button type="button" aria-label="Previous day" disabled={day <= 1} onClick={() => onDay(day - 1)} className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 disabled:opacity-40"><ArrowLeft className="h-4 w-4" /></button>
+          <span aria-live="polite" className="rounded-full bg-emerald-50 px-4 py-1.5 text-sm font-bold text-emerald-900">Day {day} of {a.days}</span>
+          <button type="button" aria-label="Next day" disabled={!canGoTo(day + 1) || mine.length < DAY_MIN} onClick={() => onDay(day + 1)} className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 disabled:opacity-40"><ArrowRight className="h-4 w-4" /></button>
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative w-full shrink-0 lg:w-80">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tourist spots…" aria-label="Search tourist spots" className="h-11 rounded-full pl-10" />
+        </div>
+        <nav aria-label="Categories" className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+          {cats.map((c) => (
+            <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}
+              className={cn("shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold", cat === c ? "border-[#0f5e2f] bg-[#0f5e2f] text-white" : "border-stone-200 bg-white text-stone-700 hover:bg-emerald-50")}>{c}</button>
+          ))}
+        </nav>
+        <label className="flex shrink-0 items-center gap-2 text-sm text-stone-700">Sort by
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortBy)} className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm">
+            <option value="name">Name (A–Z)</option><option value="fee">Entrance fee (low–high)</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Available tourist spots" role="group">
+        {shown.map((s) => {
+          const on = mine.includes(s.id)
+          const other = !on ? dayOf.get(s.id) : undefined
+          const full = !on && !other && mine.length >= DAY_MAX
+          const f = s.adultFee ?? s.entryFee
+          return (
+            <button key={s.id} type="button" aria-pressed={on} aria-label={s.name} disabled={!!other || full} onClick={() => toggle(s.id)}
+              title={other ? `Already chosen for Day ${other}` : full ? `Up to ${DAY_MAX} spots per day` : undefined}
+              className={cn("flex items-center gap-3 rounded-xl border p-2 text-left transition disabled:cursor-not-allowed", on ? "border-emerald-500 bg-emerald-50/70" : other ? "border-stone-200 bg-stone-50 opacity-60" : "border-stone-200 bg-white hover:border-emerald-300 disabled:opacity-60")}>
+              <span className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-stone-100">{s.coverImage && <Image src={s.coverImage} alt="" fill sizes="80px" className="object-cover" />}</span>
+              <span className="min-w-0 flex-1 text-xs text-stone-600">
+                <span className="block truncate text-sm font-bold text-stone-900">{s.name}</span>
+                {s.category && <span className="block truncate">{s.category.name}</span>}
+                {s.barangay && <span className="block truncate"><MapPin className="mr-0.5 inline h-3 w-3" />{s.barangay}</span>}
+                <span className="block">{f ? formatCurrency(f) : "Free Entrance"}</span>
+              </span>
+              {other
+                ? <span className="shrink-0 rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-bold text-stone-600">Day {other}</span>
+                : <span aria-hidden className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", on ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300")}>{on && <Check className="h-4 w-4" />}</span>}
+            </button>
+          )
+        })}
+        {shown.length === 0 && <p className="col-span-full py-6 text-center text-sm text-stone-500">{pool.length ? "No tourist spots match your search." : "This theme has no destinations yet."}</p>}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3">
+        <p role="status" aria-label="Selected for this day" className="flex items-center gap-2 font-bold text-emerald-900">
+          <CheckCircle2 className="h-5 w-5 fill-emerald-600 text-white" />Selected for Day {day}: {mine.length} spot{mine.length !== 1 ? "s" : ""}
+        </p>
+        <p className="text-sm text-stone-600">Minimum: {DAY_MIN} <span className="mx-1 text-stone-300">|</span> Maximum: {DAY_MAX}</p>
+      </div>
+      {mine.length < DAY_MIN && left + mine.length < DAY_MIN && (
+        <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">There aren&apos;t enough tourist spots left for Day {day}. Go back to Trip Details and choose fewer days.</p>
+      )}
+    </section>
+  )
+}
+
 export function Step1Banner({ ctx }: { ctx: FlowContext }) {
   if (!ctx.theme) return null
   return (
@@ -258,13 +366,15 @@ function Counter({ label, value, min, onChange }: { label: string; value: number
   )
 }
 
-export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, scheduleNotes, onDaysChange, tripOnly = false }: {
+export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, scheduleNotes, onDaysChange, tripOnly = false, mode = tripOnly ? "trip" : "both" }: {
   spots: PlannerSpot[]; answers: PlannerAnswers; set: (p: Partial<PlannerAnswers>) => void
   onAutoSchedule: () => void; scheduling: boolean; scheduleNotes: string[]
   /** A new number of days: the parent re-spreads an automatic schedule over them */
   onDaysChange: (days: number) => void
   /** Ready-Made Itinerary (#243): only the trip details — the theme picks the destinations */
   tripOnly?: boolean
+  /** #317: Choose My Tourist Spots shows Trip Details first (Step 1) and Schedule & Visit Time on its own (Step 2) */
+  mode?: "trip" | "schedule" | "both"
 }) {
   const [openDay, setOpenDay] = useState(1)
   const [mapOpen, setMapOpen] = useState(false)
@@ -307,8 +417,8 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
   const avg = days.length ? Math.round(days.reduce((s, d) => s + dayHours(d), 0) / days.length) : 0
 
   return (
-    <div className={cn("grid gap-4", !tripOnly && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
-      <Card icon={CalendarDays} title="Trip Details" subtitle="Set the basic details of your trip.">
+    <div className={cn("grid gap-4", mode === "both" && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
+      {mode !== "schedule" && <Card icon={CalendarDays} title="Trip Details" subtitle="Set the basic details of your trip.">
         <div className="space-y-4">
           <label className="block space-y-1">
             <span className="text-sm font-bold text-stone-900">Number of Days</span>
@@ -355,7 +465,9 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
           </div>
           <p className="flex items-start gap-2 rounded-xl bg-emerald-50/70 p-3 text-sm text-stone-700"><Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><span><strong>Note:</strong> {tripOnly
             ? "The destinations come from your chosen theme and are arranged for you. You can personalize them after."
-            : "The schedule is based on your selected tourist spots. You can adjust the arrival time and visit length of each one."}</span></p>
+            : mode === "trip"
+              ? `Next, you'll choose 2 to 4 tourist spots for each of your ${a.days} day${a.days > 1 ? "s" : ""}.`
+              : "The schedule is based on your selected tourist spots. You can adjust the arrival time and visit length of each one."}</span></p>
         </div>
         <LocationPickerModal open={mapOpen} onClose={() => setMapOpen(false)} initialLat={a.start.lat} initialLng={a.start.lng}
           onConfirm={(label, lat, lng) => {
@@ -363,9 +475,9 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
             setLocError(null)
             set({ start: { choice: "map", label: label.slice(0, 120), lat, lng } })
           }} />
-      </Card>
+      </Card>}
 
-      {!tripOnly && <Card icon={Clock} title="Schedule & Visit Time" subtitle={`Review and adjust the schedule for your ${a.days}-day trip.`}
+      {mode !== "trip" && <Card icon={Clock} title="Schedule & Visit Time" subtitle={`Review and adjust the schedule for your ${a.days}-day trip.`}
         action={
           <button type="button" onClick={onAutoSchedule} disabled={scheduling}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-emerald-700 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">
@@ -378,7 +490,7 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
           <div className="space-y-2">
             {days.map((d) => {
               const st = dayStops(d)
-              const open = openDay === d
+              const open = mode === "schedule" || openDay === d
               return (
                 <section key={d} aria-label={`Day ${d}`} className="rounded-xl border border-stone-200">
                   <button type="button" aria-expanded={open} onClick={() => setOpenDay(open ? 0 : d)} className={cn("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5", open && "bg-emerald-50")}>
@@ -406,13 +518,6 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
                                 {(DURATIONS.includes(s.durationMinutes) ? DURATIONS : [s.durationMinutes, ...DURATIONS]).map((m) => <option key={m} value={m}>{fmtDur(m)}</option>)}
                               </select>
                             </label>
-                            {a.days > 1 && (
-                              <label className="text-xs text-stone-500">Day
-                                <select aria-label={`Day for ${spot?.name}`} value={s.dayNumber} onChange={(e) => edit(s.spotId, { dayNumber: Number(e.target.value), order: 999 })} className="mt-0.5 block rounded-lg border border-stone-200 bg-white px-2 py-1 text-sm text-stone-900">
-                                  {days.map((x) => <option key={x} value={x}>Day {x}</option>)}
-                                </select>
-                              </label>
-                            )}
                             </span>
                           </li>
                         )

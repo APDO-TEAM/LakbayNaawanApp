@@ -8,7 +8,7 @@ import { shareEligible, getVisitorPlanSummaries, saveVisitorPlan, type VisitorPl
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { ThemeWithoutDestinationsError, generateItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
 import { generateItinerarySchema, recalculateItinerarySchema, planFromSpotsSchema, previewThemeSchema, autoScheduleSchema } from "@/lib/validations/itinerary.schema"
-import { planFromSpots } from "@/lib/services/plan-from-spots.service"
+import { planFromDayPicks, planFromSpots } from "@/lib/services/plan-from-spots.service"
 import { getPlannerOptions, readyMadeTripDetails, withRegisteredRide } from "@/lib/services/planner-options.service"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
@@ -81,7 +81,7 @@ async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itin
   const parsed = planFromSpotsSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
   const tripDetails = await withRegisteredRide(parsed.data.tripDetails)
-  const { schedule, accommodationId } = parsed.data
+  const { schedule, accommodationId, dayPicks } = parsed.data
   const nights = accommodationId && tripDetails.includeAccommodation ? Array.from({ length: Math.max(0, tripDetails.numberOfDays - 1) }, (_, i) => ({ afterDayNumber: i + 1, accommodationId })) : []
   const itinerary = schedule?.length
     // The tourist's own schedule, kept as it is (#216)
@@ -90,7 +90,10 @@ async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itin
         arrangement: schedule.filter((s) => parsed.data.spotIds.includes(s.spotId)).map((s) => ({ ...s, selectedActivityIds: [] })),
         mealSelections: [], accommodationSelections: nights,
       })
-    : await planFromSpots({ ...parsed.data, tripDetails })
+    // #317: the spots stay on the days the tourist chose them for
+    : dayPicks?.some((d) => d.length)
+      ? await planFromDayPicks({ dayPicks, tripDetails, priority: parsed.data.priority, accommodationSelections: nights })
+      : await planFromSpots({ ...parsed.data, tripDetails })
   return { success: true, data: { itinerary } }
 }
 
@@ -99,11 +102,13 @@ async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itin
 async function _autoScheduleAction(input: unknown): Promise<ActionResult<{ stops: { spotId: string; dayNumber: number; order: number; arrivalTime: string; durationMinutes: number }[]; notes: string[] }>> {
   const parsed = autoScheduleSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
-  const { spotIds, priority, optimize } = parsed.data
+  const { spotIds, priority, optimize, dayPicks } = parsed.data
   const tripDetails = await withRegisteredRide(parsed.data.tripDetails)
   const days = tripDetails.numberOfDays
   const per = Math.ceil(spotIds.length / days)
-  const it = optimize
+  const it = dayPicks?.some((d) => d.length)
+    ? await planFromDayPicks({ dayPicks, tripDetails, priority }) // #317: each day keeps its own spots
+    : optimize
     ? await planFromSpots({ spotIds, tripDetails, priority })
     : await recalculateItinerary({ tripDetails, arrangement: spotIds.map((spotId, i) => ({ spotId, dayNumber: Math.min(days, Math.floor(i / per) + 1), order: (i % per) + 1, selectedActivityIds: [] })), mealSelections: [], accommodationSelections: [] })
   const to24 = (t: string) => {
