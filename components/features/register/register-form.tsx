@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { TimePicker } from "@/components/ui/time-picker"
-import { InlineLocationPicker } from "@/components/features/shared/inline-location-picker"
+import { MapAddressPicker } from "@/components/features/shared/map-address-picker"
 import { RoomRowsEditor, filledRooms, EMPTY_ROOM, type RoomRow } from "@/components/features/shared/room-rows-editor"
 import { ChipMultiSelect } from "@/components/features/register/chip-multi-select"
 import { cn } from "@/lib/utils"
@@ -537,31 +537,15 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
 
       {/* Location (shared) */}
       <Section n={n("Location")} title="Location" description="Set the exact location of your establishment.">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
-              <Input id="address" placeholder="e.g. Purok-4, Maputi, Naawan, Misamis Oriental" {...register("address")} />
-              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="barangay">Barangay</Label>
-              <Input id="barangay" placeholder="e.g. Maputi" {...register("barangay")} />
-            </div>
-          </div>
-          <InlineLocationPicker
-            key={fillCount}
-            lat={lat}
-            lng={lng}
-            onPick={(newLat, newLng, resolved) => {
-              setValue("lat", newLat, { shouldValidate: true })
-              setValue("lng", newLng, { shouldValidate: true })
-              // Fill Address/Barangay from the pin; the applicant can still edit them.
-              if (resolved.address) setValue("address", resolved.address, { shouldValidate: true })
-              if (resolved.barangay) setValue("barangay", resolved.barangay, { shouldValidate: true })
+        {/* #329: the map fills in the address */}
+        <MapAddressPicker key={fillCount} value={{ lat: lat ?? null, lng: lng ?? null, address: watch("address") ?? "", barangay: watch("barangay") ?? "" }}
+            onChange={(v) => {
+              setValue("lat", v.lat ?? undefined, { shouldValidate: true })
+              setValue("lng", v.lng ?? undefined, { shouldValidate: true })
+              setValue("address", v.address, { shouldValidate: true, shouldDirty: true })
+              setValue("barangay", v.barangay, { shouldDirty: true })
             }}
-          />
-        </div>
+            addressError={err("address")} locationError={err("lat") || err("lng")} />
       </Section>
 
       {/* Type-specific: Destination */}

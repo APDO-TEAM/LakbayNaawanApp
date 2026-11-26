@@ -1,10 +1,13 @@
 import { getBarangayAt, isWithinNaawan } from "@/lib/utils/geo"
+import { normalizePurok } from "@/lib/utils/naawan-address"
 
 export interface ResolvedLocation {
   /** Street/landmark-level detail, if the reverse-geocoder returned one — e.g. "Paulino Ong Street". */
   street: string | null
   /** Naawan's official barangay name, from Naawan's own PSGC boundary data — authoritative, not geocoder-dependent. */
   barangay: string | null
+  /** #329: the Purok, when the map knows it (OpenStreetMap hamlet/neighbourhood named "Purok …") */
+  purok?: string | null
   /** A ready-to-use full address line, e.g. "Paulino Ong Street, Brgy. Poblacion, Naawan, Misamis Oriental". */
   address: string
 }
@@ -16,14 +19,16 @@ export async function resolveLocation(lat: number, lng: number): Promise<{ label
     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`, { headers: { "Accept-Language": "en" } })
     const data = (await res.json()) as {
       display_name?: string
-      address?: { village?: string; town?: string; city?: string; county?: string; state?: string; road?: string }
+      address?: { village?: string; town?: string; city?: string; county?: string; state?: string; road?: string; hamlet?: string; neighbourhood?: string; quarter?: string; suburb?: string; isolated_dwelling?: string }
     }
     const addr = data.address
     const street = addr?.road ?? null
+    const purokTag = [addr?.hamlet, addr?.neighbourhood, addr?.quarter, addr?.suburb, addr?.isolated_dwelling].find((v) => v && /\b(purok|prk)\b/i.test(v))
+    const purok = purokTag ? normalizePurok(purokTag) : null
     const parts = addr ? [street ?? addr.village ?? addr.town ?? addr.city, addr.county ?? addr.state].filter(Boolean) : []
     const label = parts.join(", ") || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`
     const address = [street, barangay ? `Brgy. ${barangay}` : null, "Naawan, Misamis Oriental"].filter(Boolean).join(", ")
-    return { label, resolved: { street, barangay, address } }
+    return { label, resolved: { street, barangay, address, purok } }
   } catch {
     const address = [barangay ? `Brgy. ${barangay}` : null, "Naawan, Misamis Oriental"].filter(Boolean).join(", ")
     return { label: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, resolved: { street: null, barangay, address } }

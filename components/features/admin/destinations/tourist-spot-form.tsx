@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import { Loader2, AlertCircle, CheckCircle2, MapPin } from "lucide-react"
-import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
+import { MapAddressPicker } from "@/components/features/shared/map-address-picker"
 import { Button } from "@/components/ui/button"
 import { CredentialsEmailNotice } from "@/components/features/admin/shared/credentials-email-notice"
 import type { EmailStatus } from "@/lib/services/email.service"
@@ -69,8 +69,6 @@ export function TouristSpotForm({
     { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null
   >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [mapPickerOpen, setMapPickerOpen] = useState(false)
-  const [pickedLabel, setPickedLabel] = useState<string | null>(null)
 
   const {
     register,
@@ -367,39 +365,15 @@ export function TouristSpotForm({
             <h2 className="font-semibold text-stone-900">Location</h2>
             <Separator />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="address">Address *</Label>
-              <Input
-                id="address"
-                placeholder="Barangay Poblacion, Naawan, Misamis Oriental"
-                {...register("address")}
-              />
-              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="barangay">Barangay</Label>
-              <Input id="barangay" placeholder="Poblacion" {...register("barangay")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Map Location *</Label>
-              <div className="flex items-center gap-3 flex-wrap">
-                <Button type="button" variant="outline" onClick={() => setMapPickerOpen(true)} className="gap-2">
-                  <MapPin className="h-4 w-4" />
-                  {watch("lat") ? "Change Location on Map" : "Find Location on Map"}
-                </Button>
-                {watch("lat") != null && watch("lng") != null && (
-                  <span className="text-xs text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 truncate max-w-full">
-                    📍 {pickedLabel ?? `${watch("lat")}, ${watch("lng")}`}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-stone-400">Search or pin the exact location — latitude/longitude are saved automatically.</p>
-              {(err("lat") || err("lng")) && (
-                <p className="text-xs text-red-600">Please set the tourist spot&apos;s location on the map.</p>
-              )}
-            </div>
+            {/* #329: the map fills in the address */}
+            <MapAddressPicker value={{ lat: watch("lat") ?? null, lng: watch("lng") ?? null, address: watch("address") ?? "", barangay: watch("barangay") ?? "" }}
+              onChange={(v) => {
+                setValue("lat", v.lat ?? undefined, { shouldValidate: true })
+                setValue("lng", v.lng ?? undefined, { shouldValidate: true })
+                setValue("address", v.address, { shouldValidate: true, shouldDirty: true })
+                setValue("barangay", v.barangay, { shouldDirty: true })
+              }}
+              addressError={err("address")} locationError={err("lat") || err("lng") ? "Please set the tourist spot's location on the map." : undefined} />
           </div>
         </TabsContent>
 
@@ -810,17 +784,6 @@ export function TouristSpotForm({
         </TabsContent>
       </Tabs>
 
-      <LocationPickerModal
-        open={mapPickerOpen}
-        onClose={() => setMapPickerOpen(false)}
-        initialLat={watch("lat")}
-        initialLng={watch("lng")}
-        onConfirm={(label, lat, lng) => {
-          setValue("lat", lat, { shouldValidate: true })
-          setValue("lng", lng, { shouldValidate: true })
-          setPickedLabel(label)
-        }}
-      />
 
       {mode === "create" && !isValid && Object.keys(errors).length > 0 && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">

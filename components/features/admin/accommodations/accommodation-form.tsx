@@ -31,7 +31,7 @@ import {
   ACCOMMODATION_STATUS_LABELS,
   ACCOMMODATION_TYPES,
 } from "@/lib/validations/accommodation.schema"
-import { InlineLocationPicker } from "@/components/features/shared/inline-location-picker"
+import { MapAddressPicker } from "@/components/features/shared/map-address-picker"
 import { RoomRowsEditor, filledRooms, EMPTY_ROOM, type RoomRow } from "@/components/features/shared/room-rows-editor"
 import {
   createAccommodationAction,
@@ -393,39 +393,15 @@ export function AccommodationForm({
       </FormSection>
 
       <FormSection badge="D" icon={MapPin} title="Location" description="Set the exact location of the accommodation.">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
-              <Input id="address" placeholder="e.g. Purok-4, Maputi, Naawan, Misamis Oriental" {...register("address")} />
-              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="barangay">Barangay</Label>
-              <Input id="barangay" placeholder="e.g. Maputi" {...register("barangay")} />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="latView">Latitude <span className="font-normal text-stone-400">(Auto-filled)</span></Label>
-                <Input id="latView" readOnly tabIndex={-1} className="bg-stone-50" value={latValue != null ? Number(latValue).toFixed(6) : ""} placeholder="—" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="lngView">Longitude <span className="font-normal text-stone-400">(Auto-filled)</span></Label>
-                <Input id="lngView" readOnly tabIndex={-1} className="bg-stone-50" value={lngValue != null ? Number(lngValue).toFixed(6) : ""} placeholder="—" />
-              </div>
-            </div>
-          </div>
-          <InlineLocationPicker
-            lat={latValue}
-            lng={lngValue}
-            onPick={(lat, lng, resolved) => {
-              setValue("lat", lat, { shouldValidate: true })
-              setValue("lng", lng, { shouldValidate: true })
-              if (resolved.address) setValue("address", resolved.address, { shouldValidate: true })
-              if (resolved.barangay) setValue("barangay", resolved.barangay, { shouldValidate: true })
+        {/* #329: the map fills in the address */}
+        <MapAddressPicker value={{ lat: latValue ?? null, lng: lngValue ?? null, address: watch("address") ?? "", barangay: watch("barangay") ?? "" }}
+            onChange={(v) => {
+              setValue("lat", v.lat ?? undefined, { shouldValidate: true })
+              setValue("lng", v.lng ?? undefined, { shouldValidate: true })
+              setValue("address", v.address, { shouldValidate: true, shouldDirty: true })
+              setValue("barangay", v.barangay, { shouldDirty: true })
             }}
-          />
-        </div>
+            addressError={err("address")} locationError={err("lat") || err("lng")} />
       </FormSection>
 
       <FormSection badge="E" icon={Phone} title="Contact & Links" description="Provide contact information and online links.">

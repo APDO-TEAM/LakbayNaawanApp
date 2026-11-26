@@ -142,5 +142,8 @@ export function getBarangayAt(lat: number, lng: number): string | null {
   return match?.properties.name ?? null
 }
 
+/** Naawan's barangays, A–Z (from the PSGC boundaries) */
+export const NAAWAN_BARANGAY_NAMES: string[] = [...new Set(NAAWAN_BARANGAYS.map((f) => f.properties.name))].sort((a, b) => a.localeCompare(b))
+
 export const NAAWAN_BOUNDARY_ERROR =
   "⚠️ Selected location is outside Naawan. Please select a location within Naawan."

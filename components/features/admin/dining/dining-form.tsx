@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { CredentialsEmailNotice } from "@/components/features/admin/shared/credentials-email-notice"
 import type { EmailStatus } from "@/lib/services/email.service"
 import { Input } from "@/components/ui/input"
+import { MapAddressPicker } from "@/components/features/shared/map-address-picker"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import {
@@ -459,20 +460,15 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
         <h2 className="font-semibold text-stone-900">Location</h2>
         <Separator />
 
-        <div className="space-y-1.5">
-          <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
-          <Input
-            id="address"
-            placeholder="e.g. Barangay Poblacion, Naawan, Misamis Oriental"
-            {...register("address")}
-          />
-          {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="barangay">Barangay</Label>
-          <Input id="barangay" placeholder="e.g. Poblacion" {...register("barangay")} />
-        </div>
+        {/* #329: the map fills in the address */}
+        <MapAddressPicker value={{ lat: watch("lat") ?? null, lng: watch("lng") ?? null, address: watch("address") ?? "", barangay: watch("barangay") ?? "" }}
+          onChange={(v) => {
+            setValue("lat", v.lat ?? undefined, { shouldValidate: true, shouldDirty: true })
+            setValue("lng", v.lng ?? undefined, { shouldValidate: true, shouldDirty: true })
+            setValue("address", v.address, { shouldValidate: true, shouldDirty: true })
+            setValue("barangay", v.barangay, { shouldDirty: true })
+          }}
+          addressError={err("address")} locationError={err("lat") || err("lng")} />
 
         <div className="space-y-1.5">
           <Label htmlFor="samePlace">Same physical place as (optional)</Label>
@@ -492,30 +488,6 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
           <p className="text-xs text-stone-500">For a restaurant inside a resort or tourist spot: visitors then review it from that place&apos;s one Review QR.</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="lat">Latitude (optional)</Label>
-            <Input
-              id="lat"
-              type="number"
-              step="any"
-              placeholder="8.470"
-              {...register("lat", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
-            />
-            {err("lat") && <p className="text-xs text-red-600">{err("lat")}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lng">Longitude (optional)</Label>
-            <Input
-              id="lng"
-              type="number"
-              step="any"
-              placeholder="124.350"
-              {...register("lng", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
-            />
-            {err("lng") && <p className="text-xs text-red-600">{err("lng")}</p>}
-          </div>
-        </div>
       </div>
 
       {/* Contact & Links */}

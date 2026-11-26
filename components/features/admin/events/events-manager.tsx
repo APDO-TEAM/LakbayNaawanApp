@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
+import { composeAddress } from "@/lib/utils/naawan-address"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 import { cn } from "@/lib/utils"
 import { EVENT_CATEGORIES, EVENT_CATEGORY_LABELS, MAX_EVENT_IMAGES, type EventCategory, type EventInput } from "@/lib/validations/event.schema"
@@ -291,7 +292,8 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
         </div>
         <LocationPickerModal open={mapOpen} onClose={() => setMapOpen(false)} title="Pin the Event Location"
           initialLat={f.lat ?? undefined} initialLng={f.lng ?? undefined}
-          onConfirm={(lbl, lat, lng) => set({ lat, lng, address: f.address || lbl })} />
+          // #329: the pin fills in the address (Purok when known, Barangay, Naawan, Misamis Oriental); still editable
+          onConfirm={(lbl, lat, lng, resolved) => set({ lat, lng, address: resolved ? composeAddress({ purok: resolved.purok ?? "", barangay: resolved.barangay ?? "" }) : f.address || lbl })} />
       </DialogContent>
     </Dialog>
   )

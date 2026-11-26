@@ -2,14 +2,14 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Loader2, CheckCircle2, AlertCircle, MapPin } from "lucide-react"
+import { Loader2, CheckCircle2, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
-import { LocationPickerModal } from "@/components/features/itinerary/location-picker-modal"
+import { MapAddressPicker } from "@/components/features/shared/map-address-picker"
 import { updateManagerAccommodationAction } from "@/app/manager/(protected)/accommodations/actions"
 
 export interface ManagerAccommodationValues {
@@ -56,7 +56,6 @@ export function ManagerAccommodationSectionForm({
   const [isPending, startTransition] = useTransition()
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [mapOpen, setMapOpen] = useState(false)
   const set = <K extends keyof ManagerAccommodationValues>(k: K, v: ManagerAccommodationValues[K]) => {
     setSaved(false)
     setValues((prev) => ({ ...prev, [k]: v }))
@@ -138,32 +137,12 @@ export function ManagerAccommodationSectionForm({
             {text("website", "Website", { placeholder: "https://…" })}
             {text("facebookUrl", "Facebook Page", { placeholder: "https://facebook.com/…" })}
           </div>
-          {text("address", "Address")}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {text("barangay", "Barangay")}
-            {text("googleMapsUrl", "Google Maps Link", { placeholder: "https://maps.google.com/…" })}
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="outline" className="gap-2 rounded-xl" onClick={() => setMapOpen(true)}>
-              <MapPin className="h-4 w-4" />{values.lat != null ? "Change Location on Map" : "Find Location on Map"}
-            </Button>
-            {values.lat != null && values.lng != null && (
-              <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1">📍 {values.lat.toFixed(5)}, {values.lng.toFixed(5)}</span>
-            )}
-          </div>
+          {/* #329: the map fills in the address */}
+          <MapAddressPicker
+            value={{ lat: values.lat ?? null, lng: values.lng ?? null, address: values.address ?? "", barangay: values.barangay ?? "" }}
+            onChange={(v) => { setValues((prev) => ({ ...prev, lat: v.lat, lng: v.lng, address: v.address, barangay: v.barangay })); setSaved(false) }} />
+          {text("googleMapsUrl", "Google Maps Link", { placeholder: "https://maps.google.com/…" })}
           <p className="text-xs text-stone-400">Guests contact you here to ask about availability — the website doesn&apos;t take bookings.</p>
-          <LocationPickerModal
-            title="Pin the Exact Location"
-            open={mapOpen}
-            onClose={() => setMapOpen(false)}
-            initialLat={values.lat ?? undefined}
-            initialLng={values.lng ?? undefined}
-            onConfirm={(_l, lat, lng, resolved) => {
-              setValues((prev) => ({ ...prev, lat, lng, ...(resolved?.address && { address: resolved.address }), ...(resolved?.barangay && { barangay: resolved.barangay }) }))
-              setSaved(false)
-              setMapOpen(false)
-            }}
-          />
         </>
       )}
 

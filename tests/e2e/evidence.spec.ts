@@ -120,6 +120,16 @@ async function confirmPanel(page: Page, confirmLabel: string) {
 }
 
 /** #324: the province is chosen from the searchable list */
+/** #329: pin a spot inside Naawan on the form's map; the address fills itself in */
+async function pinOnMap(page: Page, dx = 10, dy = 10) {
+  const map = page.locator(".leaflet-container").first()
+  await map.scrollIntoViewIfNeeded()
+  await page.locator(".leaflet-tile-loaded").first().waitFor({ timeout: 20_000 }).catch(() => {})
+  const box = (await map.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy)
+  await expect(page.locator("#address")).toHaveValue(/Brgy\. .+, Naawan, Misamis Oriental/, { timeout: 30_000 })
+}
+
 async function pickProvince(scope: Page | ReturnType<Page["locator"]>, id = "province", name = "Misamis Oriental") {
   const box = scope.locator(`#${id}`)
   await box.click()
@@ -1758,7 +1768,7 @@ test("#12 register with photos → admin sees them → approved listing shows th
   await page.locator("#name").fill(name)
   await page.locator("#accommodationType").selectOption("Transient House")
   await page.locator("#description").fill("Automated end-to-end test application — safe to delete.")
-  await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
+  await pinOnMap(page) // #329: the map fills in the address
   await page.locator("#applicantName").fill("E2E Tester")
   await page.locator("#applicantEmail").fill("e2e.applicant@lakbaynaawan.test")
 
@@ -2610,14 +2620,13 @@ test("#48 admin Add Accommodation sections A–G with photos on create; registra
   await page.goto(`${BASE}/admin/accommodations/new`)
   await expect(page.getByRole("heading", { name: "Add Accommodation" })).toBeVisible({ timeout: 60_000 })
   for (const t of ["Basic Information", "Accommodation Photos", "Amenities", "Location", "Contact & Links", "Accommodation Information", "Room Accommodations", "Manager Assignment"])
-    await expect(page.getByRole("region", { name: t })).toBeVisible()
+    await expect(page.getByRole("region", { name: t, exact: true })).toBeVisible()
   await expect(page.getByText(/function hall/i)).toHaveCount(0)
 
   await page.locator("#name").fill(name)
   await page.locator("#shortDesc").fill("Automated end-to-end test listing")
   await page.locator("#description").fill("Automated end-to-end test accommodation — safe to delete.")
-  await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
-  await page.locator("#barangay").fill("Poblacion")
+  await pinOnMap(page) // #329: the map fills in the address
   await page.locator("#contactPhone").fill("0927-000-0000")
   await page.getByRole("region", { name: "Amenities" }).getByRole("button").first().click()
   // Inline map (no popup) and the rooms table on create (v2 §6.1 concept)
@@ -2806,7 +2815,7 @@ test("#52 admin is notified of a new application (bell, Applications badge, New)
   await page.locator("#accommodationType").selectOption("Transient House")
   await page.locator("#name").fill(name)
   await page.locator("#description").fill("Automated e2e test application — safe to delete.")
-  await page.locator("#address").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
+  await pinOnMap(page) // #329: the map fills in the address
   await page.locator("#applicantName").fill("E2E Tester")
   await page.locator("#applicantEmail").fill("e2e.notify@lakbaynaawan.test")
   await page.locator("#photoInput").setInputFiles(`${fx}/photo-1.jpg`)
@@ -6620,4 +6629,58 @@ test("#313 one carousel image viewer system-wide: previous/next beside the photo
   await expect(thumbs.getByRole("button")).toHaveCount(4, { timeout: 120_000 })
   await thumbs.getByRole("button").first().click()
   await checkViewer("313-c-admin-application-photos")
+})
+
+test("#329 map-based address: a pin inside Naawan fills Barangay, Municipality, Province, latitude, longitude and the complete address, which update when the pin moves; Purok can be completed by hand; outside Naawan is refused; the same picker in registration, Admin and Manager forms", async ({ page }) => {
+  test.setTimeout(600_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/dining/new`)
+  const loc = page.getByRole("region", { name: "Location and address" })
+  await expect(loc).toBeVisible({ timeout: 120_000 })
+  await expect(loc.locator("#municipality")).toHaveValue("Naawan")
+  await expect(loc.locator("#province")).toHaveValue("Misamis Oriental")
+  await expect(loc.locator("#address")).toHaveAttribute("readonly", "")
+  // Pin → everything fills in
+  await pinOnMap(page)
+  const brgy1 = await loc.locator("#barangay").inputValue()
+  expect(brgy1).not.toBe("")
+  const lat1 = await loc.locator("#latitude").inputValue()
+  expect(lat1).toMatch(/^8\.\d{6}$/)
+  expect(await loc.locator("#longitude").inputValue()).toMatch(/^124\.\d{6}$/)
+  // The Purok too, when the map knows it
+  const mapPurok = await loc.locator("#purok").inputValue()
+  await expect(loc.locator("#address")).toHaveValue(`${mapPurok ? `${mapPurok}, ` : ""}Brgy. ${brgy1}, Naawan, Misamis Oriental`)
+  // Purok corrected by hand, written one way
+  await loc.locator("#purok").fill("prk 7")
+  await loc.locator("#purok").blur()
+  await expect(loc.locator("#purok")).toHaveValue("Purok 7")
+  await expect(loc.locator("#address")).toHaveValue(`Purok 7, Brgy. ${brgy1}, Naawan, Misamis Oriental`)
+  await loc.scrollIntoViewIfNeeded()
+  await shot(page, "329-a-pin-fills-address", true)
+  // Moving the pin updates the coordinates and the address
+  await pinOnMap(page, -70, 40)
+  await expect(loc.locator("#latitude")).not.toHaveValue(lat1)
+  const brgy2 = await loc.locator("#barangay").inputValue()
+  await expect(loc.locator("#address")).toHaveValue(new RegExp(`Brgy\\. ${brgy2}, Naawan, Misamis Oriental$`))
+  // Barangay can be corrected by hand
+  await loc.locator("#barangay").selectOption("Poblacion")
+  await expect(loc.locator("#address")).toHaveValue(/Brgy\. Poblacion, Naawan, Misamis Oriental$/)
+  // Outside Naawan: refused, nothing changes
+  const before = await loc.locator("#latitude").inputValue()
+  const map = loc.locator(".leaflet-container")
+  const box = (await map.boundingBox())!
+  await page.mouse.click(box.x + 4, box.y + 4)
+  await expect(loc.getByText(/outside Naawan/).first()).toBeVisible({ timeout: 15_000 })
+  await expect(loc.locator("#latitude")).toHaveValue(before)
+  await shot(page, "329-b-outside-naawan-refused", true)
+
+  // The same picker: public registration and Admin Add Tourist Spot / Accommodation
+  for (const path of ["/register", "/admin/destinations/new", "/admin/accommodations/new"]) {
+    await page.goto(`${BASE}${path}`)
+    if (path === "/admin/destinations/new") await page.getByRole("tab", { name: "location" }).click({ timeout: 120_000 })
+    await expect(page.getByRole("region", { name: "Location and address" })).toBeVisible({ timeout: 120_000 })
+    await pinOnMap(page)
+    await expect(page.locator("#barangay")).not.toHaveValue("")
+    if (path === "/register") { await page.getByRole("region", { name: "Location and address" }).scrollIntoViewIfNeeded(); await shot(page, "329-c-registration") }
+  }
 })
