@@ -236,8 +236,9 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
 
   // #317: the day being chosen in Step 2
   const [day, setDay] = useState(1)
-  // Opening the planner starts the daily selection at Day 1
-  useEffect(() => { if (open) setDay(1) }, [open])
+  // Opening the planner starts the daily selection at Day 1 (adjusted while rendering, not in an effect)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) { setWasOpen(open); if (open) setDay(1) }
   const go = (s: PlannerScreen, toDay?: number) => {
     setError(null); onScreenChange(s)
     if (toDay) setDay(toDay)
