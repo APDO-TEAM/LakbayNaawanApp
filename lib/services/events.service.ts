@@ -36,9 +36,14 @@ export async function getAdminEvents() {
  * Public Events: active, within their publication window, not over yet — upcoming and ongoing,
  * soonest first. Optional category, search and "happening on" date.
  */
-export async function getPublicEvents(o: { category?: EventCategory; q?: string; on?: string } = {}) {
+export async function getPublicEvents(o: { category?: EventCategory; q?: string; on?: string; when?: string } = {}) {
   const now = new Date()
-  const day = o.on && /^\d{4}-\d{2}-\d{2}$/.test(o.on) ? { from: new Date(`${o.on}T00:00:00+08:00`), to: new Date(`${o.on}T23:59:59+08:00`) } : null
+  // #315: All Dates, Upcoming (not started yet), This Month (happening this month), or one chosen date
+  const ph = new Date(now.getTime() + 8 * 3600_000)
+  const monthStart = new Date(Date.UTC(ph.getUTCFullYear(), ph.getUTCMonth(), 1) - 8 * 3600_000)
+  const monthEnd = new Date(Date.UTC(ph.getUTCFullYear(), ph.getUTCMonth() + 1, 1) - 8 * 3600_000 - 1)
+  const day = o.on && /^\d{4}-\d{2}-\d{2}$/.test(o.on) ? { from: new Date(`${o.on}T00:00:00+08:00`), to: new Date(`${o.on}T23:59:59+08:00`) }
+    : o.when === "month" ? { from: monthStart, to: monthEnd } : null
   const q = o.q?.trim()
   const rows = await prisma.activityAdvertisement.findMany({
     where: {
@@ -47,6 +52,7 @@ export async function getPublicEvents(o: { category?: EventCategory; q?: string;
       ...(o.category ? { category: o.category } : {}),
       ...(q ? { AND: [{ OR: [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }, { venue: { contains: q, mode: "insensitive" } }] }] } : {}),
       ...(day ? { eventStartAt: { lte: day.to }, eventEndAt: { gte: day.from } } : {}),
+      ...(o.when === "upcoming" && !o.on ? { eventStartAt: { gt: now } } : {}),
     },
     select: EVENT_SELECT,
     orderBy: [{ eventStartAt: "asc" }, { startAt: "asc" }],

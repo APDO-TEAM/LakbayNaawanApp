@@ -6126,3 +6126,62 @@ test("#314 Tourist Spot details: a Travel Guide tab beside Overview, Things to D
   await page.waitForTimeout(800)
   await shot(page, "314-a-travel-guide-tab")
 })
+
+test("#315 Events: results follow the search as you type (no Search button); a date filter on the right of the search — All Dates, Upcoming, This Month, Custom Date (single-date calendar with Clear and Apply); category chips work with both", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture315.ts create (demo database)")
+  test.setTimeout(300_000)
+  const A = "Ongoing Fair (E2E 315)", B = "Soon Concert (E2E 315)", C = "Next Month Race (E2E 315)"
+  await page.goto(`${BASE}/events`)
+  const form = page.getByRole("search", { name: "Find events" })
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await expect(form.getByRole("button", { name: "Search" })).toHaveCount(0)
+  const date = form.getByLabel("Date")
+  await expect(date).toHaveValue("")
+  expect((await date.locator("option").allInnerTexts()).map((t) => t.trim())).toEqual(["All Dates", "Upcoming", "This Month", "Custom Date"])
+  const sb = (await form.getByLabel("Search events").boundingBox())!, db = (await date.boundingBox())!
+  expect(db.x).toBeGreaterThan(sb.x + sb.width - 5) // on the right of the search
+  const titles = async () => (await page.getByRole("main").locator("h3, h2").allInnerTexts()).map((t) => t.trim()).filter((t) => t.endsWith("(E2E 315)")).sort()
+  // Typing filters by itself
+  await form.getByLabel("Search events").fill("E2E 315")
+  await expect(page).toHaveURL(/q=E2E/, { timeout: 30_000 })
+  await expect.poll(titles).toEqual([A, B, C].sort())
+  await shot(page, "315-a-search-as-you-type")
+  // Upcoming: not started yet
+  await date.selectOption("upcoming")
+  await expect(page).toHaveURL(/when=upcoming/)
+  await expect.poll(titles).toEqual([B, C].sort())
+  // This Month
+  await date.selectOption("month")
+  await expect(page).toHaveURL(/when=month/)
+  await expect.poll(titles).toEqual([A, B].sort())
+  await expect(page.getByRole("dialog", { name: "Choose a date" })).toHaveCount(0) // the calendar only for Custom Date
+  // Custom Date: a single-date calendar with Clear and Apply
+  await date.selectOption("custom")
+  const cal = page.getByRole("dialog", { name: "Choose a date" })
+  await expect(cal).toBeVisible()
+  await expect(cal.getByRole("button", { name: "Clear" })).toBeVisible()
+  await expect(cal.getByRole("button", { name: "Apply" })).toBeDisabled()
+  await expect(cal.getByText(/Start Date|End Date/)).toHaveCount(0)
+  await cal.getByRole("button", { name: /Next Month/i }).click()
+  await cal.getByRole("button", { name: /December 15th/ }).click()
+  await page.waitForTimeout(200)
+  await shot(page, "315-b-custom-date-calendar")
+  await cal.getByRole("button", { name: "Apply" }).click()
+  await expect(page).toHaveURL(/on=2026-12-15/)
+  await expect.poll(titles).toEqual([C])
+  // Category chips keep the search and date
+  await page.getByRole("navigation", { name: "Event categories" }).getByRole("link", { name: "Festival" }).click()
+  await expect(page).toHaveURL(/category=FESTIVAL/)
+  await expect(page).toHaveURL(/on=2026-12-15/)
+  await expect(page).toHaveURL(/q=E2E/)
+  await expect.poll(titles).toEqual([])
+  await page.getByRole("navigation", { name: "Event categories" }).getByRole("link", { name: "All", exact: true }).click()
+  await expect(page).not.toHaveURL(/category=/, { timeout: 30_000 })
+  await expect.poll(titles).toEqual([C])
+  // Clear the date: all dates again
+  await date.selectOption("custom")
+  await page.getByRole("dialog", { name: "Choose a date" }).getByRole("button", { name: "Clear" }).click()
+  await expect(page).not.toHaveURL(/on=/)
+  await expect.poll(titles).toEqual([A, B, C].sort())
+  await shot(page, "315-c-cleared")
+})
