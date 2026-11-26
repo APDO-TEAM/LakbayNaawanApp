@@ -48,6 +48,7 @@ import {
 import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
 import { recalculateItineraryAction, planFromSpotsAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
+import { ExpenseSummaryDialog } from "./expense-summary-dialog"
 import { cn } from "@/lib/utils"
 
 type ThemeItem = (typeof THEMES)[number]
@@ -799,6 +800,8 @@ export function GeneratedItineraryView({
                 </p>
               )}
 
+              {/* #316: the whole expense summary in a larger view */}
+              <ExpenseSummaryDialog itinerary={itinerary} cottageTotal={cottageTotal} grandTotal={uiGrandTotal} />
               <details className="group/cost rounded-xl border border-stone-200">
                 <summary className="flex cursor-pointer list-none items-center justify-center gap-1 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">
                   View Full Cost Breakdown<ChevronRight className="h-4 w-4 transition-transform group-open/cost:rotate-90" />
