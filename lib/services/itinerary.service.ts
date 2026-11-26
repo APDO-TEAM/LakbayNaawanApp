@@ -5,6 +5,7 @@ import { savedMealSchema, savedAccommodationSchema } from "@/lib/validations/iti
 import type { BudgetStatus, ItineraryTheme, TransportType, FeeScheduleDayType } from "@prisma/client"
 import { GoogleGenAI } from "@google/genai"
 import { DISPLAYED_THEME_VALUES } from "@/lib/constants/itinerary-themes"
+import { guideShape, type GuideRow } from "@/lib/utils/travel-guide-shape"
 import { resolveEffectiveSchedule } from "@/lib/services/fee-schedule.service"
 import {
   MEAL_TYPES,
@@ -81,6 +82,11 @@ export interface GeneratedStop {
   fromPoint?: { lat: number; lng: number } | null
   /** Every registered ride for this leg, cheapest first (#162) */
   rideOptions?: RideOption[]
+  /**
+   * The travel instructions the Admin saved in this spot's active Travel Guide (#334) — the only
+   * instructions How to Get There shows; empty when there are none. Refreshed on every (re)calculation.
+   */
+  travelInstructions?: string[]
   notes: string | null
   availableCottages: CottageOption[]
   // Activities offered at this destination the tourist can opt into (shown
@@ -1408,6 +1414,28 @@ async function fetchOriginTravelGuide(originCity: string | undefined): Promise<O
 
 // ─── Shared: assemble the per-day timeline ───────────────────────────────────
 
+/**
+ * #334: each stop carries only the instructions the Admin saved in its spot's active Travel Guide —
+ * nothing is written by the system. A guide made in the editor keeps one list of instructions (one per
+ * line); an older guide has one instruction per ride.
+ */
+async function attachTravelInstructions(stops: GeneratedStop[]) {
+  const ids = [...new Set(stops.map((s) => s.spot.id))]
+  if (!ids.length) return
+  const guides = await prisma.spotTravelGuide.findMany({
+    where: { spotId: { in: ids }, isActive: true },
+    select: { spotId: true, steps: { select: { transportType: true, instruction: true, boardingLocation: true, dropOffLocation: true, fareRouteId: true, fare: true }, orderBy: { order: "asc" } } },
+  })
+  const bySpot = new Map(guides.map((g) => [g.spotId, travelInstructionsOf(g.steps)]))
+  for (const s of stops) s.travelInstructions = bySpot.get(s.spot.id) ?? []
+}
+
+export function travelInstructionsOf(rows: GuideRow[]): string[] {
+  const shape = guideShape(rows)
+  const lines = shape.kind === "options" ? shape.instructions : rows.flatMap((r) => r.instruction.split("\n"))
+  return [...new Set(lines.map((l) => l.trim()).filter(Boolean))]
+}
+
 const OTHER_EXPENSES = { parking: 100, souvenirs: 120, contingency: 100, total: 320 }
 
 /** Reference spend (₱ per person per day) for price hints when the tourist set no budget (#162). */
@@ -1436,6 +1464,7 @@ interface AssembleTimelineInput {
 async function assembleTimeline(
   a: AssembleTimelineInput
 ): Promise<Pick<GeneratedItinerary, "days" | "diningOptions" | "accommodationOptions">> {
+  await attachTravelInstructions([...a.stopsByDay.values()].flat())
   // Dining price hints and the lodging pick need a spending level; without a budget use a typical one
   const budget = a.budget > 0 ? a.budget : TYPICAL_DAILY_SPEND_PER_PERSON * a.numberOfDays * Math.max(1, a.groupSize)
   const stopList = [...a.stopsByDay.values()].flat()

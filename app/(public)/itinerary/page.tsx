@@ -1,3 +1,4 @@
+import { refreshSnapshot } from "@/lib/services/plan-refresh.service"
 import type { Metadata } from "next"
 import { ItineraryBuilder } from "./itinerary-builder"
 import { prisma } from "@/lib/db/prisma"
@@ -17,9 +18,12 @@ export const dynamic = "force-dynamic"
 // No accounts (#241): /itinerary?saved=<key> reopens a saved itinerary by its private key.
 export default async function ItineraryPage({ searchParams }: { searchParams: Promise<{ spot?: string; start?: string; saved?: string; use?: string; plan?: string }> }) {
   const { spot: slug, start, saved, use, plan } = await searchParams
-  const savedPlan = saved && saved.length <= 40 ? await getVisitorPlan(saved) : null
+  // #334: saved and shared plans open recalculated with the latest fares, fees and travel instructions
+  const savedRow = saved && saved.length <= 40 ? await getVisitorPlan(saved) : null
+  const savedPlan = savedRow ? { ...savedRow, snapshot: await refreshSnapshot(savedRow.snapshot) } : null
   // Use This Itinerary (#242): another visitor's shared plan as a new draft
-  const shared = use && use.length <= 40 ? await getSharedItinerary(use) : null
+  const sharedRow = use && use.length <= 40 ? await getSharedItinerary(use) : null
+  const shared = sharedRow ? { ...sharedRow, snapshot: await refreshSnapshot(sharedRow.snapshot) } : null
   const initialSpot = slug && slug.length <= 120
     ? await prisma.touristSpot.findFirst({ where: { slug, status: "PUBLISHED" }, select: { id: true, name: true } })
     : null

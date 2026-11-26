@@ -261,7 +261,7 @@ export function TravelGuideForm({ mode, guideId, spots, routes, terminalId, defa
               km={route?.info?.km ?? null} minutes={route?.info?.minutes ?? 0}
               travelTime={route && !route.info ? "Route Information Unavailable" : route?.info ? `~${route.info.minutes} min` : "…"}
               fare={null} registered fares={priced.map((r) => ({ label: label(r.transportType), fare: fareOf(r) }))}
-              steps={lines.length ? lines : suggested}
+              steps={lines} note={lines.length ? null : "Travel instructions not yet available."}
               mapsUrl={mapsRouteUrl(TERMINAL, spot)} />
           )}
         </div>

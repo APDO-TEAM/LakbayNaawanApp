@@ -3407,7 +3407,8 @@ test("#238 PDF and PNG include the complete How to Get There for every ride, Day
   expect(guides.length).toBe(4)
   expect(text).toMatch(/How to Get There · from Naawan Bus Terminal/i)
   expect(text).toMatch(/Habal-habal\s*•\s*\d+\.\d km\s*•\s*~\d+ min\s*•\s*₱[\d,]+\.00\s*\(Registered Fare\)/)
-  expect(text).toContain("Tell the driver you're going to")
+  expect(text).toContain("Get off at Kanapulan Falls entrance.") // the Admin's own instructions (#334)
+  expect(text).not.toMatch(/agree on the fare with the driver|Tricycles and habal-habal are common/) // nothing system-written (#334)
   expect(text).toMatch(/Day 1[\s\S]*How to Get There[\s\S]*Day 2[\s\S]*How to Get There/i)
   expect(text).not.toContain("Also registered")
   expect(text).not.toContain("View Route on Google Maps") // a button can't be clicked on paper
@@ -6266,4 +6267,98 @@ test("#327 Manager Dashboard: key numbers, visitor trend and recent activity sta
   await detail.locator("summary").filter({ hasText: "Visitor Demographics" }).click()
   await expect(sections.nth(2)).not.toHaveAttribute("open", /.*/)
   await ctx.close()
+})
+
+test("#334 How to Get There shows only the Admin's saved travel instructions (or \"Travel instructions not yet available.\"); a saved itinerary reopens with the Admin's latest changes, on the page and in the PNG", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture334.ts create (demo database)")
+  test.setTimeout(480_000)
+  const NEW = "E2E 334: Pay the habal-habal driver at the falls entrance."
+  const guideOf = (name: string) => page.getByRole("main").getByRole("region", { name: `How to get to ${name}` })
+  // The Admin's saved instructions, as the spot pages show them
+  const adminSteps: Record<string, string[]> = {}
+  for (const [slug, n] of [["kanapulan-falls", "Kanapulan Falls"], ["joehanz-swimming-pool", "Joehanz Swimming Pool"]]) {
+    await page.goto(`${BASE}/destinations/${slug}`)
+    const list = page.getByRole("region", { name: "Travel Guide" }).getByRole("list", { name: "Travel steps" }).getByRole("listitem")
+    await expect(list.first()).toBeVisible({ timeout: 90_000 })
+    adminSteps[n] = (await list.allInnerTexts()).map((t) => t.replace(/^\d+\s*/, "").trim())
+  }
+  // 1. Plan and save: each How to Get There lists exactly the Admin's steps, nothing added by the system
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "Joehanz Swimming Pool"])
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  const hero = page.getByRole("region", { name: "Itinerary header" })
+  await expect(hero.getByRole("button", { name: /Finalize Itinerary/ })).toBeVisible({ timeout: 90_000 })
+  await openRides(page)
+  for (const n of ["Kanapulan Falls", "Joehanz Swimming Pool"]) {
+    const items = guideOf(n).getByRole("list", { name: "Travel steps" }).getByRole("listitem")
+    expect((await items.allInnerTexts()).map((t) => t.replace(/^\d+\s*/, "").trim())).toEqual(adminSteps[n])
+    await expect(guideOf(n)).not.toContainText(/agree on the fare with the driver|Tricycles and habal-habal are common|parking may have a small fee/)
+  }
+  await guideOf("Kanapulan Falls").scrollIntoViewIfNeeded()
+  await shot(page, "334-a-admin-instructions-only")
+  await hero.getByRole("button", { name: /Finalize Itinerary/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  await page.getByRole("button", { name: "Save Itinerary" }).first().click()
+  const save = page.getByRole("dialog").filter({ hasText: "No account needed" })
+  await save.getByLabel("Itinerary title").fill("E2E 334 Guide Sync")
+  await save.getByRole("button", { name: "Save Itinerary" }).click()
+  const done = page.getByRole("dialog").filter({ hasText: "Itinerary Saved" })
+  await expect(done).toContainText("/itinerary?saved=", { timeout: 60_000 })
+  const link = (await done.innerText()).match(/\/itinerary\?saved=[\w-]+/)![0]
+  await done.getByRole("button", { name: "Close", exact: true }).first().click()
+
+  // 2. The Admin changes the guides: a new instruction for Kanapulan Falls; Joehanz Swimming Pool's guide off
+  const ids = JSON.parse(process.env.IDS_334 ?? "{}") as Record<string, string>
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const a = await admin.newPage()
+  await adminLogin(a)
+  await a.goto(`${BASE}/admin/travel-guides/${ids["kanapulan-falls"]}/edit`)
+  const form = a.getByRole("form", { name: "Travel Guide" })
+  const instructions = form.getByRole("region", { name: "How to Get There" })
+  await expect(instructions).toBeVisible({ timeout: 60_000 })
+  const count = await instructions.getByRole("textbox").count()
+  await instructions.getByRole("button", { name: "Add Instruction" }).click()
+  await instructions.getByRole("textbox", { name: `Instruction ${count + 1}` }).fill(NEW)
+  await expect(a.getByRole("complementary", { name: "Live Preview" })).toContainText(NEW)
+  await shot(a, "334-b-admin-edits-instructions", true)
+  await form.getByRole("button", { name: "Update Travel Guide" }).click()
+  await expect(form.getByRole("status")).toContainText("Changes saved.", { timeout: 60_000 })
+  await a.goto(`${BASE}/admin/travel-guides/${ids["joehanz-swimming-pool"]}/edit`)
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await form.locator("#guideActive").uncheck()
+  await form.getByRole("button", { name: "Update Travel Guide" }).click()
+  await expect(form.getByRole("status")).toContainText("Changes saved.", { timeout: 60_000 })
+  await admin.close()
+
+  // 3. The saved itinerary reopens with the latest: the new instruction, and "not yet available"
+  await page.goto(`${BASE}${link}`)
+  await expect(hero).toBeVisible({ timeout: 90_000 })
+  await openRides(page)
+  await expect(guideOf("Kanapulan Falls")).toContainText(NEW, { timeout: 60_000 })
+  const none = guideOf("Joehanz Swimming Pool")
+  await expect(none).toContainText("Travel instructions not yet available.")
+  await expect(none.getByRole("list", { name: "Travel steps" }).getByRole("listitem")).toHaveCount(0)
+  await expect(none.getByLabel("Travel to this stop")).toContainText(/km/) // the route facts stay
+  await none.scrollIntoViewIfNeeded()
+  await shot(page, "334-c-saved-itinerary-latest")
+
+  // 4. The PNG says the same
+  await page.evaluate(() => {
+    const w = window as unknown as { __exports: string[] }
+    w.__exports = []
+    new MutationObserver(() => {
+      const el = document.querySelector('[aria-label="Itinerary export"]') as HTMLElement | null
+      if (el) w.__exports.push(el.innerText)
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole("button", { name: "Save As" }).click()
+  const [png] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PNG" }).click()])
+  await png.saveAs(`${OUT}/334-d-itinerary.png`)
+  const text = await page.evaluate(() => (window as unknown as { __exports: string[] }).__exports.at(-1) ?? "")
+  expect(text).toContain(NEW)
+  expect(text).toContain("Travel instructions not yet available.")
 })

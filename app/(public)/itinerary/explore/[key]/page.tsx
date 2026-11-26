@@ -4,6 +4,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { CalendarDays, ChevronDown, Clock, Info, MapPin, Ticket, Users, Wallet } from "lucide-react"
 import { getSharedItinerary } from "@/lib/services/visitor-plans.service"
+import { refreshSnapshot } from "@/lib/services/plan-refresh.service"
 import { BackButton } from "@/components/shared/back-button"
 import { formatCurrency } from "@/lib/utils/format"
 
@@ -27,8 +28,10 @@ function addMinutes(t: string, min: number) {
  */
 export default async function SharedItineraryPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params
-  const it = key.length <= 40 ? await getSharedItinerary(key) : null
-  if (!it) notFound()
+  const row = key.length <= 40 ? await getSharedItinerary(key) : null
+  if (!row) notFound()
+  // #334: the preview shows the latest times and fees, the same as Use This Itinerary opens
+  const it = { ...row, snapshot: await refreshSnapshot(row.snapshot) }
   const days = it.snapshot.itinerary.days.map((d) => ({ dayNumber: d.dayNumber, stops: d.timeline.flatMap((e) => (e.type === "STOP" ? [e.stop] : [])) }))
   const all = days.flatMap((d) => d.stops)
   const unique = [...new Map(all.map((s) => [s.spot.id, s.spot])).values()]

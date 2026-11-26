@@ -17,8 +17,11 @@ type Guide = NonNullable<Awaited<ReturnType<typeof getActiveTravelGuideForSpot>>
 const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 const label = (t: string) => TRANSPORT_TYPE_LABELS[t as keyof typeof TRANSPORT_TYPE_LABELS] ?? t
 
-/** The guide's rides as numbered steps, worded like the itinerary's How to Get There. */
-export function guideSteps(guide: Guide, spot: { name: string; barangay?: string | null }) {
+/**
+ * The guide's rides as numbered steps (from the registered boarding and drop-off points and fares),
+ * each followed by the Admin's own instruction (#334: no system-written lines).
+ */
+export function guideSteps(guide: Guide) {
   const steps: string[] = []
   const many = guide.steps.length > 1
   for (const s of guide.steps) {
@@ -28,15 +31,7 @@ export function guideSteps(guide: Guide, spot: { name: string; barangay?: string
     steps.push(walk
       ? `From ${s.boardingLocation}, walk to ${s.dropOffLocation}.`
       : `From ${s.boardingLocation}, take a ${label(s.transportType)}${many ? ` to ${s.dropOffLocation}` : ""}${priced}.`)
-    // The admin's own directions, when they say more than "Ride a …" / "Walk to …"
     if (s.instruction && !/^(ride|walk|take)\b/i.test(s.instruction.trim())) steps.push(s.instruction)
-  }
-  const last = guide.steps[guide.steps.length - 1]
-  if (!last || last.transportType !== "WALKING") {
-    steps.push(`Tell the driver you're going to ${spot.name}${spot.barangay ? ` in Brgy. ${spot.barangay}` : ""}.`)
-    steps.push(`Get off at ${last?.dropOffLocation ?? spot.name}.`)
-  } else {
-    steps.push(`Arrive at ${spot.name}.`)
   }
   return steps
 }
@@ -97,7 +92,7 @@ export async function SpotTravelGuide({ guide, spotName, spotSlug, spot }: {
                 travelTime={guide.estimatedTravelTime}
                 fare={guide.totalFare}
                 registered={guide.totalFare != null}
-                steps={guideSteps(guide, { name: spotName, barangay: spot?.barangay })}
+                steps={guideSteps(guide)}
                 mapsUrl={mapsUrl}
               />
             )}
