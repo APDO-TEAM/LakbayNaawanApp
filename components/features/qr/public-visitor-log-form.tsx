@@ -19,6 +19,8 @@ import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { visitorLogSchema, VISIT_TYPE_CHOICES, VISIT_TYPE_LABELS, type VisitType } from "@/lib/validations/visitor-log.schema"
 import { submitVisitorLogAction } from "@/app/(public)/scan/actions"
+import { ReviewSession } from "@/components/features/reviews/review-session"
+import type { ReviewService } from "@/lib/services/review-place.service"
 
 interface PublicVisitorLogFormProps {
   /** The place's slug from the QR code — the server resolves the place from it. */
@@ -26,8 +28,11 @@ interface PublicVisitorLogFormProps {
   placeName: string
   /** One type → the form opens directly; three → "Where are you checking in?" first (Revision Report v3 §10.2). */
   visitTypes: VisitType[]
-  /** Leave a Review link after checking in, when the place has one. */
-  reviewHref?: string
+  /**
+   * #325: what can be reviewed here (the tourist spot / accommodation, and dining at the same place).
+   * After a successful check-in the visitor may rate and review what they checked in for, or skip.
+   */
+  services: ReviewService[]
 }
 
 const CHOICE_ICONS: Record<VisitType, React.ReactNode> = {
@@ -36,9 +41,12 @@ const CHOICE_ICONS: Record<VisitType, React.ReactNode> = {
   BOTH: <span className="flex"><Mountain className="h-6 w-6" /><BedDouble className="-ml-1 h-6 w-6" /></span>,
 }
 
-export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }: PublicVisitorLogFormProps) {
+export function PublicVisitorLogForm({ slug, placeName, visitTypes, services }: PublicVisitorLogFormProps) {
   const [isPending, startTransition] = useTransition()
   const [submitted, setSubmitted] = useState(false)
+  // #325: the check-in's pass to review, and where the visitor is after checking in
+  const [checkIn, setCheckIn] = useState<{ id: string; token: string } | null>(null)
+  const [after, setAfter] = useState<"choice" | "review" | "done">("choice")
   const [error, setError] = useState<string | null>(null)
   // Same key when Submit is pressed again, so it's saved once (#155)
   const [submission, setSubmission] = useState(newSubmissionKey)
@@ -61,9 +69,23 @@ export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }
         setError(result.error)
       } else {
         setSubmission(newSubmissionKey()) // "Log another group" is a new submission
+        setCheckIn({ id: result.data.id, token: result.data.checkIn })
+        setAfter("choice")
         setSubmitted(true)
       }
     })
+  }
+
+  // What this check-in may review: the spot and/or accommodation checked in for, plus dining there
+  const reviewable = services.filter((sv) =>
+    sv.kind === "DINING" ||
+    (sv.kind === "SPOT" && visitType !== "ACCOMMODATION") ||
+    (sv.kind === "ACCOMMODATION" && visitType !== "TOURIST_SPOT"))
+
+  if (submitted && after === "review" && checkIn) {
+    return (
+      <ReviewSession placeName={placeName} services={reviewable} sessionKey={`checkin:${checkIn.id}`} checkIn={checkIn.token} onFinish={() => setAfter("done")} />
+    )
   }
 
   if (submitted) {
@@ -74,41 +96,53 @@ export function PublicVisitorLogForm({ slug, placeName, visitTypes, reviewHref }
           <CheckCircle2 className="h-10 w-10 text-emerald-600" />
         </div>
 
-        <h2 className="text-2xl font-bold text-stone-900 mb-2">Check-In Successful!</h2>
-        <p className="text-stone-500 text-base max-w-sm leading-relaxed mb-2">
-          Your {visitType === "ACCOMMODATION" ? "stay at" : "visit to"} <strong className="text-stone-700">{placeName}</strong> has been recorded
-          {visitType && <> as <strong className="text-stone-700">{VISIT_TYPE_LABELS[visitType]}</strong></>}.
-        </p>
-        <p className="text-sm text-stone-400 mb-6">
-          Thank you for contributing to Naawan&apos;s tourism data. Safe travels!
-        </p>
+        {after === "done" ? (
+          <>
+            <h2 className="text-2xl font-bold text-stone-900 mb-2">Thank You!</h2>
+            <p className="text-stone-500 text-base max-w-sm leading-relaxed mb-6">Your check-in{reviewable.length ? " and feedback help" : " helps"} Naawan Tourism improve services. Safe travels!</p>
+          </>
+        ) : (
+          <>
+            <h2 className="text-2xl font-bold text-stone-900 mb-2">Check-In Successful!</h2>
+            <p className="text-stone-500 text-base max-w-sm leading-relaxed mb-2">
+              Your {visitType === "ACCOMMODATION" ? "stay at" : "visit to"} <strong className="text-stone-700">{placeName}</strong> has been recorded
+              {visitType && <> as <strong className="text-stone-700">{VISIT_TYPE_LABELS[visitType]}</strong></>}.
+            </p>
+            {reviewable.length > 0 && (
+              <section aria-label="Rate your visit" className="mt-4 w-full max-w-xs rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                <p className="font-bold text-stone-900">How was your {visitType === "ACCOMMODATION" ? "stay" : "visit"}?</p>
+                <p className="mb-3 text-xs text-stone-500">Rating and review are optional.</p>
+                <Button type="button" onClick={() => setAfter("review")} className="h-11 w-full rounded-xl bg-amber-500 hover:bg-amber-600 text-white">
+                  <Star className="mr-2 h-4 w-4" />Rate &amp; Review
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setAfter("done")} className="mt-1 h-10 w-full rounded-xl text-stone-500">
+                  Skip
+                </Button>
+              </section>
+            )}
+          </>
+        )}
 
         {/* Next actions */}
-        <div className="w-full space-y-2 max-w-xs">
-          {reviewHref && (
-            <Button asChild className="w-full rounded-xl bg-sky-600 hover:bg-sky-700 text-white h-11">
-              <Link href={reviewHref}>
-                <Star className="mr-2 h-4 w-4" />
-                Leave a Review
+        {(after === "done" || reviewable.length === 0) && (
+          <div className="w-full space-y-2 max-w-xs">
+            <Button asChild variant="outline" className="w-full rounded-xl h-11">
+              <Link href="/destinations">
+                <MapPin className="mr-2 h-4 w-4" />
+                Explore More Destinations
               </Link>
             </Button>
-          )}
-          <Button asChild variant="outline" className="w-full rounded-xl h-11">
-            <Link href="/destinations">
-              <MapPin className="mr-2 h-4 w-4" />
-              Explore More Destinations
-            </Link>
-          </Button>
-          <Button asChild variant="ghost" className="w-full rounded-xl h-11 text-stone-500">
-            <Link href="/">
-              <Home className="mr-2 h-4 w-4" />
-              Return to Home
-            </Link>
-          </Button>
-        </div>
+            <Button asChild variant="ghost" className="w-full rounded-xl h-11 text-stone-500">
+              <Link href="/">
+                <Home className="mr-2 h-4 w-4" />
+                Return to Home
+              </Link>
+            </Button>
+          </div>
+        )}
 
         <button
-          onClick={() => { setSubmitted(false); if (choose) { setPicked(false); setVisitType(null) } }}
+          onClick={() => { setSubmitted(false); setCheckIn(null); if (choose) { setPicked(false); setVisitType(null) } }}
           className="mt-6 text-xs text-stone-400 hover:underline"
         >
           Log another group

@@ -1,22 +1,20 @@
-import type { Metadata } from "next"
-import { notFound } from "next/navigation"
-import { resolveReviewPlace } from "@/lib/services/review-place.service"
-import { ReviewPlacePage } from "@/components/features/reviews/review-place-page"
-
-export const metadata: Metadata = {
-  title: "Review Your Visit",
-  robots: { index: false, follow: false },
-}
+import { notFound, redirect } from "next/navigation"
+import { prisma } from "@/lib/db/prisma"
+import { resolveCheckInPlace } from "@/lib/services/visitor-logs.service"
 
 interface PageProps {
   params: Promise<{ token: string }>
 }
 
-/** Opened by scanning an accommodation's Review QR; covers every service at the same place (Revision Report v3 §9.1). */
+/**
+ * #325: an accommodation has one QR — check in, then rate and review. An older printed Review QR
+ * opens the check-in of its place (the tourist spot it is part of, or the accommodation itself).
+ */
 export default async function AccommodationReviewPage({ params }: PageProps) {
   const { token } = await params
   if (token.length > 64) notFound()
-  const place = await resolveReviewPlace({ accommodationToken: token })
+  const stay = await prisma.accommodation.findUnique({ where: { reviewToken: token }, select: { slug: true } })
+  const place = stay ? await resolveCheckInPlace(stay.slug) : null
   if (!place) notFound()
-  return <ReviewPlacePage place={place} />
+  redirect(`/visit/${place.slug}`)
 }

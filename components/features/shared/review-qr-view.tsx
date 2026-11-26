@@ -30,7 +30,7 @@ export function ReviewQRView({ dataUrl, reviewUrl, downloadHref, name, location,
     })
   }
   return (
-    <section aria-label="Review QR Code" className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+    <section aria-label="Feedback QR Code" className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
       <div className="bg-sky-50 border-b px-5 py-4" style={{ borderColor: COLOR + "20" }}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -38,8 +38,8 @@ export function ReviewQRView({ dataUrl, reviewUrl, downloadHref, name, location,
               <QrCode className="h-5 w-5" style={{ color: COLOR }} />
             </div>
             <div>
-              <h3 className="font-bold text-stone-900 text-sm">Review QR Code</h3>
-              <p className="text-xs text-stone-500 leading-relaxed mt-0.5">One QR for {name}. Visitors scan it and choose which service to review.</p>
+              <h3 className="font-bold text-stone-900 text-sm">Feedback QR Code</h3>
+              <p className="text-xs text-stone-500 leading-relaxed mt-0.5">Visitors scan it to rate and review {name}. No check-in needed.</p>
             </div>
           </div>
           <Badge variant="outline" className="text-[10px] rounded-full shrink-0 bg-sky-50 text-sky-700 border-sky-200">Review</Badge>

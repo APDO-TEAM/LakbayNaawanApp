@@ -45,19 +45,13 @@ export async function resolveReviewPlace(from: { spotSlug?: string; accommodatio
     const stay = await prisma.accommodation.findUnique({ where: { reviewToken: from.accommodationToken }, select: { id: true, spotId: true } })
     if (stay) { stayId = stay.id; spotId = stay.spotId }
   } else if (from.diningToken) {
+    // #325: dining has no check-in — its Feedback QR reviews only that dining establishment
     const d = await prisma.diningEstablishment.findUnique({ where: { reviewToken: from.diningToken }, select: DINING })
     if (!d) return null
-    if (d.placeSpotId) spotId = d.placeSpotId
-    else if (d.placeAccommodationId) {
-      const stay = await prisma.accommodation.findUnique({ where: { id: d.placeAccommodationId }, select: { id: true, spotId: true } })
-      stayId = stay?.id ?? null
-      spotId = stay?.spotId ?? null
-    } else {
-      return {
-        name: d.name, location: where(d.barangay), coverImage: d.coverImage,
-        services: [{ kind: "DINING", name: d.name, target: d.reviewToken, href: `/dining/${d.slug}` }],
-        qrPath: `/dining/review/${d.reviewToken}`,
-      }
+    return {
+      name: d.name, location: where(d.barangay), coverImage: d.coverImage,
+      services: [{ kind: "DINING", name: d.name, target: d.reviewToken, href: `/dining/${d.slug}` }],
+      qrPath: `/dining/review/${d.reviewToken}`,
     }
   } else return null
 
@@ -84,7 +78,8 @@ export async function resolveReviewPlace(from: { spotSlug?: string; accommodatio
     location: where(main.barangay),
     coverImage: main.coverImage ?? stay?.coverImage ?? null,
     services,
-    qrPath: spot ? `/review/${spot.slug}` : `/accommodations/review/${stays[0].reviewToken}`,
+    // #325: the place's one QR is its check-in (reviews follow a check-in)
+    qrPath: `/visit/${(spot ?? stays[0]).slug}`,
   }
 }
 

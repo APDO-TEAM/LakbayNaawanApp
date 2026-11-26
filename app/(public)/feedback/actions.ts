@@ -1,7 +1,7 @@
 "use server"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
-import { submissionKey } from "@/lib/db/save-once"
+import { reviewKeyForCheckIn } from "@/lib/services/check-in-review.service"
 import { highlightQuery } from "@/lib/utils/notification-links"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/db/prisma"
@@ -40,8 +40,11 @@ async function _submitFeedbackAction(
   spotId: string,
   formData: unknown,
   /** The form's submission key — the same when Submit is pressed again (#155). */
-  key?: unknown
+  key?: unknown,
+  /** #325: the signed check-in this review belongs to */
+  checkIn?: unknown
 ): Promise<ActionResult<{ id: string }>> {
+  void key // #325: the review's key is its check-in's, so one check-in has one review
   // Rate limiting
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
@@ -68,11 +71,15 @@ async function _submitFeedbackAction(
     return { success: false, error: parsed.error.issues[0].message }
   }
 
+  // #325: only after a valid check-in at this spot, once per check-in
+  const allowed = await reviewKeyForCheckIn(checkIn, "SPOT", spot.id)
+  if ("error" in allowed) return { success: false, error: allowed.error }
+
   const feedback = await createFeedback({
     spotId,
     ...parsed.data,
     source: "QR",
-    submissionKey: submissionKey(key),
+    submissionKey: allowed.key,
   })
 
   const isNegative = parsed.data.rating <= 2

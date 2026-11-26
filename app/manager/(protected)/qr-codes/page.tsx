@@ -4,11 +4,11 @@ import { getManagerEstablishments, type ManagedEstablishmentType } from "@/lib/a
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { EstablishmentQRSection } from "@/components/features/qr/establishment-qr-section"
-import { resolveReviewPlaceForMember, type ReviewMember } from "@/lib/services/review-place.service"
+import type { ReviewMember } from "@/lib/services/review-place.service"
 
 export const metadata: Metadata = {
   title: "QR Codes",
-  description: "View, download and print the Visitor Check-In and Review QR codes of your establishments.",
+  description: "View, download and print the QR code of each of your establishments.",
 }
 
 const TYPE_LABEL: Record<ManagedEstablishmentType, string> = { SPOT: "Tourist Spot", ACCOMMODATION: "Accommodation", DINING: "Dining" }
@@ -22,24 +22,14 @@ const member = (type: ManagedEstablishmentType, id: string): ReviewMember =>
  */
 export default async function ManagerQRCodesPage() {
   const establishments = await getManagerEstablishments()
-  // #300: one Review QR per physical place — a second establishment of the same place points to the first
-  const places = await Promise.all(establishments.map((e) => resolveReviewPlaceForMember(member(e.type, e.id)).then((r) => r.place?.qrPath ?? null)))
-  const firstWith = new Map<string, string>()
-  const sharesWith = establishments.map((e, i) => {
-    const key = places[i]
-    if (!key) return undefined
-    if (firstWith.has(key)) return firstWith.get(key)
-    firstWith.set(key, e.name)
-    return undefined
-  })
   return (
     <div className="space-y-8">
-      <PageHeader title="QR Codes" description="Your establishments' Visitor Check-In and Review QR codes. View, download, copy the link, and print." />
+      <PageHeader title="QR Codes" description="One QR per establishment: Check-In & Review for tourist spots and accommodations, Feedback for dining. View, download, copy the link, and print." />
       {establishments.length === 0 ? (
         <EmptyState icon={QrCode} title="No establishments yet" description="QR codes appear here once an establishment is assigned to you." />
       ) : (
-        establishments.map((e, i) => (
-          <EstablishmentQRSection key={`${e.type}-${e.id}`} member={member(e.type, e.id)} title={e.name} subtitle={TYPE_LABEL[e.type]} sharesReviewQrWith={sharesWith[i]} />
+        establishments.map((e) => (
+          <EstablishmentQRSection key={`${e.type}-${e.id}`} member={member(e.type, e.id)} title={e.name} subtitle={TYPE_LABEL[e.type]} />
         ))
       )}
     </div>

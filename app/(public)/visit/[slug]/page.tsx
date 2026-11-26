@@ -1,10 +1,11 @@
 import type { Metadata } from "next"
 import Image from "next/image"
-import Link from "next/link"
 import { notFound } from "next/navigation"
-import { MapPin, QrCode, Users, ClipboardList } from "lucide-react"
+import { MapPin, Users, ClipboardList } from "lucide-react"
 import { resolveCheckInPlace, visitTypesFor } from "@/lib/services/visitor-logs.service"
 import { PublicVisitorLogForm } from "@/components/features/qr/public-visitor-log-form"
+import { prisma } from "@/lib/db/prisma"
+import { resolveReviewPlace } from "@/lib/services/review-place.service"
 
 interface PageProps {
   params: Promise<{ slug: string }>
@@ -26,6 +27,12 @@ export default async function VisitPage({ params }: PageProps) {
   const spot = await resolveCheckInPlace(slug)
   if (!spot) notFound()
   const visitTypes = visitTypesFor(spot)
+  // #325: one QR — check in, then (optionally) rate and review what was checked in for
+  const stay = !spot.spotId && spot.accommodationId
+    ? await prisma.accommodation.findUnique({ where: { id: spot.accommodationId }, select: { reviewToken: true } })
+    : null
+  const reviewPlace = spot.spotId ? await resolveReviewPlace({ spotSlug: spot.slug }) : stay ? await resolveReviewPlace({ accommodationToken: stay.reviewToken }) : null
+  const services = reviewPlace?.services ?? []
   const subtitle = visitTypes.length > 1 ? "Tourist Spot + Accommodation" : spot.spotId ? "Tourist Spot" : "Accommodation"
 
   return (
@@ -90,25 +97,10 @@ export default async function VisitPage({ params }: PageProps) {
             </div>
           </div>
           <div className="p-5">
-            <PublicVisitorLogForm slug={slug} placeName={spot.name} visitTypes={visitTypes} reviewHref={spot.spotId ? `/review/${spot.slug}` : undefined} />
+            <PublicVisitorLogForm slug={slug} placeName={spot.name} visitTypes={visitTypes} services={services} />
           </div>
         </div>
 
-        {/* Link to feedback */}
-        {spot.spotId && (
-          <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex items-start gap-3">
-            <QrCode className="h-4 w-4 text-sky-600 mt-0.5 shrink-0" />
-            <div>
-              <p className="text-sm font-semibold text-sky-800">Want to leave a review?</p>
-              <p className="text-xs text-sky-600 mt-0.5">
-                After your visit, share your experience to help future travelers.{" "}
-                <Link href={`/review/${spot.slug}`} className="font-bold underline">
-                  Leave a review →
-                </Link>
-              </p>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   )

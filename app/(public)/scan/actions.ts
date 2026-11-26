@@ -3,6 +3,7 @@
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { submissionKey } from "@/lib/db/save-once"
 import { headers } from "next/headers"
+import { signCheckIn } from "@/lib/security/check-in-token"
 import { revalidatePath } from "next/cache"
 import { createVisitorLog, resolveCheckInPlace, visitTypesFor } from "@/lib/services/visitor-logs.service"
 import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
@@ -19,7 +20,7 @@ async function _submitVisitorLogAction(
   formData: unknown,
   /** The form's submission key — the same when Submit is pressed again (#155). */
   key?: unknown
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; checkIn: string }>> {
   // Rate limiting
   const headersList = await headers()
   const ip = headersList.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown"
@@ -69,7 +70,13 @@ async function _submitVisitorLogAction(
 
   revalidatePath(`/admin/visitors`)
   revalidatePath(`/manager/visitors`)
-  return { success: true, data: { id: log.id } }
+  // #325: the check-in's own pass to rate and review this place (spot and/or accommodation, as checked in)
+  const checkIn = signCheckIn({
+    log: log.id,
+    spotId: visitType === "ACCOMMODATION" ? null : place.spotId,
+    accommodationId: visitType === "TOURIST_SPOT" ? null : place.accommodationId,
+  })
+  return { success: true, data: { id: log.id, checkIn } }
 }
 
 // A dropped database connection gives the form a clear message instead of an error page (#154)

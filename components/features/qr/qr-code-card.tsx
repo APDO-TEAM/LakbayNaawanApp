@@ -78,7 +78,7 @@ export function QRCodeCard({
         <body>
           <div class="badge">LakbayNaawan Tourism</div>
           <h1>${spotName}</h1>
-          <p>${type === "visitor-log" ? "Visitor Log QR — Scan to log your visit" : "Feedback QR — Scan to leave a review"}</p>
+          <p>${type === "visitor-log" ? "Check-In & Review QR — Scan to check in, then rate and review" : "Feedback QR — Scan to leave a review"}</p>
           <img src="${dataUrl}" alt="QR Code" />
           <p class="url">${publicUrl}</p>
           <div class="footer">Municipality of Naawan Tourism Office · Naawan, Misamis Oriental</div>
@@ -90,7 +90,7 @@ export function QRCodeCard({
     win.print()
   }
 
-  const typeLabel = type === "visitor-log" ? "Visitor Log" : "Feedback"
+  const typeLabel = type === "visitor-log" ? "Check-In & Review" : "Feedback"
   const typeColor = type === "visitor-log" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-sky-50 text-sky-700 border-sky-200"
 
   return (

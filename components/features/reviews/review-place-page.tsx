@@ -12,7 +12,7 @@ export function ReviewPlacePage({ place }: { place: ReviewPlace }) {
         {place.coverImage && <Image src={place.coverImage} alt={place.name} fill className="object-cover" priority sizes="100vw" />}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 mx-auto max-w-xl px-4 pb-4">
-          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-300"><QrCode className="h-3.5 w-3.5" />Naawan Tourism · Verified visit</p>
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-300"><QrCode className="h-3.5 w-3.5" />Naawan Tourism · Feedback</p>
           <h1 className="text-2xl sm:text-3xl font-bold text-white">{place.name}</h1>
           <p className="flex items-center gap-1 text-sm text-white/85"><MapPin className="h-3.5 w-3.5" />{place.location}</p>
         </div>

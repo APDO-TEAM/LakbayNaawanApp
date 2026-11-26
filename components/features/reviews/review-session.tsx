@@ -31,7 +31,15 @@ const keyOf = (s: ReviewService) => `${s.kind}:${s.target}`
  * then review another one or finish. A reviewed service shows "Already Reviewed" for
  * the rest of this browser session.
  */
-export function ReviewSession({ placeName, services, sessionKey }: { placeName: string; services: ReviewService[]; sessionKey: string }) {
+export function ReviewSession({ placeName, services, sessionKey, checkIn, onFinish }: {
+  placeName: string
+  services: ReviewService[]
+  sessionKey: string
+  /** #325: the signed check-in that lets this visitor review the tourist spot / accommodation */
+  checkIn?: string
+  /** Called on Finish instead of showing the Thank You page */
+  onFinish?: () => void
+}) {
   const storageKey = `naawan-reviewed:${sessionKey}`
   const [reviewed, setReviewed] = useState<string[]>([])
   const [current, setCurrent] = useState<ReviewService | null>(services.length === 1 ? services[0] : null)
@@ -72,6 +80,7 @@ export function ReviewSession({ placeName, services, sessionKey }: { placeName: 
     return (
       <ServiceReviewForm
         service={current}
+        checkIn={checkIn}
         onBack={services.length > 1 ? () => setStage("pick") : undefined}
         onDone={() => { markReviewed(current); setStage("done") }}
       />
@@ -112,7 +121,7 @@ export function ReviewSession({ placeName, services, sessionKey }: { placeName: 
         </div>
         {remaining.length > 0 && <h3 className="text-center font-bold text-stone-900">Would you like to review another service?</h3>}
         {services.length > 1 && list}
-        <Button type="button" variant="outline" onClick={() => setStage("finished")} className="h-11 w-full rounded-xl border-emerald-700 text-emerald-800 font-semibold">
+        <Button type="button" variant="outline" onClick={() => (onFinish ? onFinish() : setStage("finished"))} className="h-11 w-full rounded-xl border-emerald-700 text-emerald-800 font-semibold">
           Finish
         </Button>
       </div>
@@ -125,13 +134,13 @@ export function ReviewSession({ placeName, services, sessionKey }: { placeName: 
       <p className="-mt-2 text-center text-sm text-stone-500">{placeName}</p>
       {list}
       {reviewed.length > 0 && (
-        <Button type="button" variant="outline" onClick={() => setStage("finished")} className="h-11 w-full rounded-xl font-semibold">Finish</Button>
+        <Button type="button" variant="outline" onClick={() => (onFinish ? onFinish() : setStage("finished"))} className="h-11 w-full rounded-xl font-semibold">Finish</Button>
       )}
     </div>
   )
 }
 
-function ServiceReviewForm({ service, onBack, onDone }: { service: ReviewService; onBack?: () => void; onDone: () => void }) {
+function ServiceReviewForm({ service, checkIn, onBack, onDone }: { service: ReviewService; checkIn?: string; onBack?: () => void; onDone: () => void }) {
   const k = KIND[service.kind]
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -149,8 +158,8 @@ function ServiceReviewForm({ service, onBack, onDone }: { service: ReviewService
     setError(null)
     startTransition(async () => {
       const result =
-        service.kind === "SPOT" ? await submitFeedbackAction(service.target, data, submission)
-        : service.kind === "ACCOMMODATION" ? await submitAccommodationFeedbackAction(service.target, data, submission)
+        service.kind === "SPOT" ? await submitFeedbackAction(service.target, data, submission, checkIn)
+        : service.kind === "ACCOMMODATION" ? await submitAccommodationFeedbackAction(service.target, data, submission, checkIn)
         : await submitDiningFeedbackAction(service.target, data, submission)
       if (!result.success) setError(result.error)
       else { setSubmission(newSubmissionKey()); onDone() }

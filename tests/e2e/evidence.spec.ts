@@ -1918,7 +1918,7 @@ test("#14 dining reviews only through the establishment's QR code", async ({ pag
   await page.getByRole("row", { name: /BARNS & BREWS/ }).getByRole("button", { name: "Actions" }).click()
   await page.getByRole("menuitem", { name: "Edit" }).click()
   await page.waitForURL(/\/admin\/dining\/[^/]+\/edit/)
-  const card = page.getByRole("region", { name: "Review QR Code" })
+  const card = page.getByRole("region", { name: "Feedback QR Code" }) // #325
   await expect(card.getByRole("img", { name: /Review QR code for/ })).toBeVisible()
   const reviewUrl = (await card.getByRole("link", { name: "Preview" }).getAttribute("href"))!.trim() // #300
   expect(reviewUrl).toMatch(/\/dining\/review\/[0-9a-f]{32}$/)
@@ -2497,8 +2497,8 @@ test("#123/#125 no certification; QR codes live in each establishment's page (no
   await page.getByRole("row", { name: /BEAT Naawan Resort/ }).getByRole("button", { name: "Actions" }).click()
   await page.getByRole("menuitem", { name: "Edit" }).click()
   const qr = page.getByRole("region", { name: "QR Codes" })
-  await expect(qr.getByText("Visitor Check-In QR")).toBeVisible({ timeout: 60_000 })
-  await expect(qr.getByRole("region", { name: "Review QR Code" })).toBeVisible()
+  await expect(qr.getByText("Check-In & Review QR", { exact: true })).toBeVisible({ timeout: 60_000 }) // #325: one QR
+  await expect(qr.getByRole("region", { name: "Feedback QR Code" })).toHaveCount(0)
   await expect(qr.getByRole("link", { name: /Download/ }).first()).toBeVisible()
   const dl = await page.request.get(`${BASE}${await qr.getByRole("link", { name: /Download/ }).first().getAttribute("href")}`)
   expect(dl.headers()["content-type"]).toBe("image/png")
@@ -2509,8 +2509,8 @@ test("#123/#125 no certification; QR codes live in each establishment's page (no
   await page.getByRole("row", { name: /BARNS & BREWS/ }).getByRole("button", { name: "Actions" }).click()
   await page.getByRole("menuitem", { name: "Edit" }).click()
   const dqr = page.getByRole("region", { name: "QR Codes" })
-  await expect(dqr.getByRole("region", { name: "Review QR Code" })).toBeVisible({ timeout: 60_000 })
-  await expect(dqr.getByText("Visitor Check-In QR")).toHaveCount(0)
+  await expect(dqr.getByRole("region", { name: "Feedback QR Code" })).toBeVisible({ timeout: 60_000 })
+  await expect(dqr.getByText(/Check-In/)).toHaveCount(0)
   await dqr.scrollIntoViewIfNeeded()
   await shot(page, "125-b-dining-qr-section")
 })
@@ -2851,6 +2851,7 @@ test("#52 admin is notified of a new application (bell, Applications badge, New)
 
 // Leaves one review tagged "(E2E delete me)"; the evidence run deletes it.
 test("#44 accommodation reviews only through the accommodation's QR code", async ({ page }) => {
+  test.skip(true, "superseded by #325: one Check-In & Review QR per tourist spot/accommodation; reviews follow a check-in")
   test.skip(!process.env.E2E_FIXTURES, "writes a test review — evidence runs only")
   const comment = "Clean rooms and friendly staff. (E2E delete me)"
   // Public page: no review form any more, reviews still listed
@@ -2895,6 +2896,7 @@ test("#44 accommodation reviews only through the accommodation's QR code", async
 })
 
 test("#99 one Review QR per place: pick a service, review it with photos, Already Reviewed, Finish; moderated", async ({ page }) => {
+  test.skip(true, "superseded by #325: one Check-In & Review QR per tourist spot/accommodation; reviews follow a check-in")
   test.skip(!process.env.E2E_FIXTURES, "writes test reviews — evidence runs only")
   const spotComment = "Beautiful place and clean pools. (E2E delete me)"
   const diningComment = "Grilled fish was fresh and fast. (E2E delete me)"
@@ -4726,16 +4728,14 @@ test("#287 manager QR Codes page: every establishment's Visitor Check-In and Rev
   const dining = m.getByRole("region", { name: /Linangkayan Lutong Bahay/ })
   for (const r of [spot, stay, dining]) await expect(r).toBeVisible()
 
-  // Tourist spot and stand-alone accommodation: a Visitor Check-In QR and a Review QR
+  // Tourist spot and stand-alone accommodation: one Check-In & Review QR (#325)
   for (const r of [spot, stay]) {
-    await expect(r.getByRole("img", { name: /Visitor Check-In QR QR code for/ })).toBeVisible({ timeout: 60_000 })
-    await expect(r.getByRole("img", { name: /^Review QR code for/ })).toBeVisible()
+    await expect(r.getByRole("img", { name: /Check-In & Review QR QR code for/ })).toBeVisible({ timeout: 60_000 })
+    await expect(r.getByRole("region", { name: "Feedback QR Code" })).toHaveCount(0)
     await expect(r.getByRole("button", { name: "Print" }).first()).toBeEnabled()
     // Downloads give PNG files
     const [dl] = await Promise.all([m.waitForEvent("download"), r.getByRole("link", { name: "Download", exact: true }).first().click()])
     expect(dl.suggestedFilename()).toMatch(/\.png$/i)
-    const [rdl] = await Promise.all([m.waitForEvent("download"), r.getByRole("region", { name: "Review QR Code" }).getByRole("link", { name: "Download", exact: true }).click()])
-    expect(rdl.suggestedFilename()).toMatch(/\.png$/i)
   }
   // Dining: Review QR (dining has no Visitor Check-In)
   await expect(dining.getByRole("img", { name: /^Review QR code for/ })).toBeVisible()
@@ -5222,6 +5222,7 @@ test("#285 Archive hides an establishment and keeps its manager; Restore publish
 })
 
 test("#300 Manager QR Codes: one Review QR per place (no duplicate under the accommodation), designed like the Visitor Check-In QR with Download, Print, Copy Link and Preview", async ({ browser }) => {
+  test.skip(true, "superseded by #325: one Check-In & Review QR per tourist spot/accommodation; reviews follow a check-in")
   test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture300.ts create (demo database)")
   test.setTimeout(300_000)
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] })
@@ -6471,9 +6472,87 @@ test("#358 approved registrations fill their own fields (fees, hours, category, 
   await expect(dining.getByRole("img", { name: /^Review QR code for/ })).toBeVisible({ timeout: 60_000 })
   await expect(dining.getByText(/Visitor Check-In|no Visitor Check-In/i)).toHaveCount(0)
   const spot = m.getByRole("region", { name: "Mat-i Farm Trail & Orchard (Sample)" })
-  await expect(spot.getByText("Visitor Check-In QR").first()).toBeVisible() // tourist spots keep theirs
+  await expect(spot.getByText("Check-In & Review QR").first()).toBeVisible() // tourist spots keep theirs (#325)
   await dining.scrollIntoViewIfNeeded()
   await m.waitForTimeout(500)
   await dining.screenshot({ path: `${OUT}/358-c-dining-qr-only-review.png` })
   await ctx.close()
+})
+
+test("#325 one QR: tourist spots and accommodations check in first, then may rate and review or skip; no review without a check-in; dining keeps only its Feedback QR", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture287.ts create (demo database); clean up with cleanupReviews.ts and cleanupVisitors.ts")
+  test.setTimeout(900_000)
+  const checkIn = async (name: string) => {
+    await expect(page.locator("#visitorName")).toBeVisible({ timeout: 60_000 })
+    await page.locator("#visitorName").fill(name)
+    await page.locator("#groupSize").fill("2")
+    await page.locator("#maleCount").fill("1")
+    await page.locator("#femaleCount").fill("1")
+    await page.locator("#residence").fill("Cagayan de Oro City")
+    await pickProvince(page)
+    await page.getByRole("button", { name: /Submit Check-in/ }).click()
+    await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toBeVisible({ timeout: 60_000 })
+  }
+
+  // An old printed Review QR opens the check-in: no review form before checking in
+  await page.goto(`${BASE}/review/kanapulan-falls`)
+  await expect(page).toHaveURL(/\/visit\/kanapulan-falls$/, { timeout: 60_000 })
+  await expect(page.getByRole("form", { name: /Review$/ })).toHaveCount(0)
+  await expect(page.getByText("Want to leave a review?")).toHaveCount(0)
+
+  // Check in → Rate & Review (optional) → submitted
+  await checkIn("Review Flow (E2E delete me)")
+  const rate = page.getByRole("region", { name: "Rate your visit" })
+  await expect(rate).toContainText("Rating and review are optional.")
+  await expect(rate.getByRole("button", { name: "Skip" })).toBeVisible()
+  await shot(page, "325-a-checked-in-rate-or-skip")
+  await rate.getByRole("button", { name: "Rate & Review" }).click()
+  const form = page.getByRole("form", { name: "Tourist Spot Review" })
+  await expect(form).toBeVisible()
+  await form.getByRole("button", { name: "Rate 5 out of 5 stars" }).click()
+  await form.locator("#comment").fill("Beautiful falls, worth the trip. (E2E delete me)")
+  await shot(page, "325-b-review-after-check-in")
+  await form.getByRole("button", { name: "Submit Review" }).click()
+  await expect(page.getByRole("heading", { name: "Review Submitted Successfully!" })).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("button", { name: "Finish" }).click()
+  await expect(page.getByRole("heading", { name: "Thank You!" })).toBeVisible()
+
+  // Skip: the check-in alone is fine
+  await page.getByRole("button", { name: "Log another group" }).click()
+  await checkIn("Skip Flow (E2E delete me)")
+  await page.getByRole("region", { name: "Rate your visit" }).getByRole("button", { name: "Skip" }).click()
+  await expect(page.getByRole("heading", { name: "Thank You!" })).toBeVisible()
+  await expect(page.getByRole("link", { name: /Explore More Destinations/ })).toBeVisible()
+  await shot(page, "325-c-skipped")
+
+  // Manager QR Codes: one QR per establishment
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/manager/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.qr.manager@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eQrCodes287")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(`${BASE}/manager`, { timeout: 90_000 })
+  await m.goto(`${BASE}/manager/qr-codes`)
+  const spot = m.getByRole("region", { name: "Mat-i Farm Trail & Orchard (Sample)" })
+  await expect(spot.getByText("Check-In & Review QR", { exact: true })).toBeVisible({ timeout: 300_000 })
+  await expect(spot.getByRole("region", { name: "Feedback QR Code" })).toHaveCount(0)
+  await expect(spot.getByText("/visit/mat-i-farm-trail-orchard-sample")).toBeVisible()
+  const stay = m.getByRole("region", { name: "Baybay Homestay (Sample)" })
+  await expect(stay.getByText(/Check-In & Review QR/).first()).toBeVisible()
+  await expect(stay.getByRole("region", { name: "Feedback QR Code" })).toHaveCount(0)
+  const dining = m.getByRole("region", { name: "Linangkayan Lutong Bahay (Sample)" })
+  await expect(dining.getByRole("region", { name: "Feedback QR Code" })).toBeVisible()
+  await expect(dining.getByText(/Check-In/)).toHaveCount(0)
+  const diningUrl = (await dining.getByText(/\/dining\/review\//).first().innerText()).trim()
+  await m.screenshot({ path: `${OUT}/325-d-manager-one-qr-each.png`, fullPage: true })
+  await ctx.close()
+
+  // Dining: its Feedback QR opens the review directly (no check-in), for that dining only
+  await page.goto(`${BASE}${diningUrl.replace(/^https?:\/\/[^/]+/, "")}`)
+  const services = page.getByRole("list", { name: "Services to review" })
+  const dForm = page.getByRole("form", { name: "Dining Review" })
+  await expect(dForm.or(services)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("button", { name: /^Tourist Spot|^Accommodation/ })).toHaveCount(0) // dining only
+  await shot(page, "325-e-dining-feedback-qr")
 })
