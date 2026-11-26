@@ -2299,7 +2299,7 @@ test("#91 uniform detail pages: cover carousel is the gallery, text-only section
   await page.goto(`${BASE}/destinations/beat-naawan-resort`)
   const cover = page.getByRole("region", { name: "BEAT Naawan Resort cover" })
   await cover.getByRole("button", { name: "Open photo full screen" }).click()
-  const viewer = page.getByRole("dialog", { name: "Image lightbox" })
+  const viewer = page.getByRole("dialog", { name: "Photo viewer" }) // #313
   await expect(viewer).toBeVisible()
   await expect(viewer.getByText(/^1 \/ \d+$/)).toBeVisible()
   await imagesLoaded(page)
@@ -4339,22 +4339,22 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   await shot(page, "266-d-event-details-gallery")
   await page.getByRole("button", { name: "Show image 3" }).click()
   await page.getByRole("button", { name: /full screen/ }).first().click()
-  const viewer = page.getByRole("dialog", { name: `${title} images` })
+  const viewer = page.getByRole("dialog", { name: "Photo viewer" }) // #313: the system's one viewer
   await expect(viewer).toBeVisible()
   await expect(viewer.locator("img")).toHaveClass(/object-contain/) // the whole image, not cropped
   await expect(viewer).toContainText("3 / 3")
-  await viewer.getByRole("button", { name: "Next image" }).click()
+  await viewer.getByRole("button", { name: "Next photo" }).first().click()
   await expect(viewer).toContainText("1 / 3")
   await page.waitForTimeout(600)
   await page.screenshot({ path: `${process.env.EVIDENCE_DIR}/266-e-full-screen-image.png` })
-  await viewer.getByRole("button", { name: "Close full screen" }).click()
+  await viewer.getByRole("button", { name: "Close photo viewer" }).click()
   await expect(viewer).toHaveCount(0)
   // An event pinned on the map: the map doesn't show through the full-screen view (found live)
   await page.goto(`${BASE}/events/demo913b59b5f69048bd95622`)
   const map = page.locator('[aria-label^="Map showing"]')
   await expect(map).toBeVisible({ timeout: 60_000 })
   await page.getByRole("button", { name: /full screen/ }).first().click()
-  await expect(page.getByRole("dialog", { name: /images$/ })).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Photo viewer" })).toBeVisible() // #313
   const mapBox = (await map.boundingBox())!
   // The map's area looks the same whether the map is there or hidden: nothing of it shows on top
   await page.waitForTimeout(1000)
@@ -6555,4 +6555,69 @@ test("#325 one QR: tourist spots and accommodations check in first, then may rat
   await expect(dForm.or(services)).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("button", { name: /^Tourist Spot|^Accommodation/ })).toHaveCount(0) // dining only
   await shot(page, "325-e-dining-feedback-qr")
+})
+
+test("#313 one carousel image viewer system-wide: previous/next beside the photo (never on it), slide indicators and a counter under it, keys and swipe; public pages, Admin and Manager", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES || !process.env.APP_313, "needs tests/e2e/support/fixture313.ts create (demo database)")
+  test.setTimeout(600_000)
+  const checkViewer = async (name: string, phone = false) => {
+    const viewer = page.getByRole("dialog", { name: "Photo viewer" })
+    await expect(viewer).toBeVisible({ timeout: 60_000 })
+    const carousel = viewer.getByRole("region", { name: /photos$/ })
+    const frame = carousel.locator("img").first()
+    await expect(frame).toHaveClass(/object-contain/)
+    const [start, total] = (await carousel.getByLabel("Photo position").innerText()).split("/").map((x) => Number(x.trim()))
+    expect(total).toBeGreaterThan(1)
+    const dots = carousel.getByRole("group", { name: "Slide indicators" }).getByRole("button")
+    if (total <= 15) await expect(dots).toHaveCount(total)
+    await expect(dots.nth(start - 1)).toHaveAttribute("aria-current", "true")
+    // The controls never cover the photo
+    const box = (await frame.locator("..").boundingBox())!
+    const prev = (await carousel.getByRole("button", { name: "Previous photo" }).boundingBox())!
+    const next = (await carousel.getByRole("button", { name: "Next photo" }).boundingBox())!
+    if (phone) {
+      expect(prev.y).toBeGreaterThanOrEqual(box.y + box.height) // under the photo, with the indicators
+      expect(next.y).toBeGreaterThanOrEqual(box.y + box.height)
+    } else {
+      expect(prev.x + prev.width).toBeLessThanOrEqual(box.x + 1) // left of the photo
+      expect(next.x).toBeGreaterThanOrEqual(box.x + box.width - 1) // right of the photo
+    }
+    const dotsBox = (await carousel.getByRole("group", { name: "Slide indicators" }).boundingBox())!
+    expect(dotsBox.y).toBeGreaterThanOrEqual(box.y + box.height) // indicators under the photo
+    await dots.first().click()
+    await expect(carousel.getByLabel("Photo position")).toHaveText(`1 / ${total}`)
+    await carousel.getByRole("button", { name: "Next photo" }).click()
+    await expect(carousel.getByLabel("Photo position")).toHaveText(`2 / ${total}`)
+    await expect(dots.nth(1)).toHaveAttribute("aria-current", "true")
+    if (total > 2) {
+      await dots.nth(2).click()
+      await expect(carousel.getByLabel("Photo position")).toHaveText(`3 / ${total}`)
+    }
+    await page.keyboard.press("ArrowLeft")
+    await expect(carousel.getByLabel("Photo position")).not.toHaveText(`3 / ${total}`)
+    await page.waitForTimeout(700)
+    await imagesLoaded(page)
+    await page.screenshot({ path: `${OUT}/${name}.png` })
+    await page.keyboard.press("Escape")
+    await expect(viewer).toHaveCount(0)
+  }
+
+  // Public: a tourist spot's photos
+  await page.goto(`${BASE}/destinations/redgs-green-village-camping-site-wellness-hub`)
+  const cover = page.getByRole("region", { name: /cover$/ })
+  await cover.getByRole("button", { name: "Open photo full screen" }).click({ timeout: 120_000 })
+  await checkViewer("313-a-spot-viewer-desktop")
+  // Phone: the arrows sit with the indicators under the photo
+  await page.setViewportSize({ width: 390, height: 844 })
+  await cover.getByRole("button", { name: "Open photo full screen" }).click()
+  await checkViewer("313-b-spot-viewer-phone", true)
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Admin: an application's photos open the same viewer (no new tab)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/applications/${process.env.APP_313}`)
+  const thumbs = page.getByRole("list", { name: "Establishment photos" })
+  await expect(thumbs.getByRole("button")).toHaveCount(4, { timeout: 120_000 })
+  await thumbs.getByRole("button").first().click()
+  await checkViewer("313-c-admin-application-photos")
 })

@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
-import Image from "next/image"
+import { PhotoThumbs } from "@/components/shared/image-carousel"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
@@ -113,13 +113,8 @@ export default async function ApplicationDetailPage({ params }: ApplicationDetai
               .map((g) => (
                 <div key={g.label} className="space-y-2">
                   <p className="text-xs text-stone-400">{g.label} photos ({g.urls.length})</p>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                    {g.urls.map((url, i) => (
-                      <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="relative aspect-square overflow-hidden rounded-xl border border-stone-200 bg-stone-100">
-                        <Image src={url} alt={`${g.label} photo ${i + 1}`} fill sizes="160px" className="object-cover" />
-                      </a>
-                    ))}
-                  </div>
+                  {/* #313: open in the system's carousel viewer */}
+                  <PhotoThumbs urls={g.urls} alt={g.label} />
                 </div>
               ))}
             {app.photoUrls.length === 0 && app.menuPhotoUrls.length === 0 && (

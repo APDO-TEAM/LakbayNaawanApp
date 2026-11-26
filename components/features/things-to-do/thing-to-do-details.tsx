@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react"
 import Image from "next/image"
-import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, Clock3, DoorOpen, Info, MapPin, User, XCircle } from "lucide-react"
+import { ImageCarousel } from "@/components/shared/image-carousel"
+import { Calendar, CheckCircle2, Clock, Clock3, DoorOpen, Info, MapPin, User, XCircle } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
@@ -73,16 +74,8 @@ export function ThingToDoDetails({ row, onClose, actions }: { row: ThingToDoRow;
         <DialogTitle className="text-xl font-bold text-stone-900">Activity Details</DialogTitle>
         <DialogDescription className="sr-only">Details of {row.name}</DialogDescription>
         {n > 0 && (
-          <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-stone-100">
-            <Image src={row.photoUrls[i]} alt={`${row.name} photo ${i + 1}`} fill sizes="448px" className="object-cover" />
-            {n > 1 && (
-              <>
-                <button type="button" aria-label="Previous photo" onClick={() => setI((i - 1 + n) % n)} className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1 text-white"><ChevronLeft className="h-5 w-5" /></button>
-                <button type="button" aria-label="Next photo" onClick={() => setI((i + 1) % n)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1 text-white"><ChevronRight className="h-5 w-5" /></button>
-                <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] text-white">{i + 1} / {n}</span>
-              </>
-            )}
-          </div>
+          // #313: the system's carousel viewer — arrows beside the photo, indicators under it
+          <ImageCarousel images={row.photoUrls.map((url, k) => ({ id: `${k}-${url}`, url, alt: `${row.name} photo ${k + 1}` }))} alt={row.name} index={i} onIndex={setI} frameClassName="aspect-[16/9]" sizes="448px" />
         )}
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h3 className="text-lg font-bold text-stone-900">{row.name}</h3>

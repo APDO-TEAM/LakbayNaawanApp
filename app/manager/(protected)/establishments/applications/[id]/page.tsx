@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import Image from "next/image"
+import { PhotoThumbs } from "@/components/shared/image-carousel"
 import { notFound } from "next/navigation"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -45,13 +45,7 @@ export default async function ManagerApplicationPage({ params }: { params: Promi
       {app.photoUrls.length > 0 && (
         <div className="bg-white rounded-2xl border border-stone-200 p-5">
           <p className="text-sm font-semibold text-stone-900 mb-3">Photos</p>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-            {app.photoUrls.map((url, i) => (
-              <div key={url} className="relative aspect-square overflow-hidden rounded-xl bg-stone-100">
-                <Image src={url} alt={`${app.name} photo ${i + 1}`} fill sizes="160px" className="object-cover" />
-              </div>
-            ))}
-          </div>
+          <PhotoThumbs urls={app.photoUrls} alt={app.name} />
         </div>
       )}
     </div>
