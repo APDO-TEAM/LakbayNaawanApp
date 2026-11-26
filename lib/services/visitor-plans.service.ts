@@ -36,6 +36,27 @@ const SUMMARY = {
 
 export type VisitorPlanSummary = Prisma.ItineraryGetPayload<{ select: typeof SUMMARY }>
 
+/** The route that matters for "meaningful changes" (#323): the days and, per day, the tourist spots in order. */
+export function routeSignature(snapshot: Pick<VisitorSnapshot, "itinerary">): string {
+  const days = snapshot.itinerary?.days ?? []
+  return JSON.stringify([days.length, days.map((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [e.stop.spot.id] : [])))])
+}
+
+/**
+ * #323: only an itinerary the visitor made or genuinely changed may be shared, so Explore doesn't fill
+ * with copies. A ready-made plan must have been changed; a copy of a shared itinerary must differ from
+ * it in its days or tourist spots (a new title alone doesn't count). Checked on the server too.
+ */
+export async function shareEligible(snapshot: VisitorSnapshot): Promise<boolean> {
+  if (snapshot.basedOn) {
+    const original = await prisma.itinerary.findFirst({ where: { shareToken: snapshot.basedOn }, select: { snapshot: true } })
+    const orig = original?.snapshot as unknown as VisitorSnapshot | null
+    return !orig || routeSignature(orig) !== routeSignature(snapshot)
+  }
+  return !!snapshot.customized
+}
+export const SHARE_DISABLED_NOTICE = "Customize this itinerary before sharing it with other travelers."
+
 function fields(name: string, share: boolean, snapshot: VisitorSnapshot) {
   const g = snapshot.itinerary
   const start = new Date(`${g.startDate}T00:00:00`)
@@ -48,8 +69,8 @@ function fields(name: string, share: boolean, snapshot: VisitorSnapshot) {
     totalEntranceCost: g.totalEntranceCost, totalTransportCost: g.totalTransportCost, totalMealCost: g.totalMealCost,
     totalEstimatedCost: g.totalEstimatedCost, budgetStatus: g.budgetStatus,
     generationNotes: g.generationNotes.join("\n") || null,
-    // Only an itinerary the visitor made or changed may be shared (#242 §9)
-    isPublic: share && !!snapshot.customized,
+    // Only an itinerary the visitor made or changed may be shared (#242 §9, #323: decided by shareEligible)
+    isPublic: share,
     snapshot: snapshot as unknown as Prisma.InputJsonValue,
   }
 }
@@ -68,7 +89,8 @@ function stopRows(snapshot: VisitorSnapshot) {
  * same plan isn't saved twice; a changed plan is a new copy.
  */
 export async function saveVisitorPlan(data: { name: string; share: boolean; snapshot: VisitorSnapshot }) {
-  const created = await prisma.itinerary.create({ data: { ...fields(data.name, data.share, data.snapshot), stops: { create: stopRows(data.snapshot) } }, select: { shareToken: true } })
+  const share = data.share && (await shareEligible(data.snapshot))
+  const created = await prisma.itinerary.create({ data: { ...fields(data.name, share, data.snapshot), stops: { create: stopRows(data.snapshot) } }, select: { shareToken: true } })
   return created.shareToken
 }
 
@@ -95,7 +117,18 @@ export async function getVisitorPlanSummaries(keys: string[]) {
 // Only itineraries the visitor saved AND chose to share — never unsaved, private, or untouched ready-made ones
 const SHARED_WHERE = { userId: null, planStatus: "SAVED", isPublic: true, snapshot: { not: Prisma.DbNull } } satisfies Prisma.ItineraryWhereInput
 
-export type SharedSort = "recent" | "shortest" | "longest" | "travelers"
+export type SharedSort = "used" | "recent" | "shortest" | "longest" | "travelers"
+
+/**
+ * #322: how many times each shared itinerary was successfully used — a visitor took it (Use This Itinerary),
+ * finalized it and saved it. Merely viewing or opening it doesn't count.
+ */
+export async function sharedUseCounts(): Promise<Map<string, number>> {
+  const rows = await prisma.$queryRaw<{ key: string; n: bigint }[]>`
+    select snapshot->>'basedOn' as key, count(*) as n from "Itinerary"
+    where snapshot is not null and snapshot->>'basedOn' is not null group by 1`
+  return new Map(rows.map((r) => [r.key, Number(r.n)]))
+}
 export const SHARED_PAGE_SIZE = 9
 
 export async function getSharedItineraries(o: { search?: string; sort?: SharedSort; days?: number; travelers?: "1" | "2" | "3-5" | "6"; page?: number }) {
@@ -112,6 +145,23 @@ export async function getSharedItineraries(o: { search?: string; sort?: SharedSo
     : o.sort === "travelers" ? [{ groupSize: "desc" }, { updatedAt: "desc" }]
     : [{ updatedAt: "desc" }]
   const page = Math.max(1, o.page ?? 1)
+  if (!o.sort || o.sort === "used") {
+    // Most Used (default): by successful uses, then the most recent
+    const [all, uses] = await Promise.all([
+      prisma.itinerary.findMany({ where, orderBy: [{ updatedAt: "desc" }], select: { ...SUMMARY, snapshot: true } }),
+      sharedUseCounts(),
+    ])
+    const sorted = all.map((r) => ({ r, n: uses.get(r.shareToken) ?? 0 })).sort((a, b) => b.n - a.n)
+    const slice = sorted.slice((page - 1) * SHARED_PAGE_SIZE, page * SHARED_PAGE_SIZE)
+    return {
+      total: all.length, page, pages: Math.max(1, Math.ceil(all.length / SHARED_PAGE_SIZE)),
+      items: slice.map(({ r: { snapshot, ...r }, n }) => {
+        const snap = snapshot as unknown as VisitorSnapshot
+        return { ...r, uses: n, label: snap.basedOn || snap.mode === "auto" ? "Modified Itinerary" : "Created Itinerary" }
+      }),
+    }
+  }
+  const uses = await sharedUseCounts()
   const [rows, total] = await Promise.all([
     prisma.itinerary.findMany({ where, orderBy, skip: (page - 1) * SHARED_PAGE_SIZE, take: SHARED_PAGE_SIZE, select: { ...SUMMARY, snapshot: true } }),
     prisma.itinerary.count({ where }),
@@ -121,7 +171,7 @@ export async function getSharedItineraries(o: { search?: string; sort?: SharedSo
     items: rows.map(({ snapshot, ...r }) => {
       const snap = snapshot as unknown as VisitorSnapshot
       // Changed from a ready-made plan or from another visitor's: Modified; picked spots: Created
-      return { ...r, label: snap.basedOn || snap.mode === "auto" ? "Modified Itinerary" : "Created Itinerary" }
+      return { ...r, uses: uses.get(r.shareToken) ?? 0, label: snap.basedOn || snap.mode === "auto" ? "Modified Itinerary" : "Created Itinerary" }
     }),
   }
 }

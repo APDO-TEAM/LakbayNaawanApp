@@ -3687,8 +3687,9 @@ test("#242 Explore Other Itineraries: save and share, browse with search and fil
   await finalize()
   await page.getByRole("button", { name: "Save Itinerary" }).first().click()
   const saveDlg = page.getByRole("dialog").filter({ hasText: "No account needed" })
-  await expect(saveDlg.getByRole("checkbox", { name: /Share this itinerary/ })).toHaveCount(0)
-  await expect(saveDlg).toContainText("ready-made itinerary as it is, so it stays private")
+  // #323: the share option is there but disabled, with the reason
+  await expect(saveDlg.getByRole("checkbox", { name: /Share this itinerary/ })).toBeDisabled({ timeout: 60_000 })
+  await expect(saveDlg).toContainText("Customize this itinerary before sharing it with other travelers.")
 })
 
 test("#243 itinerary flow: Ready-Made theme → Trip Details → (Route Order, #265) → Generate; Personalize with two steps and no Optimize toggle; Back to Itinerary goes home", async ({ page }) => {
@@ -5959,4 +5960,78 @@ test("#319 #320 #321 saved itineraries: My Saved Itineraries beside Plan My Itin
   await card.getByRole("button", { name: /^Delete / }).click()
   await dialog.getByRole("button", { name: "Delete" }).click()
   await expect(page.getByText("You have no saved itineraries yet.")).toBeVisible({ timeout: 60_000 })
+})
+
+test("#322 #323 Explore Other Itineraries: no Apply button, Most Used (successful uses) first and by default, search/sort/filters work together; a copied or untouched itinerary can be saved but not shared (Customize this itinerary before sharing…), a changed or own one can", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "saves shared itineraries (demo database)")
+  test.setTimeout(480_000)
+  const title = `Use Count ${Date.now().toString(36)}`
+  const finalize = async () => {
+    const hero = page.getByRole("region", { name: "Itinerary header" })
+    await hero.getByRole("button", { name: /Finalize Itinerary/ }).click({ timeout: 90_000 })
+    await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  }
+  const openSave = async () => {
+    await page.getByRole("button", { name: "Save Itinerary" }).first().click()
+    return page.getByRole("dialog").filter({ hasText: "No account needed" })
+  }
+  // An own itinerary: sharing allowed
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "Bolyok Spring"])
+  const dlg = page.getByRole("dialog")
+  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  await finalize()
+  let save = await openSave()
+  await expect(save.getByRole("checkbox", { name: /Share this itinerary/ })).toBeEnabled({ timeout: 60_000 })
+  await save.getByLabel("Itinerary title").fill(title)
+  await save.getByRole("checkbox", { name: /Share this itinerary/ }).check()
+  await save.getByRole("button", { name: "Save Itinerary" }).click()
+  await expect(page.getByRole("dialog").filter({ hasText: "Itinerary Saved" })).toBeVisible({ timeout: 60_000 })
+
+  // #322: no Apply button; Most Used is the default sort; search applies as you type
+  await page.goto(`${BASE}/itinerary/explore`)
+  const form = page.getByRole("search", { name: "Find itineraries" })
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await expect(form.getByRole("button", { name: "Apply" })).toHaveCount(0)
+  await expect(form.getByLabel("Sort")).toHaveValue("used")
+  expect((await form.getByLabel("Sort").locator("option").first().innerText()).trim()).toBe("Sort: Most Used")
+  const uses = async () => (await page.getByTestId("uses").allInnerTexts()).map((t) => Number(t.match(/\d+/)![0]))
+  const u = await uses()
+  expect(u).toEqual([...u].sort((a, b) => b - a))
+  await shot(page, "322-a-most-used-default")
+  await form.getByLabel("Search itineraries").fill(title)
+  await expect(page).toHaveURL(new RegExp(`q=${title.replaceAll(" ", "\\+")}`), { timeout: 30_000 })
+  const card = page.getByRole("listitem", { name: title })
+  await expect(card.getByTestId("uses")).toHaveText("Used 0 times")
+
+  // Use it (a copy) without changes: it can be saved privately, not shared (#323); it counts as a use (#322)
+  await card.getByRole("link", { name: "Use This Itinerary" }).click()
+  await expect(page.getByRole("region", { name: "Itinerary header" })).toContainText(title, { timeout: 90_000 })
+  await finalize()
+  save = await openSave()
+  await expect(save.getByRole("checkbox", { name: /Share this itinerary/ })).toBeDisabled({ timeout: 60_000 })
+  await expect(save).toContainText("Customize this itinerary before sharing it with other travelers.")
+  await save.getByLabel("Itinerary title").fill(`${title} renamed`) // a new title alone isn't a change
+  await expect(save.getByRole("checkbox", { name: /Share this itinerary/ })).toBeDisabled()
+  await page.waitForTimeout(300)
+  await shot(page, "323-a-copy-cannot-be-shared")
+  await save.getByRole("button", { name: "Save Itinerary" }).click()
+  await expect(page.getByRole("dialog").filter({ hasText: "Itinerary Saved" })).toBeVisible({ timeout: 60_000 })
+
+  // The copy is private (not listed); the original now has 1 use; filters and sort keep each other
+  await page.goto(`${BASE}/itinerary/explore?q=${encodeURIComponent(title)}`)
+  await expect(page.getByRole("listitem", { name: title })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("listitem", { name: `${title} renamed` })).toHaveCount(0)
+  await expect(page.getByRole("listitem", { name: title }).getByTestId("uses")).toHaveText("Used 1 time")
+  await form.getByLabel("Trip Duration").selectOption("1")
+  await expect(page).toHaveURL(/days=1/)
+  await expect(page).toHaveURL(new RegExp(`q=${title.replaceAll(" ", "(\\+|%20)")}`))
+  await form.getByLabel("Sort").selectOption("recent")
+  await expect(page).toHaveURL(/sort=recent/)
+  await expect(page).toHaveURL(/days=1/)
+  await expect(form.getByLabel("Search itineraries")).toHaveValue(title)
+  await shot(page, "322-b-search-filter-sort-together")
 })

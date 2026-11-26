@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { BookmarkPlus, CheckCircle2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
+import { saveItineraryAction, shareEligibilityAction } from "@/app/(public)/itinerary/actions"
 import type { VisitorSnapshot } from "@/lib/services/visitor-plans.service"
 import { rememberSavedItinerary } from "./saved-itineraries-store"
 
@@ -48,6 +48,16 @@ export function SaveItineraryButton({ savedKey, getSnapshot, themeLabel, default
   const [done, setDone] = useState<{ key: string; name: string } | null>(null)
   const [isPending, startTransition] = useTransition()
   const snapshot = open ? getSnapshot() : null
+  // #323: copies and unchanged ready-made plans can be saved privately but not shared
+  const [canShare, setCanShare] = useState<boolean | null>(null)
+  const snapRef = useRef(getSnapshot)
+  useEffect(() => { snapRef.current = getSnapshot })
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    shareEligibilityAction(snapRef.current()).then((r) => { if (live) setCanShare(r.success ? r.data : false) })
+    return () => { live = false }
+  }, [open])
   const ideas = snapshot ? titleSuggestions(snapshot, themeLabel) : []
 
   function save() {
@@ -55,7 +65,7 @@ export function SaveItineraryButton({ savedKey, getSnapshot, themeLabel, default
     if (!snap) return
     setError(null)
     startTransition(async () => {
-      const r = await saveItineraryAction({ name: name.trim(), share, snapshot: snap })
+      const r = await saveItineraryAction({ name: name.trim(), share: share && canShare === true, snapshot: snap })
       if (!r.success) { setError(r.error); return }
       rememberSavedItinerary({ key: r.data.key, name: name.trim(), savedAt: new Date().toISOString() })
       setDone({ key: r.data.key, name: name.trim() })
@@ -96,13 +106,12 @@ export function SaveItineraryButton({ savedKey, getSnapshot, themeLabel, default
                   ))}
                 </div>
               )}
-              {snapshot?.customized ? (
-                <label className="flex items-start gap-2 rounded-xl border border-stone-200 p-3 text-sm">
-                  <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
-                  <span><span className="font-semibold text-stone-900">Share this itinerary with other travelers</span><br /><span className="text-xs text-stone-500">It will appear in Explore Other Itineraries. Leave unticked to keep it private.</span></span>
-                </label>
-              ) : (
-                <p className="text-xs text-stone-500">This is a ready-made itinerary as it is, so it stays private. Change it (Personalize This Trip) to share your own version.</p>
+              <label className={cn("flex items-start gap-2 rounded-xl border border-stone-200 p-3 text-sm", canShare === false && "opacity-60")}>
+                <input type="checkbox" checked={share && canShare === true} disabled={canShare !== true} onChange={(e) => setShare(e.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+                <span><span className="font-semibold text-stone-900">Share this itinerary with other travelers</span><br /><span className="text-xs text-stone-500">It will appear in Explore Other Itineraries. Leave unticked to keep it private.</span></span>
+              </label>
+              {canShare === false && (
+                <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Customize this itinerary before sharing it with other travelers. You can still save it privately in My Saved Itineraries.</p>
               )}
               {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             </div>

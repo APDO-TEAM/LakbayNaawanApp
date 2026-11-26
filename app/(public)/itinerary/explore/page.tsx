@@ -3,6 +3,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { CalendarDays, ChevronLeft, ChevronRight, MapPin, MapPinned, Search, Users } from "lucide-react"
 import { getSharedItineraries, type SharedSort } from "@/lib/services/visitor-plans.service"
+import { ExploreFilters } from "./explore-filters"
 import { BackButton } from "@/components/shared/back-button"
 import { cn } from "@/lib/utils"
 
@@ -14,7 +15,8 @@ export const dynamic = "force-dynamic"
 
 type Params = { q?: string; sort?: string; days?: string; travelers?: string; page?: string }
 
-const SORTS: [SharedSort, string][] = [["recent", "Most Recent"], ["shortest", "Shortest Trip"], ["longest", "Longest Trip"], ["travelers", "Most Travelers"]]
+// #322: Most Used (successful uses) is the default
+const SORTS: [SharedSort, string][] = [["used", "Most Used"], ["recent", "Most Recent"], ["shortest", "Shortest Trip"], ["longest", "Longest Trip"], ["travelers", "Most Travelers"]]
 const DAYS = [["", "All Days"], ["1", "1 Day"], ["2", "2 Days"], ["3", "3 Days"], ["4", "4+ Days"]] as const
 const TRAVELERS = [["", "All"], ["1", "1 Traveler"], ["2", "2 Travelers"], ["3-5", "3–5 Travelers"], ["6", "6+ Travelers"]] as const
 const select = "h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm font-semibold text-stone-800"
@@ -25,7 +27,7 @@ const select = "h-10 rounded-xl border border-stone-200 bg-white px-3 text-sm fo
  */
 export default async function ExploreItinerariesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams
-  const sort = (SORTS.find(([k]) => k === p.sort)?.[0] ?? "recent") as SharedSort
+  const sort = (SORTS.find(([k]) => k === p.sort)?.[0] ?? "used") as SharedSort
   const days = Number(p.days) || undefined
   const travelers = TRAVELERS.some(([k]) => k && k === p.travelers) ? (p.travelers as "1" | "2" | "3-5" | "6") : undefined
   const { items, total, page, pages } = await getSharedItineraries({ search: p.q?.slice(0, 80), sort, days, travelers, page: Number(p.page) || 1 })
@@ -54,18 +56,7 @@ export default async function ExploreItinerariesPage({ searchParams }: { searchP
 
       <div className="relative mx-auto -mt-12 max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="rounded-3xl bg-white p-4 shadow-sm sm:p-6">
-          <form action="/itinerary/explore" aria-label="Find itineraries" className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-              <input name="q" defaultValue={p.q ?? ""} aria-label="Search itineraries" placeholder="Search itineraries (e.g., waterfalls, resort, nature trip)…" className="h-10 w-full rounded-xl border border-stone-200 pl-9 pr-3 text-sm" />
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:flex">
-              <select name="sort" defaultValue={sort} aria-label="Sort" className={select}>{SORTS.map(([k, l]) => <option key={k} value={k}>Sort: {l}</option>)}</select>
-              <select name="days" defaultValue={p.days ?? ""} aria-label="Trip Duration" className={select}>{DAYS.map(([k, l]) => <option key={k} value={k}>Trip Duration: {l}</option>)}</select>
-              <select name="travelers" defaultValue={travelers ?? ""} aria-label="Travelers" className={select}>{TRAVELERS.map(([k, l]) => <option key={k} value={k}>Travelers: {l}</option>)}</select>
-            </div>
-            <button type="submit" className="h-10 rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800">Apply</button>
-          </form>
+          <ExploreFilters sorts={SORTS} days={DAYS} travelers={TRAVELERS} select={select} />
 
           <p className="mt-4 text-sm text-stone-500">{total} shared itinerar{total === 1 ? "y" : "ies"}</p>
           {items.length === 0 ? (
@@ -90,6 +81,7 @@ export default async function ExploreItinerariesPage({ searchParams }: { searchP
                         <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-emerald-700" />{it.numberOfDays} Day{it.numberOfDays === 1 ? "" : "s"}</span>
                         <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4 text-emerald-700" />{it.groupSize} Traveler{it.groupSize === 1 ? "" : "s"}</span>
                       </p>
+                      <p data-testid="uses" className="text-xs font-medium text-stone-500">Used {it.uses} time{it.uses === 1 ? "" : "s"}</p>
                       <p className="flex items-start gap-1.5 text-sm text-stone-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><span className="line-clamp-2">{places.join(", ")}</span></p>
                       <div className="mt-auto flex justify-end gap-2 pt-2">
                         <Link href={`/itinerary/explore/${it.shareToken}`} className="rounded-xl border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">View Itinerary</Link>

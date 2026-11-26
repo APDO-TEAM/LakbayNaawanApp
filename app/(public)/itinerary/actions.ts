@@ -3,7 +3,7 @@
 import { headers } from "next/headers"
 import { z } from "zod"
 import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
-import { getVisitorPlanSummaries, saveVisitorPlan, type VisitorPlanSummary, type VisitorSnapshot } from "@/lib/services/visitor-plans.service"
+import { shareEligible, getVisitorPlanSummaries, saveVisitorPlan, type VisitorPlanSummary, type VisitorSnapshot } from "@/lib/services/visitor-plans.service"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
 import { ThemeWithoutDestinationsError, generateItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
@@ -149,5 +149,11 @@ async function _savedItinerariesAction(keys: unknown): Promise<ActionResult<Visi
   return { success: true, data: await getVisitorPlanSummaries(list) }
 }
 
+// #323: may this itinerary be shared? (the Save dialog asks; saving checks again)
+async function _shareEligibilityAction(snapshot: unknown): Promise<ActionResult<boolean>> {
+  if (!snapshot || typeof snapshot !== "object") return { success: true, data: false }
+  return { success: true, data: await shareEligible(snapshot as VisitorSnapshot) }
+}
+export const shareEligibilityAction = friendlyDbErrors(_shareEligibilityAction)
 export const saveItineraryAction = friendlyDbErrors(_saveItineraryAction)
 export const savedItinerariesAction = friendlyDbErrors(_savedItinerariesAction)
