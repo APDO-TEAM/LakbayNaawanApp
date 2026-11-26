@@ -3574,7 +3574,7 @@ test("#241 no Tourist Accounts: no sign-in anywhere; finalize, then Save Itinera
   await expect(card).toContainText("2 destinations")
   const recovery = await page.getByLabel("Private recovery link").inputValue()
   await shot(page, "241-b-my-saved-itineraries")
-  await card.getByRole("link", { name: "View Itinerary" }).click()
+  await card.getByRole("link", { name: title }).click() // #319: the card itself opens it
   await expect(page.getByRole("region", { name: "Itinerary header" })).toBeVisible({ timeout: 90_000 })
   await expect(page.getByRole("main")).toContainText("Kanapulan Falls")
   await expect(page.getByRole("button", { name: "Save Itinerary" })).toHaveCount(0)
@@ -4183,7 +4183,7 @@ test("#265 itinerary: no My Saved Itineraries button; Route Order Preference (Ne
   // The Itinerary page: Plan My Itinerary only
   await page.goto(`${BASE}/itinerary`)
   await expect(page.getByRole("button", { name: /Plan My Itinerary/ })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("link", { name: "My Saved Itineraries" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "My Saved Itineraries" })).toHaveCount(1) // back beside Plan My Itinerary since #321
   await shot(page, "265-a-itinerary-page")
   // The three choices stay; the spots card mentions the new preference
   await page.getByRole("button", { name: /Plan My Itinerary/ }).click()
@@ -4474,7 +4474,9 @@ test("#272 Homepage and Itinerary page share one hero: same background, title wi
     expect(itin.buttonStyle).toBe(home.buttonStyle)
     same(itin.title, home.title)
     same(itin.text, home.text)
-    same(itin.button, home.button)
+    // Same button size; on the Itinerary page it shares the row with My Saved Itineraries (#321)
+    expect(Math.abs(itin.button!.width - home.button!.width)).toBeLessThanOrEqual(3)
+    expect(Math.abs(itin.button!.height - home.button!.height)).toBeLessThanOrEqual(3)
   }
 
   // Plan My Itinerary still opens the planner on the Itinerary page
@@ -5897,4 +5899,64 @@ test("#332 #333 fare routes: one fare for several destinations saves each route;
   await page.goto(`${BASE}/admin/transport-routes?search=E2E%20332`)
   await expect(rowsFor(B).filter({ hasText: "Habal-habal" })).toContainText("₱50")
   await shot(page, "333-b-reactivated")
+})
+
+test("#319 #320 #321 saved itineraries: My Saved Itineraries beside Plan My Itinerary (Itinerary page only), the whole card opens the itinerary (no View Itinerary button), delete asks Are you sure…, a storage notice, and an empty message", async ({ page }) => {
+  test.setTimeout(240_000)
+  // #321: the button on the Itinerary page, not on the homepage
+  await page.goto(`${BASE}/`)
+  await expect(page.getByRole("link", { name: /Plan My Itinerary/ })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("link", { name: "My Saved Itineraries" })).toHaveCount(0)
+  await page.goto(`${BASE}/itinerary`)
+  const plan = page.getByRole("button", { name: /Plan My Itinerary/ })
+  const saved = page.getByRole("link", { name: "My Saved Itineraries" })
+  await expect(saved).toBeVisible({ timeout: 60_000 })
+  const [pb, sb] = [(await plan.boundingBox())!, (await saved.boundingBox())!]
+  expect(Math.abs(pb.height - sb.height)).toBeLessThan(2) // same height
+  expect(Math.abs(pb.y - sb.y)).toBeLessThan(2) // side by side
+  expect(sb.x).toBeGreaterThan(pb.x + pb.width)
+  await expect(saved).toHaveCSS("background-color", "rgba(0, 0, 0, 0)") // transparent with a white border
+  await expect(saved.locator("svg.lucide-bookmark")).toHaveCount(1)
+  await shot(page, "321-a-my-saved-itineraries-button")
+
+  // Empty state and the storage notice (no account, no new itinerary needed)
+  await saved.click()
+  await expect(page).toHaveURL(/\/itinerary\/saved$/, { timeout: 60_000 })
+  await expect(page.getByText("You have no saved itineraries yet.")).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("note")).toContainText("Your saved itineraries are accessible through this browser. Clearing your browser data or switching devices may make them unavailable. Download your itinerary as PDF or PNG to keep a personal copy.")
+  await shot(page, "321-b-empty")
+
+  // A saved itinerary (an Explore one saved by key, as Save Itinerary does)
+  await page.goto(`${BASE}/itinerary/explore`)
+  const first = page.getByRole("main").locator('a[href^="/itinerary/explore/"]').first()
+  await expect(first).toBeVisible({ timeout: 60_000 })
+  const key = (await first.getAttribute("href"))!.split("/").pop()!.split("?")[0]
+  await page.evaluate((k) => localStorage.setItem("ln-saved-itineraries", JSON.stringify([{ key: k, name: "", savedAt: new Date().toISOString() }])), key)
+  await page.goto(`${BASE}/itinerary/saved`)
+  const card = page.getByRole("list", { name: "Saved itineraries" }).getByRole("listitem").first()
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  // #319: no View Itinerary button; the card is the link
+  await expect(card.getByRole("link", { name: "View Itinerary" })).toHaveCount(0)
+  await expect(card.getByRole("link")).toHaveCount(1)
+  await shot(page, "319-a-card")
+  // #320: Delete asks first; Cancel keeps it
+  await card.getByRole("button", { name: /^Delete / }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Are you sure you want to delete this saved itinerary?")
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Delete" })).toBeVisible()
+  await page.waitForTimeout(300)
+  await shot(page, "320-a-delete-confirmation")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(card).toBeVisible()
+  // Clicking anywhere on the card opens the itinerary
+  const box = (await card.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + 40) // on the cover image
+  await expect(page).toHaveURL(/\/itinerary\?saved=/, { timeout: 60_000 })
+  await expect(page.getByRole("region", { name: "Itinerary header" })).toBeVisible({ timeout: 90_000 })
+  // Delete confirmed removes it from this browser
+  await page.goto(`${BASE}/itinerary/saved`)
+  await card.getByRole("button", { name: /^Delete / }).click()
+  await dialog.getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByText("You have no saved itineraries yet.")).toBeVisible({ timeout: 60_000 })
 })

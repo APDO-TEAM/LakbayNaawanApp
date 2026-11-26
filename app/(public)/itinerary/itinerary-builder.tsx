@@ -2,6 +2,8 @@
 
 import { useCallback, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { Bookmark } from "lucide-react"
 import { PLAN_BUTTON_CLASS, PlanButtonLabel, PlanHero } from "@/components/features/home/plan-hero"
 import { THEMES, type ThemeValue } from "@/components/features/itinerary/theme-selector"
 import { GeneratedItineraryView } from "@/components/features/itinerary/generated-itinerary"
@@ -180,7 +182,14 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
     return (
       // The same hero as the homepage (#272), without its search, numbers, scroll arrow and feedback button
       <PlanHero action={
-        <button type="button" onClick={() => openPlanner(initialSpot ? "spots" : "method")} className={PLAN_BUTTON_CLASS}><PlanButtonLabel /></button>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button type="button" onClick={() => openPlanner(initialSpot ? "spots" : "method")} className={PLAN_BUTTON_CLASS.replace("mt-8 ", "")}><PlanButtonLabel /></button>
+          {/* #321: the itineraries saved on this browser, without making a new one (Itinerary page only) */}
+          <Link href="/itinerary/saved"
+            className="inline-flex items-center gap-3 rounded-2xl border border-white/90 bg-transparent px-8 py-[15px] text-lg font-bold text-white transition hover:bg-white/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60 [text-shadow:none] sm:px-10">
+            <Bookmark aria-hidden className="h-5 w-5" />My Saved Itineraries
+          </Link>
+        </div>
       }>
         {planner}
       </PlanHero>
