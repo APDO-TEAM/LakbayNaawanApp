@@ -32,7 +32,8 @@ export async function EstablishmentQRSection({ member, title = "QR Codes", subti
         <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900"><QrCode className="h-5 w-5 text-stone-500" />{title}</h2>
         <p className="text-sm text-stone-500">{subtitle ?? "Generated automatically for this establishment. View, download, copy the link, and print."}</p>
       </div>
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+      {/* #358: dining has no check-in, so only its Review (Feedback) QR shows, on its own — no notice, no empty column */}
+      <div className={checkIn ? "grid grid-cols-1 xl:grid-cols-2 gap-4 items-start" : "grid max-w-2xl grid-cols-1 gap-4"}>
         {checkIn && (checkIn.published ? (
           <QRCodeCard
             spotId={checkIn.id}
@@ -50,11 +51,6 @@ export async function EstablishmentQRSection({ member, title = "QR Codes", subti
             The Visitor Check-In QR becomes available once this listing is published.
           </p>
         ))}
-        {"diningId" in member && (
-          <p className="rounded-2xl border border-dashed border-stone-200 bg-white p-5 text-sm text-stone-500">
-            Dining establishments have no Visitor Check-In QR; visitors check in at tourist spots and accommodations.
-          </p>
-        )}
         {sharesReviewQrWith ? (
           <p className="rounded-2xl border border-dashed border-stone-200 bg-white p-5 text-sm text-stone-500">
             Uses the same Review QR Code as <strong className="text-stone-700">{sharesReviewQrWith}</strong> above. Visitors scan it and choose this service.

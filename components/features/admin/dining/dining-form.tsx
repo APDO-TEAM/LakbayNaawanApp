@@ -308,6 +308,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
                     <button
                       key={meal}
                       type="button"
+                      aria-pressed={checked}
                       onClick={() =>
                         field.onChange(
                           checked
@@ -437,6 +438,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
                     key={t.id}
                     type="button"
                     onClick={() => toggleTag(t.id)}
+                    aria-pressed={checked}
                     className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
                       checked
                         ? "border-amber-500 bg-amber-50 text-amber-700"

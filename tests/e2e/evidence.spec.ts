@@ -4739,7 +4739,7 @@ test("#287 manager QR Codes page: every establishment's Visitor Check-In and Rev
   }
   // Dining: Review QR (dining has no Visitor Check-In)
   await expect(dining.getByRole("img", { name: /^Review QR code for/ })).toBeVisible()
-  await expect(dining.getByText(/Dining establishments have no Visitor Check-In QR/)).toBeVisible()
+  await expect(dining.getByText(/Visitor Check-In/)).toHaveCount(0) // #358: no check-in section or notice for dining
 
   // Print opens the printable page
   const [popup] = await Promise.all([m.waitForEvent("popup"), spot.getByRole("button", { name: "Print" }).first().click()])
@@ -6394,4 +6394,86 @@ test("#334 How to Get There shows only the Admin's saved travel instructions (or
   const text = await page.evaluate(() => (window as unknown as { __exports: string[] }).__exports.at(-1) ?? "")
   expect(text).toContain(NEW)
   expect(text).toContain("Travel instructions not yet available.")
+})
+
+test("#358 approved registrations fill their own fields (fees, hours, category, amenities, links, notes; meals, tags, prices, wait time) with nothing to re-enter; dining QR Codes show only the Review QR", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES || !process.env.IDS_358, "needs tests/e2e/support/fixture358.ts create and fixture287.ts create (demo database)")
+  test.setTimeout(360_000)
+  const ids = JSON.parse(process.env.IDS_358!) as { spot: string; dining: string; category: string; amenities: string[]; activity: string; tags: string[] }
+  await adminLogin(page)
+  const approve = async (id: string) => {
+    await page.goto(`${BASE}/admin/applications/${id}`)
+    await page.getByRole("button", { name: "Approve Application" }).click({ timeout: 60_000 })
+    await page.getByRole("dialog").getByRole("button", { name: "Approve Application" }).click()
+    await expect(page.getByText("Application Approved")).toBeVisible({ timeout: 90_000 })
+  }
+  const openEdit = async (list: string, name: string) => {
+    await page.goto(`${BASE}/admin/${list}?search=${encodeURIComponent(name)}`)
+    await page.getByRole("row", { name: new RegExp(name) }).getByRole("button").last().click({ timeout: 60_000 })
+    await page.getByRole("menuitem", { name: /Edit/ }).first().click()
+    await expect(page.locator("#description")).toBeVisible({ timeout: 60_000 })
+  }
+
+  // Tourist spot
+  await approve(ids.spot)
+  await openEdit("destinations", "E2E 358 Registration Falls")
+  await expect(page.locator("#description")).toHaveValue("A throwaway registration for the #358 e2e test.") // the applicant's own text, no appended list
+  await page.getByRole("tab", { name: "Pricing & Hours" }).click()
+  await expect(page.locator("#adultFee")).toHaveValue("50")
+  await expect(page.locator("#childFee")).toHaveValue("25")
+  await expect(page.locator("#seniorFee")).toHaveValue("40")
+  await page.getByRole("tab", { name: "Amenities" }).click()
+  for (const a of ids.amenities) await expect(page.getByRole("button", { name: a, exact: true })).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("tab", { name: "Links & Contact" }).click()
+  await expect(page.locator("#contactEmail")).toHaveValue("falls358@example.com")
+  await expect(page.locator("#website")).toHaveValue("https://falls358.example.com")
+  await expect(page.locator("#facebookUrl")).toHaveValue("https://facebook.com/falls358")
+  await expect(page.locator("#googleMapsUrl")).toHaveValue("https://maps.google.com/?q=falls358")
+  await page.getByRole("tab", { name: "Tips & Notes" }).click()
+  await expect(page.locator('textarea[name="safetyNotes"]')).toHaveValue("Slippery rocks near the pool.")
+  await expect(page.locator('textarea[name="travelTips"]')).toHaveValue("Come early in the morning.")
+  await expect(page.locator('textarea[name="rulesAndRegulations"]')).toHaveValue("No littering.")
+  await page.getByRole("tab", { name: "review" }).click()
+  const review = page.getByRole("main")
+  await expect(review).toContainText(ids.category)
+  await expect(review).toContainText("Adult: 50 · Child: 25 · Senior/PWD: 40")
+  await expect(review).toContainText("08:00 – 17:00")
+  await expect(review).toContainText(ids.amenities.join(", "))
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shot(page, "358-a-tourist-spot-fields-filled", true)
+
+  // Dining
+  await approve(ids.dining)
+  await openEdit("dining", "E2E 358 Registration Eatery")
+  await expect(page.locator("#description")).toHaveValue("A throwaway registration for the #358 e2e test.")
+  for (const m of ["Breakfast", "Lunch"]) await expect(page.getByRole("button", { name: m, exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: "Dinner", exact: true })).toHaveAttribute("aria-pressed", "false")
+  for (const t of ids.tags) await expect(page.getByRole("button", { name: t, exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator("#priceMin")).toHaveValue("80")
+  await expect(page.locator("#priceMax")).toHaveValue("250")
+  await expect(page.locator("#avgWaitMinutes")).toHaveValue("15")
+  await expect(page.locator("#specialties")).toHaveValue("Kinilaw and grilled squid")
+  await expect(page.locator("#notes")).toHaveValue("Cash only")
+  await expect(page.locator("#facebookUrl")).toHaveValue("https://facebook.com/eatery358")
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shot(page, "358-b-dining-fields-filled", true)
+
+  // Dining QR Codes: only the Review QR — no check-in section, notice or empty column
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/manager/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.qr.manager@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eQrCodes287")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(`${BASE}/manager`, { timeout: 90_000 })
+  await m.goto(`${BASE}/manager/qr-codes`)
+  const dining = m.getByRole("region", { name: "Linangkayan Lutong Bahay (Sample)" })
+  await expect(dining.getByRole("img", { name: /^Review QR code for/ })).toBeVisible({ timeout: 60_000 })
+  await expect(dining.getByText(/Visitor Check-In|no Visitor Check-In/i)).toHaveCount(0)
+  const spot = m.getByRole("region", { name: "Mat-i Farm Trail & Orchard (Sample)" })
+  await expect(spot.getByText("Visitor Check-In QR").first()).toBeVisible() // tourist spots keep theirs
+  await dining.scrollIntoViewIfNeeded()
+  await m.waitForTimeout(500)
+  await dining.screenshot({ path: `${OUT}/358-c-dining-qr-only-review.png` })
+  await ctx.close()
 })

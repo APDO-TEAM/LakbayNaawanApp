@@ -1,3 +1,4 @@
+import { DETAILS_MARKER, parseApplicationDetails } from "@/lib/services/application-details"
 import { prisma } from "@/lib/db/prisma"
 import { saveOnce } from "@/lib/db/save-once"
 import { createNotification, notifyAdminsAndManager } from "@/lib/services/notifications.service"
@@ -182,7 +183,7 @@ async function composeDescription(data: EstablishmentApplicationInput): Promise<
   }
 
   if (lines.length === 0) return data.description
-  return `${data.description}\n\n— Additional details provided by the applicant —\n${lines.join("\n")}`
+  return `${data.description}\n\n${DETAILS_MARKER}\n${lines.join("\n")}`
 }
 
 export async function createApplication(data: EstablishmentApplicationInput, submissionKey?: string) {
@@ -328,7 +329,15 @@ export async function approveApplication(
     throw new Error("This application was already rejected and cannot be approved.")
   }
 
-  const shortDesc = application.shortDesc?.trim() || application.description.slice(0, 200)
+  // #358: every registration detail goes to its own field; the description is the applicant's own text
+  const details = parseApplicationDetails(application.description)
+  const description = details.description
+  const shortDesc = application.shortDesc?.trim() || description.slice(0, 200)
+  const byNames = async <T extends { id: string; name: string }>(names: string[], find: (names: string[]) => Promise<T[]>) =>
+    names.length ? (await find(names)).map((r) => ({ id: r.id })) : []
+  const insensitive = (names: string[]) => ({ OR: names.map((name) => ({ name: { equals: name, mode: "insensitive" as const } })) })
+  const amenities = await byNames(details.amenityNames, (n) => prisma.amenity.findMany({ where: insensitive(n), select: { id: true, name: true } }))
+  const links = { contactEmail: details.contactEmail, website: details.website, facebookUrl: details.facebookUrl, googleMapsUrl: details.googleMapsUrl }
 
   let managerId: string
   let managerCredentials: { email: string; tempPassword: string } | null = null
@@ -366,13 +375,22 @@ export async function approveApplication(
       data: {
         name: application.name,
         slug,
-        description: application.description,
+        description,
         shortDesc,
         address: application.address,
         barangay: application.barangay,
         lat: application.lat ?? 0,
         lng: application.lng ?? 0,
         contactPhone: application.contactPhone,
+        ...links,
+        adultFee: details.adultFee, childFee: details.childFee, seniorFee: details.seniorFee,
+        openingTime: details.openingTime, closingTime: details.closingTime,
+        safetyNotes: details.safetyNotes, travelTips: details.travelTips, rulesAndRegulations: details.rulesAndRegulations,
+        categoryId: details.categoryName
+          ? (await prisma.category.findFirst({ where: { name: { equals: details.categoryName, mode: "insensitive" } }, select: { id: true } }))?.id
+          : undefined,
+        amenities: { connect: amenities },
+        activities: { connect: await byNames(details.activityNames, (n) => prisma.activity.findMany({ where: insensitive(n), select: { id: true, name: true } })) },
         status: "PUBLISHED",
         managerId,
         coverImage: application.photoUrls[0] ?? null,
@@ -390,15 +408,21 @@ export async function approveApplication(
       data: {
         name: application.name,
         slug,
-        description: application.description,
+        description,
         shortDesc,
         address: application.address,
         barangay: application.barangay,
         lat: application.lat,
         lng: application.lng,
         contactPhone: application.contactPhone,
+        website: details.website, facebookUrl: details.facebookUrl, googleMapsUrl: details.googleMapsUrl,
+        openingTime: details.openingTime, closingTime: details.closingTime,
+        priceMin: details.priceMin != null ? Math.round(details.priceMin) : undefined,
+        priceMax: details.priceMax != null ? Math.round(details.priceMax) : undefined,
+        avgWaitMinutes: details.avgWaitMinutes, specialties: details.specialties, notes: details.notes,
+        tags: { connect: await byNames(details.tagNames, (n) => prisma.diningTag.findMany({ where: insensitive(n), select: { id: true, name: true } })) },
         availability: "AVAILABLE",
-        recommendedMeals: [],
+        recommendedMeals: details.recommendedMeals,
         managerId,
         coverImage: application.photoUrls[0] ?? null,
         images: {
@@ -420,13 +444,15 @@ export async function approveApplication(
       data: {
         name: application.name,
         slug,
-        description: application.description,
+        description,
         shortDesc,
         address: application.address,
         barangay: application.barangay,
         lat: application.lat,
         lng: application.lng,
         contactPhone: application.contactPhone,
+        ...links,
+        amenities: { connect: amenities },
         status: "PUBLISHED",
         accommodationType: application.accommodationType,
         managerId,

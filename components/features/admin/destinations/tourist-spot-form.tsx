@@ -499,6 +499,7 @@ export function TouristSpotForm({
                     key={a.id}
                     type="button"
                     onClick={() => toggleAmenity(a.id)}
+                    aria-pressed={selected}
                     className={`rounded-full border px-3 py-1 text-sm transition-colors ${
                       selected
                         ? "border-emerald-500 bg-emerald-50 text-emerald-700"
