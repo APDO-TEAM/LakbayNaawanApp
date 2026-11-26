@@ -37,7 +37,6 @@ import {
   setDiningCoverImageAction,
 } from "@/app/admin/(protected)/dining/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
-import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 interface DiningFormProps {
   mode: "create" | "edit"
@@ -55,7 +54,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [managerCredentialsResult, setManagerCredentialsResult] = useState<
-    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
+    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null
   >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [imageFile, setImageFile] = useState<File | null>(null)
@@ -195,6 +194,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
             tempPassword={managerCredentialsResult.tempPassword}
             emailStatus={managerCredentialsResult.emailStatus}
             emailError={managerCredentialsResult.emailError}
+            emailDelivery={managerCredentialsResult.emailDelivery}
           />
           <Button
             type="button"
@@ -635,7 +635,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
                   Send account credentials automatically
                 </label>
                 <p className="text-xs text-stone-500">
-                  The system will generate a temporary password and email the credentials to {MANAGER_CREDENTIALS_RECIPIENT}.
+                  The system will generate a temporary password and email the credentials to the manager&apos;s email address.
                 </p>
               </div>
             </div>
@@ -646,7 +646,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
                 <ul className="text-xs text-emerald-700 space-y-0.5 list-disc list-inside">
                   <li>Create a manager account</li>
                   <li>Generate a temporary password</li>
-                  {watch("sendManagerCredentials") && <li>Email the credentials to {MANAGER_CREDENTIALS_RECIPIENT}</li>}
+                  {watch("sendManagerCredentials") && <li>Email the credentials to {watch("newManagerEmail")}</li>}
                 </ul>
               </div>
             )}

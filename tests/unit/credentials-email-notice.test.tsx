@@ -15,9 +15,10 @@ const text = (emailStatus: EmailStatus, emailError?: string) =>
     .replace(/&#x27;/g, "'")
 
 describe("CredentialsEmailNotice", () => {
-  it("confirms delivery and hides the password when sent", () => {
+  it("says it was sent to the manager (accepted, not claimed delivered) and hides the password", () => {
     const t = text("sent")
-    expect(t).toContain("Login credentials for manager@example.com sent to rubiejane.jabagat@msunaawan.edu.ph.")
+    expect(t).toContain("Login credentials sent to manager@example.com (accepted by the mail server).")
+    expect(t).not.toContain("delivered")
     expect(t).not.toContain("Temp-1234")
   })
 

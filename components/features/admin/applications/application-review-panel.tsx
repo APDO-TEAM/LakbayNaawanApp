@@ -8,6 +8,7 @@ import {
   AlertCircle, Mail, RefreshCw,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { credentialsSentText } from "@/components/features/admin/shared/credentials-email-notice"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -26,16 +27,17 @@ import {
   markUnderReviewAction,
 } from "@/app/admin/(protected)/applications/actions"
 import type { ApplicationStatus } from "@prisma/client"
-import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 interface ApplicationReviewPanelProps {
   id: string
   status: ApplicationStatus
   businessPermitKey: string
   managerCredentialsEmailSent: boolean
+  /** The manager's registered email — where the credentials go (#356) */
+  applicantEmail: string
 }
 
-export function ApplicationReviewPanel({ id, status, businessPermitKey, managerCredentialsEmailSent }: ApplicationReviewPanelProps) {
+export function ApplicationReviewPanel({ id, status, businessPermitKey, managerCredentialsEmailSent, applicantEmail }: ApplicationReviewPanelProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const confirm = useConfirm()
@@ -43,9 +45,11 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
   const [reason, setReason] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [approveResult, setApproveResult] = useState<{
-    managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
+    managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null
     linkedExistingManager: boolean
   } | null>(null)
+  // The last Resend's outcome, said exactly (#356)
+  const [retryResult, setRetryResult] = useState<{ sent: boolean; error?: string; delivery?: "accepted" | "delivered" } | null>(null)
   const [permitError, setPermitError] = useState<string | null>(null)
   const [isLoadingPermit, startLoadPermit] = useTransition()
 
@@ -91,11 +95,13 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
   function handleRetryEmail() {
     setError(null)
     startTransition(async () => {
+      setRetryResult(null)
       const result = await retryCredentialsEmailAction(id)
       if (!result.success) {
         setError(result.error)
         return
       }
+      setRetryResult(result.data)
       router.refresh()
     })
   }
@@ -147,9 +153,9 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
                 New manager account created for <strong>{approveResult.managerCredentials.email}</strong>.
               </p>
               <p className="flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5" />
+                <Mail className="h-3.5 w-3.5 shrink-0" />
                 {approveResult.managerCredentials.emailStatus === "sent"
-                  ? `Credentials email sent to ${MANAGER_CREDENTIALS_RECIPIENT}.`
+                  ? credentialsSentText(approveResult.managerCredentials.email, approveResult.managerCredentials.emailDelivery)
                   : approveResult.managerCredentials.emailStatus === "not-configured"
                     ? "Email isn't set up on the server (Resend or SMTP settings missing) — share the temporary password directly."
                     : `Email failed to send${approveResult.managerCredentials.emailError ? ` (${approveResult.managerCredentials.emailError})` : ""} — use Resend below, or share the temporary password directly.`}
@@ -169,8 +175,15 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold text-stone-900">Manager Credentials Email</p>
-              <p className="text-xs text-stone-500">
-                {managerCredentialsEmailSent ? "Delivered successfully." : "Delivery failed or not sent."}
+              <p className="text-xs text-stone-500">Sent to the manager&apos;s registered email: <strong className="text-stone-700">{applicantEmail}</strong></p>
+              <p role="status" aria-label="Credentials email status" className={`text-xs ${(retryResult ? retryResult.sent : managerCredentialsEmailSent) ? "text-emerald-700" : "text-red-700"}`}>
+                {retryResult
+                  ? retryResult.sent
+                    ? credentialsSentText(applicantEmail, retryResult.delivery)
+                    : `Not sent${retryResult.error ? `: ${retryResult.error}` : "."} A new temporary password was made; try Resend again.`
+                  : managerCredentialsEmailSent
+                    ? "Last attempt: accepted by the mail server for delivery."
+                    : "Last attempt: not sent or failed. Use Resend."}
               </p>
             </div>
             <Button variant="outline" size="sm" className="rounded-xl" onClick={handleRetryEmail} disabled={isPending}>

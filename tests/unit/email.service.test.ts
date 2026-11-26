@@ -32,16 +32,15 @@ describe("sendManagerCredentialsEmail", () => {
     expect(sendMail).not.toHaveBeenCalled()
   })
 
-  it("sends the login details and the assigned establishment to the designated recipient, not the manager (#279)", async () => {
+  it("sends the login details and the assigned establishment to the manager's own registered email (#356)", async () => {
     process.env.SMTP_HOST = "smtp.example.com"
-    sendMail.mockResolvedValue({})
-    await expect(sendManagerCredentialsEmail(params)).resolves.toEqual({ sent: true, status: "sent" })
+    sendMail.mockResolvedValue({ accepted: ["manager@example.com"], rejected: [] })
+    await expect(sendManagerCredentialsEmail(params)).resolves.toEqual({ sent: true, status: "sent", delivery: "accepted", to: "manager@example.com" })
     const mail = sendMail.mock.calls[0][0]
-    expect(mail.to).toBe("rubiejane.jabagat@msunaawan.edu.ph")
-    // The manager's registered login email stays as it is, inside the email
+    expect(mail.to).toBe("manager@example.com")
+    expect(mail.text).toContain("Hi Juan,")
     expect(mail.text).toContain("Email: manager@example.com")
-    expect(mail.text).toContain("Manager: Juan")
-    expect(mail.subject).toContain("manager@example.com")
+    expect(mail.subject).toContain("BEAT Naawan Resort")
     expect(mail.text).toContain("Temporary password: Temp-1234")
     expect(mail.text).toContain("Establishment: BEAT Naawan Resort")
     expect(mail.text).toContain("Type: Accommodation")
@@ -50,6 +49,15 @@ describe("sendManagerCredentialsEmail", () => {
     expect(mail.text).toContain("/manager/login")
     expect(mail.text).not.toContain("/admin/login")
     expect(mail.html).toContain('href="http://localhost:3000/manager/login"')
+  })
+
+  it("reports failed when the mail server refuses the recipient (#356)", async () => {
+    process.env.SMTP_HOST = "smtp.example.com"
+    sendMail.mockResolvedValue({ accepted: [], rejected: ["manager@example.com"], response: "550 mailbox unavailable" })
+    const r = await sendManagerCredentialsEmail(params)
+    expect(r.sent).toBe(false)
+    expect(r.status).toBe("failed")
+    expect(r.error).toContain("550 mailbox unavailable")
   })
 
   it("reports failed with the SMTP error instead of throwing", async () => {
@@ -62,25 +70,38 @@ describe("sendManagerCredentialsEmail", () => {
     })
   })
 
-  it("uses Resend when RESEND_API_KEY is set, to the same recipient (#279)", async () => {
-    process.env.RESEND_API_KEY = "re_test"
-    process.env.SMTP_HOST = "smtp.example.com"
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "x" }) })
-    vi.stubGlobal("fetch", fetchMock)
-    await expect(sendManagerCredentialsEmail(params)).resolves.toEqual({ sent: true, status: "sent" })
-    expect(sendMail).not.toHaveBeenCalled()
-    const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe("https://api.resend.com/emails")
-    expect(init.headers.Authorization).toBe("Bearer re_test")
-    const body = JSON.parse(init.body)
-    expect(body.to).toEqual(["rubiejane.jabagat@msunaawan.edu.ph"])
-    expect(body.text).toContain("Email: manager@example.com")
-    expect(body.text).toContain("Temporary password: Temp-1234")
-  })
+  describe("with BREVO_API_KEY (#356: the real delivery result)", () => {
+    beforeEach(() => { process.env.BREVO_API_KEY = "xkeysib-test"; vi.useFakeTimers() })
+    afterEach(() => { delete process.env.BREVO_API_KEY; vi.useRealTimers() })
+    const run = async (events: { event: string; reason?: string }[]) => {
+      const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => ({
+        ok: true,
+        json: async () => (url.endsWith("/smtp/email") ? { messageId: "<m1@brevo>" } : { events }),
+      }))
+      vi.stubGlobal("fetch", fetchMock)
+      const p = sendManagerCredentialsEmail(params)
+      await vi.runAllTimersAsync()
+      return { r: await p, fetchMock }
+    }
 
-  it("reports Resend's error message when Resend refuses", async () => {
-    process.env.RESEND_API_KEY = "re_test"
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ message: "You can only send testing emails to your own email address" }) }))
-    await expect(sendManagerCredentialsEmail(params)).resolves.toEqual({ sent: false, status: "failed", error: "You can only send testing emails to your own email address" })
+    it("says delivered only when Brevo confirms it, sent to the manager", async () => {
+      const { r, fetchMock } = await run([{ event: "requests" }, { event: "delivered" }])
+      expect(r).toEqual({ sent: true, status: "sent", delivery: "delivered", to: "manager@example.com" })
+      expect(sendMail).not.toHaveBeenCalled()
+      const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+      expect(body.to).toEqual([{ email: "manager@example.com" }])
+    })
+
+    it("reports a bounce or block as failed, with the reason", async () => {
+      const { r } = await run([{ event: "hardBounces", reason: "user unknown" }])
+      expect(r.sent).toBe(false)
+      expect(r.error).toContain("hard bounce")
+      expect(r.error).toContain("user unknown")
+    })
+
+    it("says only accepted while Brevo has no delivery result yet", async () => {
+      const { r } = await run([{ event: "requests" }])
+      expect(r).toEqual({ sent: true, status: "sent", delivery: "accepted", to: "manager@example.com" })
+    })
   })
 })

@@ -4562,10 +4562,13 @@ test("#277 hero title uses the decorative NAAWAN word on the Homepage and the It
   }
 })
 
-test("#279 Manager account credentials go to rubiejane.jabagat@msunaawan.edu.ph: Add Tourist Spot, Dining and Accommodation say so; the manager's own login email stays what was typed", async ({ page }) => {
-  test.setTimeout(180_000)
-  const RECIPIENT = "rubiejane.jabagat@msunaawan.edu.ph"
+test("#356 Manager credentials go to the manager's own registered email: the Add forms say so, approving an application sends them there, and the status says what really happened (Resend too)", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES || !process.env.APP_356 || !process.env.MAIL_LOG, "needs tests/e2e/support/fixture356.ts create and the local SMTP sink")
+  test.setTimeout(300_000)
+  const { readFileSync } = await import("fs")
+  const mails = () => readFileSync(process.env.MAIL_LOG!, "utf8").split("\n=====\n").filter((m) => m.trim())
   await adminLogin(page)
+  // Add Tourist Spot, Dining and Accommodation: the credentials go to the email typed for the manager
   for (const [path, name] of [["destinations", "tourist-spot"], ["dining", "dining"], ["accommodations", "accommodation"]] as const) {
     await page.goto(`${BASE}/admin/${path}/new`)
     const tab = page.getByRole("tab", { name: "Manager Account" })
@@ -4576,14 +4579,44 @@ test("#279 Manager account credentials go to rubiejane.jabagat@msunaawan.edu.ph:
     const box = page.locator("#sendManagerCredentials")
     if (!(await box.isChecked())) await box.check()
     const section = page.locator("div").filter({ has: page.locator("#newManagerEmail") }).filter({ hasText: "When this" }).last()
-    await expect(section.getByText(`The system will generate a temporary password and email the credentials to ${RECIPIENT}.`)).toBeVisible()
-    await expect(section.getByText(`Email the credentials to ${RECIPIENT}`, { exact: true })).toBeVisible()
-    await expect(section.getByText(/email it to the manager/i)).toHaveCount(0)
-    // The manager keeps the login email that was typed; only the recipient of the credentials changes
-    await expect(email).toHaveValue("sample.manager@example.com")
-    await section.scrollIntoViewIfNeeded()
-    await section.screenshot({ path: `${OUT}/279-${name}-manager-account.png` })
+    await expect(section.getByText("The system will generate a temporary password and email the credentials to the manager's email address.")).toBeVisible()
+    await expect(section.getByText("Email the credentials to sample.manager@example.com", { exact: true })).toBeVisible()
+    await expect(section).not.toContainText("rubiejane")
+    if (name === "dining") { await section.scrollIntoViewIfNeeded(); await section.screenshot({ path: `${OUT}/356-a-${name}-form.png` }) }
   }
+
+  // Approve an application: the manager account and the email both use the applicant's email
+  const EMAIL = "e2e.356.manager@example.com"
+  const before = mails().length
+  await page.goto(`${BASE}/admin/applications/${process.env.APP_356}`)
+  await page.getByRole("button", { name: "Approve Application" }).click({ timeout: 60_000 })
+  await page.getByRole("dialog").getByRole("button", { name: "Approve Application" }).click()
+  const done = page.getByText("New manager account created for").locator("..").locator("..")
+  await expect(done).toContainText(EMAIL, { timeout: 90_000 })
+  await expect(done).toContainText(`Login credentials sent to ${EMAIL} (accepted by the mail server).`)
+  await expect(page.getByRole("main")).not.toContainText("rubiejane")
+  await expect(page.getByRole("main")).not.toContainText("Delivered successfully")
+  const card = page.locator("div").filter({ has: page.getByText("Manager Credentials Email", { exact: true }) }).filter({ has: page.getByRole("button", { name: "Resend" }) }).last()
+  await expect(card).toContainText(`Sent to the manager's registered email: ${EMAIL}`)
+  await expect(card.getByRole("status", { name: "Credentials email status" })).toContainText("accepted by the mail server")
+  await shot(page, "356-b-approved-sent-to-manager", true)
+  // The mail server got exactly one message, addressed to the manager, with the login details
+  let got = mails().slice(before)
+  expect(got.length).toBe(1)
+  expect(got[0]).toMatch(new RegExp(`^RCPT <${EMAIL.replace(/\./g, "\\.")}>`))
+  expect(got[0]).toMatch(/^To: e2e\.356\.manager@example\.com/m)
+  expect(got[0]).toContain("Hi Lyn E2E,")
+  expect(got[0]).toContain("Temporary password:")
+  expect(got[0]).not.toContain("rubiejane")
+
+  // Resend: a fresh temporary password, to the same manager, with its own result shown
+  await card.getByRole("button", { name: "Resend" }).click()
+  await expect(card.getByRole("status", { name: "Credentials email status" })).toContainText(`Login credentials sent to ${EMAIL} (accepted by the mail server).`, { timeout: 60_000 })
+  got = mails().slice(before)
+  expect(got.length).toBe(2)
+  expect(got[1]).toMatch(new RegExp(`^RCPT <${EMAIL.replace(/\./g, "\\.")}>`))
+  await card.scrollIntoViewIfNeeded()
+  await shot(page, "356-c-resend-result")
 })
 
 test("#286 Destination Map: no My Location button; the map, markers, category filters and destination list still work and the filter row stays aligned", async ({ page }) => {

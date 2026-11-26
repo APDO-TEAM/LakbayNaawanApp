@@ -33,7 +33,7 @@ async function _createAccommodationAction(
 ): Promise<ActionResult<{
   id: string
   slug: string
-  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string }
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" }
 }>> {
   const session = await requireAdmin()
   const parsed = accommodationBaseSchema.safeParse(formData)
@@ -86,6 +86,7 @@ async function _createAccommodationAction(
 
   let emailStatus: EmailStatus = "not-requested"
   let emailError: string | undefined
+  let emailDelivery: "accepted" | "delivered" | undefined
   if (newManagerCredentials && sendManagerCredentials) {
     const result = await sendManagerCredentialsEmail({
       to: newManagerCredentials.email,
@@ -97,6 +98,7 @@ async function _createAccommodationAction(
     })
     emailStatus = result.status
     emailError = result.error
+    emailDelivery = result.delivery
   }
   const emailSent = emailStatus === "sent"
 
@@ -108,7 +110,7 @@ async function _createAccommodationAction(
       id: accommodation.id,
       slug: accommodation.slug,
       managerCredentials: newManagerCredentials
-        ? { ...newManagerCredentials, emailSent, emailStatus, emailError }
+        ? { ...newManagerCredentials, emailSent, emailStatus, emailError, emailDelivery }
         : undefined,
     },
   }

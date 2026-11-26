@@ -36,7 +36,7 @@ async function _markUnderReviewAction(id: string): Promise<ActionResult<void>> {
 
 async function _approveApplicationAction(
   id: string
-): Promise<ActionResult<{ entityId: string; managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null; linkedExistingManager: boolean }>> {
+): Promise<ActionResult<{ entityId: string; managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null; linkedExistingManager: boolean }>> {
   const session = await requireAdmin()
   try {
     const result = await approveApplication(id, session.user.id)
@@ -81,7 +81,7 @@ async function _rejectApplicationAction(id: string, formData: unknown): Promise<
   }
 }
 
-async function _retryCredentialsEmailAction(id: string): Promise<ActionResult<{ sent: boolean }>> {
+async function _retryCredentialsEmailAction(id: string): Promise<ActionResult<{ sent: boolean; error?: string; delivery?: "accepted" | "delivered" }>> {
   const session = await requireAdmin()
   try {
     const result = await retryManagerCredentialsEmail(id)
@@ -93,7 +93,7 @@ async function _retryCredentialsEmailAction(id: string): Promise<ActionResult<{ 
       newValues: { retriedCredentialsEmail: true, sent: result.sent },
     })
     revalidatePath(`/admin/applications/${id}`)
-    return { success: true, data: result }
+    return { success: true, data: { sent: result.sent, error: result.error, delivery: result.delivery } }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Failed to resend credentials." }
   }

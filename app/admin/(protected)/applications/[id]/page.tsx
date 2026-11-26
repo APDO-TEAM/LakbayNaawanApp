@@ -169,6 +169,7 @@ export default async function ApplicationDetailPage({ params }: ApplicationDetai
             status={app.status}
             businessPermitKey={app.businessPermitKey}
             managerCredentialsEmailSent={app.managerCredentialsEmailSent}
+            applicantEmail={app.applicantEmail}
           />
         </div>
       </div>

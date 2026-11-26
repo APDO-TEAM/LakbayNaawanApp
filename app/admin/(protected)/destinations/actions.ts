@@ -36,7 +36,7 @@ async function _createSpotAction(
 ): Promise<ActionResult<{
   id: string
   slug: string
-  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string }
+  managerCredentials?: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" }
 }>> {
   const session = await requireAdmin()
   const parsed = touristSpotSchema.safeParse(formData)
@@ -89,6 +89,7 @@ async function _createSpotAction(
 
   let emailStatus: EmailStatus = "not-requested"
   let emailError: string | undefined
+  let emailDelivery: "accepted" | "delivered" | undefined
   if (newManagerCredentials && sendManagerCredentials) {
     const result = await sendManagerCredentialsEmail({
       to: newManagerCredentials.email,
@@ -100,6 +101,7 @@ async function _createSpotAction(
     })
     emailStatus = result.status
     emailError = result.error
+    emailDelivery = result.delivery
   }
   const emailSent = emailStatus === "sent"
 
@@ -111,7 +113,7 @@ async function _createSpotAction(
       id: spot.id,
       slug: spot.slug,
       managerCredentials: newManagerCredentials
-        ? { ...newManagerCredentials, emailSent, emailStatus, emailError }
+        ? { ...newManagerCredentials, emailSent, emailStatus, emailError, emailDelivery }
         : undefined,
     },
   }

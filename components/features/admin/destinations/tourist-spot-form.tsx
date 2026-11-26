@@ -29,7 +29,6 @@ import { slugify } from "@/lib/utils/format"
 import { createSpotAction, updateSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { CategoryListItem } from "@/lib/services/categories.service"
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes"
-import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 const FIELD_LABELS: Record<string, string> = {
   name: "Name",
@@ -67,7 +66,7 @@ export function TouristSpotForm({
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [managerCredentialsResult, setManagerCredentialsResult] = useState<
-    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
+    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null
   >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [mapPickerOpen, setMapPickerOpen] = useState(false)
@@ -211,6 +210,7 @@ export function TouristSpotForm({
             tempPassword={managerCredentialsResult.tempPassword}
             emailStatus={managerCredentialsResult.emailStatus}
             emailError={managerCredentialsResult.emailError}
+            emailDelivery={managerCredentialsResult.emailDelivery}
           />
           <Button
             type="button"
@@ -736,7 +736,7 @@ export function TouristSpotForm({
                       Send account credentials automatically
                     </label>
                     <p className="text-xs text-stone-500">
-                      The system will generate a temporary password and email the credentials to {MANAGER_CREDENTIALS_RECIPIENT}.
+                      The system will generate a temporary password and email the credentials to the manager&apos;s email address.
                     </p>
                   </div>
                 </div>
@@ -747,7 +747,7 @@ export function TouristSpotForm({
                     <ul className="text-xs text-emerald-700 space-y-0.5 list-disc list-inside">
                       <li>Create a manager account</li>
                       <li>Generate a temporary password</li>
-                      {watch("sendManagerCredentials") && <li>Email the credentials to {MANAGER_CREDENTIALS_RECIPIENT}</li>}
+                      {watch("sendManagerCredentials") && <li>Email the credentials to {watch("newManagerEmail")}</li>}
                     </ul>
                   </div>
                 )}

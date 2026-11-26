@@ -41,7 +41,6 @@ import {
   createRoomTypeAction,
 } from "@/app/admin/(protected)/accommodations/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
-import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 const MAX_EXTRA_PHOTOS = 10
 
@@ -69,7 +68,7 @@ export function AccommodationForm({
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [managerCredentialsResult, setManagerCredentialsResult] = useState<
-    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
+    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null
   >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [imageFile, setImageFile] = useState<File | null>(null)
@@ -230,6 +229,7 @@ export function AccommodationForm({
             tempPassword={managerCredentialsResult.tempPassword}
             emailStatus={managerCredentialsResult.emailStatus}
             emailError={managerCredentialsResult.emailError}
+            emailDelivery={managerCredentialsResult.emailDelivery}
           />
           <Button
             type="button"
@@ -545,7 +545,7 @@ export function AccommodationForm({
               <input id="sendManagerCredentials" type="checkbox" className="h-4 w-4 rounded border-stone-300 text-emerald-600" {...register("sendManagerCredentials")} />
               <div>
                 <label htmlFor="sendManagerCredentials" className="text-sm font-medium text-stone-900 cursor-pointer">Send account credentials automatically</label>
-                <p className="text-xs text-stone-500">The system will generate a temporary password and email the credentials to {MANAGER_CREDENTIALS_RECIPIENT}.</p>
+                <p className="text-xs text-stone-500">The system will generate a temporary password and email the credentials to the manager&apos;s email address.</p>
               </div>
             </div>
             {newManagerEmailValue && (
@@ -554,7 +554,7 @@ export function AccommodationForm({
                 <ul className="text-xs text-emerald-700 space-y-0.5 list-disc list-inside">
                   <li>Create a manager account</li>
                   <li>Generate a temporary password</li>
-                  {watch("sendManagerCredentials") && <li>Email the credentials to {MANAGER_CREDENTIALS_RECIPIENT}</li>}
+                  {watch("sendManagerCredentials") && <li>Email the credentials to {watch("newManagerEmail")}</li>}
                 </ul>
               </div>
             )}

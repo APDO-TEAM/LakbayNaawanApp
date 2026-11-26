@@ -1,6 +1,5 @@
 import { AlertCircle, CheckCircle2, Info } from "lucide-react"
 import type { EmailStatus } from "@/lib/services/email.service"
-import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 const MESSAGES: Record<Exclude<EmailStatus, "sent">, { title: string; detail?: string }> = {
   "not-configured": {
@@ -17,17 +16,19 @@ export function CredentialsEmailNotice({
   tempPassword,
   emailStatus,
   emailError,
+  emailDelivery,
 }: {
   email: string
   tempPassword: string
   emailStatus: EmailStatus
   emailError?: string
+  emailDelivery?: "accepted" | "delivered"
 }) {
   if (emailStatus === "sent") {
     return (
       <p className="text-sm text-emerald-800 font-medium flex items-center gap-2">
         <CheckCircle2 className="h-4 w-4 shrink-0" />
-        Login credentials for {email} sent to {MANAGER_CREDENTIALS_RECIPIENT}.
+        {credentialsSentText(email, emailDelivery)}
       </p>
     )
   }
@@ -50,4 +51,14 @@ export function CredentialsEmailNotice({
       </div>
     </>
   )
+}
+
+/**
+ * #356: says only what is known — "delivered" when the mail provider confirmed it, otherwise that the
+ * mail server accepted it (which doesn't prove it reached the inbox).
+ */
+export function credentialsSentText(email: string, delivery?: "accepted" | "delivered") {
+  return delivery === "delivered"
+    ? `Login credentials delivered to ${email}.`
+    : `Login credentials sent to ${email} (accepted by the mail server). Ask the manager to check their inbox and spam folder.`
 }

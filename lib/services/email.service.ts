@@ -1,5 +1,4 @@
 import nodemailer from "nodemailer"
-import { MANAGER_CREDENTIALS_RECIPIENT } from "@/lib/constants/email"
 
 function getTransport() {
   const host = process.env.SMTP_HOST
@@ -23,7 +22,18 @@ const FROM_ADDRESS = process.env.SMTP_FROM ?? "LakbayNaawan <noreply@lakbaynaawa
  * admin unticked "send credentials".
  */
 export type EmailStatus = "sent" | "not-configured" | "failed" | "not-requested"
-export type EmailResult = { sent: boolean; status: EmailStatus; error?: string }
+export type EmailResult = {
+  sent: boolean
+  status: EmailStatus
+  error?: string
+  /**
+   * #356: what is known about delivery. "accepted" = the mail server took it for delivery (not proof it
+   * reached the inbox); "delivered" = the provider confirmed delivery to the recipient's mail server.
+   */
+  delivery?: "accepted" | "delivered"
+  /** The address it was sent to */
+  to?: string
+}
 
 type Mail = { to: string; subject: string; text: string; html: string }
 
@@ -51,9 +61,62 @@ async function deliverViaResend(mail: Mail, what: string, key: string): Promise<
   }
 }
 
+const BREVO_FAILED: Record<string, string> = {
+  hardBounces: "the address doesn't exist or refused the email (hard bounce)",
+  softBounces: "the recipient's mail server temporarily refused it (soft bounce)",
+  blocked: "Brevo blocked it (the address is on its block list)",
+  invalid: "the address is invalid",
+  error: "Brevo could not send it (check that the sender address is verified in Brevo)",
+  spam: "the recipient marked it as spam",
+}
+
+/**
+ * #356: with BREVO_API_KEY set, emails go through Brevo's API, which reports what really happened:
+ * after sending, its event log is checked for a few seconds — delivered to the recipient's mail server,
+ * or bounced / blocked / rejected (reported as failed with the reason). No answer yet = accepted only.
+ */
+async function deliverViaBrevo(mail: Mail, what: string, key: string): Promise<EmailResult> {
+  const from = FROM_ADDRESS.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/)
+  const sender = from ? { name: from[1] || "LakbayNaawan", email: from[2] } : { name: "LakbayNaawan", email: FROM_ADDRESS }
+  try {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ sender, to: [{ email: mail.to }], subject: mail.subject, textContent: mail.text, htmlContent: mail.html }),
+    })
+    const body = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string }
+    if (!res.ok || !body.messageId) {
+      const error = body.message ?? `Brevo responded ${res.status}`
+      console.error(`[email] Brevo failed to send ${what} to ${mail.to}:`, error)
+      return { sent: false, status: "failed", error, to: mail.to }
+    }
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 1500))
+      const ev = await fetch(`https://api.brevo.com/v3/smtp/statistics/events?messageId=${encodeURIComponent(body.messageId)}&limit=20&sort=desc`, { headers: { "api-key": key, accept: "application/json" } })
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({})) as { events?: { event: string; reason?: string }[] }
+      const events = ev.events ?? []
+      const bad = events.find((e) => e.event in BREVO_FAILED)
+      if (bad) {
+        const error = `Not delivered: ${BREVO_FAILED[bad.event]}${bad.reason ? ` — ${bad.reason}` : ""}`
+        console.error(`[email] ${what} to ${mail.to}:`, error)
+        return { sent: false, status: "failed", error, to: mail.to }
+      }
+      if (events.some((e) => e.event === "delivered")) return { sent: true, status: "sent", delivery: "delivered", to: mail.to }
+    }
+    return { sent: true, status: "sent", delivery: "accepted", to: mail.to }
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err)
+    console.error(`[email] Brevo failed to send ${what} to ${mail.to}:`, error)
+    return { sent: false, status: "failed", error, to: mail.to }
+  }
+}
+
 async function deliver(mail: Mail, what: string, opts: { preferResend?: boolean } = {}): Promise<EmailResult> {
   const resendKey = process.env.RESEND_API_KEY?.trim()
   if (opts.preferResend && resendKey) return deliverViaResend(mail, what, resendKey)
+  const brevoKey = process.env.BREVO_API_KEY?.trim()
+  if (brevoKey) return deliverViaBrevo(mail, what, brevoKey)
   const transport = getTransport()
   if (!transport) {
     // No SMTP configured — a missing mail server mustn't block creating the
@@ -62,8 +125,14 @@ async function deliver(mail: Mail, what: string, opts: { preferResend?: boolean 
     return { sent: false, status: "not-configured" }
   }
   try {
-    await transport.sendMail({ from: FROM_ADDRESS, ...mail })
-    return { sent: true, status: "sent" }
+    const info = await transport.sendMail({ from: FROM_ADDRESS, ...mail })
+    // #356: a recipient the server refused is a failure, not "sent"
+    if (info.rejected?.length || !info.accepted?.length) {
+      const error = `The mail server refused ${mail.to}${info.response ? ` (${info.response})` : ""}`
+      console.error(`[email] ${what}:`, error)
+      return { sent: false, status: "failed", error, to: mail.to }
+    }
+    return { sent: true, status: "sent", delivery: "accepted", to: mail.to }
   } catch (err) {
     // The account/listing is already saved at this point, so a delivery
     // failure is reported back rather than surfacing as an unhandled error.
@@ -80,9 +149,8 @@ const ESTABLISHMENT_TYPE_LABELS: Record<string, string> = {
 }
 
 /**
- * Manager account credentials (new accounts and regenerated passwords). Sent to the designated
- * recipient (MANAGER_CREDENTIALS_RECIPIENT, #279) — not to the manager — with the manager's registered
- * login email, temporary password and assigned establishment.
+ * Manager account credentials (new accounts and regenerated passwords), sent to the manager's own
+ * registered email (#356) with the login email, temporary password and assigned establishment.
  */
 export async function sendManagerCredentialsEmail(params: {
   /** The manager's registered login email (unchanged; shown in the email) */
@@ -105,38 +173,38 @@ export async function sendManagerCredentialsEmail(params: {
 
   return deliver(
     {
-      to: MANAGER_CREDENTIALS_RECIPIENT,
-      subject: `Manager account credentials: ${params.spotName} (${params.to})`,
+      to: params.to,
+      subject: `Your LakbayNaawan manager account: ${params.spotName}`,
       text: `Manager account credentials — LakbayNaawan
 
-A manager account is ready for ${params.name} to manage "${params.spotName}".
+Hi ${params.name},
+
+Your manager account for "${params.spotName}" is ready.
 
 Assigned establishment
 ${assignedLines.join("\n")}
 
-Manager login details
-Manager: ${params.name}
+Your login details
 Email: ${params.to}
 Temporary password: ${params.tempPassword}
 
-Sign in to the Manager Portal at ${loginUrl}. The manager will be asked to set a new password at the first sign-in.
+Sign in to the Manager Portal at ${loginUrl}. You will be asked to set your own password the first time you sign in.
 
 — LakbayNaawan Tourism Office`,
       html: `
       <p><strong>Manager account credentials — LakbayNaawan</strong></p>
-      <p>A manager account is ready for <strong>${params.name}</strong> to manage <strong>${params.spotName}</strong>.</p>
+      <p>Hi ${params.name},</p>
+      <p>Your manager account for <strong>${params.spotName}</strong> is ready.</p>
       <p><strong>Assigned establishment</strong><br/>${assignedLines.map((l) => l.replace(/^([^:]+):/, "<strong>$1:</strong>")).join("<br/>")}</p>
-      <p><strong>Manager login details</strong><br/>
-        Manager: <strong>${params.name}</strong><br/>
+      <p><strong>Your login details</strong><br/>
         Email: <strong>${params.to}</strong><br/>
         Temporary password: <strong>${params.tempPassword}</strong>
       </p>
-      <p>Sign in to the Manager Portal at <a href="${loginUrl}">${loginUrl}</a>. The manager will be asked to set a new password at the first sign-in.</p>
+      <p>Sign in to the Manager Portal at <a href="${loginUrl}">${loginUrl}</a>. You will be asked to set your own password the first time you sign in.</p>
       <p>— LakbayNaawan Tourism Office</p>
     `,
     },
-    `manager credentials for "${params.spotName}" (${params.to})`,
-    { preferResend: true }
+    `manager credentials for "${params.spotName}" (${params.to})`
   )
 }
 

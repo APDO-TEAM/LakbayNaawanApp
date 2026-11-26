@@ -279,7 +279,7 @@ async function generateUniqueSlug(name: string, exists: (slug: string) => Promis
 
 export interface ApproveResult {
   entityId: string
-  managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string } | null
+  managerCredentials: { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null
   linkedExistingManager: boolean
 }
 
@@ -482,7 +482,7 @@ export async function approveApplication(
   return {
     entityId,
     managerCredentials: managerCredentials
-      ? { ...managerCredentials, emailSent, emailStatus: emailResult.status, emailError: emailResult.error }
+      ? { ...managerCredentials, emailSent, emailStatus: emailResult.status, emailError: emailResult.error, emailDelivery: emailResult.delivery }
       : null,
     linkedExistingManager,
   }
@@ -540,8 +540,9 @@ export async function retryManagerCredentialsEmail(applicationId: string): Promi
   const tempPassword = generateTempPassword()
   await prisma.user.update({ where: { id: manager.id }, data: { password: await hash(tempPassword, 12), mustChangePassword: true } })
 
+  // #356: to the manager's registered login email (the account's, in case it was changed since)
   const result = await sendManagerCredentialsEmail({
-    to: application.applicantEmail,
+    to: manager.email,
     name: application.applicantName,
     tempPassword,
     spotName: application.name,
