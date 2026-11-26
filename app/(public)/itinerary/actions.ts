@@ -51,13 +51,16 @@ async function _getPlannerOptionsAction(): Promise<ActionResult<Awaited<ReturnTy
 }
 
 // Ready-Made Itinerary (#162): a theme's prepared plan with default trip details — no questions asked
+const READY_MADE_DAY_ONE_STOPS = 4
+
 async function _previewThemeAction(input: unknown): Promise<ActionResult<{ itinerary: Awaited<ReturnType<typeof generateItinerary>>; tripDetails: ReturnType<typeof readyMadeTripDetails> }>> {
   const parsed = previewThemeSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
   const tripDetails = await withRegisteredRide({ ...readyMadeTripDetails(parsed.data.theme), ...parsed.data.tripDetails })
   let itinerary
   try {
-    itinerary = await generateItinerary(tripDetails)
+    // #318: a Ready-Made itinerary's Day 1 has 4 tourist spots when enough are available
+    itinerary = await generateItinerary(tripDetails, { firstDayStops: READY_MADE_DAY_ONE_STOPS })
   } catch (err) {
     if (err instanceof ThemeWithoutDestinationsError) return { success: false, error: err.message } // #213
     throw err

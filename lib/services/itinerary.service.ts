@@ -874,7 +874,9 @@ Respond ONLY with a JSON object where keys are the spot names and values are the
 // ─── Main: generate itinerary ─────────────────────────────────────────────────
 
 export async function generateItinerary(
-  input: GenerateItineraryInput
+  input: GenerateItineraryInput,
+  /** Ready-Made (#318): Day 1 holds this many tourist spots when enough are available */
+  opts: { firstDayStops?: number } = {}
 ): Promise<GeneratedItinerary> {
   const notes: string[] = []
   const groupSize = input.adultCount + input.childCount + input.seniorCount
@@ -995,7 +997,8 @@ export async function generateItinerary(
   // 2. Determine stops per day based on pace
   const stopsPerDay =
     input.pace === "PACKED" ? 4 : input.pace === "RELAXED" ? 2 : 3
-  const maxStops = input.numberOfDays * stopsPerDay
+  const firstDayStops = Math.max(stopsPerDay, opts.firstDayStops ?? stopsPerDay)
+  const maxStops = input.numberOfDays * stopsPerDay + (firstDayStops - stopsPerDay)
 
   // Build the full candidate pool (theme-matched spots, supplemented with
   // other published spots if the theme alone doesn't have enough) — every
@@ -1260,7 +1263,7 @@ export async function generateItinerary(
       remaining: new Map(remaining), runningCost, skippedForHours, skippedForBudget,
       curLat, curLng, curSpotId, curSpotName, chosen: chosenStops.length, notes: notes.length,
     }
-    let planned = stopsPerDay
+    let planned = day === 1 ? firstDayStops : stopsPerDay
     for (;;) {
       const placed = placeDay(day, planned, lunchAfterStopIndex(planned) + 1)
       if (!includeMeals || placed === 0 || lunchAfterStopIndex(placed) === lunchAfterStopIndex(planned)) break

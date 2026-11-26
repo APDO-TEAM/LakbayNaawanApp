@@ -6088,3 +6088,21 @@ test("#324 visitor check-in: Province is a searchable list of every Philippine p
   await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toBeVisible({ timeout: 60_000 })
   await shot(page, "324-c-checked-in")
 })
+
+test("#318 Ready-Made Itinerary: Day 1 has 4 tourist spots by default when enough are available, with its schedule, routes and costs", async ({ page }) => {
+  test.setTimeout(300_000)
+  await openAutomated(page)
+  await page.getByRole("dialog").getByRole("button", { name: /Complete Tourism Circuit — select theme/ }).click({ timeout: 60_000 })
+  await generateReady(page)
+  const header = page.getByRole("region", { name: "Itinerary header" })
+  await expect(header).toBeVisible({ timeout: 120_000 })
+  const stops = page.locator('[aria-label^="More options for "]')
+  await expect(stops).toHaveCount(4, { timeout: 60_000 })
+  // Each stop has its time; the trip has its route and costs
+  const main = page.getByRole("main")
+  await expect(main).toContainText("How to Get There")
+  const times = await main.getByText(/^\d{1,2}:\d{2}\s?(AM|PM)/).allInnerTexts()
+  expect(times.length).toBeGreaterThanOrEqual(4)
+  await expect(main).toContainText(/Total|Estimated/)
+  await shot(page, "318-a-ready-made-day1-four-spots", true)
+})
