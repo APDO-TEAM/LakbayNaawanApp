@@ -10,6 +10,7 @@ describe("visitorLogSchema", () => {
     maleCount: 3,
     femaleCount: 2,
     residence: "Cagayan de Oro City",
+    province: "Misamis Oriental", // required from the list since #324
   }
 
   it("validates a valid log", () => {
