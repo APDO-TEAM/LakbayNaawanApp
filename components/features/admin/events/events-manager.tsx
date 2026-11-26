@@ -161,8 +161,11 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
   const scheduleError = f.sDay && eDay && f.sTime && f.eTime && Date.parse(join(endDay, f.eTime)) <= Date.parse(join(f.sDay, f.sTime))
     ? (f.sameDay || eDay === f.sDay ? "The end time must be later than the start time." : "The event's end date and time must be later than its start.")
     : f.sDay && eDay && eDay < f.sDay ? "The end date can't be earlier than the start date." : null
-  const publishError = f.pDay && f.qDay && f.pTime && f.qTime && Date.parse(join(f.qDay, f.qTime)) <= Date.parse(join(f.pDay, f.pTime))
-    ? "The publication's end must be later than its start." : null
+  // #364: checked as soon as the dates are picked (typed dates too, which the calendar's min can't stop)
+  const publishError = f.pDay && f.qDay && f.qDay < f.pDay
+    ? "The publication's end date can't be earlier than its start date."
+    : f.pDay && f.qDay && f.pTime && f.qTime && Date.parse(join(f.qDay, f.qTime)) <= Date.parse(join(f.pDay, f.pTime))
+      ? "The publication's end must be later than its start." : null
 
   function save() {
     setError(null)
@@ -288,7 +291,7 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
         {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"><AlertCircle className="h-4 w-4" />{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={isPending} className="rounded-xl">Cancel</Button>
-          <Button type="button" onClick={save} disabled={isPending || uploading} className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800">{isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save Event</Button>
+          <Button type="button" onClick={save} disabled={isPending || uploading || !!publishError || !!scheduleError} className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800">{isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save Event</Button>
         </div>
         <LocationPickerModal open={mapOpen} onClose={() => setMapOpen(false)} title="Pin the Event Location"
           initialLat={f.lat ?? undefined} initialLng={f.lng ?? undefined}

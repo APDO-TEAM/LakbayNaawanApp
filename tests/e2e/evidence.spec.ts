@@ -3968,8 +3968,8 @@ test("#159 Events Management: create an event with its own schedule, publication
   await shot(page, "159-b-create-event", true)
   // The event can't end before it starts
   await dlg.getByLabel("Event end date").fill(day(4))
-  await dlg.getByRole("button", { name: "Save Event" }).click()
-  await expect(dlg.getByRole("alert")).toContainText("must be later than its start") // (#266 wording)
+  await expect(dlg.getByRole("button", { name: "Save Event" })).toBeDisabled() // #364
+  await expect(dlg.getByRole("alert")).toContainText(/can't be earlier than the start date|must be later than its start/) // (#266 wording)
   await dlg.getByLabel("Event end date").fill(day(6))
   await dlg.getByRole("button", { name: "Save Event" }).click()
   await expect(dlg).toHaveCount(0, { timeout: 60_000 })
@@ -5833,8 +5833,7 @@ test("#330 #331 events: Same-Day Event sets the end date to the start date with 
   await expect(sched.getByRole("alert")).toHaveText("The end time must be later than the start time.")
   await sched.scrollIntoViewIfNeeded()
   await shot(page, "330-a-same-day-end-before-start")
-  await dlg.getByRole("button", { name: "Save Event" }).click()
-  await expect(dlg).toBeVisible() // not saved
+  await expect(dlg.getByRole("button", { name: "Save Event" })).toBeDisabled() // can't be saved (#364)
   await sched.getByLabel("Event end time").fill("21:00")
   await expect(sched.getByRole("alert")).toHaveCount(0)
   await shot(page, "330-b-same-day-valid")
@@ -6873,4 +6872,32 @@ test("#363 Explore Other Itineraries: the whole card opens the itinerary's detai
   // Use This Itinerary keeps its own action
   await cards.first().getByRole("link", { name: "Use This Itinerary" }).click()
   await expect(page).toHaveURL(/\/itinerary\?use=[\w-]+$/, { timeout: 60_000 })
+})
+
+test("#364 Publication Schedule: end dates before the start are disabled in the calendar; a typed earlier end date or end time shows a message and the event can't be saved", async ({ page }) => {
+  test.setTimeout(240_000)
+  const day = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(Date.now() + n * 86400_000))
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/events-ads`)
+  await page.getByRole("button", { name: "Add Event" }).click({ timeout: 90_000 })
+  const dlg = page.getByRole("dialog", { name: "Create Event" })
+  await dlg.getByLabel("Publish start date").fill(day(5)); await dlg.getByLabel("Publish start time").fill("08:00")
+  // The calendar disables every end date before the start
+  await expect(dlg.getByLabel("Publish end date")).toHaveAttribute("min", day(5))
+  // A typed earlier end date: message, can't save
+  await dlg.getByLabel("Publish end date").fill(day(3)); await dlg.getByLabel("Publish end time").fill("18:00")
+  const pub = dlg.getByRole("alert").filter({ hasText: /publication/i })
+  await expect(pub).toHaveText("The publication's end date can't be earlier than its start date.")
+  await expect(dlg.getByRole("button", { name: "Save Event" })).toBeDisabled()
+  await dlg.getByLabel("Publish end date").scrollIntoViewIfNeeded()
+  await shot(page, "364-a-end-date-before-start")
+  // Same day, earlier end time: message, can't save
+  await dlg.getByLabel("Publish end date").fill(day(5)); await dlg.getByLabel("Publish end time").fill("07:00")
+  await expect(pub).toHaveText("The publication's end must be later than its start.")
+  await expect(dlg.getByRole("button", { name: "Save Event" })).toBeDisabled()
+  await shot(page, "364-b-end-time-before-start")
+  // A valid range clears the message
+  await dlg.getByLabel("Publish end date").fill(day(7))
+  await expect(pub).toHaveCount(0)
+  await shot(page, "364-c-valid-range")
 })
