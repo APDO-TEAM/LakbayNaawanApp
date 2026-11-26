@@ -6224,3 +6224,46 @@ test("#316 itinerary: View Full Expense Summary opens a larger view with each da
   await page.waitForTimeout(400)
   await shot(page, "316-b-phone")
 })
+
+test("#327 Manager Dashboard: key numbers, visitor trend and recent activity stay in the main view; detailed analytics are collapsible sections, collapsed by default, that expand to the manager's own data", async ({ browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture287.ts create (demo database)")
+  test.setTimeout(300_000)
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/manager/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.qr.manager@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eQrCodes287")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(`${BASE}/manager`, { timeout: 90_000 })
+  const main = m.getByRole("main")
+  // Main view: the manager's establishments, metric cards, trend, recent activity
+  const mine = main.getByRole("region", { name: "Your establishments" })
+  for (const n of ["Mat-i Farm Trail & Orchard (Sample)", "Baybay Homestay (Sample)", "Linangkayan Lutong Bahay (Sample)"]) await expect(mine.getByText(n)).toBeVisible({ timeout: 60_000 })
+  for (const t of ["Visitors This Month", "Total Visitor Groups", "Average Rating", "Negative Feedback", "Visitor Trend (6 Months)", "Recent Visitors", "Recent Feedback"]) await expect(main.getByText(t, { exact: true }).first()).toBeVisible()
+  // Detailed analytics: collapsed by default
+  const detail = main.getByRole("region", { name: "Detailed analytics" })
+  const titles = ["Feedback Sentiment", "Visitor Source — QR vs Manual", "Visitor Demographics", "Peak Visitor Analytics", "Peak Visiting Hours & Days"]
+  const sections = detail.locator("details")
+  await expect(sections).toHaveCount(titles.length)
+  for (let i = 0; i < titles.length; i++) {
+    await expect(sections.nth(i).locator("summary")).toHaveAttribute("aria-label", titles[i])
+    await expect(sections.nth(i)).not.toHaveAttribute("open", /.*/)
+  }
+  await expect(detail.getByText("Peak Visiting Hours", { exact: true })).toBeHidden()
+  await shot(m, "327-a-dashboard-collapsed", true)
+  // Expand: the details are this manager's own data
+  await detail.locator("summary").filter({ hasText: "Visitor Demographics" }).click()
+  await expect(sections.nth(2)).toHaveAttribute("open", "")
+  await detail.locator("summary").filter({ hasText: "Peak Visitor Analytics" }).click()
+  await expect(sections.nth(3)).toHaveAttribute("open", "")
+  await expect(sections.nth(3).getByText(/Mat-i Farm Trail|All my tourist spots|Busiest/).first()).toBeVisible({ timeout: 60_000 })
+  await detail.locator("summary").filter({ hasText: "Peak Visiting Hours & Days" }).click()
+  await expect(detail.getByText("Peak Visiting Hours", { exact: true })).toBeVisible()
+  await m.waitForTimeout(800)
+  await m.evaluate(() => window.scrollTo(0, 0))
+  await m.screenshot({ path: `${OUT}/327-b-sections-expanded.png`, fullPage: true })
+  // Collapse again
+  await detail.locator("summary").filter({ hasText: "Visitor Demographics" }).click()
+  await expect(sections.nth(2)).not.toHaveAttribute("open", /.*/)
+  await ctx.close()
+})

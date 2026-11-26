@@ -14,6 +14,7 @@ import { QRSourceCard } from "@/components/features/analytics/qr-source-card"
 import { PeakHourChart } from "@/components/features/analytics/peak-hour-chart"
 import { PeakDayChart } from "@/components/features/analytics/peak-day-chart"
 import { SentimentPieChart } from "@/components/features/analytics/sentiment-pie-chart"
+import { CollapsibleSection } from "@/components/features/analytics/collapsible-section"
 import { DashboardGreeting, Panel, SentimentTag, SourceTag, ActivityRow } from "@/components/features/dashboard/dashboard-blocks"
 import { formatNumber, formatDate } from "@/lib/utils/format"
 import type { UserRole } from "@/types/user"
@@ -86,52 +87,12 @@ export default async function ManagerDashboardPage({ searchParams }: { searchPar
         <MetricCard title="Negative Feedback" value={formatNumber(d.sentiment.NEGATIVE)} subtitle="Needs attention" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {hasVisitors && (
-          <Panel title="Visitor Trend (6 Months)" className="lg:col-span-2">
-            <VisitorTrendChart data={d.trend} />
-          </Panel>
-        )}
-        <Panel title="Feedback Sentiment" className={hasVisitors ? undefined : "lg:col-span-3"}>
-          <SentimentPieChart positive={d.sentiment.POSITIVE} neutral={d.sentiment.NEUTRAL} negative={d.sentiment.NEGATIVE} />
-        </Panel>
-      </div>
-
+      {/* #327: the main view keeps the key numbers, the visitor trend and the latest activity;
+          detailed analytics are collapsed until opened */}
       {hasVisitors && (
-        <>
-          <Panel title="Visitor Source — QR vs Manual" subtitle="Digital QR scans vs manually entered visitor logs">
-            <QRSourceCard qrCount={d.source.qr} manualCount={d.source.manual} qrHeadcount={d.source.qrHeadcount} manualHeadcount={d.source.manualHeadcount} />
-          </Panel>
-          {/* With no visits the card shows its own titled empty state */}
-          {d.demographics.totalHeadcount > 0 ? (
-            <Panel title="Visitor Demographics">
-              <DemographicSummaryCard
-                totalHeadcount={d.demographics.totalHeadcount}
-                maleCount={d.demographics.maleCount}
-                femaleCount={d.demographics.femaleCount}
-                localHeadcount={d.demographics.localHeadcount}
-                domesticHeadcount={d.demographics.domesticHeadcount}
-                foreignHeadcount={d.demographics.foreignHeadcount}
-                topResidences={d.demographics.topResidences}
-              />
-            </Panel>
-          ) : (
-          <DemographicSummaryCard
-            totalHeadcount={d.demographics.totalHeadcount}
-            maleCount={d.demographics.maleCount}
-            femaleCount={d.demographics.femaleCount}
-            localHeadcount={d.demographics.localHeadcount}
-            domesticHeadcount={d.demographics.domesticHeadcount}
-            foreignHeadcount={d.demographics.foreignHeadcount}
-            topResidences={d.demographics.topResidences}
-          />
-          )}
-          {mySpots.length > 0 && <PeakVisitorAnalytics params={peakParams} spots={mySpots} all={false} />}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Panel title="Peak Visiting Hours" subtitle="Visitor groups by hour of day"><PeakHourChart data={d.peakHours} /></Panel>
-            <Panel title="Visits by Day of Week" subtitle="Weekend vs weekday"><PeakDayChart data={d.peakDays} /></Panel>
-          </div>
-        </>
+        <Panel title="Visitor Trend (6 Months)">
+          <VisitorTrendChart data={d.trend} />
+        </Panel>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -162,6 +123,43 @@ export default async function ManagerDashboardPage({ searchParams }: { searchPar
           )}
         </Panel>
       </div>
+
+      <section aria-label="Detailed analytics" className="space-y-3">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-stone-500">Detailed Analytics</h2>
+        <CollapsibleSection title="Feedback Sentiment" summary={`${formatNumber(d.sentiment.POSITIVE)} positive · ${formatNumber(d.sentiment.NEUTRAL)} neutral · ${formatNumber(d.sentiment.NEGATIVE)} negative`}>
+          <SentimentPieChart positive={d.sentiment.POSITIVE} neutral={d.sentiment.NEUTRAL} negative={d.sentiment.NEGATIVE} />
+        </CollapsibleSection>
+        {hasVisitors && (
+          <>
+            <CollapsibleSection title="Visitor Source — QR vs Manual" summary={`${formatNumber(d.source.qr)} QR scans · ${formatNumber(d.source.manual)} manual logs`}>
+              <QRSourceCard qrCount={d.source.qr} manualCount={d.source.manual} qrHeadcount={d.source.qrHeadcount} manualHeadcount={d.source.manualHeadcount} />
+            </CollapsibleSection>
+            <CollapsibleSection title="Visitor Demographics" summary={`${formatNumber(d.demographics.totalHeadcount)} visitors`}>
+              <DemographicSummaryCard
+                totalHeadcount={d.demographics.totalHeadcount}
+                maleCount={d.demographics.maleCount}
+                femaleCount={d.demographics.femaleCount}
+                localHeadcount={d.demographics.localHeadcount}
+                domesticHeadcount={d.demographics.domesticHeadcount}
+                foreignHeadcount={d.demographics.foreignHeadcount}
+                topResidences={d.demographics.topResidences}
+              />
+            </CollapsibleSection>
+            {mySpots.length > 0 && (
+              // Stays open while its own period or spot filter is in use
+              <CollapsibleSection title="Peak Visitor Analytics" summary="Busiest weekday, date and month" defaultOpen={!!(peakParams.peak || peakParams.peakSpot)}>
+                <PeakVisitorAnalytics params={peakParams} spots={mySpots} all={false} />
+              </CollapsibleSection>
+            )}
+            <CollapsibleSection title="Peak Visiting Hours & Days" summary="Visitor groups by hour of day and day of week">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <Panel title="Peak Visiting Hours" subtitle="Visitor groups by hour of day"><PeakHourChart data={d.peakHours} /></Panel>
+                <Panel title="Visits by Day of Week" subtitle="Weekend vs weekday"><PeakDayChart data={d.peakDays} /></Panel>
+              </div>
+            </CollapsibleSection>
+          </>
+        )}
+      </section>
     </div>
   )
 }
