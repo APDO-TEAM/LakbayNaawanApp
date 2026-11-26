@@ -44,7 +44,7 @@ export async function PeakVisitorAnalytics({ params, spots, all, compact = false
 
       {range.invalid ? (
         <div role="alert" className="mt-5 flex items-center justify-center rounded-xl border border-red-200 bg-red-50 py-8 text-sm font-semibold text-red-700">
-          Please select a valid date range.
+          Please select a valid date range — the To date can&apos;t be earlier than the From date, and dates can&apos;t be in the future.
         </div>
       ) : data.totalVisitors === 0 ? (
         <div role="status" className="mt-5 flex flex-col items-center justify-center rounded-xl bg-stone-50 py-12 text-stone-500">

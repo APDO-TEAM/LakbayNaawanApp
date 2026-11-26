@@ -1,5 +1,7 @@
 "use client"
 
+import { manilaToday, reportPeriodError } from "@/lib/utils/report-period"
+
 import { useState, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -34,6 +36,9 @@ export function PeakFilters({ range, from, to, spotId, spots, allSpotsLabel }: {
     start(() => router.replace(`${pathname}?${p}`, { scroll: false }))
   }
   const active = custom ? "custom" : range
+  // #365: no end before the start and no future dates
+  const today = manilaToday()
+  const rangeError = f && t ? reportPeriodError({ type: "CUSTOM", dateFrom: f, dateTo: t }, today) : null
 
   return (
     <div className={cn("flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between", isPending && "opacity-60")}>
@@ -49,15 +54,15 @@ export function PeakFilters({ range, from, to, spotId, spots, allSpotsLabel }: {
           ))}
         </div>
         {custom && (
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (f && t && f <= t) go({ peak: "custom", peakFrom: f, peakTo: t }) }}>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (!rangeError) go({ peak: "custom", peakFrom: f, peakTo: t }) }}>
             <label className="text-xs font-medium text-stone-600">From
-              <input type="date" value={f} max={t || undefined} onChange={(e) => setF(e.target.value)} required className="mt-1 block h-10 rounded-lg border border-stone-200 bg-white px-3 text-sm text-stone-900" />
+              <input type="date" value={f} max={t && t < today ? t : today} onChange={(e) => setF(e.target.value)} required className="mt-1 block h-10 rounded-lg border border-stone-200 bg-white px-3 text-sm text-stone-900" />
             </label>
             <label className="text-xs font-medium text-stone-600">To
-              <input type="date" value={t} min={f || undefined} onChange={(e) => setT(e.target.value)} required className="mt-1 block h-10 rounded-lg border border-stone-200 bg-white px-3 text-sm text-stone-900" />
+              <input type="date" value={t} min={f || undefined} max={today} onChange={(e) => setT(e.target.value)} required className="mt-1 block h-10 rounded-lg border border-stone-200 bg-white px-3 text-sm text-stone-900" />
             </label>
-            <button type="submit" disabled={!f || !t || f > t} className="h-10 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50">Apply</button>
-            {f && t && f > t && <p role="alert" className="basis-full text-sm font-medium text-red-700">Please select a valid date range.</p>}
+            <button type="submit" disabled={!f || !t || !!rangeError} className="h-10 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50">Apply</button>
+            {rangeError && <p role="alert" className="basis-full text-sm font-medium text-red-700">{rangeError}</p>}
           </form>
         )}
       </div>

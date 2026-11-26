@@ -6,7 +6,6 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import { FileBarChart, Download, Printer, Loader2, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { Input } from "@/components/ui/input"
 import { DatePicker } from "@/components/ui/date-picker"
 import {
   Select,
@@ -21,6 +20,7 @@ import { SentimentPieChart } from "@/components/features/analytics/sentiment-pie
 import { DestinationBarChart } from "@/components/features/analytics/destination-bar-chart"
 import { BudgetStatusChart } from "@/components/features/analytics/budget-status-chart"
 import { reportFiltersSchema } from "@/lib/validations/report.schema"
+import { manilaToday, REPORT_FIRST_YEAR, reportPeriodError } from "@/lib/utils/report-period"
 import { generateReportAction } from "./actions"
 import { formatNumber, formatCurrency } from "@/lib/utils/format"
 
@@ -60,7 +60,7 @@ export function ReportGenerator() {
   // Every period field gets a real default: the Quarter select used to only
   // *display* Q1 while the form value stayed undefined, so choosing Q1 (no
   // change event) submitted an invalid, empty payload.
-  const { watch, handleSubmit, control, register } = useForm({
+  const { watch, handleSubmit, control } = useForm({
     resolver: zodResolver(reportFiltersSchema),
     defaultValues: {
       type: "MONTHLY" as const,
@@ -71,19 +71,37 @@ export function ReportGenerator() {
   })
 
   const reportType = watch("type")
-  // #335: an end date before the start date is not a valid range — no report until it's fixed
   const dateFrom = watch("dateFrom"), dateTo = watch("dateTo")
-  const badRange = reportType === "CUSTOM" && !!dateFrom && !!dateTo && dateFrom > dateTo
+  const year = watch("year"), month = watch("month"), quarter = watch("quarter")
+  // #365: Monthly, Quarterly and Custom periods are checked as they're picked — a future period or an end
+  // before the start blocks the report right away, with the reason. (A Custom range not filled in yet
+  // isn't an error until Generate is pressed.)
+  const today = manilaToday()
+  const todayDate = new Date(`${today}T00:00:00`)
+  const thisMonthNow = Number(today.slice(5, 7)), thisYearNow = Number(today.slice(0, 4))
+  const rawPeriodError = reportPeriodError({ type: reportType, year: year as number | undefined, month: month as number | undefined, quarter: quarter as number | undefined, dateFrom, dateTo }, today)
+  const periodError = reportType === "CUSTOM" && (!dateFrom || !dateTo) ? null : rawPeriodError
+  const badRange = !!periodError
+  // A period with no records gets a warning instead of a report full of zeros
+  const [empty, setEmpty] = useState<string | null>(null)
 
   function onSubmit(data: unknown) {
-    setError(null)
+    setError(null); setEmpty(null)
+    if (rawPeriodError) { setReport(null); setError(rawPeriodError); return }
     startTransition(async () => {
       const result = await generateReportAction(data)
       if (!result.success) {
+        setReport(null)
         setError(result.error)
         return
       }
-      setReport(result.data)
+      const r = result.data
+      if (r.visitors.groups === 0 && r.feedback.total === 0) {
+        setReport(null)
+        setEmpty(`No visitor or feedback records were found for ${r.period}. Choose another period.`)
+        return
+      }
+      setReport(r)
     })
   }
 
@@ -131,11 +149,20 @@ export function ReportGenerator() {
 
             <div className="space-y-1.5">
               <Label>Year</Label>
-              <Input
-                type="number"
-                min="2020"
-                max="2100"
-                {...register("year", { valueAsNumber: true })}
+              <Controller
+                name="year"
+                control={control}
+                render={({ field }) => (
+                  <Select value={String(field.value)} onValueChange={(v) => field.onChange(Number(v))}>
+                    <SelectTrigger aria-label="Year"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {/* #365: no future years */}
+                      {Array.from({ length: thisYearNow - REPORT_FIRST_YEAR + 1 }, (_, i) => thisYearNow - i).map((y) => (
+                        <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               />
             </div>
 
@@ -153,7 +180,7 @@ export function ReportGenerator() {
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {MONTHS.map((m: string, i: number) => (
-                          <SelectItem key={i + 1} value={String(i + 1)}>{m}</SelectItem>
+                          <SelectItem key={i + 1} value={String(i + 1)} disabled={year === thisYearNow && i + 1 > thisMonthNow}>{m}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -175,10 +202,10 @@ export function ReportGenerator() {
                     >
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="1">Q1 (Jan–Mar)</SelectItem>
-                        <SelectItem value="2">Q2 (Apr–Jun)</SelectItem>
-                        <SelectItem value="3">Q3 (Jul–Sep)</SelectItem>
-                        <SelectItem value="4">Q4 (Oct–Dec)</SelectItem>
+                        <SelectItem value="1" disabled={year === thisYearNow && 1 > thisMonthNow}>Q1 (Jan–Mar)</SelectItem>
+                        <SelectItem value="2" disabled={year === thisYearNow && 4 > thisMonthNow}>Q2 (Apr–Jun)</SelectItem>
+                        <SelectItem value="3" disabled={year === thisYearNow && 7 > thisMonthNow}>Q3 (Jul–Sep)</SelectItem>
+                        <SelectItem value="4" disabled={year === thisYearNow && 10 > thisMonthNow}>Q4 (Oct–Dec)</SelectItem>
                       </SelectContent>
                     </Select>
                   )}
@@ -198,7 +225,7 @@ export function ReportGenerator() {
                         value={field.value ?? undefined}
                         onChange={(v) => field.onChange(v ?? "")}
                         placeholder="Start date"
-                        maxDate={dateTo ? new Date(`${dateTo}T00:00:00`) : undefined}
+                        maxDate={dateTo && dateTo < today ? new Date(`${dateTo}T00:00:00`) : todayDate}
                       />
                     )}
                   />
@@ -214,6 +241,7 @@ export function ReportGenerator() {
                         onChange={(v) => field.onChange(v ?? "")}
                         placeholder="End date"
                         minDate={dateFrom ? new Date(`${dateFrom}T00:00:00`) : undefined}
+                        maxDate={todayDate}
                       />
                     )}
                   />
@@ -222,9 +250,14 @@ export function ReportGenerator() {
             )}
           </div>
 
-          {badRange && (
+          {periodError && (
             <p role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
-              <AlertCircle className="h-4 w-4 shrink-0" />Please select a valid date range.
+              <AlertCircle className="h-4 w-4 shrink-0" />{periodError}
+            </p>
+          )}
+          {empty && !periodError && (
+            <p role="status" aria-label="No records" className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2 text-sm text-amber-800">
+              <AlertCircle className="h-4 w-4 shrink-0" />{empty}
             </p>
           )}
           {error && !badRange && (

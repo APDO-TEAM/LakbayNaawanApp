@@ -5740,13 +5740,13 @@ test("#335 report date range: an end date before the start date can't be chosen 
   await from.fill("2026-11-20")
   await expect(to).toHaveAttribute("min", "2026-11-20") // earlier end dates are disabled
   await to.fill("2026-11-10")
-  await expect(peak.getByRole("alert")).toHaveText("Please select a valid date range.")
+  await expect(peak.getByRole("alert")).toContainText("Please select a valid date range.")
   await expect(peak.getByRole("button", { name: "Apply" })).toBeDisabled()
   await peak.scrollIntoViewIfNeeded()
   await shot(page, "335-a-invalid-range-blocked")
   // An invalid range in the address is refused too — no zero statistics
   await page.goto(`${BASE}/admin/reports?peak=custom&peakFrom=2026-11-20&peakTo=2026-11-10`)
-  await expect(peak.getByRole("alert").filter({ hasText: "Please select a valid date range." }).first()).toBeVisible({ timeout: 60_000 })
+  await expect(peak.getByRole("alert").filter({ hasText: "Please select a valid date range" }).first()).toBeVisible({ timeout: 60_000 })
   await expect(peak.getByText("No Visitor Data Available")).toHaveCount(0)
   await expect(peak.getByRole("group", { name: "Busiest Weekday" })).toHaveCount(0)
   // A valid range works (zero statistics only when the valid range has no records)
@@ -6900,4 +6900,79 @@ test("#364 Publication Schedule: end dates before the start are disabled in the 
   await dlg.getByLabel("Publish end date").fill(day(7))
   await expect(pub).toHaveCount(0)
   await shot(page, "364-c-valid-range")
+})
+
+test("#365 tourism report dates: future dates, months, quarters and years can't be picked; an end before the start or a future date blocks the report at once with a warning; a period with no records shows a warning instead of zero statistics", async ({ page }) => {
+  test.setTimeout(300_000)
+  const day = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(Date.now() + n * 86400_000))
+  const today = day(0), tomorrow = day(1)
+  const thisYear = Number(today.slice(0, 4)), thisMonth = Number(today.slice(5, 7))
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/reports`)
+
+  // Peak Visitor Analytics (Visitor Records): no future dates
+  const peak = page.getByRole("region", { name: "Peak Visitor Analytics" })
+  await expect(peak).toBeVisible({ timeout: 90_000 })
+  await peak.getByRole("button", { name: "Custom Date Range" }).click()
+  const from = peak.getByLabel("From", { exact: true }), to = peak.getByLabel("To", { exact: true })
+  await expect(from).toHaveAttribute("max", today)
+  await expect(to).toHaveAttribute("max", today)
+  await from.fill(today); await to.fill(tomorrow) // typed past the calendar's limit
+  await expect(peak.getByRole("alert")).toContainText("can't be in the future")
+  await expect(peak.getByRole("button", { name: "Apply" })).toBeDisabled()
+  await peak.scrollIntoViewIfNeeded()
+  await shot(page, "365-a-peak-future-date-blocked")
+  // A future range in the address: a warning, no statistics
+  await page.goto(`${BASE}/admin/reports?peak=custom&peakFrom=${today}&peakTo=${tomorrow}`)
+  await expect(peak.getByRole("alert").filter({ hasText: "Please select a valid date range" }).first()).toBeVisible({ timeout: 60_000 })
+  await expect(peak.getByRole("group", { name: "Busiest Weekday" })).toHaveCount(0)
+
+  // Report generator — Monthly: no future year or month
+  const settings = page.locator("form").filter({ hasText: "Report Type" })
+  const year = settings.getByRole("combobox", { name: "Year" })
+  await year.click()
+  await expect(page.getByRole("option", { name: String(thisYear + 1) })).toHaveCount(0)
+  await expect(page.getByRole("option", { name: String(thisYear) })).toBeVisible()
+  await page.keyboard.press("Escape")
+  const month = settings.getByRole("combobox").nth(2)
+  await month.click()
+  if (thisMonth < 12) await expect(page.getByRole("option", { name: MONTHS[thisMonth] })).toHaveAttribute("data-disabled", "")
+  await expect(page.getByRole("option", { name: MONTHS[thisMonth - 1] })).not.toHaveAttribute("data-disabled", "")
+  await page.waitForTimeout(300)
+  await shot(page, "365-b-monthly-future-months-disabled")
+  await page.keyboard.press("Escape")
+
+  // A period with no records: a warning instead of a report of zeros
+  await year.click(); await page.getByRole("option", { name: "2020" }).click()
+  await month.click(); await page.getByRole("option", { name: "January" }).click()
+  await settings.getByRole("button", { name: "Generate Report" }).click()
+  await expect(settings.getByRole("status", { name: "No records" })).toContainText("No visitor or feedback records were found for January 2020", { timeout: 60_000 })
+  await expect(page.locator("#report-preview")).toHaveCount(0)
+  await shot(page, "365-c-no-records-warning")
+
+  // Quarterly: a quarter that hasn't started is disabled
+  await settings.getByRole("combobox").first().click(); await page.getByRole("option", { name: "Quarterly" }).click()
+  await year.click(); await page.getByRole("option", { name: String(thisYear) }).click()
+  await settings.getByRole("combobox").nth(2).click()
+  for (let q = 1; q <= 4; q++) {
+    const opt = page.getByRole("option", { name: new RegExp(`^Q${q} `) })
+    if ((q - 1) * 3 + 1 > thisMonth) await expect(opt).toHaveAttribute("data-disabled", "")
+    else await expect(opt).not.toHaveAttribute("data-disabled", "")
+  }
+  await page.keyboard.press("Escape")
+
+  // Custom: future days disabled in both calendars
+  await settings.getByRole("combobox").first().click(); await page.getByRole("option", { name: "Custom Date Range" }).click()
+  await settings.getByRole("button", { name: "Start date" }).click()
+  const cal = page.locator("[data-radix-popper-content-wrapper]").last()
+  const tmr = new Date(`${tomorrow}T00:00:00`)
+  if (tmr.getMonth() === new Date(`${today}T00:00:00`).getMonth()) {
+    const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`
+    await expect(cal.getByRole("button", { name: new RegExp(`${MONTHS[tmr.getMonth()]} ${ord(tmr.getDate())}`) })).toBeDisabled()
+    await expect(cal.getByRole("button", { name: new RegExp(`${MONTHS[tmr.getMonth()]} ${ord(Number(today.slice(8)))}`) })).toBeEnabled()
+  }
+  await page.waitForTimeout(300)
+  await shot(page, "365-d-custom-future-days-disabled")
+  await page.keyboard.press("Escape")
 })

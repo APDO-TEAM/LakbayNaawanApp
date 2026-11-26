@@ -26,12 +26,13 @@ export function peakRange(params: { range?: string; from?: string; to?: string }
   let key: PeakRangeKey = params.range === "week" || params.range === "month" || params.range === "custom" ? params.range : "year"
   let fromDay: string, toDay: string
   let invalid = false
-  if (key === "custom" && isDay(params.from) && isDay(params.to) && params.from <= params.to) {
+  // #365: a custom range must not end before it starts nor reach past today
+  if (key === "custom" && isDay(params.from) && isDay(params.to) && params.from <= params.to && params.to <= today) {
     fromDay = params.from
     toDay = params.to
   } else {
     // An incomplete custom range falls back to This Year; an end before the start is flagged (#335)
-    if (key === "custom") { invalid = isDay(params.from) && isDay(params.to) && params.from > params.to; key = "year" }
+    if (key === "custom") { invalid = isDay(params.from) && isDay(params.to) && (params.from > params.to || params.to > today || params.from > today); key = "year" }
     if (key === "week") {
       const dow = new Date(Date.parse(`${today}T00:00:00Z`)).getUTCDay() // 0 = Sunday
       fromDay = addDays(today, -((dow + 6) % 7))

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { reportPeriodError } from "@/lib/utils/report-period"
 
 export const reportFiltersSchema = z.object({
   type: z.enum(["MONTHLY", "QUARTERLY", "CUSTOM"]),
@@ -8,23 +9,11 @@ export const reportFiltersSchema = z.object({
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
   spotId: z.string().optional(),
-}).refine(
-  (d) => {
-    if (d.type === "MONTHLY") return !!d.month && !!d.year
-    if (d.type === "QUARTERLY") return !!d.quarter && !!d.year
-    if (d.type === "CUSTOM") return !!d.dateFrom && !!d.dateTo
-    return true
-  },
-  { message: "Report period fields are required for the selected report type." }
-).refine(
-  (d) => {
-    if (d.type === "CUSTOM" && d.dateFrom && d.dateTo) {
-      return new Date(d.dateFrom) <= new Date(d.dateTo)
-    }
-    return true
-  },
-  { message: "Please select a valid date range.", path: ["dateTo"] }
-)
+}).superRefine((d, ctx) => {
+  // #365: Monthly, Quarterly and Custom periods — no future periods, no end before start
+  const message = reportPeriodError(d)
+  if (message) ctx.addIssue({ code: "custom", message, path: [d.type === "CUSTOM" ? "dateTo" : d.type === "MONTHLY" ? "month" : "quarter"] })
+})
 
 export type ReportFiltersInput = z.infer<typeof reportFiltersSchema>
 
