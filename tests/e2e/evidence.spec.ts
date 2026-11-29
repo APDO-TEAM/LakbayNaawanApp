@@ -4374,7 +4374,7 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Back to Events" })).toBeVisible()
-  await expect(page.getByRole("list", { name: "Event images" }).getByRole("button")).toHaveCount(3)
+  await expect(page.getByRole("list", { name: "Event image thumbnails" }).getByRole("button")).toHaveCount(3)
   await imagesLoaded(page)
   await shot(page, "266-d-event-details-gallery")
   await page.getByRole("button", { name: "Show image 3" }).click()
@@ -7254,4 +7254,47 @@ test("#382 homepage: search above Plan My Itinerary, Naawan Tourism Feedback bes
   await page.waitForTimeout(400)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   await shot(page, "382-d-phone")
+})
+
+test("#381 Event Details: two columns (images and About on the left, Event Information and Location on the right), uncropped images in the system carousel with thumbnails and full screen, one information card, outlined Share and solid View on Map", async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto(`${BASE}/events`)
+  const first = page.getByRole("main").locator('a[href^="/events/"]').first()
+  await expect(first).toBeVisible({ timeout: 90_000 })
+  await first.click()
+  await expect(page).toHaveURL(/\/events\/[\w-]+$/, { timeout: 60_000 })
+  const gallery = page.getByRole("region", { name: "Event images" })
+  const info = page.getByRole("region", { name: "Event Information" })
+  await expect(gallery).toBeVisible({ timeout: 60_000 })
+  await expect(info).toBeVisible()
+  // Left: images then About; right: information then location
+  const [g, i] = [(await gallery.boundingBox())!, (await info.boundingBox())!]
+  expect(i.x).toBeGreaterThan(g.x + g.width - 1)
+  const about = page.getByRole("region", { name: "About the Event" })
+  if (await about.count()) { const a = (await about.boundingBox())!; expect(Math.abs(a.x - g.x)).toBeLessThan(2); expect(a.y).toBeGreaterThan(g.y + g.height - 1) }
+  const loc = page.getByRole("region", { name: "Event Location" })
+  if (await loc.count()) { const l = (await loc.boundingBox())!; expect(Math.abs(l.x - i.x)).toBeLessThan(2); expect(l.y).toBeGreaterThan(i.y + i.height - 1) }
+  // Images: whole (not cropped), carousel controls beside the photo
+  await expect(gallery.locator("img").first()).toHaveClass(/object-contain/)
+  const carousel = gallery.getByRole("region", { name: /photos$/ })
+  await expect(carousel).toBeVisible()
+  // One information card with labels
+  for (const l of ["Date", "Time", "Entrance Fee"]) await expect(info.getByText(l, { exact: true })).toBeVisible()
+  // Share outlined, View on Map solid dark green
+  const share = page.getByRole("button", { name: /^Share/ })
+  await expect(share).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  await expect(share).toHaveCSS("border-top-color", "rgb(17, 92, 53)")
+  const map = page.getByRole("link", { name: /View on Map/ })
+  if (await map.count()) { await expect(map).toHaveCSS("background-color", "rgb(17, 92, 53)"); await expect(map.locator("svg.lucide-external-link")).toHaveCount(1) }
+  await imagesLoaded(page)
+  await shot(page, "381-a-event-details", true)
+  // Full screen
+  await gallery.getByRole("button", { name: /full screen/ }).click()
+  await expect(page.getByRole("dialog", { name: "Photo viewer" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  // Phone: one column, no sideways scrolling
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(400)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await shot(page, "381-b-phone")
 })
