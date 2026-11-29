@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Check, CheckCircle2, ChevronRight, Clock3, Layers, Loader2, Search, X, XCircle } from "lucide-react"
+import { Check, ChevronRight, Loader2, Search, X, XCircle } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -23,7 +23,6 @@ export function ActivityReview({ rows, highlight }: { rows: ThingToDoRow[]; high
   const [error, setError] = useState<string | null>(null)
   const open = rows.find((r) => r.id === openId) ?? null
   const spots = useMemo(() => [...new Set(rows.map((r) => r.spotName))].sort(), [rows])
-  const count = (s: ApprovalStatus) => rows.filter((r) => r.approvalStatus === s).length
   const shown = rows.filter((r) => (!status || r.approvalStatus === status) && (!spot || r.spotName === spot) && r.name.toLowerCase().includes(q.trim().toLowerCase()))
 
   function review(input: { decision: "APPROVED" } | { decision: "REJECTED"; reason: string }) {
@@ -38,25 +37,9 @@ export function ActivityReview({ rows, highlight }: { rows: ThingToDoRow[]; high
     })
   }
 
-  const stats = [
-    { label: "Total Activities", value: rows.length, icon: Layers, cls: "bg-emerald-50 text-emerald-700", filter: "" as const },
-    { label: "Pending Approval", value: count("PENDING"), icon: Clock3, cls: "bg-amber-50 text-amber-600", filter: "PENDING" as const },
-    { label: "Approved", value: count("APPROVED"), icon: CheckCircle2, cls: "bg-emerald-50 text-emerald-700", filter: "APPROVED" as const },
-    { label: "Rejected", value: count("REJECTED"), icon: XCircle, cls: "bg-red-50 text-red-600", filter: "REJECTED" as const },
-  ]
-
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((s) => (
-          <button key={s.label} type="button" onClick={() => setStatus(s.filter)} aria-pressed={status === s.filter}
-            className={cn("flex items-center gap-3 rounded-2xl border bg-white p-4 text-left transition", status === s.filter ? "border-emerald-400 ring-1 ring-emerald-300" : "border-stone-200 hover:border-emerald-200")}>
-            <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full", s.cls)}><s.icon className="h-6 w-6" /></span>
-            <span><span className="block text-2xl font-bold text-stone-900">{s.value}</span><span className="block text-sm text-stone-600">{s.label}</span></span>
-          </button>
-        ))}
-      </div>
-
+      {/* #386: search and filters right under the heading — no summary cards, no row numbers */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
@@ -75,15 +58,14 @@ export function ActivityReview({ rows, highlight }: { rows: ThingToDoRow[]; high
       <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
         <table className="w-full text-sm" aria-label="Activities to review">
           <thead className="bg-stone-50 text-left text-stone-700">
-            <tr><th className="hidden w-10 px-3 py-3 sm:table-cell">#</th><th className="px-3 py-3">Activity</th><th className="hidden px-3 py-3 lg:table-cell">Tourist Spot</th><th className="hidden px-3 py-3 xl:table-cell">Submitted By</th><th className="hidden px-3 py-3 md:table-cell">Date Submitted</th><th className="px-3 py-3">Status</th><th className="w-8" /></tr>
+            <tr><th className="px-3 py-3">Activity</th><th className="hidden px-3 py-3 lg:table-cell">Tourist Spot</th><th className="hidden px-3 py-3 xl:table-cell">Submitted By</th><th className="hidden px-3 py-3 md:table-cell">Date Submitted</th><th className="px-3 py-3">Status</th><th className="w-8" /></tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
-            {shown.map((r, i) => {
+            {shown.map((r) => {
               const when = submittedDate(r.submittedAt)
               return (
                 <tr key={r.id} tabIndex={0} aria-label={`Open ${r.name}`} onClick={() => setOpenId(r.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(r.id) }}
                   className={cn("cursor-pointer hover:bg-emerald-50/60", openId === r.id && "bg-emerald-50")}>
-                  <td className="hidden px-3 py-3 sm:table-cell">{i + 1}</td>
                   <td className="px-3 py-3"><ActivityCell row={r} /><p className="mt-1 text-xs text-stone-500 lg:hidden">{r.spotName}</p></td>
                   <td className="hidden px-3 py-3 lg:table-cell">{r.spotName}</td>
                   <td className="hidden px-3 py-3 xl:table-cell">{r.submittedBy ?? "—"}</td>
@@ -93,7 +75,7 @@ export function ActivityReview({ rows, highlight }: { rows: ThingToDoRow[]; high
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-stone-500">No activities to show.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-stone-500">No activities to show.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -4056,7 +4056,7 @@ test("#246 Things to Do approval: manager adds an activity (Pending), Admin reje
   await adminLogin(page)
   await page.goto(`${BASE}/admin/activities?highlight=never`)
   await expect(page.getByRole("heading", { level: 1, name: "Things to Do – Activity Review" })).toBeVisible({ timeout: 60_000 })
-  for (const c of ["Total Activities", "Pending Approval", "Approved", "Rejected"]) await expect(page.getByRole("button", { name: new RegExp(c) }).first()).toBeVisible()
+  // #386: no summary cards
   await page.getByRole("combobox", { name: "Status" }).selectOption("PENDING")
   await page.getByRole("row", { name: `Open ${name}` }).click()
   const details = page.getByRole("dialog")
@@ -7025,4 +7025,26 @@ test("#377 a destination's ⋮ menu has only Remove Destination (no Move earlier
   await expect(route).not.toContainText("Mahanggob Water Park")
   await expect(route).toContainText("Kanapulan Falls")
   await shot(page, "377-c-removed-updated")
+})
+
+test("#386 Things to Do Activity Review: no summary cards, no numbering column; search and filters right under the heading; Activity, Tourist Spot, Submitted By, Date Submitted, Status; rows still open the review", async ({ page }) => {
+  test.setTimeout(240_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/activities`)
+  const h1 = page.getByRole("heading", { level: 1, name: "Things to Do – Activity Review" })
+  await expect(h1).toBeVisible({ timeout: 90_000 })
+  for (const c of ["Total Activities", "Pending Approval", "Approved", "Rejected"]) await expect(page.getByRole("button", { name: new RegExp(`\\d+\\s*${c}`) })).toHaveCount(0)
+  const table = page.getByRole("table", { name: "Activities to review" })
+  await expect(table.getByRole("columnheader")).toHaveText(["Activity", "Tourist Spot", "Submitted By", "Date Submitted", "Status", ""])
+  // The search sits right under the heading
+  const search = page.getByLabel("Search activity")
+  const [hb, sb] = [(await h1.boundingBox())!, (await search.boundingBox())!]
+  expect(sb.y - (hb.y + hb.height)).toBeLessThan(120)
+  await expect(page.getByRole("combobox", { name: "Tourist Spot" })).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible()
+  await shot(page, "386-a-simplified-review")
+  // The review workflow is unchanged: a row opens the details
+  await table.getByRole("row").nth(1).click()
+  await expect(page.getByRole("dialog", { name: "Activity Details" })).toBeVisible({ timeout: 60_000 })
+  await shot(page, "386-b-details-open")
 })
