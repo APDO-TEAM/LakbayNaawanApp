@@ -1,46 +1,28 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { BackButton } from "@/components/shared/back-button"
 import { PageHeader } from "@/components/shared/page-header"
 import { TransportRouteForm } from "@/components/features/admin/transport-routes/transport-route-form"
-import { getTransportRouteById } from "@/lib/services/transport-route.service"
-import { getSpotOptions } from "@/lib/services/tourist-spots.service"
+import { getRouteGroupOf, getRouteKeys, getRouteSpotOptions } from "@/lib/services/transport-route.service"
 
-interface EditTransportRoutePageProps {
-  params: Promise<{ id: string }>
-}
+interface EditTransportRoutePageProps { params: Promise<{ id: string }> }
 
 export async function generateMetadata({ params }: EditTransportRoutePageProps): Promise<Metadata> {
-  const { id } = await params
-  const route = await getTransportRouteById(id)
-  return { title: route ? `Edit: ${route.fromSpot.name} → ${route.toSpot.name}` : "Edit Route" }
+  const g = await getRouteGroupOf((await params).id)
+  return { title: g ? `Edit: ${g.fromSpot.name} → ${g.toSpot.name}` : "Edit Route" }
 }
 
+/** Edit one grouped row (#380): its ride types, fare, direction and status */
 export default async function EditTransportRoutePage({ params }: EditTransportRoutePageProps) {
   const { id } = await params
-  const [route, spots] = await Promise.all([
-    getTransportRouteById(id),
-    getSpotOptions(),
-  ])
-
-  if (!route) notFound()
-
-  const defaultValues = {
-    fromSpotId: route.fromSpotId,
-    toSpotIds: [route.toSpotId],
-    transportTypes: [route.transportType],
-    fare: route.fare,
-    isBidirectional: route.isBidirectional,
-    isActive: route.isActive,
-  }
-
+  const [g, spots, existing] = await Promise.all([getRouteGroupOf(id), getRouteSpotOptions(), getRouteKeys()])
+  if (!g) notFound()
   return (
     <div>
-      <PageHeader
-        title={`Edit: ${route.fromSpot.name} → ${route.toSpot.name}`}
-        description="Update this transportation route."
-       />
-
-      <TransportRouteForm mode="edit" routeId={id} defaultValues={defaultValues} spots={spots} />
+      <BackButton href="/admin/transport-routes" label="Transport Fare Routes" />
+      <PageHeader title={`Edit: ${g.fromSpot.name} → ${g.toSpot.name}`} description="Update this transportation route." />
+      <TransportRouteForm mode="edit" spots={spots} existing={existing} group={{ ids: g.ids, fromName: g.fromSpot.name, toName: g.toSpot.name }}
+        defaults={{ transportTypes: g.transportTypes, fare: g.fare, isBidirectional: g.isBidirectional, isActive: g.isActive }} />
     </div>
   )
 }

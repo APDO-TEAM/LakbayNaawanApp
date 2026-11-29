@@ -177,3 +177,120 @@ export async function getMissingFareRoutes() {
   const priced = new Set(routes.flatMap((r) => [`${r.fromSpotId}|${r.toSpotId}`, ...(r.isBidirectional ? [`${r.toSpotId}|${r.fromSpotId}`] : [])]))
   return missing.filter((m) => !priced.has(`${m.fromSpotId}|${m.toSpotId}`))
 }
+
+// ─── #380: grouped rows, filters, several From locations, missing fares in bulk ──────────────────
+
+export interface RouteGroup {
+  key: string
+  ids: string[]
+  fromSpot: { id: string; name: string; lat: number; lng: number }
+  toSpot: { id: string; name: string; lat: number; lng: number }
+  transportTypes: TransportType[]
+  fare: number
+  isBidirectional: boolean
+  isActive: boolean
+}
+
+const TYPE_ORDER: TransportType[] = ["MOTORCYCLE", "BAJAJ", "HABAL_HABAL", "TRICYCLE", "JEEPNEY", "VAN", "WALKING"]
+
+/** Ride types with the same start, destination, fare, direction and status are one row */
+export function groupRoutes(routes: Awaited<ReturnType<typeof getTransportRoutes>>["routes"]): RouteGroup[] {
+  const groups = new Map<string, RouteGroup>()
+  for (const r of routes) {
+    const key = `${r.fromSpotId}|${r.toSpotId}|${r.fare}|${r.isBidirectional}|${r.isActive}`
+    const g = groups.get(key)
+    if (g) { g.ids.push(r.id); g.transportTypes.push(r.transportType) }
+    else groups.set(key, { key, ids: [r.id], fromSpot: r.fromSpot, toSpot: r.toSpot, transportTypes: [r.transportType], fare: r.fare, isBidirectional: r.isBidirectional, isActive: r.isActive })
+  }
+  for (const g of groups.values()) g.transportTypes.sort((a, b) => TYPE_ORDER.indexOf(a) - TYPE_ORDER.indexOf(b))
+  return [...groups.values()].sort((a, b) => a.fromSpot.name.localeCompare(b.fromSpot.name) || a.toSpot.name.localeCompare(b.toSpot.name))
+}
+
+export interface RouteFilters { search?: string; from?: string; to?: string; type?: TransportType }
+
+/** Active or deactivated routes as grouped rows, filtered and paged */
+export async function getRouteGroups(f: RouteFilters & { isActive: boolean; page?: number; pageSize?: number }) {
+  const { routes } = await getTransportRoutes({ search: f.search, isActive: f.isActive, page: 1, pageSize: 5000 })
+  let groups = groupRoutes(routes)
+  if (f.from) groups = groups.filter((g) => g.fromSpot.id === f.from)
+  if (f.to) groups = groups.filter((g) => g.toSpot.id === f.to)
+  if (f.type) groups = groups.filter((g) => g.transportTypes.includes(f.type!))
+  const pageSize = f.pageSize ?? 10, page = Math.max(1, f.page ?? 1)
+  return { groups: groups.slice((page - 1) * pageSize, page * pageSize), total: groups.length, totalPages: Math.max(1, Math.ceil(groups.length / pageSize)), page }
+}
+
+/** Add Route with several From and To locations (#380): every From × To × ride type, duplicates skipped */
+export async function saveTransportRouteBatch(data: { fromSpotIds: string[]; toSpotIds: string[]; transportTypes: TransportType[]; fare: number; isBidirectional: boolean; isActive: boolean }) {
+  let created = 0, updated = 0
+  const duplicates: { from: string; to: string; type: TransportType; deactivated: boolean }[] = []
+  const names = new Map((await prisma.touristSpot.findMany({ where: { id: { in: data.fromSpotIds } }, select: { id: true, name: true } })).map((s) => [s.id, s.name]))
+  for (const from of data.fromSpotIds) {
+    const toSpotIds = data.toSpotIds.filter((t) => t !== from)
+    if (!toSpotIds.length) continue
+    const r = await saveTransportRoutes({ fromSpotId: from, toSpotIds, transportTypes: data.transportTypes, fare: data.fare, isBidirectional: data.isBidirectional, isActive: data.isActive })
+    created += r.created; updated += r.updated
+    duplicates.push(...r.duplicates.map((d) => ({ from: names.get(from) ?? "", to: d.to, type: d.type, deactivated: d.deactivated })))
+  }
+  return { created, updated, duplicates }
+}
+
+/**
+ * Edit a grouped row (#380): its ride types share one fare, direction and status. A type left out is
+ * deactivated (never deleted); a new one is added unless that route already exists (either direction).
+ */
+export async function updateRouteGroup(ids: string[], data: { transportTypes: TransportType[]; fare: number; isBidirectional: boolean; isActive: boolean }) {
+  const rows = await prisma.transportRoute.findMany({ where: { id: { in: ids } }, select: { id: true, fromSpotId: true, toSpotId: true, transportType: true } })
+  if (!rows.length) throw new Error("Route not found")
+  const { fromSpotId, toSpotId } = rows[0]
+  const duplicates: TransportType[] = []
+  await prisma.$transaction(async (tx) => {
+    for (const r of rows) {
+      if (data.transportTypes.includes(r.transportType)) await tx.transportRoute.update({ where: { id: r.id }, data: { fare: r.transportType === "WALKING" ? 0 : data.fare, isBidirectional: data.isBidirectional, isActive: data.isActive } })
+      else await tx.transportRoute.update({ where: { id: r.id }, data: { isActive: false } })
+    }
+    for (const t of data.transportTypes.filter((t) => !rows.some((r) => r.transportType === t))) {
+      const dup = await tx.transportRoute.findFirst({ where: { transportType: t, OR: [{ fromSpotId, toSpotId }, { fromSpotId: toSpotId, toSpotId: fromSpotId }] }, select: { id: true } })
+      if (dup) { duplicates.push(t); continue }
+      await tx.transportRoute.create({ data: { fromSpotId, toSpotId, transportType: t, fare: t === "WALKING" ? 0 : data.fare, isBidirectional: data.isBidirectional, isActive: data.isActive } })
+    }
+  })
+  if (data.isActive) await clearMissingFareRoutes(fromSpotId, toSpotId, data.isBidirectional)
+  return { duplicates }
+}
+
+/** Set Fare for several missing routes at once (#380): each row its own fare, ride types and direction */
+export async function saveMissingFares(rows: { fromSpotId: string; toSpotId: string; transportTypes: TransportType[]; fare: number; isBidirectional: boolean }[]) {
+  let created = 0
+  const duplicates: { from: string; to: string; type: TransportType }[] = []
+  for (const row of rows) {
+    const r = await saveTransportRoutes({ fromSpotId: row.fromSpotId, toSpotIds: [row.toSpotId], transportTypes: row.transportTypes, fare: row.fare, isBidirectional: row.isBidirectional, isActive: true })
+    created += r.created
+    duplicates.push(...r.duplicates.map((d) => ({ from: row.fromSpotId, to: d.to, type: d.type })))
+    // Registered (now, or already) for this leg: it no longer needs a fare
+    await clearMissingFareRoutes(row.fromSpotId, row.toSpotId, row.isBidirectional)
+  }
+  return { created, duplicates }
+}
+
+export async function setRouteGroupActive(ids: string[], isActive: boolean) {
+  await prisma.transportRoute.updateMany({ where: { id: { in: ids } }, data: { isActive } })
+}
+
+/** Places for the route forms, with their map position (preview distance) (#380) */
+export async function getRouteSpotOptions() {
+  return prisma.touristSpot.findMany({ select: { id: true, name: true, lat: true, lng: true }, orderBy: { name: "asc" } })
+}
+
+/** Every registered route (any status) — the form's preview marks the ones that already exist */
+export async function getRouteKeys() {
+  const rows = await prisma.transportRoute.findMany({ select: { fromSpotId: true, toSpotId: true, transportType: true, isActive: true } })
+  return rows.map((r) => ({ from: r.fromSpotId, to: r.toSpotId, type: r.transportType as string, isActive: r.isActive }))
+}
+
+/** The grouped row a route belongs to (Edit, #380) */
+export async function getRouteGroupOf(id: string) {
+  const r = await prisma.transportRoute.findUnique({ where: { id }, select: { fromSpotId: true, toSpotId: true, fare: true, isBidirectional: true, isActive: true } })
+  if (!r) return null
+  const rows = await prisma.transportRoute.findMany({ where: { fromSpotId: r.fromSpotId, toSpotId: r.toSpotId, fare: r.fare, isBidirectional: r.isBidirectional, isActive: r.isActive }, select: ROUTE_SELECT })
+  return groupRoutes(rows)[0] ?? null
+}

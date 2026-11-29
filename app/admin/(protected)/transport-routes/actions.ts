@@ -9,9 +9,13 @@ import {
   updateTransportRoute,
   setTransportRouteActive,
   deleteTransportRoute,
+  saveTransportRouteBatch,
+  updateRouteGroup,
+  saveMissingFares,
+  setRouteGroupActive,
 } from "@/lib/services/transport-route.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
-import { transportRouteBatchSchema, transportRouteSchema } from "@/lib/validations/transport-route.schema"
+import { missingFaresSchema, routeGroupSchema, transportRouteBatchSchema, transportRouteMultiSchema, transportRouteSchema } from "@/lib/validations/transport-route.schema"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -113,3 +117,46 @@ async function _saveTransportRoutesAction(formData: unknown, keepId?: string): P
   return { success: true, data: r }
 }
 export const saveTransportRoutesAction = friendlyDbErrors(_saveTransportRoutesAction)
+
+// ─── #380 ────────────────────────────────────────────────────────────────────
+type Dup = { from: string; to: string; type: string }
+async function _saveTransportRouteBatchAction(formData: unknown): Promise<ActionResult<{ created: number; duplicates: (Dup & { deactivated: boolean })[] }>> {
+  const session = await requireAdmin()
+  const parsed = transportRouteMultiSchema.safeParse(formData)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+  const r = await saveTransportRouteBatch(parsed.data)
+  if (r.created + r.updated === 0) return { success: false, error: "These transportation fare routes already exist. Use Edit to change a fare, or reactivate a deactivated route." }
+  await writeAuditLog({ userId: session.user.id, action: "CREATE", entity: "TransportRoute", entityId: parsed.data.fromSpotIds[0], newValues: { ...parsed.data, created: r.created } })
+  revalidatePath("/admin/transport-routes"); revalidatePath("/admin/travel-guides")
+  return { success: true, data: { created: r.created, duplicates: r.duplicates } }
+}
+async function _saveRouteGroupAction(formData: unknown): Promise<ActionResult<{ duplicates: string[] }>> {
+  const session = await requireAdmin()
+  const parsed = routeGroupSchema.safeParse(formData)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+  const r = await updateRouteGroup(parsed.data.ids, parsed.data)
+  await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "TransportRoute", entityId: parsed.data.ids[0], newValues: parsed.data as unknown as Record<string, unknown> })
+  revalidatePath("/admin/transport-routes"); revalidatePath("/admin/travel-guides")
+  return { success: true, data: { duplicates: r.duplicates } }
+}
+async function _saveMissingFaresAction(formData: unknown): Promise<ActionResult<{ created: number; duplicates: Dup[] }>> {
+  const session = await requireAdmin()
+  const parsed = missingFaresSchema.safeParse(formData)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+  const r = await saveMissingFares(parsed.data)
+  await writeAuditLog({ userId: session.user.id, action: "CREATE", entity: "TransportRoute", entityId: parsed.data[0].fromSpotId, newValues: { routes: parsed.data.length, created: r.created } })
+  revalidatePath("/admin/transport-routes"); revalidatePath("/admin/travel-guides")
+  return { success: true, data: r }
+}
+async function _setRouteGroupActiveAction(ids: string[], isActive: boolean): Promise<ActionResult<void>> {
+  const session = await requireAdmin()
+  if (!Array.isArray(ids) || !ids.length || ids.length > 20) return { success: false, error: "Route not found" }
+  await setRouteGroupActive(ids, isActive)
+  await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "TransportRoute", entityId: ids[0], newValues: { ids, isActive } })
+  revalidatePath("/admin/transport-routes")
+  return { success: true, data: undefined }
+}
+export const saveTransportRouteBatchAction = friendlyDbErrors(_saveTransportRouteBatchAction)
+export const saveRouteGroupAction = friendlyDbErrors(_saveRouteGroupAction)
+export const saveMissingFaresAction = friendlyDbErrors(_saveMissingFaresAction)
+export const setRouteGroupActiveAction = friendlyDbErrors(_setRouteGroupActiveAction)

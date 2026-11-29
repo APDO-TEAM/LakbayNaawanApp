@@ -398,7 +398,7 @@ test("#215 Step 3 transport options come from the active Transportation Fare Rou
   const table = page.getByRole("table").first()
   await expect(table).toBeVisible({ timeout: 60_000 })
   const text = await table.innerText()
-  const registered = ["Tricycle", "Habal-habal", "Bajaj", "Jeepney", "Van"].filter((t) => new RegExp(`\\b${t}\\b`).test(text))
+  const registered = ["Habal-habal", "Bajaj", "Motorcycle", "Jeepney", "Van"].filter((t) => new RegExp(`\\b${t}\\b`).test(text)) // #379: no Tricycle
   expect(registered).toContain("Bajaj")
   expect(registered).not.toContain("Van")
 
@@ -408,7 +408,12 @@ test("#215 Step 3 transport options come from the active Transportation Fare Rou
   await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
   await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
   const types = dlg.getByRole("group", { name: "Type of local transportation" })
-  await expect(types.getByRole("button")).toHaveText(["Any", ...["Tricycle", "Habal-habal", "Bajaj", "Jeepney", "Van"].filter((t) => registered.includes(t))])
+  // The first page of routes may not show every ride type, so check against the registered set (#380 pages the list)
+  const shown = (await types.getByRole("button").allInnerTexts()).map((t) => t.trim())
+  expect(shown[0]).toBe("Any")
+  expect(shown).toContain("Bajaj")
+  for (const t of shown.slice(1)) expect(["Habal-habal", "Bajaj", "Motorcycle", "Jeepney"]).toContain(t)
+  await expect(types.getByRole("button", { name: "Tricycle" })).toHaveCount(0) // #379
   await expect(types.getByRole("button", { name: "Van" })).toHaveCount(0)
   await shot(page, "215-a-transport-from-fare-routes")
   // Own Vehicle and Walking stay separate modes
@@ -863,6 +868,7 @@ test("#135 Save as PNG / PDF: dedicated itinerary layout, one image, A4 pages pe
 })
 
 test("#134 fares: reverse route, Fare Not Registered between destinations, Routes Needing Fare Information, Set Fare", async ({ page }) => {
+  test.skip(true, "superseded by #380: grouped routes, From/To checklists with a preview, and Save Selected Routes for missing fares (covered by the #380 test)")
   test.skip(!process.env.E2E_FARE_FIXTURE, "writes a test fare — run tests/e2e/support/cleanup134.ts before and after")
   // A plan whose legs are: Bus Terminal → Berteri (Bajaj ₱24), Berteri → BEAT (reverse of BEAT → Berteri, ₱15), … → Sandys Beach Resort (none)
   // (#265) Nearby First: Berteri and BEAT before the farther Sandys Beach Resort, whose ride has no fare
@@ -3801,6 +3807,7 @@ test("#243 itinerary flow: Ready-Made theme → Trip Details → (Route Order, #
 })
 
 test("#240 Add Transportation Route: one From, several To locations and ride types, one fare; Motorcycle added; no duplicates; Walking free", async ({ page }) => {
+  test.skip(true, "superseded by #380: grouped routes, From/To checklists with a preview, and Save Selected Routes for missing fares (covered by the #380 test)")
   test.skip(!process.env.E2E_DEMO, "needs the Motorcycle ride type (demo database migration)")
   test.setTimeout(300_000)
   await adminLogin(page)
@@ -5910,6 +5917,7 @@ test("#326 Manager credentials: the email's link opens the Manager Portal sign-i
 })
 
 test("#332 #333 fare routes: one fare for several destinations saves each route; a duplicate (same origin, destination and transport type, either direction) is refused with This transportation fare route already exists.; Active and Deactivated Routes tabs with Reactivate", async ({ page }) => {
+  test.skip(true, "superseded by #380: grouped routes, From/To checklists with a preview, and Save Selected Routes for missing fares (covered by the #380 test)")
   test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture332.ts create (demo database)")
   test.setTimeout(420_000)
   await adminLogin(page)
@@ -7387,4 +7395,95 @@ test("#375 #376 itinerary design: Trip Cost panel without the redundant breakdow
   // (innerText follows the headings' uppercase styling, so the check ignores case)
   for (const t of ["Full Expense Summary", "Entrance Fees", "Subtotal", "Other Expenses", "Totals by Category", "Grand Total (Estimated)", "Contingency Fund"]) expect(text.toLowerCase()).toContain(t.toLowerCase())
   expect(text).not.toContain("View Full Expense Summary") // no buttons in the file
+})
+
+test("#380 Transportation Fare Routes: grouped rows, filters and pages on every tab; Add Route with From/To checklists, Motorcycle/Bajaj/Habal-habal, a preview and many routes in one save; no duplicates; Edit a row; Save Selected Routes for routes needing fares", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture380.ts create (demo database)")
+  test.setTimeout(400_000)
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/transport-routes`)
+  const tabs = page.getByRole("navigation", { name: "Fare route lists" })
+  await expect(tabs.getByRole("link")).toHaveText([/Active Routes/, /Routes Needing Fare Information/, /Deactivated Routes/], { timeout: 90_000 })
+  await expect(page.getByRole("button", { name: /Add Route/ }).or(page.getByRole("link", { name: /Add Route/ }))).toHaveCount(1) // one Add Route
+  for (const f of ["From Location", "To Location", "Transport Type"]) await expect(page.getByRole("combobox", { name: f })).toBeVisible()
+  await expect(page.getByLabel("Search routes")).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Pages" })).toContainText(/Showing 1–\d+ of \d+ routes/)
+  await shot(page, "380-a-active-routes")
+
+  // Add Route: two From × one To, two ride types — previewed, saved at once
+  await page.getByRole("link", { name: /Add Route/ }).click()
+  const form = page.getByRole("form", { name: "Transportation Route" })
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  const types = form.getByRole("group", { name: "Transport Types" })
+  await expect(types.locator("label")).toHaveText(["Motorcycle", "Bajaj", "Habal-habal"]) // no Tricycle
+  const tick = async (list: string, name: string) => { const l = form.getByRole("group", { name: list }); await l.getByLabel(`Search ${list}`).fill(name); await l.getByRole("checkbox", { name, exact: true }).check(); await l.getByLabel(`Search ${list}`).fill("") }
+  await tick("From Locations", "E2E 380 Lookout")
+  await tick("From Locations", "E2E 380 Spring")
+  await tick("To Locations", "Naawan Town Hall")
+  await types.getByRole("checkbox", { name: "Motorcycle" }).check()
+  await types.getByRole("checkbox", { name: "Bajaj" }).check()
+  await form.locator("#fare").fill("77.77")
+  const preview = form.getByRole("region", { name: "Preview" })
+  await expect(preview).toContainText("Preview: 2 routes will be created")
+  await expect(preview).toContainText("E2E 380 Lookout → Naawan Town Hall")
+  await expect(preview).toContainText(/~\d+\.\d km · ~\d+ min/)
+  await shot(page, "380-b-add-route-preview", true)
+  await form.getByRole("button", { name: "Save Routes" }).click()
+  await expect(page.getByRole("status", { name: "Success notification" })).toContainText("4 fare routes saved", { timeout: 60_000 })
+  await expect(page).toHaveURL(/\/admin\/transport-routes$/, { timeout: 60_000 })
+  // One row for both ride types
+  await page.getByLabel("Search routes").fill("E2E 380 Lookout")
+  const row = page.getByRole("row", { name: "E2E 380 Lookout → Naawan Town Hall" })
+  await expect(row).toBeVisible({ timeout: 60_000 })
+  await expect(row.getByRole("list", { name: "Transport types" }).getByRole("listitem")).toHaveText(["Motorcycle", "Bajaj"])
+  await expect(row).toContainText("₱77.77")
+  await shot(page, "380-c-grouped-row")
+
+  // The same routes again: shown as existing, not saved
+  await page.goto(`${BASE}/admin/transport-routes/new`)
+  await tick("From Locations", "E2E 380 Lookout")
+  await tick("To Locations", "Naawan Town Hall")
+  await types.getByRole("checkbox", { name: "Motorcycle" }).check()
+  await form.locator("#fare").fill("10")
+  await expect(preview).toContainText("Preview: 0 routes will be created")
+  await expect(preview).toContainText("Motorcycle · exists")
+  await form.getByRole("button", { name: "Save Routes" }).click()
+  await expect(form.getByRole("alert")).toContainText("already exist")
+
+  // Edit the row: Motorcycle only, a new fare (Bajaj is deactivated, not deleted)
+  await page.goto(`${BASE}/admin/transport-routes?search=E2E%20380%20Lookout`)
+  await row.getByRole("button", { name: /Actions for/ }).click({ timeout: 60_000 })
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await types.getByRole("checkbox", { name: "Bajaj" }).uncheck()
+  await form.locator("#fare").fill("88.88")
+  await form.getByRole("button", { name: "Save Changes" }).click()
+  await expect(page.getByRole("status", { name: "Success notification" })).toContainText("Fare route updated", { timeout: 60_000 })
+  await page.getByLabel("Search routes").fill("E2E 380 Lookout")
+  await expect(row.getByRole("list", { name: "Transport types" }).getByRole("listitem")).toHaveText(["Motorcycle"], { timeout: 60_000 })
+  await expect(row).toContainText("₱88.88")
+
+  // Routes Needing Fare Information: select, enter each fare and types, save them together
+  await page.goto(`${BASE}/admin/transport-routes?tab=missing&search=E2E%20380`)
+  const table = page.getByRole("table", { name: "Routes needing fare information" })
+  await expect(table).toBeVisible({ timeout: 60_000 })
+  await expect(table.getByRole("button", { name: "Set Fare" })).toHaveCount(0)
+  const r1 = table.getByRole("row", { name: "E2E 380 Lookout → E2E 380 Spring" })
+  const r2 = table.getByRole("row", { name: "E2E 380 Spring → E2E 380 Lookout" })
+  await table.getByRole("checkbox", { name: "Select all routes" }).check()
+  await expect(page.getByRole("status", { name: "Selected routes" })).toHaveText(/2 routes selected/)
+  await r1.getByLabel(/Fare for/).fill("77.77")
+  await r2.getByLabel(/Fare for/).fill("88.88")
+  await r2.getByLabel(/^Transport types for/).click()
+  await r2.getByRole("option", { name: "Habal-habal" }).click()
+  await page.keyboard.press("Escape")
+  await r2.getByRole("switch", { name: /Both ways/ }).click()
+  await shot(page, "380-d-missing-fares-bulk")
+  await page.getByRole("button", { name: "Save Selected Routes" }).click()
+  await expect(page.getByRole("status", { name: "Success notification" })).toContainText("2 routes saved and moved to Active Routes", { timeout: 60_000 })
+  await expect(table.getByRole("row", { name: /E2E 380/ })).toHaveCount(0, { timeout: 60_000 })
+  await page.goto(`${BASE}/admin/transport-routes?search=E2E%20380%20Spring`)
+  await expect(page.getByRole("row", { name: "E2E 380 Spring → E2E 380 Lookout" })).toContainText("₱88.88", { timeout: 60_000 })
+  await expect(page.getByRole("row", { name: "E2E 380 Spring → E2E 380 Lookout" })).toContainText("One way")
+  await shot(page, "380-e-saved-to-active")
 })
