@@ -1,13 +1,14 @@
 "use client"
 
 import { EXPAND_BUTTON, HowToGetThere } from "./how-to-get-there"
+import { PhotoLightbox } from "@/components/shared/image-carousel"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import type { LucideIcon } from "lucide-react"
 import {
   MapPin, Clock, Navigation, Car, ChevronDown, ChevronRight, Home, Plus, X,
-  Trash2, UtensilsCrossed, Ticket, LogOut,  MoreVertical, Hotel, BedDouble, Bus,
+  Trash2, UtensilsCrossed, Ticket, LogOut,  MoreVertical, Hotel, BedDouble, Bus, Store, Image as ImageIcon,
 } from "lucide-react"
 import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type {
@@ -141,9 +142,10 @@ function dayStats(day: GeneratedDay) {
 }
 
 const MEAL_STYLES: Record<MealType, { circle: string; badge: string; card: string }> = {
-  Breakfast: { circle: "bg-amber-100 border-amber-400 text-amber-700", badge: "bg-amber-200 text-amber-800", card: "border-amber-100 bg-amber-50/60" },
-  Lunch: { circle: "bg-orange-100 border-orange-400 text-orange-700", badge: "bg-orange-200 text-orange-800", card: "border-orange-100 bg-orange-50/60" },
-  Dinner: { circle: "bg-emerald-100 border-emerald-400 text-emerald-700", badge: "bg-emerald-200 text-emerald-800", card: "border-emerald-100 bg-emerald-50/60" },
+  // #376: one neutral style for every meal
+  Breakfast: { circle: "bg-white border-[#115C35] text-[#115C35]", badge: "bg-[#E8F5EE] text-[#115C35]", card: "border-stone-200 bg-white" },
+  Lunch: { circle: "bg-white border-[#115C35] text-[#115C35]", badge: "bg-[#E8F5EE] text-[#115C35]", card: "border-stone-200 bg-white" },
+  Dinner: { circle: "bg-white border-[#115C35] text-[#115C35]", badge: "bg-[#E8F5EE] text-[#115C35]", card: "border-stone-200 bg-white" },
 }
 
 // ─── DayTabs ──────────────────────────────────────────────────────────────────
@@ -169,8 +171,8 @@ export function DayTabs({ totalDays, date, selectedDay, onSelect }: DayTabsProps
             className={cn(
               "flex flex-col items-start gap-0 rounded-xl px-4 py-2.5 whitespace-nowrap transition-all shrink-0",
               active
-                ? "bg-emerald-700 text-white shadow-sm"
-                : "border border-stone-200 bg-white text-stone-600 hover:border-emerald-300 hover:text-emerald-700"
+                ? "bg-[#115C35] text-white shadow-sm"
+                : "border border-stone-200 bg-white text-[#202520] hover:border-[#115C35]/40 hover:text-[#115C35]"
             )}
           >
             <span className={cn("text-xs font-bold", active ? "text-white" : "text-stone-800")}>
@@ -378,6 +380,20 @@ function ChangePicker<T>({
   )
 }
 
+/** #376: outlined buttons — dark green text, a subtle green border, light green on hover */
+const OUTLINE_BTN = "inline-flex items-center gap-1.5 rounded-lg border border-[#115C35]/35 bg-white px-3 py-1.5 text-xs font-semibold text-[#115C35] transition-colors hover:bg-[#E8F5EE]"
+
+/** View menu photo (#376): every menu photo in the system carousel (#313) */
+function MenuPhotos({ name, urls }: { name: string; urls: string[] }) {
+  const [open, setOpen] = useState<number | null>(null)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(0)} className={OUTLINE_BTN}><ImageIcon className="h-3.5 w-3.5" />View menu photo{urls.length > 1 ? `s (${urls.length})` : ""}</button>
+      {open !== null && <PhotoLightbox images={urls.map((url, i) => ({ id: `${i}-${url}`, url, alt: `${name} menu ${i + 1}` }))} index={open} alt={`${name} menu`} onIndex={setOpen} onClose={() => setOpen(null)} />}
+    </>
+  )
+}
+
 // ─── Activities sub-section (inside a stop) ───────────────────────────────────
 
 function StopActivities({ stop, groupSize, editState }: { stop: GeneratedStop; groupSize: number; editState?: EditState }) {
@@ -559,16 +575,16 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
   const disabled = editState?.isRecalculating ?? false
 
   return (
-    <div className="rounded-2xl border border-emerald-200 bg-white overflow-hidden shadow-sm">
-      {/* Day header — click to collapse; kept in PDF/PNG exports (v4 §5) */}
+    <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+      {/* Day header — click to collapse; kept in PDF/PNG exports (v4 §5); #376: light green */}
       <button
         type="button"
         data-export-keep
         onClick={onCollapse}
-        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-emerald-100 bg-emerald-50/60 hover:bg-emerald-50 transition-colors text-left flex-wrap"
+        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-[#cfe9da] bg-[#E8F5EE] hover:bg-[#ddf0e5] transition-colors text-left flex-wrap"
       >
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="rounded-xl bg-emerald-800 px-4 py-2 text-base font-bold text-white shrink-0">Day {dayNumber}</span>
+          <span className="rounded-xl bg-[#115C35] px-4 py-2 text-base font-bold text-white shrink-0">Day {dayNumber}</span>
           {date && (
             <span className="rounded-lg bg-white border border-emerald-100 px-2.5 py-1.5 text-xs font-medium text-stone-700">{dateStr}</span>
           )}
@@ -581,7 +597,7 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
           <span>{stops.length} Place{stops.length !== 1 ? "s" : ""}</span>
           <span>{totalDist.toFixed(1)} km</span>
           <span>~{totalTravel} min</span>
-          <span className="text-sm font-bold text-emerald-800">{formatCurrency(total)}</span>
+          <span className="text-sm font-bold text-[#115C35]">{formatCurrency(total)}</span>
           <ChevronDown className="h-4 w-4 text-stone-400 rotate-180" />
         </div>
       </button>
@@ -597,7 +613,7 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
             subLabel="Start"
             isLast={timeline.length === 0}
             marker={
-              <div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-white shadow-md ring-4 ring-emerald-50">
+              <div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-[#115C35] text-white shadow-md ring-4 ring-[#E8F5EE]">
                 <Bus className="h-4 w-4" />
               </div>
             }
@@ -624,7 +640,7 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
                 time={<>{stop.estimatedArrivalTime} –<br />{departureTime}</>}
                 subLabel={`(${formatDurationHrs(stop.estimatedDurationMinutes)})`}
                 isLast={isLast}
-                marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white shadow-md ring-4 ring-emerald-50">{stop.order}</div>}
+                marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-[#115C35] text-sm font-bold text-white shadow-md ring-4 ring-[#E8F5EE]">{stop.order}</div>}
               >
                 {/* One card per destination: details, then How to Get There, Activities and Cottage Rental inside it (#214) */}
                 <article aria-label={stop.spot.name} className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
@@ -633,7 +649,8 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
                       {stop.spot.coverImage && <Image src={stop.spot.coverImage} alt={stop.spot.name} fill sizes="144px" className="object-cover" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      {stop.spot.category && <span className="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ backgroundColor: stop.spot.category.color ?? "#059669" }}>{stop.spot.category.name}</span>}
+                      {/* #376: one consistent category label */}
+                      {stop.spot.category && <span className="inline-block rounded-full bg-[#E8F5EE] px-2 py-0.5 text-[10px] font-bold text-[#115C35]">{stop.spot.category.name}</span>}
                       <h4 className="mt-0.5 text-base font-bold leading-tight text-stone-900">
                         <Link href={`/destinations/${stop.spot.slug}`} target="_blank" className="hover:underline">{stop.spot.name}</Link>
                       </h4>
@@ -680,25 +697,26 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
             const end = addMinutesToTime12(entry.estimatedTime, 60)
             return (
               <TimelineRow key={`meal-${entry.meal}`} time={<>{entry.estimatedTime} –<br />{end}</>} subLabel="(1 hr)" isLast={isLast}
-                marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-white shadow-md ring-4 ring-orange-50"><UtensilsCrossed className="h-4 w-4" /></div>}>
-                {/* Dining: a soft orange suggestion card, never counted in the trip total (#214) */}
-                <article aria-label={`${entry.meal}: ${d.name}`} className="flex gap-3 rounded-2xl border border-orange-200 bg-orange-50/60 p-3">
+                marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#115C35] bg-white text-[#115C35] shadow-sm"><UtensilsCrossed className="h-4 w-4" /></div>}>
+                {/* Dining: a neutral suggestion card, never counted in the trip total (#214, #376) */}
+                <article aria-label={`${entry.meal}: ${d.name}`} className="flex gap-3 rounded-2xl border border-stone-200 bg-white p-3">
                   {d.coverImage && (
-                    <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-orange-100 sm:h-24 sm:w-36"><Image src={d.coverImage} alt={d.name} fill sizes="144px" className="object-cover" /></div>
+                    <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-[#F5F6F5] sm:h-24 sm:w-36"><Image src={d.coverImage} alt={d.name} fill sizes="144px" className="object-cover" /></div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <span className="inline-block rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-bold uppercase text-white">{entry.meal}</span>
+                    <span className="inline-block rounded-full bg-[#E8F5EE] px-2 py-0.5 text-[10px] font-bold uppercase text-[#115C35]">{entry.meal}</span>
                     <h4 className="mt-0.5 text-base font-bold leading-tight text-stone-900">{d.name}</h4>
                     <p className="text-xs text-stone-600">{[d.cuisine, d.priceRange].filter(Boolean).join(" · ")}</p>
                     {d.address && <p className="text-xs text-stone-500">{d.address}</p>}
                     <p className="mt-1 text-xs">
-                      <span className="font-bold text-orange-700">{formatCurrency(d.estimatedCostPerPerson)}/person</span>
+                      <span className="font-bold text-[#202520]">{formatCurrency(d.estimatedCostPerPerson)}/person</span>
                       <span className="text-stone-500"> · est. {formatCurrency(d.estimatedCostPerPerson * groupSize)} for the group</span>
                     </p>
-                    <p className="mt-0.5 text-[11px] font-semibold text-stone-500">Not Included in Trip Total</p>
-                    <div className="print-hidden mt-1 flex gap-3 text-xs">
-                      {d.slug && d.diningId && <Link href={`/dining/${d.slug}`} target="_blank" className="font-medium text-emerald-700 hover:underline">View dining page</Link>}
-                      {d.menuImage && <a href={d.menuImage} target="_blank" rel="noopener noreferrer" className="font-medium text-sky-700 hover:underline">View menu photo</a>}
+                    <p className="mt-0.5 text-[11px] font-semibold text-[#D97706]">Suggested meal — not included in the trip total</p>
+                    {/* #376: clearly visible outlined buttons */}
+                    <div className="print-hidden mt-2 flex flex-wrap gap-2">
+                      {d.slug && d.diningId && <Link href={`/dining/${d.slug}`} target="_blank" className={OUTLINE_BTN}><Store className="h-3.5 w-3.5" />View dining page</Link>}
+                      {(d.menuImages?.length || d.menuImage) && <MenuPhotos name={d.name} urls={d.menuImages?.length ? d.menuImages : [d.menuImage!]} />}
                     </div>
                   </div>
                   {editState && (
@@ -721,23 +739,23 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
           const night = isCheckin ? dayNumber : dayNumber - 1
           return (
             <TimelineRow key={`${entry.type}-${night}`} time={entry.estimatedTime} subLabel={isCheckin ? "Check-in" : "Check-out"} isLast={isLast}
-              marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-violet-600 text-white shadow-md ring-4 ring-violet-50">{isCheckin ? <BedDouble className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}</div>}>
-              {/* Accommodation: a soft purple card, counted in the estimated total (#214) */}
-              <article aria-label={`${isCheckin ? "Check-in" : "Check-out"}: ${acc.name}`} className="flex flex-wrap gap-3 rounded-2xl border border-violet-200 bg-violet-50/60 p-3">
+              marker={<div className="z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#115C35] bg-white text-[#115C35] shadow-sm">{isCheckin ? <BedDouble className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}</div>}>
+              {/* Accommodation: a neutral card, counted in the estimated total (#214, #376) */}
+              <article aria-label={`${isCheckin ? "Check-in" : "Check-out"}: ${acc.name}`} className="flex flex-wrap gap-3 rounded-2xl border border-stone-200 bg-white p-3">
                 {isCheckin && acc.coverImage && (
-                  <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-violet-100 sm:h-24 sm:w-36"><Image src={acc.coverImage} alt={acc.name} fill sizes="144px" className="object-cover" /></div>
+                  <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-[#F5F6F5] sm:h-24 sm:w-36"><Image src={acc.coverImage} alt={acc.name} fill sizes="144px" className="object-cover" /></div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <span className="inline-block rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">{isCheckin ? "Accommodation" : "Check-out"}</span>
+                  <span className="inline-block rounded-full bg-[#E8F5EE] px-2 py-0.5 text-[10px] font-bold uppercase text-[#115C35]">{isCheckin ? "Accommodation" : "Check-out"}</span>
                   <h4 className="mt-0.5 text-base font-bold leading-tight text-stone-900">{acc.name}</h4>
                   <p className="text-xs text-stone-600">{[acc.roomTypeName, acc.address].filter(Boolean).join(" · ")}</p>
                   {isCheckin ? (
-                    <p className="mt-1 text-xs"><span className="font-bold text-violet-800">{formatCurrency(acc.pricePerNight)}/night</span>
+                    <p className="mt-1 text-xs"><span className="font-bold text-[#202520]">{formatCurrency(acc.pricePerNight)}/night</span>
                       <span className="text-stone-500"> · est. {formatCurrency(acc.pricePerNight)} for night {night}{acc.numberOfNights > 1 ? ` (${formatCurrency(acc.totalCost)} for ${acc.numberOfNights} nights)` : ""}</span></p>
                   ) : (
                     <p className="mt-1 text-xs text-stone-500">Checking out after night {night}</p>
                   )}
-                  {acc.slug && <Link href={`/accommodations/${acc.slug}`} target="_blank" className="print-hidden mt-1 inline-block text-xs font-medium text-emerald-700 hover:underline">View accommodation page</Link>}
+                  {acc.slug && <Link href={`/accommodations/${acc.slug}`} target="_blank" className={cn(OUTLINE_BTN, "print-hidden mt-2")}><Hotel className="h-3.5 w-3.5" />View accommodation page</Link>}
                 </div>
                 {isCheckin && editState && (
                   <div className="shrink-0">
@@ -753,8 +771,8 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
         })}
 
         {/* Day Summary — only for multi-day trips (#214) */}
-        {multiDay && <section aria-label={`Day ${dayNumber} Summary`} className="mt-5 rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-3">
-          <p className="mb-2 text-xs font-semibold text-stone-700">Day {dayNumber} Summary</p>
+        {multiDay && <section aria-label={`Day ${dayNumber} Summary`} className="mt-5 rounded-xl border border-[#cfe9da] bg-[#E8F5EE] px-4 py-3">
+          <p className="mb-2 text-xs font-bold text-[#202520]">Day {dayNumber} Summary</p>
           <dl className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
             {[
               ["Places", String(stops.length)],
@@ -764,8 +782,8 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
               ["Est. Day Cost", formatCurrency(total)],
             ].map(([label, value]) => (
               <div key={label}>
-                <dt className="text-[10px] font-medium uppercase text-stone-400">{label}</dt>
-                <dd className={cn("mt-0.5 text-sm font-bold", label === "Est. Day Cost" ? "text-emerald-800" : "text-stone-900")}>{value}</dd>
+                <dt className="text-[10px] font-medium uppercase text-stone-500">{label}</dt>
+                <dd className={cn("mt-0.5 text-sm font-bold", label === "Est. Day Cost" ? "text-[#115C35]" : "text-[#202520]")}>{value}</dd>
               </div>
             ))}
           </dl>

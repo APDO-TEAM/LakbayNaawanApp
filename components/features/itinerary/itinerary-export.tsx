@@ -4,14 +4,15 @@ import { allCheckins, estimateTravelMinutes, formatTime12, stopsOfDay } from "@/
 import { TravelGuideCard } from "@/components/features/travel-guide/travel-guide-card"
 import { legGuide } from "@/components/features/travel-guide/leg-guide"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
+import { buildExpenseSummary, ExpenseSummaryBody, type CottagePick } from "./expense-summary"
 
 /**
  * The saved itinerary (Save as PNG / PDF): a dedicated travel-document layout, not a
  * screenshot of the page (#135). Every block carries data-export-block so the PDF can be
  * paged without cutting one; data-export-break starts a new PDF page (each day after Day 1).
  */
-export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: GeneratedItinerary; themeLabel: string; planLabel?: string; grandTotal?: number }>(
-  function ItineraryExport({ itinerary: it, themeLabel, planLabel, grandTotal }, ref) {
+export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: GeneratedItinerary; themeLabel: string; planLabel?: string; grandTotal?: number; cottages?: CottagePick[] }>(
+  function ItineraryExport({ itinerary: it, themeLabel, planLabel, grandTotal, cottages = [] }, ref) {
     // The same Grand Total as the Trip Cost card (other expenses and cottages included) (#162)
     const total = grandTotal ?? it.totalEstimatedCost + it.otherExpenses.total
     const nights = it.includeAccommodation ? Math.max(it.numberOfDays - 1, 0) : 0
@@ -26,14 +27,6 @@ export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: Generated
       checkinTime: timeOf(it, st.firstNight, "ACCOMMODATION_CHECKIN"),
       checkoutTime: timeOf(it, st.lastNight + 1, "ACCOMMODATION_CHECKOUT"),
     }))
-    const lines = [
-      { label: "Entrance Fees", value: it.totalEntranceCost },
-      { label: "Transportation", value: it.totalTransportCost },
-      { label: "Accommodation", value: it.totalAccommodationCost },
-      { label: "Activities", value: it.totalActivityCost },
-    ]
-    // Flat "other expenses" and cottages have no column of their own — the remainder (same as the Trip Cost card)
-    const other = Math.max(0, Math.round((total - lines.reduce((s, l) => s + l.value, 0)) * 100) / 100)
     const notes = [
       it.hasOwnVehicle
         ? "You're using your own vehicle, so transportation fares are not included."
@@ -102,20 +95,10 @@ export const ItineraryExport = forwardRef<HTMLDivElement, { itinerary: Generated
           </section>
         )}
 
-        <section data-export-block aria-label="Total Estimated Trip Cost" className="pt-6">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Total Estimated Trip Cost</h2>
-          <dl className="mt-2 rounded-xl border border-stone-200 px-5 py-3 text-sm">
-            {[...lines, { label: "Other Estimated Expenses", value: other }].filter((l) => l.value > 0 || l.label === "Entrance Fees" || l.label === "Transportation").map((l) => (
-              <div key={l.label} className="flex justify-between py-1">
-                <dt className="text-stone-600">{l.label}</dt>
-                <dd className="font-medium tabular-nums">{formatCurrency(l.value)}</dd>
-              </div>
-            ))}
-            <div className="mt-1 flex justify-between border-t border-stone-200 pt-2 text-base">
-              <dt className="font-bold">Grand Total</dt>
-              <dd className="font-bold tabular-nums text-emerald-800">{formatCurrency(total)}</dd>
-            </div>
-          </dl>
+        {/* #375/#376: the complete, itemized Full Expense Summary — not only the grand total */}
+        <section aria-label="Full Expense Summary" className="pt-6">
+          <h2 data-export-block className="pb-2 text-sm font-bold uppercase tracking-wide text-[#115C35]">Full Expense Summary</h2>
+          <ExpenseSummaryBody printed summary={buildExpenseSummary(it, cottages, total)} />
         </section>
 
         <section data-export-block aria-label="Important Notes" className="pt-6">

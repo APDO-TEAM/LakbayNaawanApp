@@ -553,14 +553,14 @@ test("#214 final itinerary design: hero with two actions, icon stats, destinatio
   await fillRestAndGenerate(page, /Nature & Waterfalls/)
   const main = page.getByRole("main")
   const meal = main.getByRole("article", { name: /^(Breakfast|Lunch|Dinner): / }).first()
-  await expect(meal).toContainText("Not Included in Trip Total")
+  await expect(meal).toContainText(/not included in the trip total/i) // #376 wording
   await expect(meal.getByRole("button", { name: /Change Dining/ })).toBeVisible()
   const stay = main.getByRole("article", { name: /^Check-in: / }).first()
   await expect(stay).toContainText("/night")
   await expect(stay.getByRole("button", { name: /Change Accommodation/ })).toBeVisible()
   await expect(page.getByRole("region", { name: "Day 1 Summary" })).toBeVisible()
   await expect(page.locator('dl[aria-label="Cost categories"]')).toContainText("Accommodation")
-  await expect(page.getByLabel("Suggested meals")).toContainText("Not Included in Total")
+  await expect(page.getByLabel("Suggested meals")).toContainText(/Not included in total/i)
   await imagesLoaded(page)
   await shot(page, "214-b-two-days-dining-stay", true)
 })
@@ -752,7 +752,7 @@ test("#42 draft itinerary: theme day titles, Change Dining and the ⋮ menu in t
   await expect(page.getByRole("region", { name: "Itinerary header" })).toContainText("Nature & Waterfalls")
   await expect(page.getByRole("button", { name: "Change Theme" })).toHaveCount(0)
   await expect(page.getByText(/Day \d – /)).toHaveCount(0)
-  const day1 = page.locator("div.rounded-2xl.border-emerald-200").first()
+  const day1 = page.locator("div.rounded-2xl.border-stone-200").filter({ hasText: "Nature & Waterfalls Exploration" }).first() // #376: neutral day card
   await expect(day1.getByText("Nature & Waterfalls Exploration")).toBeVisible()
   await expect(day1.getByRole("button", { name: "Change Dining" }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: "Move earlier" })).toHaveCount(0) // arrows live in the ⋮ menu
@@ -809,15 +809,10 @@ test("#121/#122 draft itinerary: compact, timeline-first, fewer icons; final sav
     await acts.locator("summary").click()
     await expect(acts).toHaveAttribute("open", "")
   }
-  // Trip cost: main categories, details under View Full Cost Breakdown
-  const cats = page.getByRole("definition").or(page.locator('dl[aria-label="Cost categories"]'))
+  // Trip cost: main categories; the details are in View Full Expense Summary only (#375)
   await expect(page.locator('dl[aria-label="Cost categories"]').getByText("Entrance Fees")).toBeVisible()
-  await expect(page.getByText("View Full Cost Breakdown")).toBeVisible()
-  await expect(page.getByText("Subtotal").first()).toBeHidden()
-  await page.getByText("View Full Cost Breakdown").click()
-  await expect(page.getByText("Subtotal").first()).toBeVisible()
-  await page.getByText("View Full Cost Breakdown").click()
-  void cats
+  await expect(page.getByText("View Full Cost Breakdown")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "View Full Expense Summary" })).toBeVisible()
   await page.getByRole("region", { name: "Itinerary header" }).scrollIntoViewIfNeeded()
   await imagesLoaded(page)
   await shot(page, "121-a-draft-top")
@@ -6276,11 +6271,11 @@ test("#316 itinerary: View Full Expense Summary opens a larger view with each da
   await expect(dlg.getByRole("region", { name: "Trip-wide expenses" })).toContainText("Contingency")
   await expect(dlg.getByRole("region", { name: "Totals by category" })).toContainText("Entrance Fees")
   const total = dlg.getByRole("status", { name: "Total estimated trip cost" })
-  await expect(total).toContainText("Total Estimated Trip Cost")
-  // The day subtotals and the other costs add up to the total, which matches the page's estimate
-  const money = (t: string) => Number(t.replace(/[^\d.]/g, ""))
-  const daySubs = await dlg.locator('section[aria-label$="expenses"] > h3 span:last-child').allInnerTexts()
-  const others = await dlg.getByRole("region", { name: "Trip-wide expenses" }).locator("td:last-child").allInnerTexts()
+  await expect(total).toContainText("Grand Total (Estimated)") // #375
+  // The day totals and the trip-wide subtotals add up to the total, which matches the page's estimate
+  const money = (t: string) => Number(t.replace(/[^\d.]/g, "")) || 0
+  const daySubs = await dlg.locator('section[aria-label^="Day "][aria-label$="expenses"] > h3 > span:last-child').allInnerTexts()
+  const others = await dlg.getByRole("region", { name: "Trip-wide expenses" }).locator("h4 > span:last-child").allInnerTexts()
   const shown = money(await total.locator("span").last().innerText())
   expect(Math.abs(daySubs.concat(others).reduce((t, v) => t + money(v), 0) - shown)).toBeLessThan(1)
   const totalText = (await total.locator("span").last().innerText()).trim()
@@ -7297,4 +7292,99 @@ test("#381 Event Details: two columns (images and About on the left, Event Infor
   await page.waitForTimeout(400)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   await shot(page, "381-b-phone")
+})
+
+test("#375 #376 itinerary design: Trip Cost panel without the redundant breakdown, a dark green View Full Expense Summary, the summary in order with subtotals, neutral cards with outlined buttons, all menu photos in the carousel, white Day Route cards, neutral Important Notes; the PNG has the full summary", async ({ page }) => {
+  test.setTimeout(400_000)
+  await openAutomated(page)
+  const dlg0 = page.getByRole("dialog")
+  await dlg0.getByRole("button", { name: /Complete Tourism Circuit/i }).click({ timeout: 60_000 })
+  await dlg0.getByLabel("Number of Days").selectOption("2", { timeout: 60_000 })
+  await dlg0.getByRole("button", { name: "Stay overnight: Yes" }).click()
+  await generateReady(page)
+  // Meals on, so the suggested meals show apart
+  await page.getByRole("region", { name: "Itinerary header" }).getByRole("button", { name: "Personalize This Trip" }).click({ timeout: 90_000 })
+  await throughDays(page)
+  await dlg0.getByRole("button", { name: /Next: Preferences/ }).click()
+  await dlg0.getByRole("switch", { name: /Include Nearby Meal Recommendations/ }).click()
+  await dlg0.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+
+  // Trip Cost panel (#375 / #376 §6)
+  await expect(page.getByText("Trip Cost (Draft)")).toBeVisible()
+  await expect(page.getByText("View Full Cost Breakdown")).toHaveCount(0)
+  const cats = page.locator('dl[aria-label="Cost categories"] dt')
+  const order = (await cats.allInnerTexts()).map((t) => t.split(/Confirmed|Estimated|Not selected/)[0].trim())
+  const want = ["Entrance Fees", "Cottage Rental", "Transportation", "Activities", "Accommodation", "Other Expenses"]
+  expect(order).toEqual(want.filter((w) => order.includes(w)))
+  const btn = page.getByRole("button", { name: "View Full Expense Summary" })
+  await expect(btn).toHaveCSS("background-color", "rgb(17, 92, 53)")
+  await expect(btn).toHaveCSS("color", "rgb(255, 255, 255)")
+  await expect(btn.locator("svg")).toHaveCount(0) // no eye or arrow icons
+  const grand = page.getByText("Grand Total (Estimated)").first().locator("..")
+  await expect(grand).toHaveCSS("background-color", "rgb(232, 245, 238)")
+  await expect(page.getByLabel("Suggested meals").first()).toContainText("Not included in total")
+  // Day Route cards and Important Notes (#376 §8–9)
+  await expect(page.getByRole("region", { name: "Day 1 Route" })).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  const notes = page.locator("details").filter({ hasText: "Important Notes" }).first()
+  await expect(notes).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  await page.getByRole("region", { name: "Itinerary header" }).scrollIntoViewIfNeeded()
+  await imagesLoaded(page)
+  await shot(page, "375-a-trip-cost-panel")
+
+  // Dining and accommodation cards: neutral, outlined buttons (#376 §3–4)
+  const meal = page.locator('article[aria-label^="Breakfast:"], article[aria-label^="Lunch:"], article[aria-label^="Dinner:"]').first()
+  await expect(meal).toHaveCSS("background-color", "rgb(255, 255, 255)")
+  await expect(meal).toContainText("not included in the trip total")
+  const view = meal.getByRole("link", { name: /View dining page/ })
+  if (await view.count()) { await expect(view).toHaveCSS("color", "rgb(17, 92, 53)"); expect(parseFloat(await view.evaluate((el) => getComputedStyle(el).borderTopWidth))).toBeGreaterThan(0) }
+  const stay = page.locator('article[aria-label^="Check-in:"]').first()
+  if (await stay.count()) { await expect(stay).toHaveCSS("background-color", "rgb(255, 255, 255)"); await expect(stay.getByRole("link", { name: /View accommodation page/ })).toBeVisible() }
+  // Menu photos in the system carousel (#376 §5)
+  const menuBtn = page.getByRole("button", { name: /View menu photo/ }).first()
+  if (await menuBtn.count()) {
+    await menuBtn.scrollIntoViewIfNeeded()
+    await shot(page, "376-a-dining-card-outlined-buttons")
+    await menuBtn.click()
+    await expect(page.getByRole("dialog", { name: "Photo viewer" })).toBeVisible()
+    await shot(page, "376-b-menu-photo-carousel")
+    await page.keyboard.press("Escape")
+  }
+
+  // Full Expense Summary (#375)
+  await btn.click()
+  const dlg = page.getByRole("dialog", { name: "Full Expense Summary" })
+  await expect(dlg).toBeVisible()
+  const day1 = dlg.getByRole("region", { name: "Day 1 expenses" })
+  const day1Cats = await day1.locator("section > h4 > span:first-child").allInnerTexts()
+  const d1 = day1Cats.map((t) => t.replace(/Confirmed|Estimated|Optional/, "").trim())
+  expect(d1).toEqual(["Entrance Fees", "Transportation", "Activities", "Accommodation"].filter((w) => d1.includes(w)))
+  await expect(day1.getByText("Subtotal").first()).toBeVisible()
+  const trip = await dlg.getByRole("region", { name: "Trip-wide expenses" }).locator("section > h4 > span:first-child").allInnerTexts()
+  expect(trip.map((t) => t.replace(/Confirmed|Estimated|Optional/, "").trim())).toEqual(["Cottage Rental", "Other Expenses"])
+  await expect(dlg.getByRole("region", { name: "Totals by category" })).toBeVisible()
+  await expect(dlg.getByRole("status", { name: "Total estimated trip cost" })).toContainText("Grand Total (Estimated)")
+  await page.waitForTimeout(300)
+  await shot(page, "375-b-full-expense-summary")
+  await page.keyboard.press("Escape")
+
+  // PNG: the complete itemized summary
+  await page.getByRole("button", { name: /Finalize Itinerary/ }).first().click()
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  await page.evaluate(() => {
+    const w = window as unknown as { __exports: string[] }
+    w.__exports = []
+    new MutationObserver(() => {
+      const el = document.querySelector('[aria-label="Itinerary export"]') as HTMLElement | null
+      if (el) w.__exports.push(el.innerText)
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole("button", { name: "Save As" }).click()
+  const [png] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.getByRole("menuitem", { name: "Save as PNG" }).click()])
+  await png.saveAs(`${OUT}/375-c-itinerary.png`)
+  const text = await page.evaluate(() => (window as unknown as { __exports: string[] }).__exports.at(-1) ?? "")
+  // (innerText follows the headings' uppercase styling, so the check ignores case)
+  for (const t of ["Full Expense Summary", "Entrance Fees", "Subtotal", "Other Expenses", "Totals by Category", "Grand Total (Estimated)", "Contingency Fund"]) expect(text.toLowerCase()).toContain(t.toLowerCase())
+  expect(text).not.toContain("View Full Expense Summary") // no buttons in the file
 })

@@ -7,7 +7,7 @@ import {
   AlertTriangle, Bus, ExternalLink,
   Car, CreditCard, Download,
   Home, Pencil,
-  ChevronRight, ArrowLeft, Route, Wallet, Bookmark, ChevronDown,
+  ArrowLeft, Route, Wallet, Bookmark, ChevronDown, Ticket, Sparkles, BedDouble, Layers,
 } from "lucide-react"
 import Image from "next/image"
 import { Button } from "@/components/ui/button"
@@ -375,6 +375,8 @@ export function GeneratedItineraryView({
     .filter(([spotId]) => currentStopIds.has(spotId))
     .reduce((sum, [, c]) => sum + c.ratePerDay * itinerary.numberOfDays, 0)
   const anyCottageAvailable = stops.some((s) => s.availableCottages.length > 0)
+  // The picked cottages, itemized in the Full Expense Summary and the PNG/PDF (#375)
+  const cottagePicks = stops.flatMap((s) => (selectedCottages[s.spot.id] ? [{ spotName: s.spot.name, label: selectedCottages[s.spot.id].label, ratePerDay: selectedCottages[s.spot.id].ratePerDay }] : []))
 
   function openCottageModal(spotId: string) {
     setPendingCottageChoice(selectedCottages[spotId]?.id ?? null)
@@ -533,7 +535,7 @@ export function GeneratedItineraryView({
     <div ref={printRef}>
       {exporting && (
         <div aria-hidden className="print-hidden pointer-events-none fixed left-[-10000px] top-0">
-          <ItineraryExport ref={exportRef} itinerary={itinerary} themeLabel={themeConfig?.label ?? itinerary.theme} planLabel={planLabel?.label} grandTotal={uiGrandTotal} />
+          <ItineraryExport ref={exportRef} itinerary={itinerary} themeLabel={themeConfig?.label ?? itinerary.theme} planLabel={planLabel?.label} grandTotal={uiGrandTotal} cottages={cottagePicks} />
         </div>
       )}
       {/* ── Hero header (#214): the plan's picture, what it is, and only the main actions ─────── */}
@@ -756,8 +758,9 @@ export function GeneratedItineraryView({
         <div className="space-y-4 lg:sticky lg:top-6 print-hidden">
           {/* 4. Final Cost Breakdown */}
           <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
-            <div className="bg-[#0f5e2f] px-5 py-3">
+            <div className="flex items-center justify-between gap-2 bg-[#115C35] px-5 py-3">
               <h3 className="flex items-center gap-2 text-base font-bold text-white"><Wallet className="h-4 w-4" />{isDraft ? "Trip Cost (Draft)" : "Trip Cost"}</h3>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#115C35]">{itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}</span>
             </div>
 
             <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
@@ -773,251 +776,47 @@ export function GeneratedItineraryView({
             </div>
 
             <div className="p-5 space-y-3">
-              {/* Main categories first; the itemized lists are under View Full Cost Breakdown (v4 §4) */}
-              <dl aria-label="Cost categories" className="space-y-1.5 text-sm">
+              {/* #375/#376: the main categories, each with its status; the details are in View Full Expense Summary */}
+              <dl aria-label="Cost categories" className="space-y-2 text-sm">
                 {[
-                  { label: "Entrance Fees", value: itinerary.totalEntranceCost, tag: "Confirmed" },
-                  ...(anyCottageAvailable || cottageTotal > 0 ? [{ label: "Cottage Rental", value: cottageTotal, tag: cottageTotal > 0 ? "Estimated" : "Not selected" }] : []),
-                  { label: "Transportation", value: itinerary.hasOwnVehicle ? 0 : itinerary.totalTransportCost, tag: "Confirmed" },
-                  ...(anyActivitiesAvailable || selectedActivities.length > 0 ? [{ label: "Activities", value: itinerary.totalActivityCost, tag: "Confirmed" }] : []),
-                  ...(checkins.length > 0 ? [{ label: "Accommodation", value: itinerary.totalAccommodationCost, tag: "Estimated" }] : []),
-                  { label: "Other Expenses", value: itinerary.otherExpenses.total, tag: "Estimated" },
-                ].map(({ label, value, tag }) => (
+                  { label: "Entrance Fees", icon: Ticket, value: itinerary.totalEntranceCost, tag: "Confirmed" },
+                  ...(anyCottageAvailable || cottageTotal > 0 ? [{ label: "Cottage Rental", icon: Home, value: cottageTotal, tag: cottageTotal > 0 ? "Estimated" : "Not selected" }] : []),
+                  { label: "Transportation", icon: Car, value: itinerary.hasOwnVehicle ? 0 : itinerary.totalTransportCost, tag: "Confirmed" },
+                  ...(anyActivitiesAvailable || selectedActivities.length > 0 ? [{ label: "Activities", icon: Sparkles, value: itinerary.totalActivityCost, tag: itinerary.totalActivityCost > 0 ? "Confirmed" : "Not selected" }] : []),
+                  ...(checkins.length > 0 ? [{ label: "Accommodation", icon: BedDouble, value: itinerary.totalAccommodationCost, tag: "Estimated" }] : []),
+                  { label: "Other Expenses", icon: Layers, value: itinerary.otherExpenses.total, tag: "Estimated" },
+                ].map(({ label, icon: Icon, value, tag }) => (
                   <div key={label} className="flex items-center justify-between gap-2">
-                    <dt className="flex items-center gap-2 text-stone-700">
+                    <dt className="flex items-center gap-2 text-[#202520]">
+                      <Icon aria-hidden className="h-4 w-4 text-[#115C35]" />
                       {label}
-                      <span className={cn("rounded-full px-1.5 py-0.5 text-[9px] font-semibold",
-                        tag === "Confirmed" ? "bg-emerald-50 text-emerald-700" : tag === "Estimated" ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-500")}>{tag}</span>
+                      <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                        tag === "Confirmed" ? "bg-[#E8F5EE] text-[#115C35]" : tag === "Estimated" ? "bg-amber-50 text-[#D97706]" : "bg-stone-100 text-stone-500")}>{tag}</span>
                     </dt>
-                    <dd className="font-semibold text-stone-900">{tag === "Not selected" ? "—" : formatCurrency(value)}</dd>
+                    <dd className="font-semibold text-[#202520]">{tag === "Not selected" ? "—" : formatCurrency(value)}</dd>
                   </div>
                 ))}
               </dl>
               {meals.length > 0 && (
                 <p aria-label="Suggested meals" className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 px-2.5 py-1.5 text-xs text-stone-500">
-                  <span>Suggested Meals <span className="rounded-full bg-stone-200 px-1.5 py-0.5 text-[9px] font-semibold text-stone-600">Not Included in Total</span></span>
+                  <span>Suggested Meals <span className="whitespace-nowrap rounded-full bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">Not included in total</span></span>
                   <span>≈ {formatCurrency(itinerary.totalMealCost)}</span>
                 </p>
               )}
 
               {/* #316: the whole expense summary in a larger view */}
-              <ExpenseSummaryDialog itinerary={itinerary} cottageTotal={cottageTotal} grandTotal={uiGrandTotal} />
-              <details className="group/cost rounded-xl border border-stone-200">
-                <summary className="flex cursor-pointer list-none items-center justify-center gap-1 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">
-                  View Full Cost Breakdown<ChevronRight className="h-4 w-4 transition-transform group-open/cost:rotate-90" />
-                </summary>
-                <div className="space-y-3 border-t border-stone-100 p-3">
-              {/* A. Entrance Fees */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-stone-700">Entrance Fees</span>
-                    <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
-                  </div>
-                  <span className="text-xs font-bold text-orange-600">{formatCurrency(itinerary.totalEntranceCost)}</span>
-                </div>
-                <div className="space-y-1.5 pl-6">
-                  {stops.map((s) => {
-                    const parts: string[] = []
-                    if (itinerary.adultCount > 0) parts.push(`${itinerary.adultCount} Adult${itinerary.adultCount !== 1 ? "s" : ""} x ${formatCurrency(s.adultFeeApplied)}`)
-                    if (itinerary.childCount > 0) parts.push(`${itinerary.childCount} Child${itinerary.childCount !== 1 ? "ren" : ""} x ${formatCurrency(s.childFeeApplied)}`)
-                    if (itinerary.seniorCount > 0) parts.push(`${itinerary.seniorCount} Senior/PWD x ${formatCurrency(s.seniorFeeApplied)}`)
-                    return (
-                      <div key={s.spot.id} className="text-xs text-stone-500">
-                        <div className="flex items-center justify-between">
-                          <span className="truncate mr-2">{s.spot.name}</span>
-                          <span className="shrink-0 font-medium">{s.entranceCost === 0 ? "Free" : formatCurrency(s.entranceCost)}</span>
-                        </div>
-                        {s.entranceCost > 0 && parts.length > 0 && (
-                          <p className="text-[10px] text-stone-400">{parts.join(" + ")}</p>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-                <div className="flex items-center justify-between border-t border-stone-100 mt-2 pt-2">
-                  <span className="text-xs text-stone-400">Subtotal</span>
-                  <span className="text-xs font-bold text-stone-700">{formatCurrency(itinerary.totalEntranceCost)}</span>
-                </div>
-              </div>
-
-              {/* B. Cottage Rental (Optional) */}
-              {(anyCottageAvailable || cottageTotal > 0) && (
-                <div className="border-t border-stone-100 pt-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-stone-700">Cottage Rental</span>
-                      <span className="text-[10px] text-stone-400">(Optional)</span>
-                    </div>
-                    <span className="text-xs font-bold text-amber-600">
-                      {cottageTotal > 0 ? formatCurrency(cottageTotal) : "None selected"}
-                    </span>
-                  </div>
-                  {cottageTotal === 0 ? (
-                    <p className="pl-6 text-xs text-stone-400">
-                      {anyCottageAvailable
-                        ? isDraft ? "Add one from the timeline." : "No cottage rental added."
-                        : "None of the selected destinations currently offer cottage rentals."}
-                    </p>
-                  ) : (
-                    <div className="space-y-1 pl-6 text-xs text-stone-500">
-                      <div className="grid grid-cols-[1fr_auto_auto] gap-x-2 font-semibold text-stone-600 text-[10px] uppercase tracking-wide pb-1 border-b border-stone-100">
-                        <span>Destination</span><span>Cottage</span><span className="text-right">Cost</span>
-                      </div>
-                      {Object.entries(selectedCottages).map(([spotId, cottage]) => {
-                        const stop = stops.find((s) => s.spot.id === spotId)
-                        return stop ? (
-                          <div key={spotId} className="grid grid-cols-[1fr_auto_auto] gap-x-2 items-center">
-                            <span className="truncate">{stop.spot.name}</span>
-                            <span className="text-stone-600 font-medium whitespace-nowrap">{cottage.label}</span>
-                            <span className="font-semibold text-right whitespace-nowrap">{formatCurrency(cottage.ratePerDay * itinerary.numberOfDays)}</span>
-                          </div>
-                        ) : null
-                      })}
-                      <div className="flex justify-between font-medium text-stone-600 pt-1 border-t border-stone-100">
-                        <span>Subtotal</span>
-                        <span>{formatCurrency(cottageTotal)}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* C. Transportation */}
-              <div className="border-t border-stone-100 pt-3">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-stone-700">Transportation</span>
-                    <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
-                  </div>
-                  <span className="text-xs font-bold text-blue-600">
-                    {itinerary.hasOwnVehicle ? "₱0" : formatCurrency(itinerary.totalTransportCost)}
-                  </span>
-                </div>
-                <div className="space-y-1 pl-6 text-xs text-stone-500">
-                  {itinerary.hasOwnVehicle ? (
-                    <p>Private vehicle — no fees</p>
-                  ) : (
-                    stops.map((s) => (
-                      <div key={s.spot.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate mr-2">{s.transportFromLabel} → {s.spot.name}</span>
-                        <span className="shrink-0 font-medium">
-                          {s.transportCostFromPrevious === 0 ? "—" : formatCurrency(s.transportCostFromPrevious)}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Activities — admin-set prices, confirmed tier like entrance fees; only the ones the tourist ticked */}
-              {(anyActivitiesAvailable || selectedActivities.length > 0) && (
-                <div className="border-t border-stone-100 pt-3">
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-stone-700">Activities</span>
-                      <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Confirmed</span>
-                    </div>
-                    <span className="text-xs font-bold text-rose-600">{formatCurrency(itinerary.totalActivityCost)}</span>
-                  </div>
-                  {selectedActivities.length === 0 ? (
-                    <p className="text-xs text-stone-400 pl-6">
-                      {isDraft ? "None selected — tick activities on a destination in the timeline." : "No activities selected."}
-                    </p>
-                  ) : (
-                    <div className="space-y-1 pl-6 text-xs text-stone-500">
-                      {selectedActivities.map((a) => (
-                        <div key={`${a.spotId}-${a.id}`} className="flex items-center justify-between gap-2">
-                          <span className="truncate mr-2">{a.name} <span className="text-stone-400">· {a.spotName}</span></span>
-                          <span className="shrink-0 font-medium">{a.groupCost > 0 ? formatCurrency(a.groupCost) : "Free"}</span>
-                        </div>
-                      ))}
-                      <p className="text-[10px] text-stone-400">Price per person × {itinerary.groupSize} traveler{itinerary.groupSize !== 1 ? "s" : ""}.</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Meals — suggestions only: shown for planning, never added to the total (#162) */}
-              {meals.length > 0 && (
-                <div className="border-t border-stone-100 pt-3">
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-stone-700">Meals</span>
-                      <span className="text-[9px] font-semibold text-stone-600 bg-stone-100 border border-stone-200 rounded-full px-1.5 py-0.5">Not in total</span>
-                    </div>
-                    <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalMealCost)}</span>
-                  </div>
-                  <p className="text-xs text-stone-500 pl-6">
-                    Suggested meals for {meals.length} meal{meals.length !== 1 ? "s" : ""} × {itinerary.groupSize} traveler{itinerary.groupSize !== 1 ? "s" : ""}, from average menu prices. Optional — not added to your trip cost.
-                  </p>
-                </div>
-              )}
-
-              {/* Accommodation — estimated, only when an overnight stay was requested */}
-              {checkins.length > 0 && (
-                <div className="border-t border-stone-100 pt-3">
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-stone-700">Accommodation</span>
-                      <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
-                    </div>
-                    <span className="text-xs font-bold text-amber-600">{formatCurrency(itinerary.totalAccommodationCost)}</span>
-                  </div>
-                  <div className="space-y-1 pl-6 text-xs text-stone-500">
-                    {checkins.map((c) => (
-                      <div key={c.afterDayNumber} className="flex items-center justify-between gap-2">
-                        <span className="truncate mr-2">Night {c.afterDayNumber}: {c.accommodation.name} <span className="text-stone-400">· {c.accommodation.roomTypeName}</span></span>
-                        <span className="shrink-0 font-medium">{formatCurrency(c.accommodation.totalCost)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* D. Other Expenses */}
-              <div className="border-t border-stone-100 pt-3">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-stone-700">Other Expenses</span>
-                    <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Estimated</span>
-                  </div>
-                  <span className="text-xs font-bold text-stone-600">{formatCurrency(itinerary.otherExpenses.total)}</span>
-                </div>
-                <div className="space-y-1 pl-6 text-xs text-stone-500">
-                  <div className="flex justify-between">
-                    <span>Parking Fees (est.)</span>
-                    <span className="font-medium">{formatCurrency(itinerary.otherExpenses.parking)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Souvenirs / Pasalubong</span>
-                    <span className="font-medium">{formatCurrency(itinerary.otherExpenses.souvenirs)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Contingency Fund</span>
-                    <span className="font-medium">{formatCurrency(itinerary.otherExpenses.contingency)}</span>
-                  </div>
-                  <div className="flex justify-between font-medium text-stone-600 pt-1 border-t border-stone-100">
-                    <span>Subtotal</span>
-                    <span>{formatCurrency(itinerary.otherExpenses.total)}</span>
-                  </div>
-                </div>
-              </div>
-
-                </div>
-              </details>
-
+              <ExpenseSummaryDialog itinerary={itinerary} cottages={cottagePicks} grandTotal={uiGrandTotal} />
               {/* Confirmed vs Estimated split */}
               <div className="border-t border-stone-100 pt-3 flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-stone-500">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="h-2 w-2 rounded-full bg-[#115C35]" />
                   Confirmed (fees, fares &amp; activities)
                 </span>
                 <span className="font-semibold text-stone-700">{formatCurrency(itinerary.confirmedCost)}</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-stone-500">
-                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  <span className="h-2 w-2 rounded-full bg-[#D97706]" />
                   Estimated (stay &amp; extras)
                 </span>
                 <span className="font-semibold text-stone-700">{formatCurrency(itinerary.estimatedCost + itinerary.otherExpenses.total + cottageTotal)}</span>
@@ -1025,11 +824,11 @@ export function GeneratedItineraryView({
 
               {/* Grand Total */}
               <div className={cn(
-                "rounded-xl border-2 p-4 mt-1",
-                remaining >= 0 ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
+                "rounded-xl border p-4 mt-1",
+                remaining >= 0 ? "border-[#cfe9da] bg-[#E8F5EE]" : "border-red-200 bg-red-50"
               )}>
                 <p className="text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">Grand Total (Estimated)</p>
-                <p className={cn("text-2xl font-extrabold", remaining >= 0 ? "text-emerald-700" : "text-red-700")}>
+                <p className={cn("text-3xl font-extrabold", remaining >= 0 ? "text-[#115C35]" : "text-red-700")}>
                   {formatCurrency(uiGrandTotal)}
                 </p>
                 <p className="text-xs text-stone-500 mt-1">
@@ -1072,17 +871,17 @@ export function GeneratedItineraryView({
             const dayStops = stopsByDay[day.dayNumber] ?? []
             if (dayStops.length === 0) return null
             return (
-              <section key={day.dayNumber} aria-label={`Day ${day.dayNumber} Route`} className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-amber-900"><Map className="h-4 w-4" />Day {day.dayNumber} Route</h3>
-                <p className="mt-1 text-xs text-stone-700">
+              <section key={day.dayNumber} aria-label={`Day ${day.dayNumber} Route`} className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-[#202520]"><Map className="h-4 w-4 text-[#115C35]" />Day {day.dayNumber} Route</h3>
+                <p className="mt-1 text-xs text-[#202520]">
                   {[day.dayNumber === 1 ? itinerary.startingLocation : dayStops[0]?.transportFromLabel, ...dayStops.map((st) => st.spot.name)].filter(Boolean).join(" → ")}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" className="flex-1 gap-2 rounded-xl bg-emerald-100 text-emerald-900 hover:bg-emerald-200" onClick={() => { setSelectedDay(day.dayNumber); setMapOpen(true) }}>
+                  <Button size="sm" className="flex-1 gap-2 rounded-xl bg-[#E8F5EE] text-[#115C35] hover:bg-[#d6efe0]" onClick={() => { setSelectedDay(day.dayNumber); setMapOpen(true) }}>
                     <Map className="h-4 w-4" />View Map
                   </Button>
                   <a href={buildGoogleMapsUrl(dayStops)} target="_blank" rel="noopener noreferrer" aria-label={`Open Day ${day.dayNumber} in Google Maps`}
-                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#115C35]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#115C35] hover:bg-[#E8F5EE]">
                     Google Maps<ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
@@ -1091,12 +890,12 @@ export function GeneratedItineraryView({
           })}
 
           {/* Important Notes — the yellow card, collapsible (#214) */}
-          <details open className="group/notes rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-amber-900 [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" />Important Notes</span>
+          <details open className="group/notes rounded-2xl border border-amber-300/60 bg-white px-4 py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-[#202520] [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-[#D97706]" />Important Notes</span>
               <ChevronDown className="h-4 w-4 transition group-open/notes:rotate-180" />
             </summary>
-            <ul className="mt-2 space-y-1.5 text-xs text-amber-800">
+            <ul className="mt-2 space-y-1.5 text-xs text-stone-700">
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Prices may change without prior notice.</li>
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Bring extra budget for emergencies.</li>
               <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Follow the rules and regulations of each destination.</li>
@@ -1252,7 +1051,7 @@ export function GeneratedItineraryView({
               </div>
               {currentDayStops.map((stop: GeneratedStop, idx: number) => (
                 <div key={stop.spot.id} className="flex items-center gap-2">
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white text-[10px] font-bold">{idx + 1}</div>
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#115C35] text-white text-[10px] font-bold">{idx + 1}</div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-stone-900 truncate">{stop.spot.name}</p>
                   </div>

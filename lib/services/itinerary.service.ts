@@ -111,6 +111,8 @@ export interface DiningRecommendation {
   estimatedCostPerPerson: number
   coverImage: string | null
   menuImage: string | null
+  /** #376: every menu photo of the place, browsed in the system carousel */
+  menuImages?: string[]
   address: string | null
   tags: string[]
   diningId?: string
@@ -556,7 +558,7 @@ async function pickDiningRecommendations(
       recommendedMeals: true, priceMin: true, priceMax: true, coverImage: true,
       lat: true, lng: true,
       tags: { select: { name: true } },
-      images: { where: { imageType: "MENU" }, select: { url: true }, take: 1 },
+      images: { where: { imageType: "MENU" }, select: { url: true }, orderBy: { order: "asc" }, take: 12 },
     },
     orderBy: [{ featured: "desc" }, { rating: "desc" }],
   })
@@ -585,6 +587,7 @@ async function pickDiningRecommendations(
       estimatedCostPerPerson: avgCost,
       coverImage: d.coverImage,
       menuImage: d.images[0]?.url ?? null,
+      menuImages: d.images.map((i) => i.url),
       address: d.address,
       tags: d.tags.map((t) => t.name),
       diningId: d.id,
