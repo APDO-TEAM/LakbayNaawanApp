@@ -347,11 +347,13 @@ function resolveLegTransport(
   const candidates = routesByPair.get(`${fromSpotId}|${toSpotId}`)
 
   if (candidates && candidates.length > 0) {
+    const options = [...candidates].sort((a, b) => a.fare - b.fare)
     const preferred = preferredTransport
       ? candidates.find((r) => r.transportType === preferredTransport)
       : undefined
-    const chosen = preferred ?? candidates[0]
-    return { cost: chosen.fare, distanceKm, transportType: chosen.transportType, fareRegistered: true, options: [...candidates].sort((a, b) => a.fare - b.fare) }
+    // #393: without a preferred ride, the cheapest registered fare (the same ride the Travel Guide names)
+    const chosen = preferred ?? options[0]
+    return { cost: chosen.fare, distanceKm, transportType: chosen.transportType, fareRegistered: true, options }
   }
 
   notes.push(`No registered transportation fare from "${fromName}" to "${toName}" — this leg is not included in the cost estimate.`)
@@ -1100,6 +1102,7 @@ export async function generateItinerary(
   const routeRows = await prisma.transportRoute.findMany({
     where: {
       isActive: true,
+      transportType: { not: "TRICYCLE" }, // #379/#393: Tricycle is no longer a ride type
       fromSpotId: { in: routeLookupIds },
       toSpotId: { in: routeLookupIds },
     },
@@ -1627,7 +1630,7 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
 
   const routeLookupIds = hubSpot ? [...spotIds, hubSpot.id] : spotIds
   const routeRows = await prisma.transportRoute.findMany({
-    where: { isActive: true, fromSpotId: { in: routeLookupIds }, toSpotId: { in: routeLookupIds } },
+    where: { isActive: true, transportType: { not: "TRICYCLE" }, fromSpotId: { in: routeLookupIds }, toSpotId: { in: routeLookupIds } },
     select: { fromSpotId: true, toSpotId: true, transportType: true, fare: true, isBidirectional: true },
   })
   const routesByPair = buildRouteLookup(routeRows)

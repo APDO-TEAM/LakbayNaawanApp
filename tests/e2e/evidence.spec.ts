@@ -7542,3 +7542,69 @@ test("#385 System Configuration forms: a searchable list of common names (alread
   await expect(page.getByRole("status", { name: "Success notification" })).toContainText("Fare route reactivated", { timeout: 60_000 })
   await shot(page, "385-d-notification-elsewhere")
 })
+
+test("#393 seeded Travel Guides and Transportation Fare Routes: every spot has a guide and every leg a fare in the system's ride types, shown in Admin, the public Travel Guide and the itinerary's transportation expenses", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "runs against the demo database after `pnpm demo:seed:routes` and `pnpm demo:seed:guides`")
+  test.setTimeout(400_000)
+  const { Client } = await import("pg")
+  const { readFileSync } = await import("node:fs")
+  const env = Object.fromEntries(readFileSync(".env.staging", "utf8").split("\n").map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*)$/)).filter(Boolean).map((m) => [m![1], m![2].replace(/^"(.*)"$/, "$1")]))
+  const db = new Client({ connectionString: env.DEMO_DIRECT_URL ?? env.DATABASE_URL })
+  await db.connect()
+  const one = async (sql: string) => (await db.query(sql)).rows[0]
+  // The data: a guide for every published spot, each step on an active fare route; every pair of spots has a fare
+  const cover = await one(`select
+    (select count(*) from "TouristSpot" s where s.status = 'PUBLISHED' and s.slug <> 'naawan-bus-terminal' and not exists (select 1 from "SpotTravelGuide" g where g."spotId" = s.id and g."isActive")) no_guide,
+    (select count(*) from "SpotTravelGuideStep" st left join "TransportRoute" r on r.id = st."fareRouteId" where r.id is null or not r."isActive" or st."transportType" not in ('MOTORCYCLE','BAJAJ','HABAL_HABAL')) bad_steps,
+    (with p as (select id from "TouristSpot" where status = 'PUBLISHED') select count(*) from p a join p b on a.id < b.id where not exists (select 1 from "TransportRoute" r where r."isActive" and r."transportType" in ('MOTORCYCLE','BAJAJ','HABAL_HABAL') and ((r."fromSpotId" = a.id and r."toSpotId" = b.id) or (r."fromSpotId" = b.id and r."toSpotId" = a.id)))) no_fare`)
+  expect(cover).toEqual({ no_guide: "0", bad_steps: "0", no_fare: "0" })
+  const joehanz = await one(`select s.slug, r.fare, case r."transportType" when 'BAJAJ' then 'Bajaj' else 'Motorcycle' end label, case r."transportType" when 'BAJAJ' then 'Bajaj' else 'motorcycle' end word from "TouristSpot" s join "SpotTravelGuide" g on g."spotId" = s.id join "SpotTravelGuideStep" st on st."guideId" = g.id join "TransportRoute" r on r.id = st."fareRouteId" where s.name = 'Joehanz Swimming Pool'`)
+  await db.end()
+
+  // Admin → Transportation Fare Routes: Motorcycle, Bajaj and Habal-habal rows with estimated fares
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/transport-routes?search=Joehanz`)
+  const table = page.getByRole("table", { name: "Active routes" })
+  await expect(table).toBeVisible({ timeout: 90_000 })
+  const types = await table.getByRole("list", { name: "Transport types" }).allInnerTexts()
+  expect(types.join(" ")).toMatch(/Motorcycle/)
+  expect(types.join(" ")).toMatch(/Habal-habal/)
+  await expect(table.getByText("Estimated").first()).toBeVisible()
+  await shot(page, "393-a-admin-fare-routes")
+  // Admin → Travel Guide: every guide is active
+  await page.goto(`${BASE}/admin/travel-guides`)
+  const guides = page.getByRole("table").first()
+  await expect(guides).toBeVisible({ timeout: 90_000 })
+  await expect(guides.getByText("Needs Review")).toHaveCount(0)
+  await shot(page, "393-b-admin-travel-guides")
+
+  // Public Travel Guide: the motorcycle ride with its registered fare
+  await page.goto(`${BASE}/destinations/${joehanz.slug}`)
+  const guide = page.getByRole("region", { name: "Travel Guide" })
+  await expect(guide).toContainText(`take a ${joehanz.word}`, { timeout: 90_000 })
+  await expect(guide).toContainText(`${joehanz.label}: ₱${Number(joehanz.fare).toFixed(2)} (Registered Fare)`)
+  await expect(guide).not.toContainText(/tricycle/i)
+  await guide.scrollIntoViewIfNeeded()
+  await shot(page, "393-c-public-travel-guide")
+
+  // Itinerary: town, coastal and upland spots — every leg priced, transportation in the expenses
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Joehanz Swimming Pool", "Naawan Boulevard", "Kanapulan Falls"])
+  await fillPanels(page)
+  await openRides(page)
+  const main = page.getByRole("main")
+  await expect(main.getByText("Fare Not Available")).toHaveCount(0)
+  await expect(main.getByText(/No registered transportation fare/)).toHaveCount(0)
+  expect(await main.innerText()).not.toMatch(/tricycle/i)
+  const cost = Number((await page.getByLabel("Cost categories").locator("div", { hasText: "Transportation" }).locator("dd").innerText()).replace(/[^\d.]/g, ""))
+  expect(cost).toBeGreaterThan(0)
+  // The first leg (terminal → Joehanz) is the Travel Guide's ride at the same fare
+  await expect(main.getByText(new RegExp(`${joehanz.label}.*₱${Number(joehanz.fare).toFixed(2)}`)).first()).toBeVisible()
+  await shot(page, "393-d-itinerary-rides")
+  await page.getByRole("button", { name: "View Full Expense Summary" }).click()
+  const sum = page.getByRole("dialog")
+  await expect(sum).toContainText("Transportation")
+  await expect(sum).not.toContainText(/tricycle|Fare Not Available/i)
+  await page.waitForTimeout(600) // the dialog's opening animation
+  await shot(page, "393-e-expense-summary")
+})

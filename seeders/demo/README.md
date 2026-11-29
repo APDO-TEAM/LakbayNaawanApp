@@ -60,16 +60,16 @@ pnpm demo:seed:routes --remove   # remove the sample routes again
 - **Locations:** Naawan Bus Terminal, Naawan Town Hall and every published tourist spot. A fare route
   in this system runs between two tourist spot records, so dining places and accommodations are reached
   through the spot they belong to.
-- **Ride types:** only the types registered in Transportation Fare Routes, taken from the real routes.
-  A Van (or any other type) is used only when it is registered.
+- **Ride types:** the system's ride types, the ones Add Route offers: Motorcycle, Bajaj and Habal-habal
+  (#379, #380, #393). No Tricycle, Jeepney or Van.
 - **Which ride fits:** upland spots (mountains, falls, springs, camps, the barangays south of the
-  highway) get habal-habal. Places in town and along the coast get tricycle and Bajaj. No other
-  connections are created.
+  highway) get habal-habal. Places in town and along the coast get motorcycle and Bajaj, and longer
+  coastal legs get motorcycle and habal-habal. No other connections are created.
 - **Coverage:** every pair of locations, priced both ways, so return trips are covered.
 - **What is never changed:** registered fares. A pair that already has a ride is left alone. A re-run
   adds only what is missing, for example routes for newly added spots.
-- **Rides that don't fit:** an older sample route whose ride doesn't fit the leg, such as a Bajaj up to
-  an upland spot, is taken out.
+- **Rides that don't fit:** an older sample route whose ride doesn't fit the leg, such as a Tricycle or a
+  Bajaj up to an upland spot, is **deactivated**, not deleted. It moves to Deactivated Routes.
 - **Fares:** estimates from the road distance (about 1.3× the straight-line distance). The admin list
   marks them **Estimated**. Every route shows its distance and the ride time the itinerary uses.
 
@@ -85,7 +85,8 @@ pnpm demo:seed:guides --remove   # remove the sample guides again
 
 - **One guide for every published tourist spot**, starting from Naawan Bus Terminal.
 - **The ride** is the registered fare route from the terminal to the spot: habal-habal to upland
-  spots, tricycle (or Bajaj) in town. The step is linked to that route, so the guide always shows the
+  spots, and the cheaper of motorcycle and Bajaj in town. Without a preferred ride, the itinerary
+  prices the same cheapest fare, so the guide, the fare routes and the trip cost agree (#393). The step is linked to that route, so the guide always shows the
   route's current fare.
 - **Instructions** are short lines in the editor's format (#239), numbered on the spot page and built from
   the spot's coordinates and barangay, for example "From Naawan Bus Terminal, take a habal-habal east,
@@ -96,7 +97,8 @@ pnpm demo:seed:guides --remove   # remove the sample guides again
   Admin → Travel Guide, but is not on the public page until an admin completes and activates it. Its
   fare reads "Fare Not Available".
 - **What is kept:** real guides copied from the live site (only a missing travel time is filled in), and
-  sample guides an admin has edited. Other sample guides are regenerated, so a re-run picks up new spots
+  sample guides an admin has edited. A kept guide's step on a ride that is no longer offered (Tricycle)
+  or on a deactivated route moves to the active ride on the same leg. No instruction says "tricycle". Other sample guides are regenerated, so a re-run picks up new spots
   and routes without duplicates.
 - **In the admin list:** seeded guides are marked **Sample**.
 
