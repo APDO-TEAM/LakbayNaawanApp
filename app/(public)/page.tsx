@@ -47,13 +47,14 @@ export default async function HomePage() {
     <>
       <ScrollToItinerary />
       <PlanHero overlayNav
-        // #309: Naawan Tourism Feedback at the upper right, below the navigation
-        top={<div className="mx-auto flex w-full max-w-7xl justify-end px-4 pt-4 sm:px-6 lg:px-8"><TourismFeedbackButton /></div>}
         // Goes to the Itinerary page, which opens its Plan My Itinerary pop-up (#244 §3)
         action={<>
-          <Link href="/itinerary?plan=open" className={PLAN_BUTTON_CLASS}><PlanButtonLabel /></Link>
-          {/* #309: the search, centred under Plan My Itinerary, about 72% of the numbers' width */}
-          <div className="mt-7 w-full max-w-[645px] [text-shadow:none]"><HomeSearch items={searchable} /></div>
+          {/* #382: the search above Plan My Itinerary; Naawan Tourism Feedback beside it, the same height */}
+          <div className="relative z-20 mt-7 w-full max-w-[645px] [text-shadow:none]"><HomeSearch items={searchable} /></div>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link href="/itinerary?plan=open" className={PLAN_BUTTON_CLASS.replace("mt-8 ", "")}><PlanButtonLabel /></Link>
+            <TourismFeedbackButton variant="hero" />
+          </div>
           {/* the numbers 28px below the search (#309) */}
           <dl aria-label="Naawan in numbers" className="mt-7 grid w-full max-w-4xl grid-cols-2 [text-shadow:none] gap-y-4 rounded-2xl border border-white/35 bg-white/10 px-4 py-4 shadow-lg backdrop-blur-md sm:grid-cols-4 sm:divide-x sm:divide-white/30">
               {stats.map(({ icon: Icon, value, label }) => (

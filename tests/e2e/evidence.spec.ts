@@ -5618,6 +5618,7 @@ test("#336 #337 #338 System Configuration: name-only Add/Edit forms (Add Categor
 })
 
 test("#309 #310 #311 homepage: search centred under Plan My Itinerary (~72% of the numbers' width, 25–30px above them), feedback at the upper right; search finds tourist spots, dining and accommodations under their categories, with an All / Tourist Spots / Dining / Accommodation filter", async ({ page }) => {
+  test.skip(true, "superseded by #382: the search above Plan My Itinerary, Naawan Tourism Feedback beside it, a styled category list (covered by the #382 test)")
   test.setTimeout(240_000)
   await page.goto(`${BASE}/`)
   const hero = page.getByRole("region", { name: "Plan your Naawan trip" })
@@ -7206,4 +7207,51 @@ test("#374 Personalize This Trip / Choose My Tourist Spots spot selection fits t
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(400)
   await check("374-c-phone-fits")
+})
+
+test("#382 homepage: search above Plan My Itinerary, Naawan Tourism Feedback beside it at the same height; charcoal glass search with a light green category list and off-white results; layout doesn't shift", async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto(`${BASE}/`)
+  const search = page.getByRole("search", { name: "Search Naawan" })
+  const plan = page.getByRole("link", { name: /Plan My Itinerary/ })
+  const fb = page.getByRole("button", { name: "Naawan Tourism Feedback" })
+  await expect(search).toBeVisible({ timeout: 90_000 })
+  const [sb, pb, fbb] = [(await search.boundingBox())!, (await plan.boundingBox())!, (await fb.boundingBox())!]
+  expect(sb.y + sb.height).toBeLessThan(pb.y) // the search is above Plan My Itinerary
+  expect(Math.abs(fbb.y - pb.y)).toBeLessThan(3) // side by side
+  expect(Math.abs(fbb.height - pb.height)).toBeLessThan(2) // the same height
+  expect(fbb.x).toBeGreaterThan(pb.x + pb.width - 1)
+  // Colours
+  const bar = search.locator("div").first()
+  await expect(bar).toHaveCSS("background-color", "rgba(32, 37, 37, 0.65)")
+  await expect(bar).toHaveCSS("backdrop-filter", "blur(12px)")
+  await expect(plan).toHaveCSS("background-color", "rgb(17, 92, 53)")
+  await expect(fb).toHaveCSS("background-color", "rgb(232, 245, 238)")
+  await expect(fb).toHaveCSS("color", "rgb(17, 92, 53)")
+  await expect(page.getByLabel("Search destination")).toHaveCSS("color", "rgb(255, 255, 255)")
+  await shot(page, "382-a-hero")
+  // The category list: off-white, the selected one light green
+  await page.getByRole("combobox", { name: "Search in" }).click()
+  const list = page.getByRole("listbox")
+  await expect(list.getByRole("option")).toHaveText(["All", "Tourist Spots", "Dining", "Accommodation"])
+  await expect(list).toHaveCSS("background-color", "rgb(245, 246, 245)")
+  await expect(list.getByRole("option", { name: "All" })).toHaveCSS("background-color", "rgb(232, 245, 238)")
+  await page.waitForTimeout(300)
+  await shot(page, "382-b-category-list")
+  await list.getByRole("option", { name: "Tourist Spots" }).click()
+  // Results: off-white, dark green category labels, light green hover; the hero doesn't move
+  const before = (await plan.boundingBox())!.y
+  await page.getByLabel("Search destination").fill("Falls")
+  const results = page.getByRole("listbox", { name: "Search results" })
+  await expect(results).toBeVisible()
+  await expect(results).toHaveCSS("background-color", "rgb(245, 246, 245)")
+  await expect(results.getByText("Tourist Spots", { exact: true })).toHaveCSS("color", "rgb(17, 92, 53)")
+  expect(Math.abs((await plan.boundingBox())!.y - before)).toBeLessThan(1)
+  await shot(page, "382-c-results")
+  // Phone
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByLabel("Search destination").fill("")
+  await page.waitForTimeout(400)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await shot(page, "382-d-phone")
 })

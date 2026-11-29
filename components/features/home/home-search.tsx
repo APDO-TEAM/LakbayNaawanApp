@@ -2,7 +2,8 @@
 
 import { useId, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ChevronDown, Search } from "lucide-react"
+import { Search } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
 export type SearchKind = "spot" | "dining" | "stay"
@@ -46,7 +47,8 @@ export function HomeSearch({ items }: { items: SearchItem[] }) {
   return (
     <form role="search" aria-label="Search Naawan" className="relative w-full"
       onSubmit={(e) => { e.preventDefault(); go(flat[active]) }}>
-      <div className="flex h-14 w-full items-center rounded-full border border-white/60 bg-white/10 shadow-lg backdrop-blur-md transition focus-within:border-white focus-within:bg-white/20">
+      {/* #382: semi-transparent charcoal, 12px blur, a thin white border; white text and icons */}
+      <div className="flex h-14 w-full items-center rounded-full border border-white/30 bg-[rgba(32,37,37,0.65)] shadow-lg backdrop-blur-[12px] transition focus-within:border-white/60">
         <Search aria-hidden className="ml-5 h-5 w-5 shrink-0 text-white" />
         <input
           value={q}
@@ -62,31 +64,33 @@ export function HomeSearch({ items }: { items: SearchItem[] }) {
           aria-label="Search destination" placeholder="Search destination..."
           className="h-full min-w-0 flex-1 bg-transparent px-3 text-base text-white placeholder:text-white/85 outline-none"
         />
-        {/* #311: category filter on the right of the search bar */}
-        <label className="relative mr-2 flex h-10 shrink-0 items-center rounded-full border-l border-white/40 pl-3">
-          <span className="sr-only">Search in</span>
-          <select aria-label="Search in" value={filter} onChange={(e) => { setFilter(e.target.value as typeof filter); setActive(0) }}
-            className="h-full w-[7.5rem] cursor-pointer appearance-none truncate rounded-full bg-transparent pl-1 pr-7 text-sm font-semibold text-white outline-none sm:w-36 [&>option]:text-stone-900">
-            {FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
-          <ChevronDown aria-hidden className="pointer-events-none absolute right-2 h-4 w-4 text-white" />
-        </label>
+        {/* #311: category filter on the right; #382: its list in off-white with light green selection */}
+        <Select value={filter} onValueChange={(v) => { setFilter(v as typeof filter); setActive(0) }}>
+          <SelectTrigger aria-label="Search in" className="mr-2 h-10 w-[8.5rem] shrink-0 rounded-full border-0 border-l border-white/40 bg-transparent pl-3 text-sm font-semibold text-white shadow-none focus:ring-0 sm:w-40 [&>svg]:text-white [&>svg]:opacity-100">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="rounded-xl border-stone-200 bg-[#F5F6F5] text-[#202520]">
+            {FILTERS.map((f) => (
+              <SelectItem key={f.value} value={f.value} className="cursor-pointer focus:bg-[#E8F5EE] focus:text-[#115C35] data-[state=checked]:bg-[#E8F5EE] data-[state=checked]:font-semibold data-[state=checked]:text-[#115C35]">{f.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       {open && term && (
         <div id={`${id}-list`} role="listbox" aria-label="Search results"
-          className="absolute left-0 right-0 top-16 z-30 max-h-[60vh] overflow-y-auto rounded-2xl border border-white/60 bg-white/95 py-1 text-left shadow-xl backdrop-blur">
+          className="absolute left-0 right-0 top-16 z-30 max-h-[60vh] overflow-y-auto rounded-2xl border border-stone-200 bg-[#F5F6F5] py-1 text-left shadow-xl">
           {groups.length === 0 ? (
             <p className="px-4 py-3 text-sm text-stone-500">No {filter === "all" ? "results" : label.toLowerCase()} found for “{q.trim()}”</p>
           ) : groups.map((g) => (
             <div key={g.kind} role="group" aria-label={g.label}>
-              <p className="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-emerald-700">{g.label}</p>
+              <p className="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-[#115C35]">{g.label}</p>
               {g.items.map((s) => {
                 const i = flat.indexOf(s)
                 return (
                   <div key={s.href} role="option" aria-selected={i === active}>
                     <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => go(s)}
-                      className={cn("flex w-full flex-col px-4 py-2 text-left", i === active ? "bg-emerald-50" : "hover:bg-stone-50")}>
-                      <span className="text-sm font-semibold text-stone-900">{s.name}</span>
+                      className={cn("flex w-full flex-col px-4 py-2 text-left", i === active ? "bg-[#E8F5EE]" : "hover:bg-[#E8F5EE]")}>
+                      <span className="text-sm font-semibold text-[#202520]">{s.name}</span>
                       {s.detail && <span className="text-xs text-stone-500">{s.detail}</span>}
                     </button>
                   </div>

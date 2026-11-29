@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 
 /** The Plan My Itinerary button's look, shared by the homepage link and the Itinerary page button (#272) */
 export const PLAN_BUTTON_CLASS =
-  "mt-8 inline-flex items-center gap-3 rounded-2xl bg-[#0b7a4b] px-8 py-4 text-lg font-bold text-white shadow-xl shadow-black/25 transition hover:bg-[#096a41] focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 [text-shadow:none] sm:px-10"
+  "mt-8 inline-flex h-[60px] items-center gap-3 rounded-2xl bg-[#115C35] px-8 text-lg font-bold text-white shadow-xl shadow-black/25 transition hover:bg-[#0d4a2a] focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 [text-shadow:none] sm:px-10"
 
 export function PlanButtonLabel() {
   return <><Sparkles aria-hidden className="h-5 w-5" />Plan My Itinerary<ArrowRight aria-hidden className="h-5 w-5" /></>

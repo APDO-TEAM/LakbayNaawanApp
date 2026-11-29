@@ -16,7 +16,7 @@ const MAX = 500
  * opens it. Optional 1–5 stars, a required type, up to 500 characters. No sign-in; only the Tourism
  * Office sees it (never establishment managers).
  */
-export function TourismFeedbackButton() {
+export function TourismFeedbackButton({ variant = "chip" }: { variant?: "chip" | "hero" }) {
   const [open, setOpen] = useState(false)
   const [rating, setRating] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
@@ -45,7 +45,10 @@ export function TourismFeedbackButton() {
   return (
     <>
       <button type="button" onClick={() => { reset(); setOpen(true) }} aria-label="Naawan Tourism Feedback"
-        className="inline-flex items-center gap-2.5 rounded-full border border-white/70 bg-white/95 px-5 py-3 text-sm font-semibold text-emerald-800 shadow-lg transition hover:bg-white sm:text-base">
+        className={variant === "hero"
+          // #382: beside Plan My Itinerary, the same height — light green with dark green text and icon
+          ? "inline-flex h-[60px] items-center gap-2.5 rounded-2xl bg-[#E8F5EE] px-7 text-lg font-bold text-[#115C35] shadow-xl shadow-black/20 transition hover:bg-[#d6efe0] focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 [text-shadow:none]"
+          : "inline-flex items-center gap-2.5 rounded-full border border-white/70 bg-white/95 px-5 py-3 text-sm font-semibold text-emerald-800 shadow-lg transition hover:bg-white sm:text-base"}>
         <MessageCircleMore className="h-6 w-6" /><span className="sm:hidden">Feedback</span><span className="hidden sm:inline">Naawan Tourism Feedback</span>
       </button>
       <Dialog open={open} onOpenChange={(o) => { if (!isPending) setOpen(o) }}>
