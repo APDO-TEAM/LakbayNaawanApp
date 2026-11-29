@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { MAX_OFFERING_PHOTOS, OFFERING_LIMITS } from "@/lib/validations/activity-offering.schema"
 import { addThingToDoAction, updateThingToDoAction, uploadOfferingPhotoAction } from "@/app/manager/(protected)/activities/actions"
 import type { ThingToDoRow } from "@/components/features/things-to-do/thing-to-do-details"
+import { toast } from "@/components/shared/toast"
 
 type Values = { name: string; photoUrls: string[]; description: string; accessInfo: string; bestTimeToVisit: string; visitorTips: string }
 type TextKey = keyof typeof OFFERING_LIMITS
@@ -47,7 +48,8 @@ export function ThingToDoForm({ spotId, spotName, editing, onClose }: { spotId: 
     setError(null)
     startTransition(async () => {
       const r = editing ? await updateThingToDoAction(editing.id, v) : await addThingToDoAction(spotId, v)
-      if (!r.success) { setError(r.error); return }
+      if (!r.success) { toast.error(r.error); setError(r.error); return }
+      toast.success("Saved successfully.")
       onClose()
       router.refresh()
     })

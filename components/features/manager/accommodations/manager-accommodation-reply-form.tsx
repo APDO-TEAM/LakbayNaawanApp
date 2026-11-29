@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { setManagerAccommodationReplyAction } from "@/app/manager/(protected)/accommodations/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { notify } from "@/components/shared/toast"
 
 interface ManagerAccommodationReplyFormProps {
   feedbackId: string
@@ -20,7 +21,7 @@ export function ManagerAccommodationReplyForm({ feedbackId, currentReply }: Mana
 
   function handleSave() {
     startTransition(async () => {
-      await setManagerAccommodationReplyAction(feedbackId, text.trim() || null)
+      notify(await setManagerAccommodationReplyAction(feedbackId, text.trim() || null), "Changes saved successfully.")
       setOpen(false)
     })
   }
@@ -28,7 +29,7 @@ export function ManagerAccommodationReplyForm({ feedbackId, currentReply }: Mana
   async function handleRemove() {
     if (!(await confirm({ title: "Delete your reply?", description: "Your public reply to this review will be removed.", confirmLabel: "Delete Reply", tone: "danger" }))) return
     startTransition(async () => {
-      await setManagerAccommodationReplyAction(feedbackId, null)
+      notify(await setManagerAccommodationReplyAction(feedbackId, null), "Changes saved successfully.")
       setText("")
       setOpen(false)
     })

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { managerDeleteRoomTypeAction } from "@/app/manager/(protected)/accommodations/actions"
 import { RoomEditDialog, type RoomRecord } from "./room-edit-dialog"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { notify } from "@/components/shared/toast"
 
 const PAGE_SIZES = [5, 10, 20]
 
@@ -73,7 +74,7 @@ export function ManagerRoomsPanel({ accommodationId, rooms }: { accommodationId:
                       <div className="flex justify-end gap-1.5">
                         <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}><Pencil className="mr-1 h-3.5 w-3.5" />Edit</Button>
                         <Button size="sm" variant="outline" className="rounded-lg border-red-200 text-red-600 hover:bg-red-50" disabled={isPending} aria-label={`Delete ${r.name}`}
-                          onClick={async () => { if (await confirm({ title: `Delete ${r.name}?`, description: "The room is removed from your accommodation and the public page.", confirmLabel: "Delete Room", tone: "danger" })) startTransition(async () => { await managerDeleteRoomTypeAction(r.id, accommodationId); router.refresh() }) }}>
+                          onClick={async () => { if (await confirm({ title: `Delete ${r.name}?`, description: "The room is removed from your accommodation and the public page.", confirmLabel: "Delete Room", tone: "danger" })) startTransition(async () => { notify(await managerDeleteRoomTypeAction(r.id, accommodationId), "Room deleted successfully."); router.refresh() }) }}>
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>

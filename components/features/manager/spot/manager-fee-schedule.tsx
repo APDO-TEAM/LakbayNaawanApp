@@ -17,6 +17,7 @@ import {
 } from "@/lib/validations/fee-schedule.schema"
 import { upsertManagerFeeSchedulesAction } from "@/app/manager/(protected)/spot/actions"
 import type { FeeScheduleDayType } from "@prisma/client"
+import { toast } from "@/components/shared/toast"
 
 interface ScheduleRow {
   name: string
@@ -128,9 +129,10 @@ export function ManagerFeeSchedule({ spotId, initialSchedules }: ManagerFeeSched
 
     startTransition(async () => {
       const result = await upsertManagerFeeSchedulesAction(spotId, payload)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
       } else {
+        toast.success("Saved successfully.")
         setSuccess(true)
         setSavedRows(rows)
       }

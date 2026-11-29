@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/shared/confirm-dialog"
 import { deleteThingToDoAction } from "@/app/manager/(protected)/activities/actions"
 import { ActivityCell, StatusBadge, STATUS_LABEL, submittedDate, ThingToDoDetails, type ApprovalStatus, type ThingToDoRow } from "@/components/features/things-to-do/thing-to-do-details"
 import { ThingToDoForm } from "./thing-to-do-form"
+import { notify } from "@/components/shared/toast"
 
 /** Things to Do Management (#246): the manager's activities, rows open details; Delete stays in the list. */
 export function ThingsToDoManager({ spotId, spotName, rows, highlight }: { spotId: string; spotName: string; rows: ThingToDoRow[]; highlight?: string }) {
@@ -27,7 +28,7 @@ export function ThingsToDoManager({ spotId, spotName, rows, highlight }: { spotI
       description: "Are you sure you want to delete this activity? It will no longer appear on the public website or in your active activity list.",
       confirmLabel: "Delete Activity", cancelLabel: "Cancel", tone: "danger",
     })
-    if (ok) startTransition(async () => { await deleteThingToDoAction(r.id); router.refresh() })
+    if (ok) startTransition(async () => { notify(await deleteThingToDoAction(r.id), "Deleted successfully."); router.refresh() })
   }
 
   return (

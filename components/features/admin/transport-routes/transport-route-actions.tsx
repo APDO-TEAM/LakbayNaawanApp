@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 import { setTransportRouteActiveAction, deleteTransportRouteAction } from "@/app/admin/(protected)/transport-routes/actions"
+import { notify } from "@/components/shared/toast"
 
 interface TransportRouteActionsProps {
   id: string
@@ -41,14 +42,14 @@ export function TransportRouteActions({ id, isActive, label }: TransportRouteAct
       : { title: "Reactivate this fare route?", description: `${label} moves back to Active Routes and is used again in travel guides, itineraries and transport costs.`, confirmLabel: "Reactivate" })
     if (!ok) return
     startTransition(async () => {
-      await setTransportRouteActiveAction(id, !isActive)
+      notify(await setTransportRouteActiveAction(id, !isActive), "Status updated successfully.")
       router.refresh()
     })
   }
 
   function handleDelete() {
     startTransition(async () => {
-      await deleteTransportRouteAction(id)
+      notify(await deleteTransportRouteAction(id), "Deleted successfully.")
       setConfirmDelete(false)
       router.refresh()
     })

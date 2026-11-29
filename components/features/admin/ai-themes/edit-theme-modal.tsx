@@ -14,6 +14,7 @@ import {
 import type { ItineraryTheme } from "@prisma/client"
 import type { ThemeAssignableSpot } from "@/lib/services/itinerary-themes.service"
 import { updateThemeAssignmentsAction } from "@/app/admin/(protected)/ai-themes/actions"
+import { toast } from "@/components/shared/toast"
 
 interface EditThemeModalProps {
   themeValue: ItineraryTheme
@@ -61,10 +62,11 @@ export function EditThemeModal({ themeValue, themeLabel, spots }: EditThemeModal
     setError(null)
     startTransition(async () => {
       const result = await updateThemeAssignmentsAction(themeValue, [...selected])
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
         return
       }
+      toast.success("Changes saved successfully.")
       setOpen(false)
       router.refresh()
     })

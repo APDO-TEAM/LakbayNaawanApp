@@ -7,6 +7,7 @@ import { Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { deleteSpotTravelGuideAction } from "@/app/admin/(protected)/travel-guides/actions"
+import { toast } from "@/components/shared/toast"
 
 export function TravelGuideRowActions({ id, spotName }: { id: string; spotName: string }) {
   const router = useRouter()
@@ -18,7 +19,8 @@ export function TravelGuideRowActions({ id, spotName }: { id: string; spotName: 
     setError(null)
     startTransition(async () => {
       const r = await deleteSpotTravelGuideAction(id)
-      if (!r.success) { setError(r.error); return }
+      if (!r.success) { toast.error(r.error); setError(r.error); return }
+      toast.success("Deleted successfully.")
       setOpen(false)
       router.refresh()
     })

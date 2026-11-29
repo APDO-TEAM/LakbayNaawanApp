@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { setManagerStatusAction } from "@/app/admin/(protected)/users/actions"
+import { toast } from "@/components/shared/toast"
 
 interface UserRowActionsProps {
   id: string
@@ -36,10 +37,11 @@ export function UserRowActions({ id, label, isSelf, role, status }: UserRowActio
     setError(null)
     startTransition(async () => {
       const result = await setManagerStatusAction(id, deactivate ? "INACTIVE" : "ACTIVE")
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
         return
       }
+      toast.success("Status updated successfully.")
       setConfirmOpen(false)
       router.refresh()
     })

@@ -13,6 +13,7 @@ import {
   addAccommodationImageUrlAction,
 } from "@/app/admin/(protected)/accommodations/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { toast, notify } from "@/components/shared/toast"
 
 interface AccommodationImageManagerProps {
   accommodationId: string
@@ -59,10 +60,11 @@ export function AccommodationImageManager({ accommodationId, images: initialImag
 
     startTransition(async () => {
       const result = await addAccommodationImageUrlAction(accommodationId, url)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
         return
       }
+      toast.success("Added successfully.")
       setUrlInput("")
       setShowUrlInput(false)
       router.refresh()
@@ -72,14 +74,14 @@ export function AccommodationImageManager({ accommodationId, images: initialImag
   async function handleDelete(imageId: string, imageUrl: string) {
     if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
-      await deleteAccommodationImageAction(imageId, imageUrl)
+      notify(await deleteAccommodationImageAction(imageId, imageUrl), "Deleted successfully.")
       router.refresh()
     })
   }
 
   function handleSetCover(imageId: string) {
     startTransition(async () => {
-      await setAccommodationCoverImageAction(accommodationId, imageId)
+      notify(await setAccommodationCoverImageAction(accommodationId, imageId), "Changes saved successfully.")
       router.refresh()
     })
   }

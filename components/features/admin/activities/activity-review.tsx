@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { OTHER_REASON, REJECTION_REASONS } from "@/lib/validations/activity-offering.schema"
 import { reviewThingToDoAction } from "@/app/admin/(protected)/activities/actions"
 import { ActivityCell, StatusBadge, STATUS_LABEL, submittedDate, ThingToDoDetails, type ApprovalStatus, type ThingToDoRow } from "@/components/features/things-to-do/thing-to-do-details"
+import { toast } from "@/components/shared/toast"
 
 /** Things to Do – Activity Review (#246): the Admin reviews every spot's activities; approve or reject only. */
 export function ActivityReview({ rows, highlight }: { rows: ThingToDoRow[]; highlight?: string }) {
@@ -30,7 +31,8 @@ export function ActivityReview({ rows, highlight }: { rows: ThingToDoRow[]; high
     setError(null)
     startTransition(async () => {
       const r = await reviewThingToDoAction(open.id, input)
-      if (!r.success) { setError(r.error); return }
+      if (!r.success) { toast.error(r.error); setError(r.error); return }
+      toast.success("Saved successfully.")
       setRejecting(false)
       setOpenId(null)
       router.refresh()

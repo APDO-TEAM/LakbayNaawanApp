@@ -13,6 +13,9 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 import { saveTaxonomyAction, setTaxonomyActiveAction } from "@/lib/actions/taxonomy-actions"
 import type { TaxonomyKind } from "@/lib/services/taxonomy.service"
+import { SearchableSelect } from "@/components/shared/searchable-select"
+import { OTHERS_OPTION, TAXONOMY_PRESETS } from "@/lib/constants/taxonomy-presets"
+import { toast } from "@/components/shared/toast"
 
 export interface TaxonomyItem {
   id: string
@@ -43,9 +46,14 @@ export function TaxonomyTable({ kind, title, singular, items, countLabel }: {
   const [active, setActive] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  // #385: Add picks from commonly used names (searchable), or Others (Please Specify) for a custom one
+  const [pick, setPick] = useState("")
+  const taken = new Set(items.map((i) => i.name.trim().toLowerCase()))
+  const presets = [...TAXONOMY_PRESETS[kind].filter((n) => !taken.has(n.toLowerCase())), OTHERS_OPTION]
+  const custom = pick === OTHERS_OPTION
 
   function openCreate() {
-    setEditItem(null); setName(""); setActive(true); setError(null); setDialogOpen(true)
+    setEditItem(null); setName(""); setPick(""); setActive(true); setError(null); setDialogOpen(true)
   }
   function openEdit(item: TaxonomyItem) {
     setEditItem(item); setName(item.name); setError(null); setDialogOpen(true)
@@ -54,10 +62,14 @@ export function TaxonomyTable({ kind, title, singular, items, countLabel }: {
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    if (!editItem && !pick) { setError(`Choose a ${singular.toLowerCase()} from the list, or Others (Please Specify).`); return }
     if (name.trim().length < 2) { setError("Please enter a name (at least 2 characters)."); return }
+    // No duplicates (any letter case); the server checks again
+    if (taken.has(name.trim().toLowerCase()) && name.trim().toLowerCase() !== editItem?.name.trim().toLowerCase()) { setError(`This ${singular.toLowerCase()} already exists. Please use a different name.`); return }
     startTransition(async () => {
       const result = await saveTaxonomyAction(kind, editItem?.id ?? null, editItem ? { name } : { name, isActive: active })
-      if (!result.success) { setError(result.error); return }
+      if (!result.success) { toast.error(result.error); setError(result.error); return }
+      toast.success("Changes saved successfully.")
       setDialogOpen(false)
       router.refresh()
     })
@@ -78,7 +90,8 @@ export function TaxonomyTable({ kind, title, singular, items, countLabel }: {
     startTransition(async () => {
       const result = await setTaxonomyActiveAction(kind, item.id, to)
       setBusyId(null)
-      if (!result.success) { window.alert(result.error); return }
+      if (!result.success) { toast.error(result.error); window.alert(result.error); return }
+      toast.success("Status updated successfully.")
       router.refresh()
     })
   }
@@ -141,10 +154,19 @@ export function TaxonomyTable({ kind, title, singular, items, countLabel }: {
           <DialogHeader><DialogTitle>{editItem ? "Edit" : "Add"} {singular}</DialogTitle></DialogHeader>
           <form onSubmit={onSubmit} className="space-y-3" noValidate>
             {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-            <div className="space-y-1.5">
-              <Label htmlFor="t-name">{singular} Name</Label>
-              <Input id="t-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={60} />
-            </div>
+            {!editItem && (
+              <div className="space-y-1.5">
+                <Label htmlFor="t-pick">{singular}</Label>
+                <SearchableSelect id="t-pick" label={singular} options={presets} value={pick} placeholder={`Search ${singular.toLowerCase()}s…`}
+                  onChange={(v) => { setPick(v); setName(v === OTHERS_OPTION ? "" : v); setError(null) }} />
+              </div>
+            )}
+            {(editItem || custom) && (
+              <div className="space-y-1.5">
+                <Label htmlFor="t-name">{editItem ? `${singular} Name` : "Please specify"}</Label>
+                <Input id="t-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={60} placeholder={editItem ? undefined : `Type the ${singular.toLowerCase()} name`} />
+              </div>
+            )}
             {!editItem && (
               <div className="flex items-center gap-2">
                 <input id="t-active" type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-4 w-4 rounded" />

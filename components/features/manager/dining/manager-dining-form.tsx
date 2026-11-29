@@ -16,6 +16,7 @@ import {
 } from "@/lib/validations/manager-establishment.schema"
 import { DINING_MEALS, DINING_MEAL_LABELS } from "@/lib/validations/dining.schema"
 import { updateManagerDiningAction } from "@/app/manager/(protected)/dining/actions"
+import { toast } from "@/components/shared/toast"
 
 interface ManagerDiningFormProps {
   diningId: string
@@ -45,9 +46,10 @@ export function ManagerDiningForm({ diningId, defaultValues, tags }: ManagerDini
     setError(null)
     startTransition(async () => {
       const result = await updateManagerDiningAction(diningId, data)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
       } else {
+        toast.success("Changes saved successfully.")
         setSuccess(true)
         setTimeout(() => setSuccess(false), 3000)
       }

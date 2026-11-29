@@ -4,6 +4,7 @@ import { useState, useTransition, useRef } from "react"
 import { Home, Plus, Trash2, Save, Loader2, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { upsertManagerCottageRatesAction } from "@/app/manager/(protected)/spot/actions"
+import { toast } from "@/components/shared/toast"
 
 interface CottageRateRow {
   label: string
@@ -83,9 +84,10 @@ export function ManagerCottageRates({ spotId, initialRates }: ManagerCottageRate
 
     startTransition(async () => {
       const result = await upsertManagerCottageRatesAction(spotId, payload)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
       } else {
+        toast.success("Saved successfully.")
         setSuccess(true)
         setIsDirty(false)
       }

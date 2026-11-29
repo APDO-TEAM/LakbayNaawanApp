@@ -22,6 +22,7 @@ import {
 import { archiveSpotAction, restoreSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import { DeleteSpotDialog } from "./delete-spot-dialog"
 import type { SpotStatus } from "@/types/spot"
+import { notify } from "@/components/shared/toast"
 
 interface SpotTableActionsProps {
   id: string
@@ -39,8 +40,8 @@ export function SpotTableActions({ id, name, slug, status }: SpotTableActionsPro
   function handleConfirm() {
     setDeleteError(null)
     startTransition(async () => {
-      if (confirmAction === "archive") await archiveSpotAction(id)
-      if (confirmAction === "restore") await restoreSpotAction(id)
+      if (confirmAction === "archive") notify(await archiveSpotAction(id), "Archived successfully.")
+      if (confirmAction === "restore") notify(await restoreSpotAction(id), "Restored successfully.")
       setConfirmAction(null)
       router.refresh()
     })

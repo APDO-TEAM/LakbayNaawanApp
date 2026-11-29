@@ -17,6 +17,7 @@ import {
 } from "@/lib/validations/fee-schedule.schema"
 import { replaceFeeSchedulesAction } from "@/app/admin/(protected)/destinations/actions"
 import type { FeeScheduleDayType } from "@prisma/client"
+import { toast } from "@/components/shared/toast"
 
 interface ScheduleRow {
   name: string
@@ -131,9 +132,10 @@ export function EntranceFeeScheduleManager({ spotId, initialSchedules }: Entranc
 
     startTransition(async () => {
       const result = await replaceFeeSchedulesAction(spotId, payload)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
       } else {
+        toast.success("Changes saved successfully.")
         setSuccess(true)
         setSavedRows(rows)
       }

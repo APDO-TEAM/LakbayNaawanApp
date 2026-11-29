@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { ROOM_BED_TYPES } from "@/lib/validations/accommodation.schema"
 import { managerCreateRoomTypeAction, managerUpdateRoomTypeAction, managerUploadRoomPhotoAction } from "@/app/manager/(protected)/accommodations/actions"
+import { toast } from "@/components/shared/toast"
 
 export interface RoomRecord {
   id: string
@@ -107,10 +108,11 @@ export function RoomEditDialog({ accommodationId, room, open, onClose }: { accom
     }
     startTransition(async () => {
       const r = room ? await managerUpdateRoomTypeAction(room.id, accommodationId, payload) : await managerCreateRoomTypeAction(accommodationId, payload)
-      if (!r.success) {
+      if (!r.success) { toast.error(r.error);
         setError(r.error)
         return
       }
+      toast.success("Saved successfully.")
       onClose()
       router.refresh()
     })

@@ -27,6 +27,7 @@ import {
   markUnderReviewAction,
 } from "@/app/admin/(protected)/applications/actions"
 import type { ApplicationStatus } from "@prisma/client"
+import { toast } from "@/components/shared/toast"
 
 interface ApplicationReviewPanelProps {
   id: string
@@ -70,10 +71,11 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
     setError(null)
     startTransition(async () => {
       const result = await approveApplicationAction(id)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
         return
       }
+      toast.success("Approved successfully.")
       setApproveResult(result.data)
       router.refresh()
     })
@@ -83,10 +85,11 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
     setError(null)
     startTransition(async () => {
       const result = await rejectApplicationAction(id, { reason })
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
         return
       }
+      toast.success("Rejected successfully.")
       setRejectOpen(false)
       router.refresh()
     })
@@ -97,10 +100,11 @@ export function ApplicationReviewPanel({ id, status, businessPermitKey, managerC
     startTransition(async () => {
       setRetryResult(null)
       const result = await retryCredentialsEmailAction(id)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
         return
       }
+      toast.success("Saved successfully.")
       setRetryResult(result.data)
       router.refresh()
     })

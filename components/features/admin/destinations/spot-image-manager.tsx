@@ -13,6 +13,7 @@ import {
   addSpotImageUrlAction,
 } from "@/app/admin/(protected)/destinations/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { toast, notify } from "@/components/shared/toast"
 
 interface SpotImage {
   id: string
@@ -66,10 +67,11 @@ export function SpotImageManager({ spotId, images: initialImages }: SpotImageMan
 
     startTransition(async () => {
       const result = await addSpotImageUrlAction(spotId, url)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
         return
       }
+      toast.success("Added successfully.")
       setUrlInput("")
       setShowUrlInput(false)
       router.refresh()
@@ -79,14 +81,14 @@ export function SpotImageManager({ spotId, images: initialImages }: SpotImageMan
   async function handleDelete(imageId: string, imageUrl: string) {
     if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
-      await deleteSpotImageAction(spotId, imageId, imageUrl)
+      notify(await deleteSpotImageAction(spotId, imageId, imageUrl), "Deleted successfully.")
       router.refresh()
     })
   }
 
   function handleSetCover(imageId: string) {
     startTransition(async () => {
-      await setCoverImageAction(spotId, imageId)
+      notify(await setCoverImageAction(spotId, imageId), "Changes saved successfully.")
       router.refresh()
     })
   }

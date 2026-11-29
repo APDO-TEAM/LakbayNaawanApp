@@ -11,6 +11,7 @@ import {
   deleteRoomTypeAction,
 } from "@/app/admin/(protected)/accommodations/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { notify } from "@/components/shared/toast"
 
 interface RoomType {
   id: string
@@ -66,7 +67,7 @@ export function RoomTypeManager({ accommodationId, initialRoomTypes }: RoomTypeM
     }
     if (!(await confirm({ title: "Delete this room?", description: "The room and its rate are removed from the accommodation.", confirmLabel: "Delete Room", tone: "danger" }))) return
     startTransition(async () => {
-      await deleteRoomTypeAction(row.id!, accommodationId)
+      notify(await deleteRoomTypeAction(row.id!, accommodationId), "Deleted successfully.")
       setRows((prev) => prev.filter((_, i) => i !== idx))
       router.refresh()
     })

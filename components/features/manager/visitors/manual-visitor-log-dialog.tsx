@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils"
 import { visitorLogSchema, VISIT_TYPE_CHOICES, type VisitType } from "@/lib/validations/visitor-log.schema"
 import { createManualLogAction } from "@/app/manager/(protected)/visitors/actions"
+import { toast } from "@/components/shared/toast"
 
 interface ManualVisitorLogDialogProps {
   /** The manager's places; each lists the visit types it offers (Revision Report v3 §10.4). */
@@ -57,7 +58,8 @@ export function ManualVisitorLogDialog({ places }: ManualVisitorLogDialogProps) 
     startTransition(async () => {
       if (!chosenType) { setServerError("Choose Tourist Spot Visit, Accommodation Stay, or Both."); return }
       const result = await createManualLogAction(placeKey, { ...(data as object), visitType: chosenType }, submission)
-      if (!result.success) { setServerError(result.error); return }
+      if (!result.success) { toast.error(result.error); setServerError(result.error); return }
+      toast.success("Added successfully.")
       setSubmission(newSubmissionKey())
       setOpen(false)
       reset()

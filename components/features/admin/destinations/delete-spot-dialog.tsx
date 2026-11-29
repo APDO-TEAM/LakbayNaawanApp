@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { deleteSpotAction, getSpotDeletionImpactAction } from "@/app/admin/(protected)/destinations/actions"
 import type { SpotDeletionImpact } from "@/lib/services/tourist-spots.service"
+import { toast } from "@/components/shared/toast"
 
 const n = (x: number, one: string, many = `${one}s`) => `${x.toLocaleString()} ${x === 1 ? one : many}`
 
@@ -48,7 +49,8 @@ export function DeleteSpotDialog({ id, name, open, onClose, onArchive, onDeleted
     setError(null)
     start(async () => {
       const r = await deleteSpotAction(id, typed)
-      if (!r.success) { setError(r.error); return }
+      if (!r.success) { toast.error(r.error); setError(r.error); return }
+      toast.success("Deleted successfully.")
       setTyped(""); setImpact(null)
       onDeleted()
     })

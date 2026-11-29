@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
 import { MapAddressPicker } from "@/components/features/shared/map-address-picker"
 import { updateManagerAccommodationAction } from "@/app/manager/(protected)/accommodations/actions"
+import { toast } from "@/components/shared/toast"
 
 export interface ManagerAccommodationValues {
   name: string
@@ -67,10 +68,11 @@ export function ManagerAccommodationSectionForm({
     const payload = Object.fromEntries(FIELDS[section].map((k) => [k, values[k]]))
     startTransition(async () => {
       const r = await updateManagerAccommodationAction(accommodationId, payload)
-      if (!r.success) {
+      if (!r.success) { toast.error(r.error);
         setError(r.error)
         return
       }
+      toast.success("Changes saved successfully.")
       setSaved(true)
       router.refresh()
     })

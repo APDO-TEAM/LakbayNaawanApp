@@ -22,6 +22,7 @@ import {
 import { updateAccommodationAction, deleteAccommodationAction } from "@/app/admin/(protected)/accommodations/actions"
 import type { AccommodationStatus } from "@prisma/client"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { notify } from "@/components/shared/toast"
 
 interface AccommodationTableActionsProps {
   id: string
@@ -39,7 +40,7 @@ export function AccommodationTableActions({ id, name, slug, status }: Accommodat
   async function handleArchive() {
     if (!(await confirm({ title: "Archive this accommodation?", description: "It will be hidden from the public Stay page until restored.", confirmLabel: "Archive", tone: "danger" }))) return
     startTransition(async () => {
-      await updateAccommodationAction(id, { status: "ARCHIVED" })
+      notify(await updateAccommodationAction(id, { status: "ARCHIVED" }), "Changes saved successfully.")
       router.refresh()
     })
   }
@@ -53,7 +54,7 @@ export function AccommodationTableActions({ id, name, slug, status }: Accommodat
 
   function handleDelete() {
     startTransition(async () => {
-      await deleteAccommodationAction(id)
+      notify(await deleteAccommodationAction(id), "Deleted successfully.")
       setConfirmDelete(false)
       router.refresh()
     })

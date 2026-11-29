@@ -11,6 +11,7 @@ import {
   managerSetCoverAction,
 } from "@/app/manager/(protected)/spot/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { toast, notify } from "@/components/shared/toast"
 
 interface ManagerImageManagerProps {
   spotId: string
@@ -35,7 +36,8 @@ export function ManagerImageManager({
     fd.append("image", file)
     startTransition(async () => {
       const result = await managerUploadImageAction(spotId, fd)
-      if (!result.success) { setError(result.error); return }
+      if (!result.success) { toast.error(result.error); setError(result.error); return }
+      toast.success("Saved successfully.")
       router.refresh()
     })
   }
@@ -43,14 +45,14 @@ export function ManagerImageManager({
   async function handleDelete(imageId: string, imageUrl: string) {
     if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
-      await managerDeleteImageAction(imageId, imageUrl, spotId)
+      notify(await managerDeleteImageAction(imageId, imageUrl, spotId), "Deleted successfully.")
       router.refresh()
     })
   }
 
   function handleSetCover(imageId: string) {
     startTransition(async () => {
-      await managerSetCoverAction(spotId, imageId)
+      notify(await managerSetCoverAction(spotId, imageId), "Cover photo updated.")
       router.refresh()
     })
   }

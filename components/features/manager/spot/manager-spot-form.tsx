@@ -15,6 +15,7 @@ import {
   type ManagerSpotUpdateInput,
 } from "@/lib/validations/feedback.schema"
 import { updateManagerSpotAction } from "@/app/manager/(protected)/spot/actions"
+import { toast } from "@/components/shared/toast"
 
 interface ManagerSpotFormProps {
   spotId: string
@@ -36,9 +37,10 @@ export function ManagerSpotForm({ spotId, defaultValues }: ManagerSpotFormProps)
     setError(null)
     startTransition(async () => {
       const result = await updateManagerSpotAction(spotId, data)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
       } else {
+        toast.success("Changes saved successfully.")
         setSuccess(true)
         setTimeout(() => setSuccess(false), 3000)
       }

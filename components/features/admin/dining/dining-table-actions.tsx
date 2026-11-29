@@ -22,6 +22,7 @@ import {
 import { toggleDiningAvailabilityAction, deleteDiningAction } from "@/app/admin/(protected)/dining/actions"
 import type { DiningAvailability } from "@prisma/client"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { notify } from "@/components/shared/toast"
 
 interface DiningTableActionsProps {
   id: string
@@ -39,14 +40,14 @@ export function DiningTableActions({ id, name, availability }: DiningTableAction
     const next: DiningAvailability = availability === "AVAILABLE" ? "NOT_AVAILABLE" : "AVAILABLE"
     if (next === "NOT_AVAILABLE" && !(await confirm({ title: "Deactivate this dining establishment?", description: "It will be hidden from the public Dining page until you make it available again.", confirmLabel: "Deactivate", tone: "danger" }))) return
     startTransition(async () => {
-      await toggleDiningAvailabilityAction(id, next)
+      notify(await toggleDiningAvailabilityAction(id, next), "Status updated successfully.")
       router.refresh()
     })
   }
 
   function handleDelete() {
     startTransition(async () => {
-      await deleteDiningAction(id)
+      notify(await deleteDiningAction(id), "Deleted successfully.")
       setConfirmDelete(false)
       router.refresh()
     })

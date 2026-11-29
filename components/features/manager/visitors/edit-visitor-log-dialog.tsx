@@ -15,6 +15,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog"
 import { editVisitorLogAction } from "@/app/manager/(protected)/visitors/actions"
+import { toast } from "@/components/shared/toast"
 
 const schema = z
   .object({
@@ -57,10 +58,11 @@ export function EditVisitorLogDialog({ logId, defaultValues }: EditVisitorLogDia
     setServerError(null)
     startTransition(async () => {
       const result = await editVisitorLogAction(logId, data)
-      if (!result.success) {
+      if (!result.success) { toast.error(result.error);
         setServerError(result.error)
         return
       }
+      toast.success("Changes saved successfully.")
       setOpen(false)
     })
   }

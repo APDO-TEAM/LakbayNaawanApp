@@ -45,3 +45,13 @@ export function Toaster() {
     </div>
   )
 }
+
+/** Shows the outcome of a server action that returns { success, error } (#385), then hands it back */
+export function notify<T>(result: T, successMessage: string): T {
+  const r = result as unknown as { success?: boolean; error?: string } | null | undefined
+  if (r && typeof r === "object" && "success" in r) {
+    if (r.success) toast.success(successMessage)
+    else toast.error(r.error || "Something went wrong. Please try again.")
+  }
+  return result
+}

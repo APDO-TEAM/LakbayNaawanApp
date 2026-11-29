@@ -11,6 +11,7 @@ import {
   managerSetDiningCoverImageAction,
 } from "@/app/manager/(protected)/dining/actions"
 import { useConfirm } from "@/components/shared/confirm-dialog"
+import { toast, notify } from "@/components/shared/toast"
 
 type DiningImageType = "GENERAL" | "MENU"
 
@@ -37,7 +38,8 @@ export function ManagerDiningImageManager({ diningId, images: initialImages }: M
     fd.append("image", file)
     startTransition(async () => {
       const result = await managerUploadDiningImageAction(diningId, fd, activeType)
-      if (!result.success) { setError(result.error); return }
+      if (!result.success) { toast.error(result.error); setError(result.error); return }
+      toast.success("Saved successfully.")
       router.refresh()
     })
   }
@@ -45,14 +47,14 @@ export function ManagerDiningImageManager({ diningId, images: initialImages }: M
   async function handleDelete(imageId: string, imageUrl: string) {
     if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
-      await managerDeleteDiningImageAction(imageId, imageUrl, diningId)
+      notify(await managerDeleteDiningImageAction(imageId, imageUrl, diningId), "Deleted successfully.")
       router.refresh()
     })
   }
 
   function handleSetCover(imageId: string) {
     startTransition(async () => {
-      await managerSetDiningCoverImageAction(diningId, imageId)
+      notify(await managerSetDiningCoverImageAction(diningId, imageId), "Cover photo updated.")
       router.refresh()
     })
   }

@@ -16,6 +16,7 @@ import { useConfirm } from "@/components/shared/confirm-dialog"
 import { cn } from "@/lib/utils"
 import { EVENT_CATEGORIES, EVENT_CATEGORY_LABELS, MAX_EVENT_IMAGES, type EventCategory, type EventInput } from "@/lib/validations/event.schema"
 import { createEventAction, deleteEventAction, updateEventAction, uploadEventAdImageAction } from "@/app/admin/(protected)/events-ads/actions"
+import { toast, notify } from "@/components/shared/toast"
 
 type Status = "UPCOMING" | "ONGOING" | "COMPLETED" | "ARCHIVED"
 export interface AdminEvent {
@@ -67,7 +68,7 @@ export function EventsManager({ events }: { events: AdminEvent[] }) {
 
   async function remove(e: AdminEvent) {
     if (!(await confirm({ title: "Delete this event?", description: `"${e.title}" will be removed from the website and from Events Management.`, confirmLabel: "Delete Event", tone: "danger" }))) return
-    startTransition(async () => { await deleteEventAction(e.id); router.refresh() })
+    startTransition(async () => { notify(await deleteEventAction(e.id), "Deleted successfully."); router.refresh() })
   }
 
   return (
@@ -189,7 +190,8 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
     if (publishIssue) { setError(publishIssue); return }
     startTransition(async () => {
       const r = event ? await updateEventAction(event.id, data) : await createEventAction(data)
-      if (!r.success) { setError(r.error); return }
+      if (!r.success) { toast.error(r.error); setError(r.error); return }
+      toast.success("Saved successfully.")
       onSaved()
     })
   }
