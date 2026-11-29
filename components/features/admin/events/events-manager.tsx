@@ -167,6 +167,16 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
     : f.pDay && f.qDay && f.pTime && f.qTime && Date.parse(join(f.qDay, f.qTime)) <= Date.parse(join(f.pDay, f.pTime))
       ? "The publication's end must be later than its start." : null
 
+  // #384: no past dates — today or later (a date kept as it was on an older event stays as it is)
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date())
+  const floor = (was: string) => (was && was < today ? was : today)
+  const pastOf = (day: string, was: string) => !!day && day < today && day !== was
+  const startPast = pastOf(f.sDay, s0.day) || (!f.sameDay && pastOf(f.eDay, e0.day))
+  const pubPast = pastOf(f.pDay, p0.day) || pastOf(f.qDay, q0.day)
+  const pastMsg = "Past dates can't be used. Choose today or a later date."
+  const scheduleIssue = startPast ? pastMsg : scheduleError
+  const publishIssue = pubPast ? pastMsg : publishError
+
   function save() {
     setError(null)
     const data: EventInput = {
@@ -175,8 +185,8 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
       eventStartAt: join(f.sDay, f.sTime), eventEndAt: join(endDay, f.eTime), startAt: join(f.pDay, f.pTime), endAt: join(f.qDay, f.qTime), isActive: f.isActive,
     }
     if (f.paid && !(Number(f.fee) > 0)) { setError("Enter the entrance fee, or choose Free"); return }
-    if (scheduleError) { setError(scheduleError); return }
-    if (publishError) { setError(publishError); return }
+    if (scheduleIssue) { setError(scheduleIssue); return }
+    if (publishIssue) { setError(publishIssue); return }
     startTransition(async () => {
       const r = event ? await updateEventAction(event.id, data) : await createEventAction(data)
       if (!r.success) { setError(r.error); return }
@@ -257,23 +267,23 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
                 <input type="checkbox" checked={f.sameDay} onChange={(e) => set({ sameDay: e.target.checked, ...(e.target.checked ? { eDay: f.sDay } : {}) })} className="h-4 w-4 accent-emerald-600" />
                 Same-Day Event <span className="font-normal text-stone-500">(starts and ends on the same date)</span>
               </label>
-              <div className="space-y-1">{lbl("Event Start")}{dateTime("Event start", f.sDay, f.sTime, (v) => set({ sDay: v, ...(f.sameDay || (f.eDay && f.eDay < v) ? { eDay: v } : {}) }), (v) => set({ sTime: v }))}</div>
+              <div className="space-y-1">{lbl("Event Start")}{dateTime("Event start", f.sDay, f.sTime, (v) => set({ sDay: v, ...(f.sameDay || (f.eDay && f.eDay < v) ? { eDay: v } : {}) }), (v) => set({ sTime: v }), floor(s0.day))}</div>
               <div className="space-y-1">{lbl("Event End")}
                 {f.sameDay ? (
                   <div className="grid grid-cols-2 gap-2">
                     <Input aria-label="Event end date" value={f.sDay ? fmtDay(new Date(`${f.sDay}T00:00:00+08:00`)) : "Same as the start date"} readOnly disabled className={field} />
                     <Input type="time" aria-label="Event end time" value={f.eTime} onChange={(e) => set({ eTime: e.target.value })} className={field} />
                   </div>
-                ) : dateTime("Event end", f.eDay, f.eTime, (v) => set({ eDay: v }), (v) => set({ eTime: v }), f.sDay)}
+                ) : dateTime("Event end", f.eDay, f.eTime, (v) => set({ eDay: v }), (v) => set({ eTime: v }), f.sDay && f.sDay > floor(e0.day) ? f.sDay : floor(e0.day))}
                 {endDay !== eDay && <p role="note" className="text-xs text-emerald-700">Ends at midnight — 12:00 AM on {fmtDay(new Date(`${endDay}T00:00:00+08:00`))}.</p>}
-                {scheduleError && <p role="alert" className="text-xs font-medium text-red-700">{scheduleError}</p>}
+                {scheduleIssue && <p role="alert" className="text-xs font-medium text-red-700">{scheduleIssue}</p>}
               </div>
             </section>
             <section aria-label="Publication Schedule" className="space-y-3 rounded-2xl border border-stone-200 p-4">
               <h3 className={head}>Publication Schedule <span className="block text-xs font-normal text-stone-500">When the event is visible on the website</span></h3>
-              <div className="space-y-1">{lbl("Publish Start")}{dateTime("Publish start", f.pDay, f.pTime, (v) => set({ pDay: v }), (v) => set({ pTime: v }))}</div>
-              <div className="space-y-1">{lbl("Publish End")}{dateTime("Publish end", f.qDay, f.qTime, (v) => set({ qDay: v }), (v) => set({ qTime: v }), f.pDay)}
-                {publishError && <p role="alert" className="text-xs font-medium text-red-700">{publishError}</p>}
+              <div className="space-y-1">{lbl("Publish Start")}{dateTime("Publish start", f.pDay, f.pTime, (v) => set({ pDay: v }), (v) => set({ pTime: v }), floor(p0.day))}</div>
+              <div className="space-y-1">{lbl("Publish End")}{dateTime("Publish end", f.qDay, f.qTime, (v) => set({ qDay: v }), (v) => set({ qTime: v }), f.pDay && f.pDay > floor(q0.day) ? f.pDay : floor(q0.day))}
+                {publishIssue && <p role="alert" className="text-xs font-medium text-red-700">{publishIssue}</p>}
               </div>
               <label className="flex items-center gap-2 text-sm font-medium text-stone-800"><input type="checkbox" checked={f.isActive} onChange={(e) => set({ isActive: e.target.checked })} className="h-4 w-4 accent-emerald-600" />Active (publicly visible within the publication schedule)</label>
             </section>
@@ -291,7 +301,7 @@ function EventDialog({ event, onClose, onSaved }: { event: AdminEvent | null; on
         {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"><AlertCircle className="h-4 w-4" />{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={isPending} className="rounded-xl">Cancel</Button>
-          <Button type="button" onClick={save} disabled={isPending || uploading || !!publishError || !!scheduleError} className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800">{isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save Event</Button>
+          <Button type="button" onClick={save} disabled={isPending || uploading || !!publishIssue || !!scheduleIssue} className="rounded-xl bg-emerald-700 text-white hover:bg-emerald-800">{isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save Event</Button>
         </div>
         <LocationPickerModal open={mapOpen} onClose={() => setMapOpen(false)} title="Pin the Event Location"
           initialLat={f.lat ?? undefined} initialLng={f.lng ?? undefined}

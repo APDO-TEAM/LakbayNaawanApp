@@ -3961,7 +3961,7 @@ test("#159 Events Management: create an event with its own schedule, publication
   await expect(dlg.getByRole("img", { name: "Event image 1" })).toBeVisible({ timeout: 60_000 }) // (#266: several images)
   await dlg.getByLabel("Event start date").fill(day(5)); await dlg.getByLabel("Event start time").fill("08:00")
   await dlg.getByLabel("Event end date").fill(day(6)); await dlg.getByLabel("Event end time").fill("17:00")
-  await dlg.getByLabel("Publish start date").fill(day(-1)); await dlg.getByLabel("Publish start time").fill("08:00")
+  await dlg.getByLabel("Publish start date").fill(day(0)); await dlg.getByLabel("Publish start time").fill("00:00") // #384: today, not a past date
   await dlg.getByLabel("Publish end date").fill(day(6)); await dlg.getByLabel("Publish end time").fill("18:00")
   await dlg.getByPlaceholder("e.g., Naawan Town Plaza").fill("Naawan Boulevard")
   await dlg.getByPlaceholder("Naawan, Misamis Oriental").fill("Brgy. Poblacion, Naawan, Misamis Oriental")
@@ -4337,9 +4337,9 @@ test("#266 Events: same-day and past-midnight schedules, an end not later than t
   // Same date, end time earlier than the start: an error
   await dlg.getByLabel("Event start date").fill(day(5)); await dlg.getByLabel("Event start time").fill("19:00")
   await dlg.getByLabel("Event end date").fill(day(5)); await dlg.getByLabel("Event end time").fill("18:00")
-  await dlg.getByLabel("Publish start date").fill(day(-1)); await dlg.getByLabel("Publish start time").fill("08:00")
+  await dlg.getByLabel("Publish start date").fill(day(0)); await dlg.getByLabel("Publish start time").fill("00:00") // #384: today, not a past date
   await dlg.getByLabel("Publish end date").fill(day(6)); await dlg.getByLabel("Publish end time").fill("23:00")
-  await dlg.getByRole("button", { name: "Save Event" }).click()
+  await expect(dlg.getByRole("button", { name: "Save Event" })).toBeDisabled() // #364: can't be saved
   await expect(dlg.getByRole("alert").first()).toContainText(/must be later than/) // #331: also shown as you pick
   await shot(page, "266-a-end-before-start-error")
   // 7:00 PM – 12:00 AM: midnight, accepted
@@ -7047,4 +7047,33 @@ test("#386 Things to Do Activity Review: no summary cards, no numbering column; 
   await table.getByRole("row").nth(1).click()
   await expect(page.getByRole("dialog", { name: "Activity Details" })).toBeVisible({ timeout: 60_000 })
   await shot(page, "386-b-details-open")
+})
+
+test("#384 Event and Publication Schedule accept only today or later: past days are disabled, a typed past date shows a message and can't be saved, and the server refuses it too", async ({ page }) => {
+  test.setTimeout(240_000)
+  const day = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(Date.now() + n * 86400_000))
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/events-ads`)
+  await page.getByRole("button", { name: "Add Event" }).click({ timeout: 90_000 })
+  const dlg = page.getByRole("dialog", { name: "Create Event" })
+  // Both calendars start at today
+  for (const l of ["Event start date", "Publish start date"]) await expect(dlg.getByLabel(l)).toHaveAttribute("min", day(0))
+  // Typed past dates: a message, Save disabled
+  await dlg.getByLabel("Event start date").fill(day(-2)); await dlg.getByLabel("Event start time").fill("08:00")
+  const sched = dlg.getByRole("region", { name: "Event Schedule" })
+  await expect(dlg.getByRole("alert").filter({ hasText: "Past dates can't be used" }).first()).toBeVisible()
+  await expect(dlg.getByRole("button", { name: "Save Event" })).toBeDisabled()
+  void sched
+  await dlg.getByLabel("Event start date").scrollIntoViewIfNeeded()
+  await shot(page, "384-a-past-event-date")
+  await dlg.getByLabel("Event start date").fill(day(3))
+  await dlg.getByLabel("Publish start date").fill(day(-1)); await dlg.getByLabel("Publish start time").fill("08:00")
+  await dlg.getByLabel("Publish end date").fill(day(4)); await dlg.getByLabel("Publish end time").fill("18:00")
+  await expect(dlg.getByRole("alert").filter({ hasText: "Past dates can't be used" }).first()).toBeVisible()
+  await expect(dlg.getByRole("button", { name: "Save Event" })).toBeDisabled()
+  await shot(page, "384-b-past-publication-date")
+  // Today and later: no message
+  await dlg.getByLabel("Publish start date").fill(day(0))
+  await expect(dlg.getByRole("alert").filter({ hasText: "Past dates can't be used" })).toHaveCount(0)
+  await shot(page, "384-c-today-ok")
 })

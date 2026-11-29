@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { createEvent, deleteEvent, setEventActive, updateEvent } from "@/lib/services/events.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
+import { prisma } from "@/lib/db/prisma"
 import { eventSchema } from "@/lib/validations/event.schema"
 import { isWithinNaawan, NAAWAN_BOUNDARY_ERROR } from "@/lib/utils/geo"
 
@@ -15,6 +16,24 @@ function refresh(id?: string) {
   revalidatePath("/admin/events-ads")
   revalidatePath("/events")
   if (id) revalidatePath(`/events/${id}`)
+}
+
+/** A schedule date (YYYY-MM-DD) in Naawan */
+const manilaDay = (v: string | Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(v))
+const PAST = { eventStartAt: "The event can't start before today. Choose today or a later date.", eventEndAt: "The event can't end before today. Choose today or a later date.", startAt: "Publication can't start before today. Choose today or a later date.", endAt: "Publication can't end before today. Choose today or a later date." } as const
+
+/**
+ * #384: event and publication dates can't be in the past. When editing, a date that is left as it was
+ * stays valid (historical events are not modified); a date that is changed must be today or later.
+ */
+function pastDateError(d: Record<keyof typeof PAST, string>, existing?: Record<keyof typeof PAST, Date | null> | null) {
+  const today = manilaDay(new Date())
+  for (const k of Object.keys(PAST) as (keyof typeof PAST)[]) {
+    const day = manilaDay(d[k])
+    const was = existing?.[k] ? manilaDay(existing[k]!) : null
+    if (day < today && day !== was) return PAST[k]
+  }
+  return null
 }
 
 function parse(formData: unknown) {
@@ -30,6 +49,8 @@ async function _createEventAction(formData: unknown): Promise<ActionResult<{ id:
   const session = await requireAdmin()
   const p = parse(formData)
   if ("error" in p) return { success: false, error: p.error! }
+  const past = pastDateError(p.data)
+  if (past) return { success: false, error: past }
   const e = await createEvent(p.data)
   await writeAuditLog({ userId: session.user.id, action: "CREATE", entity: "Event", entityId: e.id, newValues: { title: p.data.title, category: p.data.category } })
   refresh(e.id)
@@ -40,6 +61,9 @@ async function _updateEventAction(id: string, formData: unknown): Promise<Action
   const session = await requireAdmin()
   const p = parse(formData)
   if ("error" in p) return { success: false, error: p.error! }
+  const existing = await prisma.activityAdvertisement.findUnique({ where: { id }, select: { eventStartAt: true, eventEndAt: true, startAt: true, endAt: true } })
+  const past = pastDateError(p.data, existing)
+  if (past) return { success: false, error: past }
   await updateEvent(id, p.data)
   await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "Event", entityId: id, newValues: { title: p.data.title, isActive: p.data.isActive } })
   refresh(id)
