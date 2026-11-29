@@ -7,7 +7,7 @@ import Image from "next/image"
 import type { LucideIcon } from "lucide-react"
 import {
   MapPin, Clock, Navigation, Car, ChevronDown, ChevronRight, Home, Plus, X,
-  ArrowUp, ArrowDown, Trash2, UtensilsCrossed, Ticket, LogOut,  MoreVertical, Hotel, CalendarDays, BedDouble, Bus,
+  Trash2, UtensilsCrossed, Ticket, LogOut,  MoreVertical, Hotel, BedDouble, Bus,
 } from "lucide-react"
 import { ItineraryStopCard, formatDurationHrs } from "./itinerary-stop-card"
 import type {
@@ -618,7 +618,6 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
 
           if (entry.type === "STOP") {
             const stop = entry.stop
-            const stopIdx = stop.order - 1
             const departureTime = addMinutesToTime12(stop.estimatedArrivalTime, stop.estimatedDurationMinutes)
             return (
               <TimelineRow key={`stop-${stop.spot.id}`}
@@ -659,12 +658,7 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem disabled={stopIdx === 0} onClick={() => editState.onMoveStop(stop.spot.id, -1)}><ArrowUp className="mr-2 h-4 w-4" />Move earlier</DropdownMenuItem>
-                            <DropdownMenuItem disabled={stopIdx === stops.length - 1} onClick={() => editState.onMoveStop(stop.spot.id, 1)}><ArrowDown className="mr-2 h-4 w-4" />Move later</DropdownMenuItem>
-                            {Array.from({ length: editState.numberOfDays }, (_, i) => i + 1).filter((d) => d !== stop.dayNumber).map((d) => (
-                              <DropdownMenuItem key={d} onClick={() => editState.onMoveToDay(stop.spot.id, d)}><CalendarDays className="mr-2 h-4 w-4" />Move to Day {d}</DropdownMenuItem>
-                            ))}
-                            <DropdownMenuSeparator />
+                            {/* #377: only Remove; reordering and moving days belong to Personalize This Trip */}
                             <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => editState.onRemoveStop(stop.spot.id)}><Trash2 className="mr-2 h-4 w-4" />Remove destination</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
