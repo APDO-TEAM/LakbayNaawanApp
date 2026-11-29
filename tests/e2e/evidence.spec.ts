@@ -7153,3 +7153,57 @@ test("#383 QR Codes: one centred card per establishment with its types under the
   await m.screenshot({ path: `${OUT}/383-b-manager-qr-codes.png`, fullPage: true })
   await ctx.close()
 })
+
+test("#374 Personalize This Trip / Choose My Tourist Spots spot selection fits the screen: three columns, one scrollbar (the list), no horizontal scroll, the count and limits visible, Back and Review Schedule always fully visible", async ({ page }) => {
+  test.setTimeout(300_000)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await openAutomated(page)
+  const dlg = page.getByRole("dialog")
+  await dlg.getByRole("button", { name: /Complete Tourism Circuit/i }).click({ timeout: 60_000 })
+  await generateReady(page)
+  await page.getByRole("region", { name: "Itinerary header" }).getByRole("button", { name: "Personalize This Trip" }).click({ timeout: 90_000 })
+  await expect(dlg.getByText("Choose Tourist Spots for Day 1")).toBeVisible({ timeout: 60_000 })
+  const check = async (name: string) => {
+    const vp = page.viewportSize()!
+    const box = (await dlg.boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(0); expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 1)
+    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1)
+    const next = dlg.getByRole("button", { name: /Review Schedule|Next: Day/ })
+    const nb = (await next.boundingBox())!
+    expect(nb.x + nb.width).toBeLessThanOrEqual(box.x + box.width) // not cut off
+    expect(nb.y + nb.height).toBeLessThanOrEqual(vp.height)
+    await expect(dlg.getByRole("button", { name: /^Back/ })).toBeInViewport()
+    await expect(dlg.getByRole("status", { name: "Selected for this day" })).toBeInViewport()
+    await expect(dlg).toContainText("Minimum: 2")
+    // One vertical scrollbar (the list) and no horizontal scrolling
+    const scroll = await dlg.evaluate((root) => {
+      const els = [root, ...root.querySelectorAll("*")] as HTMLElement[]
+      const v = els.filter((e) => { const o = getComputedStyle(e).overflowY; return (o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight + 1 }).length
+      const h = els.filter((e) => { const o = getComputedStyle(e).overflowX; return (o === "auto" || o === "scroll") && e.scrollWidth > e.clientWidth + 1 }).length
+      return { v, h }
+    })
+    expect(scroll.h).toBe(0)
+    expect(scroll.v).toBeLessThanOrEqual(1)
+    await shot(page, name)
+  }
+  // Three equal columns on desktop
+  const cards = dlg.getByRole("group", { name: "Available tourist spots" }).getByRole("button")
+  const xs = new Set<number>()
+  for (let i = 0; i < 6; i++) xs.add(Math.round((await cards.nth(i).boundingBox())!.x))
+  expect(xs.size).toBe(3)
+  const widths = await Promise.all([0, 1, 2].map(async (i) => Math.round((await cards.nth(i).boundingBox())!.width)))
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(3)
+  // Selected spots: green border, light green background
+  const sel = dlg.getByRole("group", { name: "Available tourist spots" }).locator('button[aria-pressed="true"]').first()
+  await expect(sel).toHaveCSS("background-color", "rgb(232, 245, 238)")
+  await expect(sel).toHaveCSS("border-top-color", "rgb(17, 92, 53)")
+  await check("374-a-desktop-fits")
+  // A smaller laptop screen
+  await page.setViewportSize({ width: 1024, height: 640 })
+  await page.waitForTimeout(400)
+  await check("374-b-small-laptop-fits")
+  // Phone: one column, still one scrollbar and the buttons visible
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(400)
+  await check("374-c-phone-fits")
+})

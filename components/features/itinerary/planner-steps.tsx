@@ -35,22 +35,24 @@ export interface FlowContext {
 
 // ─── Shell: header, stepper, body, footer ───────────────────────────────────
 
-export function StepShell({ step, ctx, subtitle, banner, children, footer, steps = STEPS }: {
+export function StepShell({ step, ctx, subtitle, banner, children, footer, steps = STEPS, fill = false }: {
   step: 0 | 1 | 2; ctx: FlowContext; subtitle: string; banner?: ReactNode; children: ReactNode; footer: ReactNode; steps?: readonly string[]
+  /** #374: the body fills the pop-up and its content scrolls inside (one scrollbar, footer always visible) */
+  fill?: boolean
 }) {
   return (
-    <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
-      <div className="px-5 pt-5 sm:px-8 sm:pt-7">
+    <div className={cn("flex max-h-[calc(100dvh-1.5rem)] flex-col", fill && "lg:h-[calc(100dvh-1.5rem)]")}>
+      <div className="px-5 pt-4 sm:px-7 sm:pt-5">
         <div className="flex items-center gap-4 pr-8">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-md sm:h-14 sm:w-14">
             {ctx.theme ? <Pencil className="h-6 w-6" /> : <MapIcon className="h-6 w-6" />}
           </span>
           <div className="min-w-0">
             <h2 className="text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">{ctx.theme ? "Personalize This Trip" : "Choose My Tourist Spots"}</h2>
-            <p className="text-sm text-stone-600 sm:text-base">{subtitle}</p>
+            <p className={cn("text-sm text-stone-600 sm:text-base", fill && "[@media(max-height:760px)]:hidden")}>{subtitle}</p>
           </div>
         </div>
-        <ol aria-label="Planner steps" className="mt-5 flex items-center gap-2 sm:gap-3">
+        <ol aria-label="Planner steps" className="mt-3 flex items-center gap-2 sm:gap-3">
           {steps.map((l, i) => (
             <li key={l} aria-current={i === step ? "step" : undefined} className="flex flex-1 items-center gap-2 last:flex-none sm:gap-3">
               <span className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold sm:px-4",
@@ -65,10 +67,11 @@ export function StepShell({ step, ctx, subtitle, banner, children, footer, steps
             </li>
           ))}
         </ol>
-        {banner && <div className="mt-4">{banner}</div>}
+        {banner && <div className={cn("mt-3", fill && "[@media(max-height:760px)]:hidden")}>{banner}</div>}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-8">{children}</div>
-      <div className="flex items-center justify-between gap-3 border-t border-stone-100 bg-white px-5 py-3 sm:px-8">{footer}</div>
+      {/* Phones: the body scrolls as one; desktops: only the list inside scrolls */}
+      <div className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-3 sm:px-7", fill && "lg:flex lg:flex-col lg:overflow-hidden")}>{children}</div>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-stone-100 bg-white px-5 py-3 sm:px-7">{footer}</div>
     </div>
   )
 }
@@ -235,12 +238,12 @@ export function DaySpots({ ctx, spots, answers: a, day, onDay, setDayPicks }: {
   const canGoTo = (d: number) => d >= 1 && d <= a.days && picks.slice(0, d - 1).every((p) => p.length >= DAY_MIN)
 
   return (
-    <section aria-label={`Day ${day} tourist spots`} className="space-y-4 rounded-2xl border border-stone-200 p-4 sm:p-5">
+    <section aria-label={`Day ${day} tourist spots`} className="flex flex-col gap-3 rounded-2xl border border-stone-200 p-3 sm:p-4 lg:min-h-0 lg:flex-1">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <span className="flex items-start gap-3">
           <CalendarDays className="mt-1 h-7 w-7 shrink-0 text-emerald-700" />
           <span>
-            <span className="block text-xl font-extrabold text-stone-900">Choose Tourist Spots for Day {day}</span>
+            <span className="block text-lg font-extrabold text-stone-900 sm:text-xl">Choose Tourist Spots for Day {day}</span>
             <span className="block text-sm text-stone-600">Select {DAY_MIN} to {DAY_MAX} tourist spots for this day.</span>
           </span>
         </span>
@@ -251,15 +254,15 @@ export function DaySpots({ ctx, spots, answers: a, day, onDay, setDayPicks }: {
         </span>
       </div>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
         <div className="relative w-full shrink-0 lg:w-80">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tourist spots…" aria-label="Search tourist spots" className="h-11 rounded-full pl-10" />
         </div>
-        <nav aria-label="Categories" className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+        <nav aria-label="Categories" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           {cats.map((c) => (
             <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}
-              className={cn("shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold", cat === c ? "border-[#0f5e2f] bg-[#0f5e2f] text-white" : "border-stone-200 bg-white text-stone-700 hover:bg-emerald-50")}>{c}</button>
+              className={cn("shrink-0 rounded-full border px-3 py-1 text-sm font-semibold", cat === c ? "border-[#0f5e2f] bg-[#0f5e2f] text-white" : "border-stone-200 bg-white text-stone-700 hover:bg-emerald-50")}>{c}</button>
           ))}
         </nav>
         <label className="flex shrink-0 items-center gap-2 text-sm text-stone-700">Sort by
@@ -269,7 +272,9 @@ export function DaySpots({ ctx, spots, answers: a, day, onDay, setDayPicks }: {
         </label>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Available tourist spots" role="group">
+      {/* The only scrollbar: the list of spots (#374) */}
+      <div className="overflow-x-hidden lg:min-h-[180px] lg:flex-1 lg:overflow-y-auto lg:pr-1">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Available tourist spots" role="group">
         {shown.map((s) => {
           const on = mine.includes(s.id)
           const other = !on ? dayOf.get(s.id) : undefined
@@ -278,7 +283,7 @@ export function DaySpots({ ctx, spots, answers: a, day, onDay, setDayPicks }: {
           return (
             <button key={s.id} type="button" aria-pressed={on} aria-label={s.name} disabled={!!other || full} onClick={() => toggle(s.id)}
               title={other ? `Already chosen for Day ${other}` : full ? `Up to ${DAY_MAX} spots per day` : undefined}
-              className={cn("flex items-center gap-3 rounded-xl border p-2 text-left transition disabled:cursor-not-allowed", on ? "border-emerald-500 bg-emerald-50/70" : other ? "border-stone-200 bg-stone-50 opacity-60" : "border-stone-200 bg-white hover:border-emerald-300 disabled:opacity-60")}>
+              className={cn("flex h-[84px] min-w-0 items-center gap-3 rounded-xl border-2 p-2 text-left transition disabled:cursor-not-allowed", on ? "border-[#115C35] bg-[#E8F5EE]" : other ? "border-stone-200 bg-stone-50 opacity-60" : "border-stone-200 bg-white hover:border-emerald-300 disabled:opacity-60")}>
               <span className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-stone-100">{s.coverImage && <Image src={s.coverImage} alt="" fill sizes="80px" className="object-cover" />}</span>
               <span className="min-w-0 flex-1 text-xs text-stone-600">
                 <span className="block truncate text-sm font-bold text-stone-900">{s.name}</span>
@@ -294,8 +299,10 @@ export function DaySpots({ ctx, spots, answers: a, day, onDay, setDayPicks }: {
         })}
         {shown.length === 0 && <p className="col-span-full py-6 text-center text-sm text-stone-500">{pool.length ? "No tourist spots match your search." : "This theme has no destinations yet."}</p>}
       </div>
+      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3">
+      {/* Always in view: sticks to the bottom while the spots scroll on phones */}
+      <div className="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl bg-[#E8F5EE] px-4 py-2.5 shadow-[0_-6px_12px_rgba(255,255,255,0.9)] lg:static lg:shadow-none">
         <p role="status" aria-label="Selected for this day" className="flex items-center gap-2 font-bold text-emerald-900">
           <CheckCircle2 className="h-5 w-5 fill-emerald-600 text-white" />Selected for Day {day}: {mine.length} spot{mine.length !== 1 ? "s" : ""}
         </p>

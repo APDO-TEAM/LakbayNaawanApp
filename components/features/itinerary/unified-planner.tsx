@@ -263,7 +263,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
     return (
       <>
       <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
-        <DialogContent aria-label={personalizeTheme ? "Personalize This Trip" : "Choose My Tourist Spots"} className="gap-0 p-0 sm:max-w-6xl sm:p-0">
+        <DialogContent aria-label={personalizeTheme ? "Personalize This Trip" : "Choose My Tourist Spots"} className="gap-0 overflow-hidden p-0 sm:max-w-6xl sm:p-0">
           <DialogTitle className="sr-only">{personalizeTheme ? "Personalize This Trip" : "Choose My Tourist Spots"}</DialogTitle>
           <DialogDescription className="sr-only">Step {step + 1} of {total}: {(stepLabels ?? TRIP_STEPS)[step]}</DialogDescription>
           {!options ? (
@@ -279,7 +279,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
             </StepShell>
           ) : screen === "spots" ? (
             // Step 2 — Tourist Spots, one day at a time
-            <StepShell step={personalizeTheme ? 0 : 1} ctx={ctx} steps={stepLabels ?? TRIP_STEPS}
+            <StepShell fill step={personalizeTheme ? 0 : 1} ctx={ctx} steps={stepLabels ?? TRIP_STEPS}
               subtitle={personalizeTheme ? "Choose the destinations for each day within your selected theme." : "Pick the places you want to visit and organize them by day."}
               banner={<Step1Banner ctx={ctx} />}
               footer={<StepFooter step={personalizeTheme ? 0 : 1} total={total}
