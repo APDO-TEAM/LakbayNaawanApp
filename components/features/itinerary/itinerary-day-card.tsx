@@ -1,6 +1,6 @@
 "use client"
 
-import { HowToGetThere } from "./how-to-get-there"
+import { EXPAND_BUTTON, HowToGetThere } from "./how-to-get-there"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import Image from "next/image"
@@ -387,12 +387,12 @@ function StopActivities({ stop, groupSize, editState }: { stop: GeneratedStop; g
     const chosen = stop.availableActivities.filter((a) => selected.has(a.id))
     if (chosen.length === 0) return null
     return (
-      <div className="px-4 py-2.5">
-        <p className="flex items-center gap-1.5 text-xs font-bold text-stone-800 mb-1.5">
-          <Ticket className="h-3.5 w-3.5" />
-          Activities
-        </p>
-        <ul className="space-y-1">
+      <details className="group/act">
+        <summary className={EXPAND_BUTTON}>
+          <span className="flex items-center gap-2"><Ticket className="h-4 w-4" />Activities ({chosen.length})</span>
+          <ChevronDown aria-hidden className="h-5 w-5 transition-transform group-open/act:rotate-180" />
+        </summary>
+        <ul className="mt-2 space-y-1 px-2">
           {chosen.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2 text-xs text-stone-700">
               <span className="truncate">{a.name}</span>
@@ -402,7 +402,7 @@ function StopActivities({ stop, groupSize, editState }: { stop: GeneratedStop; g
             </li>
           ))}
         </ul>
-      </div>
+      </details>
     )
   }
 
@@ -410,12 +410,12 @@ function StopActivities({ stop, groupSize, editState }: { stop: GeneratedStop; g
 
   // Collapsed by default so the timeline stays compact (Revision Report v4 §4)
   return (
-    <details className="group/act px-4 py-2.5">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
-        <span className="flex items-center gap-2"><Ticket className="h-4 w-4 text-stone-500" />Activities ({stop.availableActivities.length}){selected.size > 0 && <span className="font-normal text-stone-500"> · {selected.size} selected</span>}</span>
+    <details className="group/act">
+      <summary className={EXPAND_BUTTON}>
+        <span className="flex items-center gap-2"><Ticket className="h-4 w-4" />Activities ({stop.availableActivities.length}){selected.size > 0 && <span className="font-normal opacity-80"> · {selected.size} selected</span>}</span>
         <span className="flex items-center gap-2">
-          {stop.activityCost > 0 && <span className="font-bold text-stone-900">{formatCurrency(stop.activityCost)}</span>}
-          <ChevronRight className="h-4 w-4 text-stone-400 transition-transform group-open/act:rotate-90" />
+          {stop.activityCost > 0 && <span className="font-bold text-[#202520]">{formatCurrency(stop.activityCost)}</span>}
+          <ChevronDown aria-hidden className="h-5 w-5 transition-transform group-open/act:rotate-180" />
         </span>
       </summary>
       <ul className="mt-2 space-y-1.5">
@@ -665,7 +665,7 @@ function ExpandedDay({ multiDay = false, day, groupSize, date, startingLocation,
                       )}
                     </div>
                   </div>
-                  <div className="divide-y divide-stone-100 border-t border-stone-100">
+                  <div className="space-y-2 border-t border-stone-100 px-3 py-3">
                     <HowToGetThere stop={stop} hasOwnVehicle={hasOwnVehicle} />
                     <StopActivities stop={stop} groupSize={groupSize} editState={editState} />
                     {cottageState && <StopCottage stop={stop} cottageState={cottageState} />}

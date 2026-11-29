@@ -7077,3 +7077,38 @@ test("#384 Event and Publication Schedule accept only today or later: past days 
   await expect(dlg.getByRole("alert").filter({ hasText: "Past dates can't be used" })).toHaveCount(0)
   await shot(page, "384-c-today-ok")
 })
+
+test("#378 How to Get There and Activities are full-width light green expandable buttons with an arrow, on every tourist spot card", async ({ page }) => {
+  test.setTimeout(300_000)
+  await openPlanner(page, "Choose My Tourist Spots")
+  await pickSpots(page, ["Kanapulan Falls", "Mahanggob Water Park"])
+  await fillPanels(page)
+  const main = page.getByRole("main")
+  const how = main.locator("details > summary", { hasText: "How to Get There" })
+  await expect(how.first()).toBeVisible({ timeout: 60_000 })
+  expect(await how.count()).toBeGreaterThanOrEqual(2) // every spot
+  const acts = main.locator("details > summary", { hasText: /^Activities \(\d+\)/ })
+  await expect(acts.first()).toBeVisible()
+  for (const s of [how.first(), acts.first()]) {
+    const css = await s.evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, color: c.color, radius: c.borderTopLeftRadius } })
+    expect(css.bg).toBe("rgb(232, 245, 238)") // #E8F5EE
+    expect(css.color).toBe("rgb(17, 92, 53)") // #115C35
+    expect(parseFloat(css.radius)).toBeGreaterThan(6)
+    await expect(s.locator("svg.lucide-chevron-down")).toHaveCount(1) // the dropdown arrow
+    // Full width of its card
+    const [b, card] = [(await s.boundingBox())!, (await s.locator("xpath=ancestor::article[1]").boundingBox())!]
+    expect(b.width).toBeGreaterThan(card.width - 40)
+  }
+  await how.first().scrollIntoViewIfNeeded()
+  await shot(page, "378-a-buttons-closed")
+  // They open and close, with the same content as before
+  await how.first().click()
+  await expect(how.first().locator("xpath=..")).toHaveAttribute("open", "")
+  await expect(main.getByRole("region", { name: "How to get to Kanapulan Falls" }).or(main.getByRole("region", { name: /^How to get to / }).first())).toBeVisible()
+  await acts.first().click()
+  await expect(acts.first().locator("xpath=..")).toHaveAttribute("open", "")
+  await page.waitForTimeout(300)
+  await shot(page, "378-b-buttons-open")
+  await how.first().click()
+  await expect(how.first().locator("xpath=..")).not.toHaveAttribute("open", /.*/)
+})
