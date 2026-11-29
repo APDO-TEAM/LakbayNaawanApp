@@ -14,13 +14,15 @@ const COLOR = "#0369a1"
  * The Review QR card (#300), laid out like the Visitor Check-In QR card: header, a large centred QR, the
  * services visitors can review, and Download, Print, Copy Link and Preview.
  */
-export function ReviewQRView({ dataUrl, reviewUrl, downloadHref, name, location, services }: {
+export function ReviewQRView({ dataUrl, reviewUrl, downloadHref, name, location, services, embedded = false }: {
   dataUrl: string
   reviewUrl: string
   downloadHref: string
   name: string
   location: string
   services: { kind: keyof typeof SERVICE_STYLE; label: string }[]
+  /** #383: inside an establishment card — no outer border; centred QR, one row of actions */
+  embedded?: boolean
 }) {
   const [copied, setCopied] = useState(false)
   function copy() {
@@ -30,8 +32,8 @@ export function ReviewQRView({ dataUrl, reviewUrl, downloadHref, name, location,
     })
   }
   return (
-    <section aria-label="Feedback QR Code" className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-      <div className="bg-sky-50 border-b px-5 py-4" style={{ borderColor: COLOR + "20" }}>
+    <section aria-label="Feedback QR Code" className={embedded ? "space-y-4" : "bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"}>
+      <div className={embedded ? "bg-sky-50 rounded-xl px-5 py-4" : "bg-sky-50 border-b px-5 py-4"} style={embedded ? undefined : { borderColor: COLOR + "20" }}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0" style={{ backgroundColor: COLOR + "18" }}>
@@ -46,16 +48,16 @@ export function ReviewQRView({ dataUrl, reviewUrl, downloadHref, name, location,
         </div>
       </div>
 
-      <div className="flex flex-col items-center px-5 py-5">
+      <div className={embedded ? "flex flex-col items-center" : "flex flex-col items-center px-5 py-5"}>
         <div className="rounded-2xl overflow-hidden border-2 mb-2 shadow-sm" style={{ borderColor: COLOR + "30" }}>
-          <Image src={dataUrl} alt={`Review QR code for ${name}`} width={200} height={200} className="block" unoptimized />
+          <Image src={dataUrl} alt={`Review QR code for ${name}`} width={embedded ? 240 : 200} height={embedded ? 240 : 200} className="block" unoptimized />
         </div>
         <p className="text-[10px] text-stone-400 text-center truncate max-w-full px-2 mb-3" title={reviewUrl}>{reviewUrl.replace(/^https?:\/\/[^/]+/, "")}</p>
         <ul aria-label="Available services" className="flex flex-wrap justify-center gap-1.5 mb-4">
           {services.map((s) => <li key={s.label} className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${SERVICE_STYLE[s.kind]}`}>{s.label}</li>)}
         </ul>
-        <div className="w-full space-y-2">
-          <div className="grid grid-cols-2 gap-2">
+        <div className={embedded ? "grid w-full grid-cols-2 gap-2 sm:grid-cols-4 [&_a]:h-11 [&_button]:h-11 [&_a]:text-sm [&_button]:text-sm" : "w-full space-y-2"}>
+          <div className={embedded ? "contents" : "grid grid-cols-2 gap-2"}>
             <Button asChild size="sm" className="rounded-xl h-9 text-white text-xs" style={{ backgroundColor: COLOR }}>
               <a href={downloadHref} download><Download className="mr-1.5 h-3.5 w-3.5" />Download</a>
             </Button>
@@ -63,7 +65,7 @@ export function ReviewQRView({ dataUrl, reviewUrl, downloadHref, name, location,
               <Printer className="mr-1.5 h-3.5 w-3.5" />Print
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={embedded ? "contents" : "grid grid-cols-2 gap-2"}>
             <Button size="sm" variant="outline" className="rounded-xl h-9 text-xs" onClick={copy}>
               {copied ? <><Check className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />Copied!</> : <><Copy className="mr-1.5 h-3.5 w-3.5" />Copy Link</>}
             </Button>

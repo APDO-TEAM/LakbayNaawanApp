@@ -7112,3 +7112,44 @@ test("#378 How to Get There and Activities are full-width light green expandable
   await how.first().click()
   await expect(how.first().locator("xpath=..")).not.toHaveAttribute("open", /.*/)
 })
+
+test("#383 QR Codes: one centred card per establishment with its types under the name; a tourist spot and its accommodation share one card and one Check-In & Review QR; dining keeps its Feedback QR; Download, Print, Copy Link and Preview stay", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture287.ts create (demo database)")
+  test.setTimeout(300_000)
+  await adminLogin(page)
+  // BEAT Naawan Resort is a tourist spot with an accommodation: one card, both types, one QR
+  await page.goto(`${BASE}/admin/destinations?search=BEAT`)
+  await page.getByRole("row", { name: /BEAT Naawan Resort/ }).getByRole("button").last().click({ timeout: 90_000 })
+  await page.getByRole("menuitem", { name: /Edit/ }).first().click()
+  const card = page.getByRole("region", { name: "QR Codes" })
+  await expect(card.getByRole("list", { name: "Establishment types" })).toHaveText(/Tourist Spot\s*Accommodation/, { timeout: 90_000 })
+  await expect(card.getByRole("img", { name: /Check-In & Review QR QR code for BEAT Naawan Resort/ })).toHaveCount(1)
+  for (const b of ["Download", "Print", "Copy Link", "Preview"]) await expect(card.getByRole("link", { name: b }).or(card.getByRole("button", { name: b }))).toBeVisible()
+  // The QR is centred in the card, which uses the page's width
+  const [c, q] = [(await card.boundingBox())!, (await card.getByRole("img", { name: /QR code for/ }).boundingBox())!]
+  expect(Math.abs(q.x + q.width / 2 - (c.x + c.width / 2))).toBeLessThan(20)
+  await card.scrollIntoViewIfNeeded()
+  await shot(page, "383-a-spot-and-accommodation-one-card")
+  // Its accommodation's page shows the same one QR — no separate section or notice
+  await page.goto(`${BASE}/admin/accommodations`)
+  await page.getByRole("row", { name: /BEAT Naawan Resort/ }).getByRole("button").last().click({ timeout: 90_000 })
+  await page.getByRole("menuitem", { name: /Edit/ }).first().click()
+  const stay = page.getByRole("region", { name: "QR Codes" })
+  await expect(stay.getByRole("img", { name: /Check-In & Review QR QR code for BEAT Naawan Resort/ })).toBeVisible({ timeout: 90_000 })
+  await expect(stay).not.toContainText(/Guests check in and review with/)
+
+  // Manager QR Codes page: one card each; dining keeps its Feedback QR
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/manager/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.qr.manager@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eQrCodes287")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(`${BASE}/manager`, { timeout: 90_000 })
+  await m.goto(`${BASE}/manager/qr-codes`)
+  const dining = m.getByRole("region", { name: "Linangkayan Lutong Bahay (Sample)" })
+  await expect(dining.getByRole("list", { name: "Establishment types" })).toHaveText(/Dining/, { timeout: 120_000 })
+  await expect(dining.getByRole("region", { name: "Feedback QR Code" })).toBeVisible()
+  await m.screenshot({ path: `${OUT}/383-b-manager-qr-codes.png`, fullPage: true })
+  await ctx.close()
+})

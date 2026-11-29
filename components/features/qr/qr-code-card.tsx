@@ -18,6 +18,8 @@ interface QRCodeCardProps {
   accentBg?: string
   /** Set for an accommodation-only Visitor Check-In QR (spotId is then the accommodation's id). */
   accommodation?: boolean
+  /** #383: inside an establishment card — no outer border; header strip, centred QR, one row of actions */
+  embedded?: boolean
 }
 
 export function QRCodeCard({
@@ -30,6 +32,7 @@ export function QRCodeCard({
   color = "#059669",
   accentBg = "bg-emerald-50",
   accommodation = false,
+  embedded = false,
 }: QRCodeCardProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -94,10 +97,10 @@ export function QRCodeCard({
   const typeColor = type === "visitor-log" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-sky-50 text-sky-700 border-sky-200"
 
   return (
-    <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+    <div className={embedded ? "space-y-4" : "bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden"}>
       {/* Header */}
-      <div className={`${accentBg} border-b px-5 py-4`}
-        style={{ borderColor: color + "20" }}>
+      <div className={embedded ? `${accentBg} rounded-xl px-5 py-4` : `${accentBg} border-b px-5 py-4`}
+        style={embedded ? undefined : { borderColor: color + "20" }}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0" style={{ backgroundColor: color + "18" }}>
@@ -115,7 +118,7 @@ export function QRCodeCard({
       </div>
 
       {/* QR Code */}
-      <div className="flex flex-col items-center px-5 py-5">
+      <div className={embedded ? "flex flex-col items-center" : "flex flex-col items-center px-5 py-5"}>
         {loading ? (
           <div className="flex h-48 w-48 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-stone-300" />
@@ -125,8 +128,8 @@ export function QRCodeCard({
             <Image
               src={dataUrl}
               alt={`${title} QR code for ${spotName}`}
-              width={200}
-              height={200}
+              width={embedded ? 240 : 200}
+              height={embedded ? 240 : 200}
               className="block"
               unoptimized
             />
@@ -144,8 +147,8 @@ export function QRCodeCard({
         </p>
 
         {/* Action buttons */}
-        <div className="w-full space-y-2">
-          <div className="grid grid-cols-2 gap-2">
+        <div className={embedded ? "grid w-full grid-cols-2 gap-2 sm:grid-cols-4 [&_a]:h-11 [&_button]:h-11 [&_a]:text-sm [&_button]:text-sm" : "w-full space-y-2"}>
+          <div className={embedded ? "contents" : "grid grid-cols-2 gap-2"}>
             <Button
               asChild
               size="sm"
@@ -168,7 +171,7 @@ export function QRCodeCard({
               Print
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={embedded ? "contents" : "grid grid-cols-2 gap-2"}>
             <Button
               size="sm"
               variant="outline"
