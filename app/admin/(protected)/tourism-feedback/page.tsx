@@ -1,12 +1,11 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 import { MessageSquareHeart } from "lucide-react"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { FEEDBACK_TYPE_LABELS, getTourismFeedback } from "@/lib/services/tourism-feedback.service"
+import { Pagination } from "@/components/shared/pagination"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { MarkRead } from "./mark-read"
 
@@ -55,15 +54,7 @@ export default async function TourismFeedbackPage({ searchParams }: { searchPara
           ))}
         </ul>
       )}
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-stone-500">
-          <p>Page {page} of {totalPages}</p>
-          <div className="flex gap-2">
-            {page > 1 && <Button asChild variant="outline" size="sm" className="rounded-lg"><Link href={pageUrl(page - 1)}>Previous</Link></Button>}
-            {page < totalPages && <Button asChild variant="outline" size="sm" className="rounded-lg"><Link href={pageUrl(page + 1)}>Next</Link></Button>}
-          </div>
-        </div>
-      )}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} noun={["feedback", "feedback"]} href={pageUrl} />}
     </div>
   )
 }

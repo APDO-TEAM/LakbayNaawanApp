@@ -17,7 +17,7 @@ export default async function NewTransportRoutePage({ searchParams }: { searchPa
   return (
     <div>
       <PageHeader title="Add Transportation Route" description="Manage transportation routes and fares between destinations." />
-      <TransportRouteForm mode="create" spots={spots} existing={existing}
+      <TransportRouteForm spots={spots} existing={existing}
         defaults={{ fromSpotIds: known(from) ? [from!] : [], toSpotIds: known(to) ? [to!] : [], transportTypes: t ? [t] : [] }} />
     </div>
   )

@@ -1,14 +1,13 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 import { Users, Store } from "lucide-react"
 import { requireManager } from "@/lib/auth/require-manager"
 import { getVisitorLogs, getManagerCheckInPlaces, getCheckInEstablishmentOptions, getVisitTypeCounts, visitorLogWhere, establishmentName } from "@/lib/services/visitor-logs.service"
+import { Pagination } from "@/components/shared/pagination"
 import { VisitorRecordsToolbar, VisitTypeBadge } from "@/components/features/visitors/visitor-records-toolbar"
 import { formatNumber } from "@/lib/utils/format"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -135,9 +134,9 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
                   <TableCell className="text-sm font-semibold text-stone-900">
                     {log.groupSize}
                   </TableCell>
-                  <TableCell className="text-sm text-stone-600">{establishmentName(log)}</TableCell>
+                  <TableCell className="text-sm text-stone-600 whitespace-normal min-w-32 [overflow-wrap:anywhere]">{establishmentName(log)}</TableCell>
                   <TableCell><VisitTypeBadge type={log.visitType} /></TableCell>
-                  <TableCell className="text-sm text-stone-600">
+                  <TableCell className="text-sm text-stone-600 whitespace-normal min-w-32 [overflow-wrap:anywhere]">
                     {[log.residence, log.province].filter(Boolean).join(", ") || "—"}
                   </TableCell>
                   <TableCell className="text-sm text-stone-500">
@@ -176,23 +175,7 @@ export default async function ManagerVisitorsPage({ searchParams }: PageProps) {
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4 text-sm text-stone-500">
-          <p>Page {page} of {totalPages} ({total} total)</p>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={buildUrl({ page: String(page - 1) })}>Previous</Link>
-              </Button>
-            )}
-            {page < totalPages && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={buildUrl({ page: String(page + 1) })}>Next</Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} noun={["record", "records"]} href={(n) => buildUrl({ page: String(n) })} />}
     </div>
   )
 }

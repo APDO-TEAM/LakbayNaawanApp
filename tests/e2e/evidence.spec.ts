@@ -3202,7 +3202,7 @@ test("#222 demo fare-route seeder: estimated routes for every registered ride, d
   const table = page.getByRole("table").first()
   await expect(table).toBeVisible({ timeout: 60_000 })
   // Sample fares say so; each route shows its distance and the ride time the itinerary uses
-  await expect(table.getByText("Estimated").first()).toBeVisible()
+  await expect(table.getByText("Estimated")).toHaveCount(0) // #405: no badge in the table
   await expect(table.getByRole("columnheader", { name: "Distance · Time" })).toBeVisible()
   await expect(table.getByText(/~\d+\.\d km · ~\d+ min/).first()).toBeVisible()
   // Only registered ride types; an upland falls is reached by habal-habal, never by van
@@ -7401,6 +7401,7 @@ test("#375 #376 itinerary design: Trip Cost panel without the redundant breakdow
 })
 
 test("#380 Transportation Fare Routes: grouped rows, filters and pages on every tab; Add Route with From/To checklists, Motorcycle/Bajaj/Habal-habal, a preview and many routes in one save; no duplicates; Edit a row; Save Selected Routes for routes needing fares", async ({ page }) => {
+  test.skip(true, "superseded by #405: From/To dropdowns, one row per From and To, and each fare edited on its own (covered by the #405 test)")
   test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture380.ts create (demo database)")
   test.setTimeout(400_000)
   await adminLogin(page)
@@ -7531,15 +7532,15 @@ test("#385 System Configuration forms: a searchable list of common names (alread
   await page.goto(`${BASE}/admin/transport-routes`)
   const first = page.getByRole("table").getByRole("row").nth(1)
   await first.getByRole("button", { name: /Actions for/ }).click({ timeout: 90_000 })
-  await page.getByRole("menuitem", { name: "Deactivate" }).click()
+  await page.getByRole("menuitem", { name: /^Deactivate/ }).first().click()
   await page.getByRole("dialog").getByRole("button", { name: "Deactivate" }).click()
-  await expect(page.getByRole("status", { name: "Success notification" })).toContainText("Fare route deactivated", { timeout: 60_000 })
+  await expect(page.getByRole("status", { name: "Success notification" })).toContainText("fare deactivated", { timeout: 60_000 })
   await page.goto(`${BASE}/admin/transport-routes?tab=deactivated`)
   const back = page.getByRole("table").getByRole("row").nth(1)
   await back.getByRole("button", { name: /Actions for/ }).click({ timeout: 90_000 })
-  await page.getByRole("menuitem", { name: "Reactivate" }).click()
+  await page.getByRole("menuitem", { name: /^Reactivate/ }).first().click()
   await page.getByRole("dialog").getByRole("button", { name: "Reactivate" }).click()
-  await expect(page.getByRole("status", { name: "Success notification" })).toContainText("Fare route reactivated", { timeout: 60_000 })
+  await expect(page.getByRole("status", { name: "Success notification" })).toContainText("fare reactivated", { timeout: 60_000 })
   await shot(page, "385-d-notification-elsewhere")
 })
 
@@ -7566,10 +7567,10 @@ test("#393 seeded Travel Guides and Transportation Fare Routes: every spot has a
   await page.goto(`${BASE}/admin/transport-routes?search=Joehanz`)
   const table = page.getByRole("table", { name: "Active routes" })
   await expect(table).toBeVisible({ timeout: 90_000 })
-  const types = await table.getByRole("list", { name: "Transport types" }).allInnerTexts()
+  const types = await table.getByRole("list", { name: "Transport types and fares" }).allInnerTexts()
   expect(types.join(" ")).toMatch(/Motorcycle/)
   expect(types.join(" ")).toMatch(/Habal-habal/)
-  await expect(table.getByText("Estimated").first()).toBeVisible()
+  await expect(table.getByText("Estimated")).toHaveCount(0) // #405: no badge in the table
   await shot(page, "393-a-admin-fare-routes")
   // Admin → Travel Guide: every guide is active
   await page.goto(`${BASE}/admin/travel-guides`)
@@ -7791,4 +7792,202 @@ test("#403 notifications: upper right below the navigation bar, covering no butt
   await expect(err).toHaveCount(0)
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel("Please specify")).toHaveValue("Ridge Toast 2 (E2E 403)")
+})
+
+test("#405 Transportation Routes: From/To dropdowns that close and keep the selection; one row per From and To with each fare edited or deactivated on its own; no Estimated badge or Tricycle; compact pagination everywhere; nothing scrolls sideways; other records unchanged", async ({ page }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture405.ts create (demo database)")
+  test.setTimeout(560_000)
+  const { Client } = await import("pg")
+  const { readFileSync } = await import("node:fs")
+  const url = readFileSync(".env.staging", "utf8").match(/^\s*DATABASE_URL\s*=\s*"?([^"\n]+)"?/m)![1]
+  const query = async (sql: string) => { const db = new Client({ connectionString: url }); await db.connect(); try { return (await db.query(sql)).rows } finally { await db.end() } }
+  // Every fare route not on the test's own spots, and every travel guide step
+  const snapshot = () => query(`select
+    (select md5(string_agg(r.id || r."transportType" || r.fare || r."isBidirectional" || r."isActive", ',' order by r.id)) from "TransportRoute" r join "TouristSpot" f on f.id = r."fromSpotId" where f.name not like 'E2E 405 %') routes,
+    (select md5(string_agg(to_jsonb(s)::text, ',' order by s.id)) from "SpotTravelGuideStep" s) steps`)
+  const mine = () => query(`select f.name || ' > ' || t.name || ': ' || r."transportType" || ' ' || r.fare || case when r."isActive" then '' else ' off' end || case when r."isBidirectional" then '' else ' one-way' end x from "TransportRoute" r join "TouristSpot" f on f.id = r."fromSpotId" join "TouristSpot" t on t.id = r."toSpotId" where f.name like 'E2E 405 %'`).then((l) => l.map((r) => r.x.replaceAll("E2E 405 ", "")).sort())
+  const before = await snapshot()
+  // The development-only buttons (React Query, Next.js) aren't on the live site
+  await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const st = document.createElement("style"); st.textContent = ".tsqd-parent-container, nextjs-portal { display: none !important }"; document.head.append(st) }))
+  // Nothing scrolls sideways: not the page, and nothing inside it
+  const noSideScroll = async (where: string) => {
+    const wide = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll("main, main *")]
+      .filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && (e === document.documentElement || ["auto", "scroll"].includes(getComputedStyle(e).overflowX)))
+      .map((e) => `${e.tagName}.${e.className} ${e.scrollWidth}>${e.clientWidth}`))
+    expect(wide, where).toEqual([])
+    // Nothing in a table cell runs into the next one
+    const over = await page.evaluate(() => [...document.querySelectorAll("main td")].flatMap((td) => { const c = td.getBoundingClientRect(); return [...td.querySelectorAll("li, span, button, input, a")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && (r.right > c.right + 1 || r.left < c.left - 1) }).map((e) => `${td.textContent} / ${e.textContent}`) }))
+    expect(over, where).toEqual([])
+  }
+  const pages = page.getByRole("navigation", { name: "Pages" })
+  const numbers = async () => (await pages.getByRole("listitem").allInnerTexts()).map((t) => t.trim())
+  const notice = page.getByRole("status", { name: "Success notification" })
+
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/transport-routes`)
+  const table = page.getByRole("table", { name: "Active routes" })
+  await expect(table).toBeVisible({ timeout: 90_000 })
+
+  // Compact pagination: first, middle and last page
+  const last = (await numbers()).at(-2)!
+  expect(Number(last)).toBeGreaterThan(8)
+  expect(await numbers()).toEqual(["Previous", "1", "2", "3", "…", last, "Next"])
+  await shot(page, "405-a-routes-page-1", true)
+  await pages.getByRole("link", { name: "Page 3" }).click()
+  await expect(pages.locator('[aria-current="page"]')).toHaveText("3", { timeout: 60_000 })
+  expect(await numbers()).toEqual(["Previous", "1", "2", "3", "4", "…", last, "Next"])
+  await page.goto(`${BASE}/admin/transport-routes?page=10`)
+  await expect(pages.locator('[aria-current="page"]')).toHaveText("10", { timeout: 60_000 })
+  expect(await numbers()).toEqual(["Previous", "1", "…", "9", "10", "11", "…", last, "Next"])
+  await pages.scrollIntoViewIfNeeded()
+  await shot(page, "405-b-pagination-middle")
+  await page.goto(`${BASE}/admin/transport-routes?page=9999`) // past the end shows the last page
+  await expect(pages.locator('[aria-current="page"]')).toHaveText(last, { timeout: 60_000 })
+  await expect(table.getByRole("row").nth(1)).toBeVisible()
+
+  // Every page: each From → To once, no Estimated badge and no Tricycle
+  const seen: string[] = []
+  for (let n = 1; n <= Number(last); n++) {
+    await page.goto(`${BASE}/admin/transport-routes?page=${n}`)
+    await expect(pages.locator('[aria-current="page"]')).toHaveText(String(n), { timeout: 60_000 })
+    seen.push(...(await table.locator("tbody tr").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")!))))
+    expect(await table.innerText()).not.toMatch(/Estimated|Tricycle/)
+  }
+  expect(new Set(seen).size).toBe(seen.length)
+  await expect(pages).toContainText(`of ${seen.length} routes`)
+  await expect(page.getByRole("combobox", { name: "Transport Type" }).locator("option")).toHaveText(["All Transport Types", "Motorcycle", "Bajaj", "Habal-habal", "Walking"])
+
+  // Fits at every screen width
+  for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h })
+    for (const q of ["?page=10", "?tab=missing&search=E2E%20405", "?tab=deactivated"]) {
+      await page.goto(`${BASE}/admin/transport-routes${q}`)
+      await expect(page.getByRole("navigation", { name: "Fare route lists" })).toBeVisible({ timeout: 60_000 })
+      await noSideScroll(`${w}px ${q}`)
+      if (q === "?page=10" && [1024, 390].includes(w)) { if (w === 390) await table.scrollIntoViewIfNeeded(); await shot(page, `405-c-routes-${w}px`, w === 1024) }
+      if (w === 390 && q === "?page=10") { await pages.scrollIntoViewIfNeeded(); await shot(page, "405-c-routes-390px-pagination") }
+      if (w === 390 && q.includes("missing")) { await page.getByRole("button", { name: "Save Selected Routes" }).scrollIntoViewIfNeeded(); await shot(page, "405-c-missing-390px") }
+    }
+    await page.goto(`${BASE}/admin/transport-routes/new`)
+    await expect(page.getByRole("form", { name: "Transportation Route" })).toBeVisible({ timeout: 60_000 })
+    await noSideScroll(`${w}px Add Route`)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // Add Route: the dropdowns open, search, keep several choices and close
+  await page.goto(`${BASE}/admin/transport-routes/new`)
+  const form = page.getByRole("form", { name: "Transportation Route" })
+  const from = form.getByRole("group", { name: "From Locations" }), to = form.getByRole("group", { name: "To Locations" })
+  const trigger = (g: typeof from) => g.getByRole("button", { name: /Locations: \d+ selected/ })
+  await expect(trigger(from)).toHaveAttribute("aria-expanded", "false", { timeout: 60_000 })
+  await expect(form.getByPlaceholder("Search locations…")).toHaveCount(0)
+  await shot(page, "405-d-add-route-closed")
+  await trigger(from).click()
+  await from.getByLabel("Search From Locations").fill("E2E 405")
+  await expect(from.getByRole("checkbox")).toHaveCount(4)
+  await from.getByRole("checkbox", { name: "E2E 405 Lookout" }).check()
+  await from.getByRole("checkbox", { name: "E2E 405 Spring" }).check()
+  await from.getByLabel("Search From Locations").press("Enter") // doesn't submit the form
+  await expect(form.getByRole("alert")).toHaveCount(0)
+  await shot(page, "405-e-add-route-open")
+  await page.keyboard.press("Escape")
+  await expect(trigger(from)).toHaveAttribute("aria-expanded", "false")
+  await expect(trigger(from)).toBeFocused()
+  await expect(trigger(from)).toContainText("2 selected")
+  await expect(trigger(from)).toContainText("E2E 405 Lookout, E2E 405 Spring")
+  await trigger(from).click() // opened again: still ticked, and the search is cleared
+  await expect(from.getByLabel("Search From Locations")).toHaveValue("")
+  await expect(from.getByRole("checkbox", { name: "E2E 405 Spring" })).toBeChecked()
+  await trigger(from).click()
+  await expect(trigger(from)).toHaveAttribute("aria-expanded", "false")
+  await trigger(to).click()
+  await to.getByLabel("Search To Locations").fill("E2E 405 Ridge")
+  await to.getByRole("checkbox", { name: "E2E 405 Ridge" }).check()
+  await page.getByRole("heading", { level: 1 }).click() // outside closes it
+  await expect(trigger(to)).toHaveAttribute("aria-expanded", "false")
+  await expect(trigger(to)).toContainText("1 selected")
+  await form.getByRole("checkbox", { name: "Motorcycle" }).check()
+  await form.getByRole("checkbox", { name: "Bajaj" }).check()
+  await form.locator("#fare").fill("45")
+  await expect(form.getByRole("region", { name: "Preview" })).toContainText("Preview: 2 routes will be created")
+  await shot(page, "405-f-add-route-filled", true)
+  await form.getByRole("button", { name: "Save Routes" }).click()
+  await expect(notice).toContainText("4 fare routes saved", { timeout: 60_000 })
+  await page.waitForURL(/\/admin\/transport-routes$/, { timeout: 60_000 })
+
+  // One row with each ride type's own fare; the way back is its own row; Tricycle is hidden
+  const mineUrl = `${BASE}/admin/transport-routes?search=E2E%20405`
+  const row = table.getByRole("row", { name: "E2E 405 Lookout → E2E 405 Spring" })
+  const pills = row.getByRole("list", { name: "Transport types and fares" }).getByRole("listitem")
+  await page.goto(mineUrl)
+  await expect(pills).toHaveText(["Motorcycle – ₱35", "Bajaj – ₱30"], { timeout: 60_000 })
+  await expect(table.getByRole("row", { name: "E2E 405 Spring → E2E 405 Lookout" }).getByRole("listitem")).toHaveText(["Habal-habal – ₱40"])
+  await shot(page, "405-g-grouped-row")
+
+  // Edit one fare: the others stay as they are
+  const menu = async (name: string) => { await row.getByRole("button", { name: /Actions for/ }).click({ timeout: 60_000 }); if (name === "Deactivate Bajaj") { await page.waitForTimeout(400); await shot(page, "405-i-row-actions") }; await page.getByRole("menuitem", { name, exact: true }).click() }
+  await menu("Edit Fares")
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await expect(form.getByRole("group", { name: "Habal-habal" })).toContainText("Already registered as E2E 405 Spring → E2E 405 Lookout")
+  await expect(form).not.toContainText("Tricycle")
+  await form.getByLabel("Motorcycle fare").fill("38.5")
+  await shot(page, "405-h-edit-fares")
+  await form.getByRole("button", { name: "Save Changes" }).click()
+  await expect(notice).toContainText("Fare route updated", { timeout: 60_000 })
+  await page.waitForURL(/\/admin\/transport-routes$/, { timeout: 60_000 })
+  await page.goto(mineUrl)
+  await expect(pills).toHaveText(["Motorcycle – ₱38.50", "Bajaj – ₱30"], { timeout: 60_000 })
+
+  // Deactivate one fare: only that one leaves the row, and it can come back
+  await menu("Deactivate Bajaj")
+  await expect(page.getByRole("dialog")).toContainText("Deactivate the Bajaj fare?")
+  await page.getByRole("dialog").getByRole("button", { name: "Deactivate" }).click()
+  await expect(notice).toContainText("Bajaj fare deactivated", { timeout: 60_000 })
+  await expect(pills).toHaveText(["Motorcycle – ₱38.50"], { timeout: 60_000 })
+  await shot(page, "405-j-one-fare-deactivated")
+  const base = ["Lookout > Ridge: BAJAJ 45", "Lookout > Ridge: MOTORCYCLE 45", "Spring > Ridge: BAJAJ 45", "Spring > Ridge: MOTORCYCLE 45", "Spring > Lookout: HABAL_HABAL 40", "Lookout > Spring: MOTORCYCLE 38.5", "Lookout > Spring: TRICYCLE 20", "Cove > Lookout: TRICYCLE 20 one-way", "Ridge > Cove: MOTORCYCLE 15 off"]
+  expect(await mine()).toEqual([...base, "Lookout > Spring: BAJAJ 30 off"].sort()) // the Tricycle records are untouched
+  await page.goto(`${BASE}/admin/transport-routes?tab=deactivated&search=E2E%20405`)
+  await page.getByRole("button", { name: "Actions for E2E 405 Lookout → E2E 405 Spring" }).click({ timeout: 60_000 })
+  await page.getByRole("menuitem", { name: "Reactivate Bajaj" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Reactivate" }).click()
+  await expect(notice).toContainText("Bajaj fare reactivated", { timeout: 60_000 })
+  await expect.poll(mine).toEqual([...base, "Lookout > Spring: BAJAJ 30"].sort())
+
+  // Needing fares: a leg with only a Tricycle fare (which itineraries don't use) is listed, and can be saved
+  await page.goto(`${BASE}/admin/transport-routes?tab=missing&search=E2E%20405`)
+  const need = page.getByRole("table", { name: "Routes needing fare information" }).getByRole("row", { name: "E2E 405 Cove → E2E 405 Lookout" })
+  await need.getByLabel(/Fare for/).fill("55", { timeout: 60_000 })
+  await need.getByRole("button", { expanded: false }).last().click()
+  await need.getByRole("option", { name: "Habal-habal" }).click()
+  await page.keyboard.press("Escape")
+  await shot(page, "405-k-needing-fares")
+  await page.getByRole("button", { name: "Save Selected Routes" }).click()
+  await expect(notice).toContainText("1 route saved and moved to Active Routes", { timeout: 60_000 })
+  expect(await mine()).toContain("Cove > Lookout: HABAL_HABAL 55")
+
+  // The same pagination in the other modules that have more than one page, none of them too wide
+  const shown: string[] = []
+  for (const m of ["audit-logs", "visitors", "destinations", "dining", "accommodations", "applications", "travel-guides", "tourism-feedback", "users"]) {
+    await page.goto(`${BASE}/admin/${m}`, { timeout: 120_000 })
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible({ timeout: 90_000 })
+    await noSideScroll(`1280px ${m}`)
+    if (await pages.count()) {
+      shown.push(m)
+      await expect(pages).toContainText(/Showing 1–\d+ of [\d,]+/)
+      expect((await numbers()).length).toBeLessThanOrEqual(9)
+      expect((await numbers())[0]).toBe("Previous")
+      // At the bottom of the page nothing covers Next
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await page.waitForTimeout(300)
+      const n = (await pages.getByLabel("Next page").boundingBox())!
+      for (const x of [n.x + 4, n.x + n.width - 4]) expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('[aria-label="Next page"]') != null, [x, n.y + n.height / 2]), m).toBe(true)
+    }
+    if (m === "destinations") { await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, `405-m-${m}-fits`) }
+    if (m === "audit-logs") { await shot(page, "405-l-audit-logs-pagination") }
+  }
+  console.log("modules with pages:", shown.join(", "))
+  expect(shown).toContain("audit-logs")
+
+  expect(await snapshot()).toEqual(before) // every other fare route and travel guide step is the same
 })

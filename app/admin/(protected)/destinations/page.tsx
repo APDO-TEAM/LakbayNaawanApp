@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Plus, MapPin } from "lucide-react"
 import { getSpots } from "@/lib/services/tourist-spots.service"
 import { getCategories } from "@/lib/services/categories.service"
+import { Pagination } from "@/components/shared/pagination"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -94,7 +95,7 @@ export default async function AdminDestinationsPage({
             <TableBody>
               {spots.map((spot: SpotListItem) => (
                 <TableRow key={spot.id} className="hover:bg-stone-50">
-                  <TableCell>
+                  <TableCell className="whitespace-normal min-w-44 [overflow-wrap:anywhere]">
                     <div>
                       <p className="text-sm font-medium text-stone-900 flex items-center gap-1.5">
                         {spot.name}
@@ -124,7 +125,7 @@ export default async function AdminDestinationsPage({
                   <TableCell className="">
                     <SpotStatusBadge status={spot.status as SpotStatus} />
                   </TableCell>
-                  <TableCell className="text-sm text-stone-500">
+                  <TableCell className="text-sm text-stone-500 whitespace-normal min-w-44 [overflow-wrap:anywhere]">
                     {spot.manager ? (
                       <div>
                         <p className="text-xs font-medium text-stone-700">{spot.manager.name}</p>
@@ -149,29 +150,7 @@ export default async function AdminDestinationsPage({
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4 text-sm text-stone-500">
-          <p>
-            Page {page} of {totalPages} ({total} total)
-          </p>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={`?${new URLSearchParams({ ...params, page: String(page - 1) })}`}>
-                  Previous
-                </Link>
-              </Button>
-            )}
-            {page < totalPages && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={`?${new URLSearchParams({ ...params, page: String(page + 1) })}`}>
-                  Next
-                </Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} noun={["tourist spot", "tourist spots"]} href={(n) => `?${new URLSearchParams({ ...params, page: String(n) })}`} />}
     </div>
   )
 }

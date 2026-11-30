@@ -4,6 +4,7 @@ import Link from "next/link"
 import { CalendarDays, ChevronLeft, ChevronRight, MapPin, MapPinned, Search, Users } from "lucide-react"
 import { getSharedItineraries, type SharedSort } from "@/lib/services/visitor-plans.service"
 import { ExploreFilters } from "./explore-filters"
+import { Pagination } from "@/components/shared/pagination"
 import { BackButton } from "@/components/shared/back-button"
 import { cn } from "@/lib/utils"
 
@@ -96,16 +97,7 @@ export default async function ExploreItinerariesPage({ searchParams }: { searchP
             </ul>
           )}
 
-          {pages > 1 && (
-            <nav aria-label="Pages" className="mt-6 flex items-center justify-center gap-2">
-              <Link aria-label="Previous page" aria-disabled={page <= 1} href={href({ page: String(Math.max(1, page - 1)) })} className={cn("rounded-lg border border-stone-200 p-2", page <= 1 && "pointer-events-none opacity-40")}><ChevronLeft className="h-4 w-4" /></Link>
-              {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
-                <Link key={n} href={href({ page: String(n) })} aria-current={n === page ? "page" : undefined}
-                  className={cn("h-9 min-w-9 rounded-lg border px-3 py-1.5 text-center text-sm font-semibold", n === page ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-200 text-stone-700")}>{n}</Link>
-              ))}
-              <Link aria-label="Next page" aria-disabled={page >= pages} href={href({ page: String(Math.min(pages, page + 1)) })} className={cn("rounded-lg border border-stone-200 p-2", page >= pages && "pointer-events-none opacity-40")}><ChevronRight className="h-4 w-4" /></Link>
-            </nav>
-          )}
+          {pages > 1 && <Pagination className="mt-6" page={page} totalPages={pages} href={(n) => href({ page: String(n) })} />}
         </div>
       </div>
     </div>

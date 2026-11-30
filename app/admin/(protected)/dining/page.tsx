@@ -3,6 +3,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { Plus, UtensilsCrossed, Globe, MapPin } from "lucide-react"
 import { getDiningEstablishments } from "@/lib/services/dining.service"
+import { Pagination } from "@/components/shared/pagination"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import {
@@ -149,27 +150,7 @@ export default async function AdminDiningPage({ searchParams }: DiningPageProps)
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4 text-sm text-stone-500">
-          <p>Page {page} of {totalPages} ({total} total)</p>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={`?${new URLSearchParams({ ...params, page: String(page - 1) })}`}>
-                  Previous
-                </Link>
-              </Button>
-            )}
-            {page < totalPages && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={`?${new URLSearchParams({ ...params, page: String(page + 1) })}`}>
-                  Next
-                </Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} noun={["dining establishment", "dining establishments"]} href={(n) => `?${new URLSearchParams({ ...params, page: String(n) })}`} />}
     </div>
   )
 }

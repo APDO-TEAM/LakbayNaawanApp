@@ -10,12 +10,12 @@ import {
   setTransportRouteActive,
   deleteTransportRoute,
   saveTransportRouteBatch,
-  updateRouteGroup,
+  updateRouteFares,
   saveMissingFares,
   setRouteGroupActive,
 } from "@/lib/services/transport-route.service"
 import { writeAuditLog } from "@/lib/services/audit.service"
-import { missingFaresSchema, routeGroupSchema, transportRouteBatchSchema, transportRouteMultiSchema, transportRouteSchema } from "@/lib/validations/transport-route.schema"
+import { missingFaresSchema, routeFaresSchema, transportRouteBatchSchema, transportRouteMultiSchema, transportRouteSchema } from "@/lib/validations/transport-route.schema"
 
 type ActionResult<T = void> =
   | { success: true; data: T }
@@ -130,14 +130,17 @@ async function _saveTransportRouteBatchAction(formData: unknown): Promise<Action
   revalidatePath("/admin/transport-routes"); revalidatePath("/admin/travel-guides")
   return { success: true, data: { created: r.created, duplicates: r.duplicates } }
 }
-async function _saveRouteGroupAction(formData: unknown): Promise<ActionResult<{ duplicates: string[] }>> {
+/** Edit a grouped route: each ride type's own fare, direction and status (#405) */
+async function _saveRouteFaresAction(formData: unknown): Promise<ActionResult<{ changed: number; duplicates: string[] }>> {
   const session = await requireAdmin()
-  const parsed = routeGroupSchema.safeParse(formData)
+  const parsed = routeFaresSchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
-  const r = await updateRouteGroup(parsed.data.ids, parsed.data)
-  await writeAuditLog({ userId: session.user.id, action: "UPDATE", entity: "TransportRoute", entityId: parsed.data.ids[0], newValues: parsed.data as unknown as Record<string, unknown> })
+  const r = await updateRouteFares(parsed.data)
+  for (const c of r.changed) {
+    await writeAuditLog({ userId: session.user.id, action: c.before ? "UPDATE" : "CREATE", entity: "TransportRoute", entityId: c.id, oldValues: c.before ? { ...c.before } : undefined, newValues: { transportType: c.transportType, ...c.after } })
+  }
   revalidatePath("/admin/transport-routes"); revalidatePath("/admin/travel-guides")
-  return { success: true, data: { duplicates: r.duplicates } }
+  return { success: true, data: { changed: r.changed.length, duplicates: r.duplicates } }
 }
 async function _saveMissingFaresAction(formData: unknown): Promise<ActionResult<{ created: number; duplicates: Dup[] }>> {
   const session = await requireAdmin()
@@ -157,6 +160,6 @@ async function _setRouteGroupActiveAction(ids: string[], isActive: boolean): Pro
   return { success: true, data: undefined }
 }
 export const saveTransportRouteBatchAction = friendlyDbErrors(_saveTransportRouteBatchAction)
-export const saveRouteGroupAction = friendlyDbErrors(_saveRouteGroupAction)
+export const saveRouteFaresAction = friendlyDbErrors(_saveRouteFaresAction)
 export const saveMissingFaresAction = friendlyDbErrors(_saveMissingFaresAction)
 export const setRouteGroupActiveAction = friendlyDbErrors(_setRouteGroupActiveAction)

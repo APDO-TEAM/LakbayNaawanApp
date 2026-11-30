@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Plus, Signpost } from "lucide-react"
 import { getSpotTravelGuides, getTravelGuideFormOptions } from "@/lib/services/spot-travel-guide.service"
 import { fareLabel } from "@/lib/utils/travel-guide-fares"
+import { Pagination } from "@/components/shared/pagination"
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
@@ -90,15 +91,7 @@ export default async function TravelGuidesPage({ searchParams }: PageProps) {
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-stone-500">
-          <p>Page {page} of {totalPages}</p>
-          <div className="flex gap-2">
-            {page > 1 && <Button asChild variant="outline" size="sm" className="rounded-lg"><Link href={buildUrl({ page: String(page - 1) })}>Previous</Link></Button>}
-            {page < totalPages && <Button asChild variant="outline" size="sm" className="rounded-lg"><Link href={buildUrl({ page: String(page + 1) })}>Next</Link></Button>}
-          </div>
-        </div>
-      )}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} noun={["travel guide", "travel guides"]} href={(n) => buildUrl({ page: String(n) })} />}
     </div>
   )
 }

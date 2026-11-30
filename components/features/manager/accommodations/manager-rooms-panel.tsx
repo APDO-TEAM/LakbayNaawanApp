@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { BedDouble, Plus, Pencil, Trash2, ChevronLeft, ChevronRight } from "lucide-react"
+import { Pagination } from "@/components/shared/pagination"
 import { Button } from "@/components/ui/button"
 import { formatCurrency } from "@/lib/utils/format"
 import { bedsLabel } from "@/lib/utils/rooms"
@@ -85,20 +86,13 @@ export function ManagerRoomsPanel({ accommodationId, rooms }: { accommodationId:
             </table>
           </div>
           {rooms.length > PAGE_SIZES[0] && (
-            <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <Pagination className="mt-0" page={current} totalPages={pages} onPage={setPage}>
               <label className="flex items-center gap-2 text-stone-500">Show
                 <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }} className="rounded-lg border border-stone-200 bg-white px-2 py-1">
                   {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} per page</option>)}
                 </select>
               </label>
-              <div className="flex items-center gap-1">
-                <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-lg" disabled={current === 1} onClick={() => setPage(current - 1)} aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></Button>
-                {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
-                  <Button key={n} size="sm" variant={n === current ? "default" : "outline"} className={cn("h-8 w-8 p-0 rounded-lg", n === current && "bg-emerald-700 hover:bg-emerald-800 text-white")} onClick={() => setPage(n)}>{n}</Button>
-                ))}
-                <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-lg" disabled={current === pages} onClick={() => setPage(current + 1)} aria-label="Next page"><ChevronRight className="h-4 w-4" /></Button>
-              </div>
-            </div>
+            </Pagination>
           )}
         </>
       )}

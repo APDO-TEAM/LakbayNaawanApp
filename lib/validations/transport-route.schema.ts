@@ -61,14 +61,25 @@ export const transportRouteMultiSchema = z.object({
   isActive: z.boolean().default(true),
 }).refine((d) => d.fromSpotIds.some((f) => d.toSpotIds.some((t) => t !== f)), { message: "From and To locations must be different", path: ["toSpotIds"] })
 
-/** #380: editing a grouped row */
-export const routeGroupSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(20),
-  transportTypes: z.array(z.enum(TRANSPORT_TYPES)).min(1, "Select at least one transport type"),
-  fare: z.number().min(0, "Fare can't be negative"),
-  isBidirectional: z.boolean(),
-  isActive: z.boolean(),
+/**
+ * #405: the ride types shown in Transportation Fare Routes. Outdated ones (Tricycle, Van, Jeepney) are
+ * hidden there; their records are kept as they are.
+ */
+export const SHOWN_ROUTE_TYPES = [...ROUTE_FORM_TYPES, "WALKING"] as const
+
+/** #405: editing a grouped route — each ride type has its own fare, direction and status */
+export const routeFaresSchema = z.object({
+  fromSpotId: z.string().min(1),
+  toSpotId: z.string().min(1),
+  fares: z.array(z.object({
+    transportType: z.enum(SHOWN_ROUTE_TYPES),
+    fare: z.number({ message: "Enter the fare price" }).min(0, "Fare can't be negative"),
+    isBidirectional: z.boolean(),
+    isActive: z.boolean(),
+  })).min(1, "Enter at least one fare").max(SHOWN_ROUTE_TYPES.length)
+    .refine((l) => new Set(l.map((f) => f.transportType)).size === l.length, "Each transport type can have only one fare"),
 })
+export type RouteFaresInput = z.infer<typeof routeFaresSchema>
 
 /** #380: Save Selected Routes from Routes Needing Fare Information */
 export const missingFaresSchema = z.array(z.object({

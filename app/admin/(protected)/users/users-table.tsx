@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { useCallback } from "react"
+import { Pagination } from "@/components/shared/pagination"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -173,7 +174,7 @@ export function UsersTable({
                 const establishments = groups.flatMap((g) => g.items)
                 return (
                   <TableRow key={user.id} className="align-top hover:bg-stone-50 transition-colors">
-                    <TableCell className="py-3">
+                    <TableCell className="py-3 whitespace-normal min-w-44 [overflow-wrap:anywhere]">
                       <p className="text-sm font-medium text-stone-900">{user.name ?? "—"}</p>
                       <p className="text-xs text-stone-500">{user.email}</p>
                     </TableCell>
@@ -237,41 +238,7 @@ export function UsersTable({
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm text-stone-500">
-          <p>
-            Showing {Math.min((currentPage - 1) * 20 + 1, total)}–
-            {Math.min(currentPage * 20, total)} of {total} users
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-lg"
-              disabled={currentPage <= 1}
-              onClick={() =>
-                updateParams({ page: String(currentPage - 1) })
-              }
-            >
-              Previous
-            </Button>
-            <span className="text-xs font-medium text-stone-700">
-              {currentPage} / {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-lg"
-              disabled={currentPage >= totalPages}
-              onClick={() =>
-                updateParams({ page: String(currentPage + 1) })
-              }
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      {totalPages > 1 && <Pagination className="mt-0" page={currentPage} totalPages={totalPages} total={total} pageSize={20} noun={["user", "users"]} onPage={(n) => updateParams({ page: String(n) })} />}
     </div>
   )
 }

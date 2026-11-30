@@ -1,3 +1,4 @@
+import { Pagination } from "@/components/shared/pagination"
 import { ManagerReviewApproval } from "@/components/features/manager/reviews/review-approval"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -7,7 +8,6 @@ import { getAccommodationFeedback } from "@/lib/services/accommodation-feedback.
 import { PageHeader } from "@/components/shared/page-header"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ManagerAccommodationFeedbackReviewButton } from "@/components/features/manager/accommodations/manager-accommodation-feedback-review-button"
 import { ManagerAccommodationReplyForm } from "@/components/features/manager/accommodations/manager-accommodation-reply-form"
@@ -169,23 +169,7 @@ export default async function ManagerAccommodationFeedbackPage({ searchParams }:
         </div>
       )}
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-6 text-sm text-stone-500">
-          <p>Page {page} of {totalPages}</p>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={buildUrl({ page: String(page - 1) })}>Previous</Link>
-              </Button>
-            )}
-            {page < totalPages && (
-              <Button asChild variant="outline" size="sm" className="rounded-lg">
-                <Link href={buildUrl({ page: String(page + 1) })}>Next</Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={15} noun={["review", "reviews"]} href={(n) => buildUrl({ page: String(n) })} />}
     </div>
   )
 }
