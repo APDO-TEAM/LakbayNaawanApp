@@ -7608,3 +7608,187 @@ test("#393 seeded Travel Guides and Transportation Fare Routes: every spot has a
   await page.waitForTimeout(600) // the dialog's opening animation
   await shot(page, "393-e-expense-summary")
 })
+
+test("#401 Transport Fare Routes: one Back to Transport Fare Routes button above the title on Edit and Add, and it works", async ({ page }) => {
+  test.setTimeout(240_000)
+  await adminLogin(page)
+  const main = page.getByRole("main")
+  const back = main.getByRole("link", { name: "Back to Transport Fare Routes" })
+  const check = async () => {
+    await expect(main.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 90_000 })
+    await expect(back).toHaveCount(1)
+    const [b, h] = await Promise.all([back.boundingBox(), main.getByRole("heading", { level: 1 }).boundingBox()])
+    expect(h!.y - (b!.y + b!.height)).toBeGreaterThanOrEqual(12) // above the title, with space between
+  }
+  await page.goto(`${BASE}/admin/transport-routes`)
+  await page.getByRole("table").getByRole("row").nth(1).getByRole("button", { name: /Actions for/ }).click({ timeout: 90_000 })
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  await page.waitForURL(/transport-routes\/.+\/edit/, { timeout: 90_000 })
+  await check()
+  await shot(page, "401-a-edit-one-back-button")
+  await back.click()
+  await page.waitForURL(/\/admin\/transport-routes$/, { timeout: 90_000 })
+  await page.goto(`${BASE}/admin/transport-routes/new`)
+  await check()
+  await shot(page, "401-b-add-one-back-button")
+})
+
+test("#402 System Configuration Add: all three forms save with a confirmation; a roomy pop-up with no scrollbar of its own, the whole list visible, and a list that stays open while scrolling", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "adds inactive entries; run tests/e2e/support/cleanup402.ts afterwards")
+  test.setTimeout(400_000)
+  const problems: string[] = []
+  page.on("console", (m) => { if (m.type() === "error" || /Missing `Description`/.test(m.text())) problems.push(m.text()) })
+  page.on("pageerror", (e) => problems.push(e.message))
+  await adminLogin(page)
+  const main = page.getByRole("main")
+  const dialog = page.getByRole("dialog")
+  const list = dialog.getByRole("listbox")
+  for (const [path, singular, plural, name] of [
+    ["categories", "Category", "categories", "Ridge Test (E2E 402)"],
+    ["amenities", "Amenity", "amenities", "Locker Test (E2E 402)"],
+    ["dining-tags", "Dining Tag", "dining tags", "Kinilaw Test (E2E 402)"],
+  ]) {
+    await page.goto(`${BASE}/admin/settings/${path}`)
+    const add = main.getByRole("button", { name: `Add ${singular}` }).first()
+    await add.click({ timeout: 90_000 })
+    const box = dialog.getByRole("combobox", { name: singular })
+    await expect(box).toHaveAttribute("placeholder", `Search ${plural}...`)
+    await page.waitForTimeout(400) // opening animation
+    await expect(list).toHaveCount(0) // opens only when asked
+    await shot(page, `402-${path}-a-form`)
+    await box.click()
+    // The whole list is on screen, and the pop-up has no scrollbar
+    const fits = async () => {
+      const r = (await list.boundingBox())!, v = page.viewportSize()!
+      expect(r.y).toBeGreaterThanOrEqual(0)
+      expect(r.y + r.height).toBeLessThanOrEqual(v.height)
+      expect(await dialog.evaluate((e) => getComputedStyle(e).overflowY)).toBe("visible")
+      // Nothing cuts it off: what's painted at its bottom edge is the list
+      expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[role="listbox"]'), [r.x + r.width / 2, r.y + r.height - 6])).toBe(true)
+    }
+    await fits()
+    await shot(page, `402-${path}-b-list`)
+    // Scrolling or pressing the list's edge keeps it open; the last option can be reached
+    const r = (await list.boundingBox())!
+    await page.mouse.move(r.x + r.width / 2, r.y + 40)
+    await page.mouse.wheel(0, 3000)
+    await expect(list.getByRole("option", { name: "Others (Please Specify)" })).toBeInViewport()
+    await page.mouse.click(r.x + r.width - 3, r.y + r.height / 2)
+    await expect(list).toBeVisible()
+    // The arrow closes and opens it; Escape closes the list, not the pop-up
+    const arrow = dialog.getByRole("button", { name: `Show ${singular} list` })
+    await arrow.click()
+    await expect(list).toHaveCount(0)
+    await arrow.click()
+    await expect(list).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(list).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+    if (path === "categories") {
+      // Small screens: the list still fits
+      for (const size of [{ width: 390, height: 700 }, { width: 1024, height: 500 }]) {
+        await page.setViewportSize(size)
+        await arrow.click()
+        await page.waitForTimeout(200)
+        await fits()
+        await shot(page, `402-list-${size.width}x${size.height}`)
+        await page.keyboard.press("Escape")
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+    // A listed name fills in; then a custom one is saved (inactive, so it's never offered to visitors)
+    await arrow.click()
+    const preset = (await list.getByRole("option").first().innerText()).trim()
+    await list.getByRole("option").first().click()
+    await expect(box).toHaveValue(preset)
+    await box.click()
+    await list.getByRole("option", { name: "Others (Please Specify)" }).click()
+    await dialog.getByLabel("Please specify").fill(name)
+    await dialog.getByLabel("Active").uncheck()
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByRole("status", { name: "Success notification" })).toContainText(`${singular} added successfully.`, { timeout: 60_000 })
+    await expect(dialog).toHaveCount(0)
+    await expect(main.getByRole("row").filter({ hasText: name })).toContainText("Inactive", { timeout: 60_000 })
+    await shot(page, `402-${path}-c-saved`)
+    // The same name again is refused
+    await add.click()
+    await box.click()
+    await list.getByRole("option", { name: "Others (Please Specify)" }).click()
+    await dialog.getByLabel("Please specify").fill(name.toUpperCase())
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog.getByRole("alert")).toContainText("already exists")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    // Edit uses the same layout
+    await main.getByRole("button", { name: `Edit ${name}` }).click()
+    await expect(dialog.getByLabel(`${singular} Name`)).toBeFocused()
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByRole("status", { name: "Success notification" }).last()).toContainText(`${singular} updated successfully.`, { timeout: 60_000 })
+  }
+  expect(problems).toEqual([])
+})
+
+test("#403 notifications: upper right below the navigation bar, covering no buttons, gone in 3–5 seconds, on desktop and phone; dismissing one keeps an open form open", async ({ page, context }) => {
+  test.skip(!process.env.E2E_DEMO, "adds inactive entries; run tests/e2e/support/cleanup402.ts afterwards")
+  test.setTimeout(300_000)
+  await adminLogin(page)
+  const main = page.getByRole("main")
+  const dialog = page.getByRole("dialog")
+  const ok = page.getByRole("status", { name: "Success notification" })
+  const addCustom = async (p: Page, name: string) => {
+    const d = p.getByRole("dialog")
+    await d.getByRole("combobox", { name: "Category" }).click()
+    await d.getByRole("option", { name: "Others (Please Specify)" }).click()
+    await d.getByLabel("Please specify").fill(name)
+    await d.getByLabel("Active").uncheck()
+  }
+  const below = async (toastBox: { x: number; y: number; width: number; height: number }) => {
+    const bar = (await page.locator("[data-app-header]").boundingBox())!
+    expect(toastBox.y - (bar.y + bar.height)).toBeGreaterThanOrEqual(8)
+    expect(page.viewportSize()!.width - (toastBox.x + toastBox.width)).toBeLessThanOrEqual(48) // at the right
+  }
+  for (const [n, size] of [{ width: 1440, height: 900 }, { width: 390, height: 800 }].entries()) {
+    await page.setViewportSize(size)
+    await page.goto(`${BASE}/admin/settings/categories`)
+    const add = main.getByRole("button", { name: "Add Category" }).first()
+    await add.click({ timeout: 90_000 })
+    await addCustom(page, `Ridge Toast ${n} (E2E 403)`)
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(ok).toBeVisible({ timeout: 60_000 })
+    const shown = Date.now()
+    await page.waitForTimeout(700) // the content has moved down
+    const t = (await ok.boundingBox())!
+    await below(t)
+    const covered = await page.evaluate((b) => [...document.querySelectorAll("main a, main button, main input, main select, main h1")].filter((e) => {
+      const r = e.getBoundingClientRect()
+      return r.width > 0 && r.left < b.x + b.width && r.right > b.x && r.top < b.y + b.height && r.bottom > b.y
+    }).map((e) => e.textContent), t)
+    expect(covered).toEqual([])
+    await page.screenshot({ path: `${OUT}/403-${size.width}-below-navigation.png` })
+    await expect(ok).toHaveCount(0, { timeout: 5_000 })
+    expect(Date.now() - shown).toBeGreaterThan(3_000)
+    expect(Date.now() - shown).toBeLessThan(5_000)
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--toast-space"))).toBe("") // the content is back
+  }
+  // An error from the server (the name was just added in another tab): same place and size, over the open form
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${BASE}/admin/settings/categories`)
+  await main.getByRole("button", { name: "Add Category" }).first().click({ timeout: 90_000 })
+  await addCustom(page, "Ridge Toast 2 (E2E 403)")
+  const other = await context.newPage()
+  await other.goto(`${BASE}/admin/settings/categories`)
+  await other.getByRole("main").getByRole("button", { name: "Add Category" }).first().click({ timeout: 90_000 })
+  await addCustom(other, "Ridge Toast 2 (E2E 403)")
+  await other.getByRole("dialog").getByRole("button", { name: "Save" }).click()
+  await expect(other.getByRole("status", { name: "Success notification" })).toBeVisible({ timeout: 60_000 })
+  await other.close()
+  await dialog.getByRole("button", { name: "Save" }).click()
+  const err = page.getByRole("alert", { name: "Error notification" })
+  await expect(err).toContainText("already exists", { timeout: 60_000 })
+  await page.waitForTimeout(300)
+  await below((await err.boundingBox())!)
+  await page.screenshot({ path: `${OUT}/403-error-over-form.png` })
+  await err.getByRole("button", { name: "Dismiss notification" }).click()
+  await expect(err).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel("Please specify")).toHaveValue("Ridge Toast 2 (E2E 403)")
+})

@@ -49,6 +49,7 @@ export function Navbar() {
 
   return (
     <header
+      data-app-header
       className={cn(
         // Over the full-screen hero on the homepage; in the page flow elsewhere
         isHome ? "fixed inset-x-0 top-0 z-50 w-full" : "sticky top-0 z-50 w-full",

@@ -16,7 +16,7 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({ onMenuOpen, user, unreadCount = 0 }: DashboardHeaderProps) {
   return (
-    <header className="sticky top-0 z-10 flex h-16 items-center gap-4 border-b border-stone-200 bg-white/95 backdrop-blur-sm px-4 sm:px-6">
+    <header data-app-header className="sticky top-0 z-10 flex h-16 items-center gap-4 border-b border-stone-200 bg-white/95 backdrop-blur-sm px-4 sm:px-6">
       <Button
         variant="ghost"
         size="icon"

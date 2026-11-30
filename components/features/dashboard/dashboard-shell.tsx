@@ -399,6 +399,8 @@ export function DashboardShell({
       <div className="flex flex-1 flex-col min-w-0">
         <DashboardHeader onMenuOpen={() => setSidebarOpen(true)} user={user} unreadCount={liveUnreadCount} />
         <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
+          {/* #403: room for the notification, so it never covers the page's buttons */}
+          <div aria-hidden className="h-[var(--toast-space,0px)] transition-[height] duration-200" />
           {backTarget && <BackButton href={backTarget.href} label={backTarget.label} className="mb-4" />}
           {children}
         </main>

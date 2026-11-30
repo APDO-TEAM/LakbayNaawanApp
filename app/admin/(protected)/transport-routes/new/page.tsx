@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { BackButton } from "@/components/shared/back-button"
 import { PageHeader } from "@/components/shared/page-header"
 import { TransportRouteForm } from "@/components/features/admin/transport-routes/transport-route-form"
 import { getRouteKeys, getRouteSpotOptions } from "@/lib/services/transport-route.service"
@@ -17,7 +16,6 @@ export default async function NewTransportRoutePage({ searchParams }: { searchPa
   const t = ROUTE_FORM_TYPES.find((x) => x === type)
   return (
     <div>
-      <BackButton href="/admin/transport-routes" label="Transport Fare Routes" />
       <PageHeader title="Add Transportation Route" description="Manage transportation routes and fares between destinations." />
       <TransportRouteForm mode="create" spots={spots} existing={existing}
         defaults={{ fromSpotIds: known(from) ? [from!] : [], toSpotIds: known(to) ? [to!] : [], transportTypes: t ? [t] : [] }} />
