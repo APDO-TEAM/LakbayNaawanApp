@@ -6,12 +6,16 @@ import { rateLimit, RATE_LIMITS } from "@/lib/security/rate-limit"
 import { shareEligible, getVisitorPlanSummaries, saveVisitorPlan, type VisitorPlanSummary, type VisitorSnapshot } from "@/lib/services/visitor-plans.service"
 
 import { friendlyDbErrors } from "@/lib/actions/friendly-db-errors"
-import { ThemeWithoutDestinationsError, generateItinerary, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
+import { ThemeWithoutDestinationsError, generateItinerary, sameDayProblem, recalculateItinerary, getAddableSpotOptions, getCustomPlanSpotOptions } from "@/lib/services/itinerary.service"
 import { generateItinerarySchema, recalculateItinerarySchema, planFromSpotsSchema, previewThemeSchema, autoScheduleSchema } from "@/lib/validations/itinerary.schema"
 import { planFromDayPicks, planFromSpots } from "@/lib/services/plan-from-spots.service"
+import { manilaNow } from "@/lib/services/manila-now"
 import { getPlannerOptions, readyMadeTripDetails, withRegisteredRide } from "@/lib/services/planner-options.service"
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
+
+/** #407: a new or personalized plan can't start on a past date, nor today without enough time left */
+const sameDay = async (it: Parameters<typeof sameDayProblem>[0]) => sameDayProblem(it, await manilaNow())
 
 async function _generateItineraryAction(
   formData: unknown
@@ -22,6 +26,8 @@ async function _generateItineraryAction(
   }
 
   const itinerary = await generateItinerary(await withRegisteredRide(parsed.data))
+  const problem = await sameDay(itinerary)
+  if (problem) return { success: false, error: problem }
   return { success: true, data: itinerary }
 }
 
@@ -34,6 +40,10 @@ async function _recalculateItineraryAction(
   }
 
   const itinerary = await recalculateItinerary({ ...parsed.data, tripDetails: await withRegisteredRide(parsed.data.tripDetails) })
+  if (parsed.data.replan) {
+    const problem = await sameDay(itinerary)
+    if (problem) return { success: false, error: problem }
+  }
   return { success: true, data: itinerary }
 }
 
@@ -72,6 +82,8 @@ async function _previewThemeAction(input: unknown): Promise<ActionResult<{ itine
     const ordered = await planFromSpots({ spotIds, tripDetails, priority: parsed.data.priority })
     itinerary = { ...ordered, generationNotes: [...new Set([...ordered.generationNotes, ...itinerary.generationNotes])] }
   }
+  const problem = await sameDay(itinerary)
+  if (problem) return { success: false, error: problem }
   return { success: true, data: { itinerary, tripDetails } }
 }
 
@@ -94,6 +106,8 @@ async function _planFromSpotsAction(input: unknown): Promise<ActionResult<{ itin
     : dayPicks?.some((d) => d.length)
       ? await planFromDayPicks({ dayPicks, tripDetails, priority: parsed.data.priority, accommodationSelections: nights })
       : await planFromSpots({ ...parsed.data, tripDetails })
+  const problem = await sameDay(itinerary)
+  if (problem) return { success: false, error: problem }
   return { success: true, data: { itinerary } }
 }
 

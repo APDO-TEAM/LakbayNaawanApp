@@ -18,9 +18,12 @@ import {
   computeTimelineTotals,
   cursorAfterLunch,
   firstStopCursor,
+  toMinutes,
   formatTime12,
   lunchAfterStopIndex,
 } from "@/lib/services/itinerary-timeline"
+import { DAY_END_MINUTES, PAST_DATE_MESSAGE, SAME_DAY_MESSAGE, firstDayStart, type ManilaNow } from "@/lib/utils/manila-time"
+import { manilaNow } from "@/lib/services/manila-now"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -414,7 +417,7 @@ function resolveEntranceFees(
 // TouristSpot.openingTime/closingTime is a free-text column: the admin form's
 // TimePicker writes 24-hour "HH:MM", but older/seeded data can be "H:MM AM/PM"
 // — this parses both. Returns null (treated as "always open") if unparseable.
-function parseTimeToMinutes(t: string): number | null {
+export function parseTimeToMinutes(t: string): number | null {
   const ampm = t.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
   if (ampm) {
     let h = Number(ampm[1])
@@ -1126,6 +1129,8 @@ export async function generateItinerary(
   // actually be shown, not a meal-less approximation.
   const stopDuration = baseStopDurationMinutes(input.pace)
   const includeMeals = input.includeMeals ?? false
+  // A trip starting later today (#407): Day 1 begins now and only takes what fits before the day ends
+  const dayOneStart = firstDayStart(input.startDate, await manilaNow())
   const includeAccommodation = input.includeAccommodation ?? false
 
   const preferredTransport = (input.preferredTransport as TransportType | undefined) ?? null
@@ -1166,9 +1171,10 @@ export async function generateItinerary(
   // `lunchAfterSlot` (1-based), returning how many were placed.
   const placeDay = (day: number, slotLimit: number, lunchAfterSlot: number): number => {
     let placed = 0
-    let dayTime = firstStopCursor(includeAccommodation && day > 1, includeMeals)
+    let dayTime = firstStopCursor(includeAccommodation && day > 1, includeMeals, day === 1 ? dayOneStart : null)
     for (let slot = 1; slot <= slotLimit; slot++) {
       if (chosenStops.length >= maxStops || remaining.size === 0) break
+      if (day === 1 && dayOneStart && toMinutes(dayTime) + stopDuration > DAY_END_MINUTES) break
 
       // Find the nearest feasible candidate from the current position.
       let best: ItinerarySpot | null = null
@@ -1353,6 +1359,7 @@ export async function generateItinerary(
     includeAccommodation,
     stopsByDay,
     notes,
+    firstDayStart: dayOneStart,
   })
 
   if (input.hasOwnVehicle) {
@@ -1460,6 +1467,8 @@ interface AssembleTimelineInput {
   /** The tourist's chosen accommodation per night (night N = after day N). */
   accommodationSelections?: { afterDayNumber: number; accommodationId: string }[]
   notes: string[]
+  /** A trip starting later today (#407): when Day 1 starts */
+  firstDayStart?: string | null
 }
 
 // Picks the default restaurant for every meal slot and the default stay for
@@ -1520,6 +1529,7 @@ async function assembleTimeline(
     stopsByDay: a.stopsByDay,
     mealsByDay,
     accommodationByNight,
+    firstDayStart: a.firstDayStart,
   })
 
   // Times are final only once meals/stays/activities are interleaved, so the
@@ -1746,6 +1756,8 @@ export async function recalculateItinerary(input: RecalculateItineraryInput): Pr
     includeMeals,
     includeAccommodation,
     stopsByDay,
+    // A trip starting later today begins now, not at 7:00 AM (#407)
+    firstDayStart: firstDayStart(tripDetails.startDate, await manilaNow()),
     mealSelections: input.mealSelections,
     accommodationSelections: input.accommodationSelections,
     notes,
@@ -1898,4 +1910,28 @@ function parseSnapshot<T>(schema: { safeParse: (v: unknown) => { success: true; 
     const parsed = schema.safeParse(item)
     return parsed.success ? [parsed.data] : []
   })
+}
+
+/**
+ * Same-day check (#407): a trip can't start on a date that has passed, and one starting today must fit
+ * what's left of the day — every Day 1 destination after now, within its opening hours, done by 6:00 PM.
+ * Returns the message to show, or null when the plan is fine.
+ */
+export function sameDayProblem(it: Pick<GeneratedItinerary, "startDate" | "days">, now: ManilaNow): string | null {
+  const start = String(it.startDate).slice(0, 10)
+  if (start < now.date) return PAST_DATE_MESSAGE
+  if (start !== now.date) return null
+  const day1 = it.days.find((d) => d.dayNumber === 1)
+  const stops = day1 ? day1.timeline.flatMap((e) => (e.type === "STOP" ? [e.stop] : [])) : []
+  if (!stops.length) return SAME_DAY_MESSAGE
+  for (const s of stops) {
+    const at = parseTimeToMinutes(s.estimatedArrivalTime)
+    if (at == null) continue
+    const end = at + s.estimatedDurationMinutes
+    const closes = s.spot.closingTime ? parseTimeToMinutes(s.spot.closingTime) : null
+    const opens = s.spot.openingTime ? parseTimeToMinutes(s.spot.openingTime) : null
+    const overnight = opens != null && closes != null && closes <= opens
+    if (at < now.minutes || end > DAY_END_MINUTES || (closes != null && !overnight && end > closes)) return SAME_DAY_MESSAGE
+  }
+  return null
 }

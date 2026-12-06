@@ -203,6 +203,13 @@ async function openGroup(nav: ReturnType<Page["locator"]>, name: string) {
 
 test.describe.configure({ mode: "serial", timeout: 180_000 })
 
+// #407: Day 1 of a trip starting today begins at the current time. Every test plans as if it were early
+// morning in the Philippines (the dev server reads this cookie), so results don't depend on the hour it runs.
+test.beforeEach(async ({ context }) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date())
+  await context.addCookies([{ name: "e2e-now", value: new Date(`${today}T06:00:00+08:00`).toISOString(), url: BASE }])
+})
+
 // React 19 streams Suspense content into hidden <div hidden id="S:…"> nodes and
 // reveals them in a batch shortly after load, so for a moment a page's text can
 // exist twice (one copy hidden). Wait for those reveals after every navigation.
@@ -8110,4 +8117,71 @@ test("#408 Ready-Made Itinerary: meal recommendations on by default, shown in th
   await expect(page.getByLabel("Suggested meals")).toHaveCount(0)
   await expect(peso(await page.getByText("Grand Total (Estimated)").locator("xpath=..").innerText())).toBeCloseTo(grand, 0)
   await shot(page, "408-d-meals-turned-off")
+})
+
+test("#407 itinerary start date: Philippine date and time; today only when there's still time (Day 1 starts now, nothing in the past); otherwise today is disabled with the message; the same check for Choose My Tourist Spots", async ({ page, context }) => {
+  test.setTimeout(400_000)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const phDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(d)
+  const today = phDate(new Date())
+  const tomorrow = phDate(new Date(Date.parse(`${today}T12:00:00+08:00`) + 86_400_000))
+  const MESSAGE = "There is not enough time to complete your itinerary today. Please select tomorrow or a later date."
+  // The moment for the browser (date picker) and the server (Day 1's start and the check)
+  const setNow = async (hhmm: string) => {
+    const at = new Date(`${today}T${hhmm}:00+08:00`)
+    await page.clock.setSystemTime(at)
+    await context.addCookies([{ name: "e2e-now", value: at.toISOString(), url: BASE }])
+  }
+  const toMin = (t: string) => { const m = t.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/)!; return ((Number(m[1]) % 12) + (m[3] === "PM" ? 12 : 0)) * 60 + Number(m[2]) }
+  const dlg = page.getByRole("dialog")
+  const main = page.getByRole("main")
+  const dayDate = (d: string) => new Date(`${d}T12:00:00+08:00`).toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric", timeZone: "Asia/Manila" })
+
+  // 5:59 PM (the ticket's example): today can't be picked; the itinerary is for tomorrow
+  await setNow("17:59")
+  await openPlanner(page, "Ready-Made Itinerary")
+  await dlg.getByRole("button", { name: /Complete Tourism Circuit — select theme/ }).click({ timeout: 60_000 })
+  const date = dlg.getByLabel("Travel Date")
+  await expect(date).toHaveAttribute("min", tomorrow, { timeout: 60_000 })
+  await expect(date).toHaveValue(tomorrow)
+  await expect(dlg.getByRole("note").filter({ hasText: MESSAGE })).toBeVisible()
+  await date.fill(today) // typed anyway: it moves to tomorrow
+  await expect(date).toHaveValue(tomorrow)
+  await shot(page, "407-a-today-disabled-5-59pm")
+  await generateReady(page)
+  const hero = page.getByRole("region", { name: "Itinerary header" })
+  await expect(hero).toBeVisible({ timeout: 90_000 })
+  await expect(main.getByText(dayDate(tomorrow)).first()).toBeVisible()
+  await shot(page, "407-b-tomorrow-itinerary")
+
+  // 10:07 AM: today is allowed; Day 1 starts at 10:30 AM (no breakfast), nothing before now, done by 6:00 PM
+  await setNow("10:07")
+  await openPlanner(page, "Ready-Made Itinerary")
+  await dlg.getByRole("button", { name: /Complete Tourism Circuit — select theme/ }).click({ timeout: 60_000 })
+  await expect(date).toHaveValue(today, { timeout: 60_000 })
+  await expect(dlg.getByRole("note").filter({ hasText: MESSAGE })).toHaveCount(0)
+  await generateReady(page)
+  await expect(hero).toBeVisible({ timeout: 90_000 })
+  await expect(main.getByText(dayDate(today)).first()).toBeVisible()
+  const stops = main.locator("article").filter({ hasText: /Entrance Fee|Free/ })
+  const times = (await main.innerText()).match(/\d{1,2}:\d{2} (AM|PM)/g)!.map(toMin)
+  expect(Math.min(...times)).toBeGreaterThanOrEqual(10 * 60 + 30) // nothing before 10:30 AM
+  await expect(main.locator('article[aria-label^="Breakfast:"]')).toHaveCount(0)
+  expect(await stops.count()).toBeGreaterThan(0)
+  await shot(page, "407-c-today-starts-10-30am")
+
+  // 3:30 PM, Choose My Tourist Spots with three spots today: not enough time → the message, nothing generated
+  await setNow("15:30")
+  await openPlanner(page, "Choose My Tourist Spots")
+  await expect(dlg.getByLabel("Travel Date")).toHaveValue(today, { timeout: 60_000 })
+  await pickSpots(page, ["Kanapulan Falls", "Mahanggob Water Park", "Naawan Boulevard"])
+  await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+  const arrivals = await dlg.getByRole("region", { name: "Schedule & Visit Time" }).locator("select").evaluateAll((l) => l.map((e) => (e as HTMLSelectElement).selectedOptions[0]?.text ?? "").filter((t) => /AM|PM/.test(t)))
+  expect(Math.min(...arrivals.map(toMin))).toBe(15 * 60 + 30) // the schedule starts now
+  await shot(page, "407-d-schedule-starts-now")
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.getByRole("dialog").getByRole("alert").filter({ hasText: MESSAGE })).toBeVisible({ timeout: 90_000 })
+  await shot(page, "407-e-not-enough-time-message")
 })

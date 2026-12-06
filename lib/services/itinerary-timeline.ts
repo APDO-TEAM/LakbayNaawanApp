@@ -15,6 +15,7 @@ import type {
   MealType,
   TimelineEntry,
 } from "./itinerary.service"
+import { BREAKFAST_LATEST_MINUTES } from "@/lib/utils/manila-time"
 
 // ─── Timing constants ────────────────────────────────────────────────────────
 
@@ -84,11 +85,16 @@ export function lunchAfterStopIndex(stopCount: number): number {
  * used by the route generator so its opening-hours check sees the same
  * arrival times the final timeline will show.
  */
-export function firstStopCursor(hasCheckout: boolean, hasBreakfast: boolean): string {
-  let cursor = DAY_START_TIME
+export function firstStopCursor(hasCheckout: boolean, hasBreakfast: boolean, startTime?: string | null): string {
+  let cursor = startTime ? laterOf(DAY_START_TIME, startTime) : DAY_START_TIME
   if (hasCheckout) cursor = addMinutes(cursor, ACCOMMODATION_CHECKOUT_MINUTES)
-  if (hasBreakfast) cursor = addMinutes(cursor, MEAL_DURATION_MINUTES)
+  if (hasBreakfast && breakfastFits(cursor)) cursor = addMinutes(cursor, MEAL_DURATION_MINUTES)
   return laterOf(cursor, FIRST_STOP_EARLIEST_TIME)
+}
+
+/** Breakfast is suggested only on a day that starts before 10:00 AM (a trip starting later today, #407) */
+export function breakfastFits(cursor: string): boolean {
+  return toMinutes(cursor) < BREAKFAST_LATEST_MINUTES
 }
 
 /** Cursor after lunch, given the cursor when the previous stop was left. */
@@ -134,6 +140,8 @@ export interface DayPlanInput {
   checkout: AccommodationRecommendation | null
   /** Accommodation being checked into at the end of this day, if any. */
   checkin: AccommodationRecommendation | null
+  /** A trip starting later today (#407): this day starts then instead of 7:00 AM */
+  startTime?: string | null
 }
 
 /**
@@ -149,7 +157,7 @@ export function buildDayTimeline(plan: DayPlanInput): GeneratedDay {
     timeline.push({ ...entry, order: timeline.length + 1 } as TimelineEntry)
   }
 
-  let cursor = DAY_START_TIME
+  let cursor = plan.startTime ? laterOf(DAY_START_TIME, plan.startTime) : DAY_START_TIME
 
   if (plan.checkout) {
     push({ type: "ACCOMMODATION_CHECKOUT", estimatedTime: formatTime12(cursor), accommodation: plan.checkout })
@@ -169,7 +177,7 @@ export function buildDayTimeline(plan: DayPlanInput): GeneratedDay {
     cursor = addMinutes(cursor, MEAL_DURATION_MINUTES)
   }
 
-  pushMeal("Breakfast", null)
+  if (breakfastFits(cursor)) pushMeal("Breakfast", null)
 
   const lunchIdx = lunchAfterStopIndex(plan.stops.length)
   plan.stops.forEach((stop, idx) => {
@@ -208,6 +216,8 @@ export interface TimelineAssemblyInput {
   mealsByDay: Map<number, Partial<Record<MealType, DiningRecommendation>>>
   /** Keyed by the day the night follows (night N = after day N). */
   accommodationByNight: Map<number, AccommodationRecommendation>
+  /** A trip starting later today (#407): when Day 1 starts */
+  firstDayStart?: string | null
 }
 
 /** Builds every day; a night's check-in closes day N and its check-out opens day N+1. */
@@ -221,6 +231,7 @@ export function buildTimeline(input: TimelineAssemblyInput): GeneratedDay[] {
         meals: input.mealsByDay.get(day) ?? {},
         checkout: input.accommodationByNight.get(day - 1) ?? null,
         checkin: input.accommodationByNight.get(day) ?? null,
+        startTime: day === 1 ? input.firstDayStart : null,
       })
     )
   }

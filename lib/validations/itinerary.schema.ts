@@ -116,6 +116,8 @@ export const MEAL_SLOTS = ["Breakfast", "Lunch", "Dinner"] as const
 // that exact plan.
 export const recalculateItinerarySchema = z.object({
   tripDetails: generateItinerarySchema,
+  /** #407: re-planned from the planner (Personalize This Trip), so the start date is checked like a new plan */
+  replan: z.boolean().optional(),
   arrangement: z
     .array(
       z.object({
