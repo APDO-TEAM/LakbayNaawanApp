@@ -63,6 +63,8 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
   // changed plan is a new copy to save (#242 §9)
   const [savedKey, setSavedKey] = useState<string | null>(savedPlan?.key ?? null)
   const [planName, setPlanName] = useState<string>(savedPlan?.name ?? usePlan?.name ?? "")
+  // Opened from My Saved Itineraries (#409): Back returns there, also after personalizing it; a new plan doesn't
+  const [fromSaved, setFromSaved] = useState(!!savedPlan)
   // The visitor made or changed this plan (only such plans may be shared, #242 §2)
   const [customized, setCustomized] = useState<boolean>(!!usePlan || (snap?.customized ?? false))
   const baseline = useRef<GeneratedItinerary | null>(loaded)
@@ -110,6 +112,7 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
     setItineraryStatus("DRAFT")
     setPlanKey((k) => k + 1)
     setSavedKey(null)
+    if (!customizing) setFromSaved(false)
     // Choose My Tourist Spots, or a personalized ready-made plan, is the visitor's own
     setCustomized(r.kind === "spots")
     if (r.kind === "ready-made") {
@@ -155,6 +158,9 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
     router.replace("/itinerary", { scroll: true })
     top()
   }
+
+  // Back to My Saved Itineraries (#409): the list, as saved on this browser
+  const backToSaved = { label: "Back to My Saved Itineraries", onClick: () => router.push("/itinerary/saved") }
 
   async function handleNewPlan(at: PlannerScreen = "method") {
     // As many plans as the visitor likes (#241); the current plan stays on screen until a new one is made
@@ -221,13 +227,13 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
               eyebrow: "Ready-Made Itinerary", title: themeLabel,
               subtitle: `A prepared ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}.`,
               image: THEME_IMAGE[theme] ?? null,
-              back: { label: "Back to Itinerary", onClick: backToItinerary },
+              back: fromSaved ? backToSaved : { label: "Back to Itinerary", onClick: backToItinerary },
             } : {
               eyebrow: "My Itinerary", title: planName || "My Chosen Tourist Spots",
               subtitle: `A ${itinerary.numberOfDays}-day plan from ${itinerary.startingLocation}, in the order planned for you.`,
               // The first destination's photo for a plan of chosen spots
               image: itinerary.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" && e.stop.spot.coverImage ? [e.stop.spot.coverImage] : [])))[0] ?? null,
-              back: { label: "Back to Itinerary", onClick: backToItinerary },
+              back: fromSaved ? backToSaved : { label: "Back to Itinerary", onClick: backToItinerary },
             }}
             initialStatus={itineraryStatus}
             onChange={followItinerary}

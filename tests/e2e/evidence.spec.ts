@@ -7991,3 +7991,67 @@ test("#405 Transportation Routes: From/To dropdowns that close and keep the sele
 
   expect(await snapshot()).toEqual(before) // every other fare route and travel guide step is the same
 })
+
+test("#409 My Saved Itineraries: Back from a saved itinerary returns to My Saved Itineraries, with the list still there; a new plan still goes Back to Itinerary", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "saves one private itinerary, removed at the end (demo database)")
+  test.setTimeout(400_000)
+  const { Client } = await import("pg")
+  const { readFileSync } = await import("node:fs")
+  const url = readFileSync(".env.staging", "utf8").match(/^\s*DATABASE_URL\s*=\s*"?([^"\n]+)"?/m)![1]
+  let key = ""
+  try {
+    // A new plan: Back goes to the Itinerary page (unchanged)
+    await openPlanner(page, "Choose My Tourist Spots")
+    await pickSpots(page, ["Kanapulan Falls", "Mahanggob Water Park"])
+    const dlg = page.getByRole("dialog")
+    await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
+    await dlg.getByRole("button", { name: /Next: Preferences/ }).click()
+    await dlg.getByRole("button", { name: /Finalize/ }).click()
+    await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+    const hero = page.getByRole("region", { name: "Itinerary header" })
+    await expect(hero.getByRole("button", { name: "Back to Itinerary" })).toBeVisible({ timeout: 90_000 })
+    await hero.getByRole("button", { name: /Finalize Itinerary/ }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+    // Save it (private, not shared)
+    await page.getByRole("button", { name: "Save Itinerary" }).first().click()
+    const save = page.getByRole("dialog").filter({ hasText: "No account needed" })
+    const title = `Back Test ${Date.now().toString(36)} (E2E 409)`
+    await save.getByLabel("Itinerary title").fill(title)
+    await expect(save.getByRole("checkbox", { name: /Share this itinerary/ })).not.toBeChecked()
+    await save.getByRole("button", { name: "Save Itinerary" }).click()
+    const done = page.getByRole("dialog").filter({ hasText: "Itinerary Saved" })
+    await expect(done).toContainText("/itinerary?saved=", { timeout: 60_000 })
+    key = (await done.innerText()).match(/\/itinerary\?saved=([\w-]+)/)![1]
+    await done.getByRole("button", { name: "Close", exact: true }).first().click()
+
+    // Itinerary → My Saved Itineraries → the saved itinerary → Back to My Saved Itineraries
+    await page.goto(`${BASE}/itinerary`)
+    await page.getByRole("link", { name: "My Saved Itineraries" }).click()
+    await expect(page).toHaveURL(/\/itinerary\/saved$/, { timeout: 60_000 })
+    const card = page.getByRole("listitem", { name: title })
+    await expect(card).toBeVisible({ timeout: 60_000 })
+    const count = await page.getByRole("list", { name: "Saved itineraries" }).getByRole("listitem").count()
+    await card.getByRole("link", { name: title }).click()
+    await expect(hero).toBeVisible({ timeout: 90_000 })
+    const back = hero.getByRole("button", { name: "Back to My Saved Itineraries" })
+    await expect(back).toBeVisible()
+    await expect(hero.getByRole("button", { name: "Back to Itinerary" })).toHaveCount(0)
+    await shot(page, "409-a-saved-itinerary-back-button")
+    await back.click()
+    await expect(page).toHaveURL(/\/itinerary\/saved$/, { timeout: 60_000 })
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("My Saved Itineraries")
+    await expect(card).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole("list", { name: "Saved itineraries" }).getByRole("listitem")).toHaveCount(count) // the same list
+    await shot(page, "409-b-back-on-my-saved-itineraries")
+
+    // Opened from a link to the saved itinerary (e.g. after saving): Back also goes to My Saved Itineraries
+    await page.goto(`${BASE}/itinerary?saved=${key}`)
+    await hero.getByRole("button", { name: "Back to My Saved Itineraries" }).click({ timeout: 90_000 })
+    await expect(page).toHaveURL(/\/itinerary\/saved$/, { timeout: 60_000 })
+    // My Saved Itineraries itself still goes Back to Itinerary
+    await page.getByRole("link", { name: "Back to Itinerary" }).click()
+    await expect(page).toHaveURL(/\/itinerary$/, { timeout: 60_000 })
+  } finally {
+    if (key) { const db = new Client({ connectionString: url }); await db.connect(); await db.query(`delete from "Itinerary" where "shareToken" = $1 and name like '%(E2E 409)' and not "isPublic"`, [key]); await db.end() }
+  }
+})
