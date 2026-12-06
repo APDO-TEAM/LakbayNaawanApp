@@ -114,6 +114,13 @@ async function throughDays(page: Page) {
   await expect(dlg.getByRole("button", { name: /Next: Preferences/ })).toBeEnabled({ timeout: 90_000 })
 }
 
+/** Meal recommendations on (ready-made plans start with them on, #408) */
+async function mealsOn(dlg: ReturnType<Page["getByRole"]>) {
+  const sw = dlg.getByRole("switch", { name: /Include Nearby Meal Recommendations/ })
+  if (!(await sw.isChecked())) await sw.click()
+  await expect(sw).toBeChecked()
+}
+
 /** A ready-made theme personalized: the given days with overnight stay, meals and a ₱30,000 budget. */
 async function fillRestAndGenerate(page: Page, theme: RegExp = /Complete Tourism Circuit/i) {
   const dlg = page.getByRole("dialog")
@@ -129,7 +136,7 @@ async function fillRestAndGenerate(page: Page, theme: RegExp = /Complete Tourism
   await dlg.getByRole("button", { name: /Next: Preferences/ }).click({ timeout: 60_000 })
   await expect(dlg.getByRole("region", { name: "Preferred Transportation" })).toBeVisible()
   await expect(dlg.getByRole("region", { name: "Route Order Preference" })).toHaveCount(0) // chosen in the Ready-Made flow (#265)
-  await dlg.getByRole("switch", { name: /Include Nearby Meal Recommendations/ }).click()
+  await mealsOn(dlg) // ready-made plans have meals on by default (#408)
   await dlg.getByRole("button", { name: /More Preferences/ }).click()
   await dlg.getByLabel(/Total trip budget/).fill("30000")
   await dlg.getByRole("button", { name: /Finalize/ }).click()
@@ -536,7 +543,8 @@ test("#214 final itinerary design: hero with two actions, icon stats, destinatio
   const stats = page.locator('dl[aria-label="Trip stats"]')
   for (const l of ["Duration", "Destinations", "Total Distance", "Estimated Cost"]) await expect(stats.getByText(l, { exact: true })).toBeVisible()
   // Destination card: fee and How to Get There inside it
-  const firstStop = page.getByRole("main").getByRole("article").first()
+  // (ready-made plans open with meals since #408: the first destination comes after Breakfast)
+  const firstStop = page.getByRole("main").locator('article:not([aria-label^="Breakfast:"]):not([aria-label^="Lunch:"]):not([aria-label^="Dinner:"])').first()
   await expect(firstStop).toContainText("Entrance Fee")
   await firstStop.getByText("How to Get There").click()
   const how = firstStop.getByRole("region", { name: /^How to get to / })
@@ -7317,7 +7325,7 @@ test("#375 #376 itinerary design: Trip Cost panel without the redundant breakdow
   await page.getByRole("region", { name: "Itinerary header" }).getByRole("button", { name: "Personalize This Trip" }).click({ timeout: 90_000 })
   await throughDays(page)
   await dlg0.getByRole("button", { name: /Next: Preferences/ }).click()
-  await dlg0.getByRole("switch", { name: /Include Nearby Meal Recommendations/ }).click()
+  await mealsOn(dlg0) // ready-made plans have meals on by default (#408)
   await dlg0.getByRole("button", { name: /Finalize/ }).click()
   await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
   await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
@@ -8054,4 +8062,52 @@ test("#409 My Saved Itineraries: Back from a saved itinerary returns to My Saved
   } finally {
     if (key) { const db = new Client({ connectionString: url }); await db.connect(); await db.query(`delete from "Itinerary" where "shareToken" = $1 and name like '%(E2E 409)' and not "isPublic"`, [key]); await db.end() }
   }
+})
+
+test("#408 Ready-Made Itinerary: meal recommendations on by default, shown in the itinerary and not added to the total; Personalize This Trip can turn them off", async ({ page }) => {
+  test.setTimeout(400_000)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await openPlanner(page, "Ready-Made Itinerary")
+  const dlg = page.getByRole("dialog")
+  await dlg.getByRole("button", { name: /Complete Tourism Circuit/i }).first().click({ timeout: 60_000 })
+  await generateReady(page)
+  const hero = page.getByRole("region", { name: "Itinerary header" })
+  await expect(hero).toBeVisible({ timeout: 90_000 })
+  const main = page.getByRole("main")
+  const meals = main.locator('article[aria-label^="Breakfast:"], article[aria-label^="Lunch:"], article[aria-label^="Dinner:"]')
+  // Dining recommendations right in the itinerary, without opening Personalize This Trip
+  await expect(meals.first()).toBeVisible({ timeout: 60_000 })
+  const names = await meals.evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")))
+  console.log("meals:", names.join(" | "))
+  expect(names.some((n) => n!.startsWith("Lunch:"))).toBe(true)
+  await meals.first().scrollIntoViewIfNeeded()
+  await shot(page, "408-a-ready-made-with-meals")
+  // Shown apart and not in the total: the total is the same as the sum of the counted categories
+  const suggested = page.getByLabel("Suggested meals")
+  await expect(suggested).toContainText("Not included in total")
+  const peso = (t: string) => Number(t.replace(/[^\d.]/g, ""))
+  expect(peso(await suggested.innerText())).toBeGreaterThan(0)
+  const cats = page.getByLabel("Cost categories")
+  const counted = (await cats.locator("dd").allInnerTexts()).map((t) => (t.trim() === "—" ? 0 : peso(t))).reduce((a, b) => a + b, 0)
+  const grand = peso(await page.getByText("Grand Total (Estimated)").locator("xpath=..").innerText())
+  expect(grand).toBeCloseTo(counted, 2)
+  await suggested.scrollIntoViewIfNeeded()
+  await shot(page, "408-b-meals-not-in-total")
+
+  // Personalize This Trip: the toggle is on; turning it off removes the meals
+  await hero.getByRole("button", { name: "Personalize This Trip" }).click()
+  await throughDays(page)
+  await dlg.getByRole("button", { name: /Next: Preferences/ }).click({ timeout: 60_000 })
+  const sw = dlg.getByRole("switch", { name: /Include Nearby Meal Recommendations/ })
+  await expect(sw).toBeChecked()
+  await shot(page, "408-c-personalize-toggle-on")
+  await sw.click()
+  await expect(sw).not.toBeChecked()
+  await dlg.getByRole("button", { name: /Finalize/ }).click()
+  await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+  await expect(page.getByRole("button", { name: /Finalize Itinerary/ }).first()).toBeVisible({ timeout: 90_000 })
+  await expect(meals).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.getByLabel("Suggested meals")).toHaveCount(0)
+  await expect(peso(await page.getByText("Grand Total (Estimated)").locator("xpath=..").innerText())).toBeCloseTo(grand, 0)
+  await shot(page, "408-d-meals-turned-off")
 })

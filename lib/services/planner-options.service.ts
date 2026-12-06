@@ -122,7 +122,10 @@ export function todayInNaawan() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date())
 }
 
-/** A ready-made theme's default trip: a 1-day trip for one traveler from Naawan Bus Terminal, no budget set. */
+/**
+ * A ready-made theme's default trip: a 1-day trip for one traveler from Naawan Bus Terminal, no budget set,
+ * with nearby meal recommendations (#408) — suggestions only, never added to the trip cost.
+ */
 export function readyMadeTripDetails(theme: ThemeValue): GenerateItineraryInput {
   return {
     theme,
@@ -133,7 +136,7 @@ export function readyMadeTripDetails(theme: ThemeValue): GenerateItineraryInput 
     numberOfDays: 1,
     adultCount: 1, childCount: 0, seniorCount: 0,
     budget: 0,
-    includeMeals: false, includeCottage: false, includeAccommodation: false,
+    includeMeals: true, includeCottage: false, includeAccommodation: false,
     pace: "BALANCED",
     hasOwnVehicle: false,
   }
