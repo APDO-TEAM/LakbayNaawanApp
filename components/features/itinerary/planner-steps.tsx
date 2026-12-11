@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Image from "next/image"
 import {
   ArrowLeft, ArrowRight, BedDouble, Bus, CalendarDays, Car, Check, CheckCircle2, ChevronDown, Clock, Footprints,
@@ -17,6 +17,7 @@ import { TRANSPORT_TYPE_LABELS } from "@/lib/validations/transport-route.schema"
 import type { TransportType } from "@prisma/client"
 import type { PlannerSpot, PlannerStay } from "@/lib/services/planner-options.service"
 import type { PlannerAnswers, ScheduleStop } from "./unified-planner"
+import { SAME_DAY_MESSAGE, earliestStartDate, manilaParts } from "@/lib/utils/manila-time"
 
 // The three planner steps, in the approved Personalize This Trip design (#216), used by both
 // Ready-Made → Personalize This Trip and Choose My Tourist Spots (#218).
@@ -388,6 +389,11 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
   const [locating, setLocating] = useState(false)
   const [locError, setLocError] = useState<string | null>(null)
   const byId = new Map(spots.map((s) => [s.id, s]))
+  // #407: today only while there's still time for a trip (Philippine time); a date that's no longer
+  // possible (the planner was left open, or a plan from an earlier day) moves to the first one that is
+  const firstDate = earliestStartDate(manilaParts(new Date()))
+  const todayClosed = firstDate !== manilaParts(new Date()).date
+  useEffect(() => { if (a.startDate < firstDate) set({ startDate: firstDate }) }, [a.startDate, firstDate, set])
 
   function setDays(days: number) {
     // Fewer days never drops a spot: anything past the last day moves onto it
@@ -466,8 +472,10 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
             </label>
             <label className="block space-y-1">
               <span className="flex items-center gap-1.5 text-sm font-bold text-stone-900"><CalendarDays className="h-4 w-4 text-emerald-700" />Travel Date</span>
-              <Input type="date" aria-label="Travel Date" value={a.startDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date())}
-                onChange={(e) => e.target.value && set({ startDate: e.target.value })} className="h-11 rounded-xl" />
+              {/* #407: today can't be picked once there's no time left for a trip (Philippine time) */}
+              <Input type="date" aria-label="Travel Date" value={a.startDate} min={firstDate} aria-describedby={todayClosed ? "travel-date-note" : undefined}
+                onChange={(e) => e.target.value && set({ startDate: e.target.value < firstDate ? firstDate : e.target.value })} className="h-11 rounded-xl" />
+              {todayClosed && <span id="travel-date-note" role="note" className="block text-xs font-medium text-[#D97706]">{SAME_DAY_MESSAGE}</span>}
             </label>
           </div>
           <p className="flex items-start gap-2 rounded-xl bg-emerald-50/70 p-3 text-sm text-stone-700"><Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><span><strong>Note:</strong> {tripOnly

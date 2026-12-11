@@ -17,6 +17,7 @@ import type { PlannerSpot, PlannerStay, PlannerTheme } from "@/lib/services/plan
 import type { Priority } from "@/lib/services/route-optimizer"
 import type { TransportType } from "@prisma/client"
 import { autoScheduleAction, getPlannerOptionsAction, planFromSpotsAction, previewThemeAction, recalculateItineraryAction } from "@/app/(public)/itinerary/actions"
+import { earliestStartDate, manilaParts } from "@/lib/utils/manila-time"
 import { DAY_MIN, DaySpots, PERSONALIZE_STEPS, RouteOrderPicker, Step1Banner, Step2Trip, Step3Banner, Step3Prefs, StepFooter, StepShell } from "./planner-steps"
 
 /** #317: Trip Details first, then the Tourist Spots of each day, then Preferences */
@@ -75,7 +76,9 @@ export type PlannerResult =
 const TERMINAL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "bus-terminal")!
 const HALL = NAAWAN_PRESET_LOCATIONS.find((p) => p.id === "municipal-hall")!
 
-const todayLocal = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date())
+/** #407: today while there's still time for a trip (Philippine time), otherwise tomorrow */
+export const firstPickableDate = () => earliestStartDate(manilaParts(new Date()))
+const todayLocal = firstPickableDate
 
 /** #317: the chosen spots per day, resized to the number of days (picks of removed days are dropped) */
 export function resizePicks(picks: string[][], days: number): string[][] {
@@ -112,7 +115,8 @@ export function answersFromTrip(t: GenerateItineraryInput | Omit<GenerateItinera
     start: { choice, label: t.startingLocation, lat, lng },
     transport: t.hasOwnVehicle ? "OWN" : pt === "WALKING" ? "WALKING" : "LOCAL",
     localType: pt && pt !== "WALKING" ? pt : null,
-    meals: !!t.includeMeals, budget: t.budget > 0 ? String(t.budget) : "", startDate: t.startDate,
+    // A plan made for an earlier day, or for today when there's no time left, moves to the first date that can be picked (#407)
+    meals: !!t.includeMeals, budget: t.budget > 0 ? String(t.budget) : "", startDate: t.startDate < firstPickableDate() ? firstPickableDate() : t.startDate,
     ...("theme" in t ? { theme: t.theme as ThemeValue } : {}),
     ...over,
   })
@@ -211,7 +215,7 @@ export function UnifiedPlanner({ open, onOpenChange, screen, onScreenChange, ans
       ? await recalculateItineraryAction({
           tripDetails,
           arrangement: current.picks.map((p, i, all) => ({ spotId: p.spotId, dayNumber: p.dayNumber, order: all.slice(0, i).filter((q) => q.dayNumber === p.dayNumber).length + 1, selectedActivityIds: [] })),
-          mealSelections: [], accommodationSelections: [],
+          mealSelections: [], accommodationSelections: [], replan: true,
         }).then((x) => (x.success ? { success: true as const, data: { itinerary: x.data } } : x))
       : await planFromSpotsAction({ spotIds: answers.spotIds, tripDetails, priority: answers.priority, schedule, dayPicks: answers.dayPicks, accommodationId: answers.overnight ? answers.stayId : null })
     setBusy(null)
