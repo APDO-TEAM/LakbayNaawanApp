@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { useRouter } from "next/navigation"
 import { AlertCircle, Loader2, Plus, Send, X } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"

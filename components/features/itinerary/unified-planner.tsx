@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { useRouter } from "next/navigation"
 import {
   ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Map as MapIcon, MapPinned, CheckCircle2, Users,

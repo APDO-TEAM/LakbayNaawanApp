@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { CalendarDays, ChevronDown, Clock, Info, MapPin, Ticket, Users, Wallet } from "lucide-react"

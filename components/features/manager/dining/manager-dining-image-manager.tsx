@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useRef } from "react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Upload, Trash2, Star, Loader2, ImagePlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {

@@ -1,5 +1,5 @@
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { MapPin, Utensils, BedDouble, ExternalLink, Settings2, FileText, Mountain } from "lucide-react"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"

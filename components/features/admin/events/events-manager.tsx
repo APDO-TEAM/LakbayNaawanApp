@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AlertCircle, Eye, Loader2, MapPin, Pencil, Plus, Search, Star, Trash2, Upload, X } from "lucide-react"

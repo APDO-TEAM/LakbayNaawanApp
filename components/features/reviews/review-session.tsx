@@ -31,7 +31,7 @@ const keyOf = (s: ReviewService) => `${s.kind}:${s.target}`
  * then review another one or finish. A reviewed service shows "Already Reviewed" for
  * the rest of this browser session.
  */
-export function ReviewSession({ placeName, services, sessionKey, checkIn, onFinish }: {
+export function ReviewSession({ placeName, services, sessionKey, checkIn, onFinish, onTitle }: {
   placeName: string
   services: ReviewService[]
   sessionKey: string
@@ -39,6 +39,8 @@ export function ReviewSession({ placeName, services, sessionKey, checkIn, onFini
   checkIn?: string
   /** Called on Finish instead of showing the Thank You page */
   onFinish?: () => void
+  /** #415: the title of the step shown ("Tourist Spot Review"…), for a header around the session that carries it */
+  onTitle?: (title: string) => void
 }) {
   const storageKey = `naawan-reviewed:${sessionKey}`
   const [reviewed, setReviewed] = useState<string[]>([])
@@ -59,6 +61,9 @@ export function ReviewSession({ placeName, services, sessionKey, checkIn, onFini
     setReviewed(next)
     try { sessionStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* in-memory only */ }
   }
+
+  const title = stage === "form" && current ? `${KIND[current.kind].label} Review` : "Rate & Review"
+  useEffect(() => { onTitle?.(title) }, [onTitle, title])
 
   const remaining = services.filter((s) => !reviewed.includes(keyOf(s)))
   const open = (s: ReviewService) => { setCurrent(s); setStage("form") }
@@ -82,6 +87,7 @@ export function ReviewSession({ placeName, services, sessionKey, checkIn, onFini
         service={current}
         checkIn={checkIn}
         onBack={services.length > 1 ? () => setStage("pick") : undefined}
+        titled={!onTitle}
         onDone={() => { markReviewed(current); setStage("done") }}
       />
     )
@@ -140,7 +146,7 @@ export function ReviewSession({ placeName, services, sessionKey, checkIn, onFini
   )
 }
 
-function ServiceReviewForm({ service, checkIn, onBack, onDone }: { service: ReviewService; checkIn?: string; onBack?: () => void; onDone: () => void }) {
+function ServiceReviewForm({ service, checkIn, onBack, onDone, titled = true }: { service: ReviewService; checkIn?: string; onBack?: () => void; onDone: () => void; titled?: boolean }) {
   const k = KIND[service.kind]
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -169,14 +175,16 @@ function ServiceReviewForm({ service, checkIn, onBack, onDone }: { service: Revi
   return (
     <form onSubmit={handleSubmit(onSubmit as Parameters<typeof handleSubmit>[0])} className="space-y-4" noValidate aria-label={`${k.label} Review`}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900"><k.icon className="h-6 w-6 text-emerald-700" />{k.label} Review</h2>
+        {titled
+          ? <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900"><k.icon className="h-6 w-6 text-emerald-700" />{k.label} Review</h2>
+          : <h2 className="flex min-w-0 items-center gap-2 font-semibold text-stone-900"><k.icon className="h-5 w-5 shrink-0 text-emerald-700" />{service.name}</h2>}
         {onBack && (
           <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-stone-800">
             <ArrowLeft className="h-4 w-4" />Back
           </button>
         )}
       </div>
-      <p className="-mt-2 text-sm text-stone-500">{service.name}</p>
+      {titled && <p className="-mt-2 text-sm text-stone-500">{service.name}</p>}
 
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">

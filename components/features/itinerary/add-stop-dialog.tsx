@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Loader2, MapPin, Search } from "lucide-react"
 import {
   Dialog,

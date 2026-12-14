@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { ChevronLeft, ChevronRight, Images } from "lucide-react"
 import { BackButton } from "@/components/shared/back-button"
 import { PhotoLightbox, type GalleryImage } from "@/components/features/destinations/image-gallery"

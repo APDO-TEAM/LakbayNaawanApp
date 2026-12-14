@@ -1,8 +1,9 @@
 "use client"
 
+import { SafeImg } from "@/components/shared/safe-image"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import {
@@ -342,7 +343,7 @@ export function AccommodationForm({
                 {extraPhotos.map((p, i) => (
                   <div key={p.url} className="relative aspect-square overflow-hidden rounded-lg bg-stone-100">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local blob: preview */}
-                    <img src={p.url} alt={`Additional photo ${i + 1}`} className="h-full w-full object-cover" />
+                    <SafeImg src={p.url} alt={`Additional photo ${i + 1}`} className="h-full w-full object-cover" />
                     <button type="button" onClick={() => removeExtraPhoto(i)} aria-label={`Remove additional photo ${i + 1}`}
                       className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white">
                       <X className="h-3 w-3" />
@@ -553,7 +554,7 @@ export function AccommodationForm({
           <div className="relative h-40 bg-stone-100">
             {imagePreviewUrl || coverImage ? (
               // eslint-disable-next-line @next/next/no-img-element -- local blob: preview URLs aren't supported by next/image
-              <img src={imagePreviewUrl ?? coverImage ?? ""} alt={nameValue || "Preview"} className="absolute inset-0 h-full w-full object-cover" />
+              <SafeImg src={imagePreviewUrl ?? coverImage ?? ""} alt={nameValue || "Preview"} className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-stone-300">
                 <Hotel className="h-8 w-8" />

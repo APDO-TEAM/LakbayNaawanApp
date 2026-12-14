@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { ZoomIn, ArrowRight } from "lucide-react"
 import { PhotoLightbox } from "@/components/shared/image-carousel"
 

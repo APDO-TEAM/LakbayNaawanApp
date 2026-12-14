@@ -8185,3 +8185,288 @@ test("#407 itinerary start date: Philippine date and time; today only when there
   await expect(page.getByRole("dialog").getByRole("alert").filter({ hasText: MESSAGE })).toBeVisible({ timeout: 90_000 })
   await shot(page, "407-e-not-enough-time-message")
 })
+
+test("#413 Travel Date: the yellow 'not enough time today' message disappears once a valid date is chosen, and comes back if today is tried again", async ({ page, context }) => {
+  test.setTimeout(240_000)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const phDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(d)
+  const today = phDate(new Date())
+  const plus = (n: number) => phDate(new Date(Date.parse(`${today}T12:00:00+08:00`) + n * 86_400_000))
+  const MESSAGE = "There is not enough time to complete your itinerary today. Please select tomorrow or a later date."
+  // 5:59 PM in the Philippines: today is closed
+  const at = new Date(`${today}T17:59:00+08:00`)
+  await page.clock.setSystemTime(at)
+  await context.addCookies([{ name: "e2e-now", value: at.toISOString(), url: BASE }])
+  const dlg = page.getByRole("dialog")
+  const note = dlg.getByRole("note").filter({ hasText: MESSAGE })
+  for (const method of ["Ready-Made Itinerary", "Choose My Tourist Spots"] as const) {
+    await openPlanner(page, method)
+    if (method === "Ready-Made Itinerary") await dlg.getByRole("button", { name: /Complete Tourism Circuit — select theme/ }).click({ timeout: 60_000 })
+    const date = dlg.getByLabel("Travel Date")
+    await expect(date).toHaveValue(plus(1), { timeout: 60_000 })
+    await expect(note).toBeVisible()
+    if (method === "Ready-Made Itinerary") await shot(page, "413-a-message-while-today-is-closed")
+    // A later date: the message goes away
+    await date.fill(plus(3))
+    await expect(date).toHaveValue(plus(3))
+    await expect(note).toHaveCount(0)
+    await expect(date).not.toHaveAttribute("aria-describedby", "travel-date-note")
+    if (method === "Ready-Made Itinerary") await shot(page, "413-b-valid-date-no-message")
+    // Today again: moved to tomorrow, and the message explains why
+    await date.fill(today)
+    await expect(date).toHaveValue(plus(1))
+    await expect(note).toBeVisible()
+    // Opening the date picker to keep tomorrow: only valid days can be picked there, so the message goes
+    await date.click()
+    await expect(note).toHaveCount(0)
+    await expect(date).toHaveValue(plus(1))
+    await page.keyboard.press("Escape")
+    if (method === "Choose My Tourist Spots") await shot(page, "413-c-choose-spots-tomorrow-no-message")
+    await page.goto(`${BASE}/`)
+  }
+})
+
+test("#414 Personalize without changes: the itinerary can't be shared (only saved privately); after a real change it can be", async ({ page }) => {
+  test.setTimeout(400_000)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const dlg = page.getByRole("dialog")
+  const hero = page.getByRole("region", { name: "Itinerary header" })
+  const finalizeAll = async () => {
+    await dlg.getByRole("button", { name: /Next: Preferences/ }).click({ timeout: 60_000 })
+    await dlg.getByRole("button", { name: /Finalize/ }).click()
+    await page.getByRole("dialog").filter({ hasText: "Finalize Your Itinerary?" }).getByRole("button", { name: "Yes, Finalize" }).click()
+    await expect(hero.getByRole("button", { name: /Finalize Itinerary/ })).toBeVisible({ timeout: 90_000 })
+    await hero.getByRole("button", { name: /Finalize Itinerary/ }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Yes, Finalize" }).click()
+  }
+  const openSave = async () => {
+    await page.getByRole("button", { name: "Save Itinerary" }).first().click()
+    const save = page.getByRole("dialog").filter({ hasText: "No account needed" })
+    await expect(save.getByLabel("Itinerary title")).toBeVisible({ timeout: 60_000 })
+    return save
+  }
+  const share = (save: ReturnType<Page["getByRole"]>) => save.getByRole("checkbox", { name: /Share this itinerary with other travelers/ })
+
+  await openPlanner(page, "Ready-Made Itinerary")
+  await dlg.getByRole("button", { name: /Nature & Waterfalls — select theme/ }).click({ timeout: 60_000 })
+  await generateReady(page)
+  await expect(hero).toBeVisible({ timeout: 90_000 })
+  const before = await page.getByRole("main").locator("article").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")))
+
+  // Personalize This Trip, change nothing, finish: same plan, sharing stays off with the reason
+  await hero.getByRole("button", { name: "Personalize This Trip" }).click()
+  await expect(dlg.getByText("Choose Tourist Spots for Day 1")).toBeVisible({ timeout: 60_000 })
+  await dlg.getByRole("button", { name: "Review Schedule" }).click()
+  await finalizeAll()
+  await expect(page.getByRole("button", { name: "Save Itinerary" }).first()).toBeVisible({ timeout: 60_000 })
+  await expect.poll(() => page.getByRole("main").locator("article").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label"))), { timeout: 30_000 }).toEqual(before)
+  let save = await openSave()
+  await expect(share(save)).toBeDisabled({ timeout: 60_000 })
+  await expect(share(save)).not.toBeChecked()
+  await expect(save).toContainText("Customize this itinerary before sharing it with other travelers.")
+  await page.waitForTimeout(600) // the dialog has faded in
+  await shot(page, "414-a-personalized-without-changes-not-shareable")
+  await save.getByRole("button", { name: "Cancel" }).click()
+
+  // A real change (one tourist spot fewer on Day 1) in a new plan: now it can be shared
+  await openPlanner(page, "Ready-Made Itinerary")
+  await dlg.getByRole("button", { name: /Nature & Waterfalls — select theme/ }).click({ timeout: 60_000 })
+  await generateReady(page)
+  await expect(hero.getByRole("button", { name: "Personalize This Trip" })).toBeVisible({ timeout: 90_000 })
+  await hero.getByRole("button", { name: "Personalize This Trip" }).click()
+  await expect(dlg.getByText("Choose Tourist Spots for Day 1")).toBeVisible({ timeout: 60_000 })
+  // Day 1 is full (four spots): take one out
+  await dlg.getByRole("group", { name: "Available tourist spots" }).locator('button[aria-pressed="true"]').first().click()
+  await expect(dlg.getByRole("status", { name: "Selected for this day" })).toContainText("3 spots")
+  await dlg.getByRole("button", { name: "Review Schedule" }).click()
+  await finalizeAll()
+  save = await openSave()
+  await expect(share(save)).toBeEnabled({ timeout: 60_000 })
+  await expect(save).not.toContainText("Customize this itinerary before sharing")
+  await page.waitForTimeout(600)
+  await shot(page, "414-b-changed-plan-shareable")
+  await save.getByRole("button", { name: "Cancel" }).click() // nothing saved
+})
+
+test("#415 Tourist Spot Review after a check-in: the card's header says 'Tourist Spot Review', not 'Visitor Check-in (Tourist Spot + Accommodation)'", async ({ page }) => {
+  test.skip(!process.env.E2E_DEMO, "writes a test check-in (demo database); clean up with cleanupVisitors.ts")
+  test.setTimeout(300_000)
+  await page.setViewportSize({ width: 612, height: 900 })
+  await page.goto(`${BASE}/visit/beat-naawan-resort`)
+  const card = page.locator("main, body").first()
+  await expect(page.getByText("Visitor Check-in (Tourist Spot + Accommodation)")).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("radiogroup", { name: "Visit type" }).getByRole("radio", { name: /^Tourist Spot Visit/ }).click()
+  await page.getByRole("button", { name: "Next", exact: true }).click()
+  await expect(page.locator("#visitorName")).toBeVisible({ timeout: 60_000 })
+  await page.locator("#visitorName").fill("Review Header (E2E delete me)")
+  await page.locator("#groupSize").fill("1")
+  await page.locator("#maleCount").fill("1")
+  await page.locator("#femaleCount").fill("0")
+  await page.locator("#residence").fill("Cagayan de Oro City")
+  await pickProvince(page)
+  await page.getByRole("button", { name: /Submit Check-in/ }).click()
+  await expect(page.getByRole("heading", { name: "Check-In Successful!" })).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("region", { name: "Rate your visit" }).getByRole("button", { name: "Rate & Review" }).click()
+  const form = page.getByRole("form", { name: "Tourist Spot Review" })
+  await expect(form).toBeVisible({ timeout: 60_000 })
+  await expect(card.getByText("Tourist Spot Review", { exact: true })).toBeVisible()
+  await expect(card.getByText("Rate and review your visit to BEAT Naawan Resort")).toBeVisible()
+  await expect(page.getByText(/Visitor Check-in \(/)).toHaveCount(0)
+  await expect(page.getByText("Fill in your group details below")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: /Tourist Spot Review/ })).toHaveCount(0) // said once, in the header
+  await shot(page, "415-a-tourist-spot-review-header")
+  // Back to the list of services: a general header; Accommodation Review when that one is open
+  const back = form.getByRole("button", { name: "Back" })
+  if (await back.count()) {
+    await back.click()
+    await expect(card.getByText("Rate & Review", { exact: true }).first()).toBeVisible()
+    const acc = page.getByRole("list", { name: "Services to review" }).getByRole("listitem").filter({ hasText: "Accommodation" })
+    if (await acc.count()) {
+      await acc.first().click()
+      await expect(card.getByText("Accommodation Review", { exact: true })).toBeVisible()
+      await shot(page, "415-b-accommodation-review-header")
+    }
+  }
+})
+
+test("#416 no QR Code section inside the Edit / Manage pages of tourist spots, dining and accommodations (admin and manager); QR Code Management keeps them", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_FIXTURES, "needs tests/e2e/support/fixture416.ts create (demo database); remove it after")
+  test.setTimeout(400_000)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await adminLogin(page)
+  for (const [list, heading] of [["destinations", "Tourist Spot"], ["dining", "Dining"], ["accommodations", "Accommodation"]] as const) {
+    await page.goto(`${BASE}/admin/${list}`)
+    const row = page.locator("tbody tr").first()
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    await row.getByRole("button").last().click()
+    await page.getByRole("menuitem", { name: /Edit/ }).first().click()
+    await expect(page).toHaveURL(new RegExp(`/admin/${list}/[^/]+/edit`), { timeout: 60_000 })
+    await expect(page.locator("form").first()).toBeVisible({ timeout: 60_000 })
+    await page.waitForLoadState("networkidle").catch(() => {})
+    await expect(page.getByRole("region", { name: "QR Codes" })).toHaveCount(0)
+    await expect(page.locator("#qr-codes")).toHaveCount(0)
+    await expect(page.getByRole("img", { name: /QR code/i })).toHaveCount(0)
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await page.waitForTimeout(400)
+    await shot(page, `416-a-admin-${heading.toLowerCase().replace(" ", "-")}-edit-no-qr`)
+  }
+
+  // Manager (a throwaway manager with draft records): Manage pages without QR; QR Codes page keeps them
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  const m = await ctx.newPage()
+  await m.goto(`${BASE}/manager/login`)
+  await m.locator('input[type="email"]').first().fill("e2e.manage416@lakbaynaawan.test")
+  await m.locator('input[type="password"]').first().fill("E2eManage416")
+  await m.locator('button[type="submit"]').first().click()
+  await m.waitForURL(`${BASE}/manager`, { timeout: 90_000 })
+  for (const [path, name] of [["spot", "E2E 416 Spot"], ["accommodations", "E2E 416 Stay"]]) {
+    await m.goto(`${BASE}/manager/${path}`)
+    await expect(m.getByRole("main").getByText(name).first()).toBeVisible({ timeout: 60_000 })
+    await m.waitForLoadState("networkidle").catch(() => {})
+    await expect(m.getByRole("region", { name: "QR Codes" })).toHaveCount(0)
+    await expect(m.locator("#qr-codes")).toHaveCount(0)
+    await expect(m.getByRole("img", { name: /QR code/i })).toHaveCount(0)
+    await m.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await m.waitForTimeout(400)
+    await shot(m, `416-b-manager-${path}-manage-no-qr`)
+  }
+  await m.goto(`${BASE}/manager/qr-codes`)
+  // Every establishment is managed here (drafts get their QR once published)
+  for (const name of ["E2E 416 Spot", "E2E 416 Stay"])
+    await expect(m.getByRole("region", { name })).toContainText(/Check-In & Review QR/, { timeout: 120_000 })
+  await shot(m, "416-c-manager-qr-code-management")
+  await ctx.close()
+})
+
+test("#417 images: a placeholder while loading, a retry straight from storage when the image service fails, then 'Image unavailable' instead of a broken image or file name — public site, admin and manager", async ({ page: first0, browser }) => {
+  test.setTimeout(400_000)
+  // Each part in a fresh browser, so pictures cached by an earlier part don't hide what's being checked
+  let page = first0
+  let ctx: Awaited<ReturnType<typeof browser.newContext>> | null = null
+  const fresh = async () => {
+    await ctx?.close()
+    ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    await ctx.addCookies([{ name: "e2e-now", value: new Date().toISOString(), url: BASE }])
+    page = await ctx.newPage()
+    imgs = page.locator("img[data-image-state]")
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  let imgs = page.locator("img[data-image-state]")
+  const states = async () => imgs.evaluateAll((l) => l.map((e) => e.getAttribute("data-image-state")))
+  const settle = async () => {
+    // scroll through so lazy images load
+    await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)) } window.scrollTo(0, 0) })
+    await expect.poll(async () => (await states()).filter((s) => s === "loading").length, { timeout: 120_000 }).toBe(0)
+  }
+
+  // Normal: every image on the public pages loads
+  for (const path of ["/", "/destinations", "/dining", "/accommodations"]) {
+    await page.goto(`${BASE}${path}`)
+    await expect(imgs.first()).toBeAttached({ timeout: 60_000 })
+    await settle()
+    const s = await states()
+    expect(s.filter((x) => x === "fallback"), `${path}: ${s.length} images`).toEqual([])
+  }
+  await shot(page, "417-a-accommodations-all-loaded")
+
+  // Slow images: a soft placeholder until they arrive
+  await fresh()
+  await page.route(/\/_next\/image/, async (r) => { await new Promise((res) => setTimeout(res, 8000)); await r.continue().catch(() => {}) })
+  await page.goto(`${BASE}/dining`, { waitUntil: "domcontentloaded" }) // "load" would wait for the slow pictures
+  const first = page.locator('img[data-image-state][src*="/_next/image"]').first()
+  await expect(first).toHaveAttribute("data-image-state", "loading", { timeout: 60_000 })
+  await expect(first).toHaveClass(/animate-pulse/)
+  await page.evaluate(() => window.scrollTo(0, 420))
+  await page.screenshot({ path: `${OUT}/417-b-loading-placeholder.png` }) // now, before the pictures arrive
+  await expect(first).toHaveAttribute("data-image-state", "loaded", { timeout: 60_000 })
+  await page.unroute(/\/_next\/image/, undefined).catch(() => {})
+
+  // The image service fails: each picture is fetched straight from storage instead
+  await fresh()
+  await page.route(/\/_next\/image/, (r) => r.fulfill({ status: 502, body: "" }))
+  await page.goto(`${BASE}/dining`)
+  await expect(imgs.first()).toBeAttached({ timeout: 60_000 })
+  await settle()
+  const direct = await states()
+  expect(direct.filter((x) => x === "fallback")).toEqual([])
+  expect(await page.locator('img[data-image-state="loaded"]:not([src*="/_next/image"])').count()).toBeGreaterThan(0)
+  await shot(page, "417-c-image-service-down-still-loaded")
+
+  // Storage fails too: "Image unavailable", never a broken image or its alt text
+  await fresh()
+  await page.route(/\/_next\/image/, (r) => r.fulfill({ status: 502, body: "" }))
+  await page.route(/supabase\.co|cloudinary\.com|\/demo\/placeholders\//, (r) => r.fulfill({ status: 404, body: "" }))
+  await page.goto(`${BASE}/dining`)
+  await expect(imgs.first()).toBeAttached({ timeout: 60_000 })
+  await settle()
+  // Uploaded pictures (storage) show the fallback; the site's own files (logo) still load
+  const fallen = await states()
+  expect(fallen.filter((x) => x === "fallback").length).toBeGreaterThan(0)
+  expect(await page.locator('img[data-image-state="loaded"]').evaluateAll((l) => (l as HTMLImageElement[]).filter((i) => /supabase\.co|cloudinary\.com|demo%2Fplaceholders|\/demo\/placeholders\//.test(i.src)).length)).toBe(0)
+  const broken = await imgs.evaluateAll((l) => (l as HTMLImageElement[]).filter((i) => i.complete && i.naturalWidth === 0).length)
+  expect(broken).toBe(0)
+  await shot(page, "417-d-fallback-image-unavailable")
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+
+  // Admin portal: dining list images load (and the same fallback applies)
+  await fresh()
+  await adminLogin(page)
+  await page.goto(`${BASE}/admin/dining`)
+  await expect(imgs.first()).toBeAttached({ timeout: 60_000 })
+  await settle()
+  expect((await states()).filter((x) => x === "fallback")).toEqual([])
+  await shot(page, "417-e-admin-dining-images")
+  const admin = await ctx!.storageState()
+  await ctx!.close()
+  ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, storageState: admin })
+  page = await ctx.newPage()
+  imgs = page.locator("img[data-image-state]")
+  await page.route(/supabase\.co|cloudinary\.com|\/demo\/placeholders\/|_next\/image/, (r) => r.fulfill({ status: 404, body: "" }))
+  await page.goto(`${BASE}/admin/dining`)
+  await expect(imgs.first()).toBeAttached({ timeout: 60_000 })
+  await settle()
+  expect((await states()).filter((x) => x === "fallback").length).toBeGreaterThan(0)
+  expect(await imgs.evaluateAll((l) => (l as HTMLImageElement[]).filter((i) => i.complete && i.naturalWidth === 0).length)).toBe(0)
+  await shot(page, "417-f-admin-dining-fallback")
+  await ctx?.close()
+})

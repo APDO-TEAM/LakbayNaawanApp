@@ -49,6 +49,8 @@ const routeOrderOf = (p: string | null | undefined): Priority | null => (p === "
 
 /** A plan's stops, in visiting order */
 const stopPicks = (it: GeneratedItinerary) => it.days.flatMap((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [{ spotId: e.stop.spot.id, dayNumber: d.dayNumber }] : [])))
+// The days and, per day, the tourist spots in order: a change here makes the plan the visitor's own (#323, #414)
+const routeOf = (it: GeneratedItinerary) => JSON.stringify(it.days.map((d) => d.timeline.flatMap((e) => (e.type === "STOP" ? [e.stop.spot.id] : []))))
 const stopIds = (it: GeneratedItinerary) => stopPicks(it).map((p) => p.spotId)
 
 export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, openPlanner: openOnArrival = false }: ItineraryBuilderProps) {
@@ -105,6 +107,7 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
   }
 
   function handlePlanned(r: PlannerResult) {
+    const before = latestItinerary.current
     setTripDetails(r.tripDetails)
     setItinerary(r.itinerary)
     latestItinerary.current = r.itinerary
@@ -114,7 +117,9 @@ export function ItineraryBuilder({ initialSpot, savedPlan, usePlan, startMode, o
     setSavedKey(null)
     if (!customizing) setFromSaved(false)
     // Choose My Tourist Spots, or a personalized ready-made plan, is the visitor's own
-    setCustomized(r.kind === "spots")
+    // #414: Personalize finished without a change keeps the plan as it was — not shareable until something changes
+    if (customizing && before) setCustomized((c) => c || routeOf(before) !== routeOf(r.itinerary))
+    else setCustomized(r.kind === "spots")
     if (r.kind === "ready-made") {
       setMode("auto"); setTheme(r.theme); setPriority(r.priority ?? null)
     } else {

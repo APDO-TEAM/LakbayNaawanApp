@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { notFound } from "next/navigation"
-import { MapPin, Users, ClipboardList } from "lucide-react"
+import { MapPin, ClipboardList } from "lucide-react"
 import { resolveCheckInPlace, visitTypesFor } from "@/lib/services/visitor-logs.service"
 import { PublicVisitorLogForm } from "@/components/features/qr/public-visitor-log-form"
 import { prisma } from "@/lib/db/prisma"
@@ -84,22 +84,7 @@ export default async function VisitPage({ params }: PageProps) {
 
       {/* Form */}
       <div className="mx-auto max-w-lg px-4 py-6 pb-safe">
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-          <div className="bg-emerald-50 border-b border-emerald-100 px-5 py-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100">
-                <Users className="h-5 w-5 text-emerald-600" />
-              </div>
-              <div>
-                <p className="font-bold text-stone-900 text-base">Visitor Check-in <span className="font-semibold text-emerald-700">({subtitle})</span></p>
-                <p className="text-xs text-stone-500">Fill in your group details below</p>
-              </div>
-            </div>
-          </div>
-          <div className="p-5">
-            <PublicVisitorLogForm slug={slug} placeName={spot.name} visitTypes={visitTypes} services={services} />
-          </div>
-        </div>
+        <PublicVisitorLogForm slug={slug} placeName={spot.name} visitTypes={visitTypes} services={services} subtitle={subtitle} />
 
       </div>
     </div>

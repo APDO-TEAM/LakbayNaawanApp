@@ -1,4 +1,4 @@
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 
 // The staff sign-in pages' backdrop (#174, #191): the blurred Naawan sunset, the "Naawan Is Home"
 // branding on the left, a thin divider, and the glass panel on the right. Stacks on mobile.

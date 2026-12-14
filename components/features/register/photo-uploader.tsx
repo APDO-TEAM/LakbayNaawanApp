@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { ImagePlus, Loader2, X } from "lucide-react"
 import { uploadApplicationPhotoAction } from "@/app/(public)/register/actions"
 

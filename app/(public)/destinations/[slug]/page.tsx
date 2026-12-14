@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { ReviewPhotos } from "@/components/features/reviews/review-photos"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import {
   MapPin,
   Clock,

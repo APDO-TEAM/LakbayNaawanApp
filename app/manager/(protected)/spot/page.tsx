@@ -14,7 +14,6 @@ import { ManagerImageManager } from "@/components/features/manager/spot/manager-
 import { ManagerCottageRates } from "@/components/features/manager/spot/manager-cottage-rates"
 import { ManagerFeeSchedule } from "@/components/features/manager/spot/manager-fee-schedule"
 import { getFeeSchedules } from "@/lib/services/fee-schedule.service"
-import { EstablishmentQRSection } from "@/components/features/qr/establishment-qr-section"
 
 export const metadata: Metadata = {
   title: "My Tourist Spot",
@@ -173,7 +172,6 @@ export default async function ManagerSpotPage({ searchParams }: ManagerSpotPageP
         </p>
         <ManagerSpotForm spotId={spot.id} defaultValues={defaultValues} />
       </div>
-      <EstablishmentQRSection member={{ spotId: spot.id }} />
     </div>
   )
 }

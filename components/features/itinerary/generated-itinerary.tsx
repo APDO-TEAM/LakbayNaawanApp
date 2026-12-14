@@ -9,7 +9,7 @@ import {
   Home, Pencil,
   ArrowLeft, Route, Wallet, Bookmark, ChevronDown, Ticket, Sparkles, BedDouble, Layers,
 } from "lucide-react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/shared/confirm-dialog"
 import { Input } from "@/components/ui/input"

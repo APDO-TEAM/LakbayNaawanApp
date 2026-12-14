@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import {
   ArrowLeft, ArrowRight, BedDouble, Bus, CalendarDays, Car, Check, CheckCircle2, ChevronDown, Clock, Footprints,
   Info, Leaf, Loader2, MapPin, Route, Map as MapIcon, Minus, Pencil, Plus, RefreshCw, Search, SlidersHorizontal,
@@ -393,7 +393,12 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
   // possible (the planner was left open, or a plan from an earlier day) moves to the first one that is
   const firstDate = earliestStartDate(manilaParts(new Date()))
   const todayClosed = firstDate !== manilaParts(new Date()).date
-  useEffect(() => { if (a.startDate < firstDate) set({ startDate: firstDate }) }, [a.startDate, firstDate, set])
+  // #413: the message explains why today can't be used, so it stays only until a valid date is chosen
+  const [dateNote, setDateNote] = useState(todayClosed)
+  useEffect(() => {
+    if (a.startDate < firstDate) set({ startDate: firstDate })
+  }, [a.startDate, firstDate, set])
+  const showDateNote = todayClosed && dateNote
 
   function setDays(days: number) {
     // Fewer days never drops a spot: anything past the last day moves onto it
@@ -473,9 +478,17 @@ export function Step2Trip({ spots, answers: a, set, onAutoSchedule, scheduling, 
             <label className="block space-y-1">
               <span className="flex items-center gap-1.5 text-sm font-bold text-stone-900"><CalendarDays className="h-4 w-4 text-emerald-700" />Travel Date</span>
               {/* #407: today can't be picked once there's no time left for a trip (Philippine time) */}
-              <Input type="date" aria-label="Travel Date" value={a.startDate} min={firstDate} aria-describedby={todayClosed ? "travel-date-note" : undefined}
-                onChange={(e) => e.target.value && set({ startDate: e.target.value < firstDate ? firstDate : e.target.value })} className="h-11 rounded-xl" />
-              {todayClosed && <span id="travel-date-note" role="note" className="block text-xs font-medium text-[#D97706]">{SAME_DAY_MESSAGE}</span>}
+              <Input type="date" aria-label="Travel Date" value={a.startDate} min={firstDate} aria-describedby={showDateNote ? "travel-date-note" : undefined}
+                onChange={(e) => {
+                  if (!e.target.value) return
+                  const tooEarly = e.target.value < firstDate
+                  setDateNote(tooEarly)
+                  set({ startDate: tooEarly ? firstDate : e.target.value })
+                }}
+                // Opening the date picker is choosing a date: only valid days can be picked there
+                onClick={() => setDateNote(false)}
+                className="h-11 rounded-xl" />
+              {showDateNote && <span id="travel-date-note" role="note" className="block text-xs font-medium text-[#D97706]">{SAME_DAY_MESSAGE}</span>}
             </label>
           </div>
           <p className="flex items-start gap-2 rounded-xl bg-emerald-50/70 p-3 text-sm text-stone-700"><Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><span><strong>Note:</strong> {tripOnly

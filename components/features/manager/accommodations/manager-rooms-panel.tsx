@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { useRouter } from "next/navigation"
 import { BedDouble, Plus, Pencil, Trash2, ChevronLeft, ChevronRight } from "lucide-react"
 import { Pagination } from "@/components/shared/pagination"

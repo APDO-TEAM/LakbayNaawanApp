@@ -1,5 +1,5 @@
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Star, MapPin } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { TouristSpotCard } from "@/types"

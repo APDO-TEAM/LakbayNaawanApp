@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Bookmark, CalendarDays, Copy, Info, Loader2, MapPin, Trash2, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/shared/confirm-dialog"

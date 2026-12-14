@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Dancing_Script } from "next/font/google"
 import { Heart } from "lucide-react"
 import { PalmFrond, BroadLeaf } from "@/components/features/home/decor"

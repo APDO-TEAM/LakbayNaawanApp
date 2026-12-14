@@ -1,4 +1,4 @@
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { ArrowRight, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
 

@@ -1,8 +1,9 @@
 "use client"
 
+import { SafeImg } from "@/components/shared/safe-image"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
 import { Loader2, AlertCircle, CheckCircle2, UtensilsCrossed, Globe, MapPin, Upload } from "lucide-react"
@@ -636,7 +637,7 @@ export function DiningForm({ mode, diningId, defaultValues, coverImage, tags, ma
           <div className="relative h-36 bg-stone-100">
             {imagePreviewUrl || coverImage ? (
               // eslint-disable-next-line @next/next/no-img-element -- local blob: preview URLs aren't supported by next/image
-              <img src={imagePreviewUrl ?? coverImage ?? ""} alt={nameValue || "Preview"} className="absolute inset-0 h-full w-full object-cover" />
+              <SafeImg src={imagePreviewUrl ?? coverImage ?? ""} alt={nameValue || "Preview"} className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-stone-300">
                 <UtensilsCrossed className="h-8 w-8" />

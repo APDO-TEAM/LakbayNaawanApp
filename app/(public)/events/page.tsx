@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { CalendarDays, MapPin, Ticket } from "lucide-react"
 import { getPublicEvents } from "@/lib/services/events.service"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"

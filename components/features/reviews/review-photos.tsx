@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { PhotoLightbox } from "@/components/features/destinations/image-gallery"
 import { cn } from "@/lib/utils"
 

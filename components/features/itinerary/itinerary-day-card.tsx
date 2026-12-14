@@ -4,7 +4,7 @@ import { EXPAND_BUTTON, HowToGetThere } from "./how-to-get-there"
 import { PhotoLightbox } from "@/components/shared/image-carousel"
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import type { LucideIcon } from "lucide-react"
 import {
   MapPin, Clock, Navigation, Car, ChevronDown, ChevronRight, Home, Plus, X,

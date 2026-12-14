@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { ImageCarousel } from "@/components/shared/image-carousel"
 import { Calendar, CheckCircle2, Clock, Clock3, DoorOpen, Info, MapPin, User, XCircle } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { newSubmissionKey } from "@/lib/utils/submission-key"
 import Link from "next/link"
 import { useForm } from "react-hook-form"
@@ -33,6 +33,8 @@ interface PublicVisitorLogFormProps {
    * After a successful check-in the visitor may rate and review what they checked in for, or skip.
    */
   services: ReviewService[]
+  /** What this QR checks in for, shown in the header: "Tourist Spot", "Accommodation" or both */
+  subtitle: string
 }
 
 const CHOICE_ICONS: Record<VisitType, React.ReactNode> = {
@@ -41,7 +43,39 @@ const CHOICE_ICONS: Record<VisitType, React.ReactNode> = {
   BOTH: <span className="flex"><Mountain className="h-6 w-6" /><BedDouble className="-ml-1 h-6 w-6" /></span>,
 }
 
-export function PublicVisitorLogForm({ slug, placeName, visitTypes, services }: PublicVisitorLogFormProps) {
+/** The check-in card. Its header names the step the visitor is on: the check-in, or the review after it (#415). */
+export function PublicVisitorLogForm({ subtitle, ...props }: PublicVisitorLogFormProps) {
+  const [reviewTitle, setReviewTitle] = useState<string | null>(null)
+  return (
+    <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+      <div className="bg-emerald-50 border-b border-emerald-100 px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100">
+            {reviewTitle ? <Star className="h-5 w-5 text-emerald-600" /> : <Users className="h-5 w-5 text-emerald-600" />}
+          </div>
+          <div aria-live="polite">
+            {reviewTitle ? (
+              <>
+                <p className="font-bold text-stone-900 text-base">{reviewTitle}</p>
+                <p className="text-xs text-stone-500">Rate and review your visit to {props.placeName}</p>
+              </>
+            ) : (
+              <>
+                <p className="font-bold text-stone-900 text-base">Visitor Check-in <span className="font-semibold text-emerald-700">({subtitle})</span></p>
+                <p className="text-xs text-stone-500">Fill in your group details below</p>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="p-5">
+        <VisitorLogSteps {...props} onReviewTitle={setReviewTitle} />
+      </div>
+    </div>
+  )
+}
+
+function VisitorLogSteps({ slug, placeName, visitTypes, services, onReviewTitle }: Omit<PublicVisitorLogFormProps, "subtitle"> & { onReviewTitle: (title: string | null) => void }) {
   const [isPending, startTransition] = useTransition()
   const [submitted, setSubmitted] = useState(false)
   // #325: the check-in's pass to review, and where the visitor is after checking in
@@ -82,9 +116,12 @@ export function PublicVisitorLogForm({ slug, placeName, visitTypes, services }: 
     (sv.kind === "SPOT" && visitType !== "ACCOMMODATION") ||
     (sv.kind === "ACCOMMODATION" && visitType !== "TOURIST_SPOT"))
 
-  if (submitted && after === "review" && checkIn) {
+  const reviewing = !!(submitted && after === "review" && checkIn)
+  useEffect(() => { if (!reviewing) onReviewTitle(null) }, [reviewing, onReviewTitle])
+
+  if (reviewing && checkIn) {
     return (
-      <ReviewSession placeName={placeName} services={reviewable} sessionKey={`checkin:${checkIn.id}`} checkIn={checkIn.token} onFinish={() => setAfter("done")} />
+      <ReviewSession placeName={placeName} services={reviewable} sessionKey={`checkin:${checkIn.id}`} checkIn={checkIn.token} onFinish={() => setAfter("done")} onTitle={onReviewTitle} />
     )
   }
 

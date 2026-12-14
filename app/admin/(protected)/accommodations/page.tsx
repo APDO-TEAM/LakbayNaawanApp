@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Plus, Hotel, BedDouble } from "lucide-react"
 import { getAccommodations } from "@/lib/services/accommodations.service"
 import { Pagination } from "@/components/shared/pagination"

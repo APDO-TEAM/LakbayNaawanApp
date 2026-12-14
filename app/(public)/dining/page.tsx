@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { UtensilsCrossed, MapPin, Share2, Phone, Sun, Sunrise, Moon, Search, ArrowRight, Star, LayoutGrid, List, Utensils, Tag, Coffee } from "lucide-react"
 import { getDiningEstablishments, getDiningBarangays } from "@/lib/services/dining.service"
 import { getDiningTags } from "@/lib/services/dining-tags.service"

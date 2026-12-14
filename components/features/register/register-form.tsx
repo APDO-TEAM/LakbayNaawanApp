@@ -1,5 +1,6 @@
 "use client"
 
+import { SafeImg } from "@/components/shared/safe-image"
 import { useState, useTransition } from "react"
 import { newSubmissionKey } from "@/lib/utils/submission-key"
 import type React from "react"
@@ -987,7 +988,7 @@ export function RegisterForm({ categories, amenities, activities, diningTags, ma
           <div className="relative h-36 bg-stone-100">
             {photoUrls[0] ? (
               // eslint-disable-next-line @next/next/no-img-element -- uploaded photo URL from storage
-              <img src={photoUrls[0]} alt="" className="absolute inset-0 h-full w-full object-cover" />
+              <SafeImg src={photoUrls[0]} alt="" className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <div className="flex h-full items-center justify-center text-[11px] text-stone-400">No image uploaded yet</div>
             )}

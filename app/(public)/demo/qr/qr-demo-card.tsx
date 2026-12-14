@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import Link from "next/link"
 import { Star, ExternalLink, Loader2, MapPin } from "lucide-react"
 import { generateQRDataURL } from "@/lib/services/qr-code.service"

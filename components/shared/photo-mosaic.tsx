@@ -1,4 +1,4 @@
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Images } from "lucide-react"
 
 /**

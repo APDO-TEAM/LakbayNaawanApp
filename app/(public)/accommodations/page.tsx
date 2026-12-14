@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import Image from "next/image"
+import Image from "@/components/shared/safe-image"
 import { Hotel, MapPin, Search, ArrowRight, LayoutGrid, List, Map as MapIcon, Star, Building2, Home, Tent, BedDouble, Castle, Waves, type LucideIcon } from "lucide-react"
 import { getPublishedAccommodations, getPublishedAccommodationTypes, getAccommodationVisitCounts } from "@/lib/services/accommodations.service"
 import { ACCOMMODATION_TYPES } from "@/lib/validations/accommodation.schema"
