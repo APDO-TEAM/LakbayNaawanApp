@@ -79,7 +79,7 @@ export default function ContactPage() {
                 { topic: "Feedback & Suggestions", desc: "Share your experience and help us improve." },
                 { topic: "Media & Research", desc: "Data requests, photography permits, academic inquiries." },
                 { topic: "Emergency Assistance", desc: "Report incidents or request on-site support during your visit." },
-              ].map(({ topic, desc }) => (
+              ].map(({ topic, desc }: { topic: string; desc: string }) => (
                 <div key={topic} className="rounded-xl border border-stone-200 bg-white p-4">
                   <p className="font-semibold text-stone-900 text-sm">{topic}</p>
                   <p className="text-xs text-stone-500 mt-0.5">{desc}</p>

@@ -1,14 +1,13 @@
 "use client"
 
 import { useEffect } from "react"
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from "react-leaflet"
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet"
 import type { LatLngTuple } from "leaflet"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
 import type { MapSpot } from "./public-map"
 
 // Fix default Leaflet marker icons in Next.js
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
@@ -57,7 +56,7 @@ function AutoFit({ spots }: { spots: MapSpot[] }) {
       map.setView([spots[0].lat, spots[0].lng], 15)
       return
     }
-    const bounds = L.latLngBounds(spots.map((s) => [s.lat, s.lng] as LatLngTuple))
+    const bounds = L.latLngBounds(spots.map((s: MapSpot) => [s.lat, s.lng] as LatLngTuple))
     map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 })
   }, [map, spots])
   return null
@@ -66,14 +65,12 @@ function AutoFit({ spots }: { spots: MapSpot[] }) {
 interface LeafletPublicMapProps {
   spots: MapSpot[]
   selectedSpot: MapSpot | null
-  userLocation: [number, number] | null
   onSelectSpot: (spot: MapSpot) => void
 }
 
 export default function LeafletPublicMap({
   spots,
   selectedSpot,
-  userLocation,
   onSelectSpot,
 }: LeafletPublicMapProps) {
   return (
@@ -91,30 +88,8 @@ export default function LeafletPublicMap({
 
       <AutoFit spots={spots} />
 
-      {/* User location */}
-      {userLocation && (
-        <>
-          <Circle
-            center={userLocation}
-            radius={50}
-            pathOptions={{ color: "#3B82F6", fillColor: "#3B82F6", fillOpacity: 0.3 }}
-          />
-          <Marker
-            position={userLocation}
-            icon={L.divIcon({
-              html: `<div style="width:14px;height:14px;border-radius:50%;background:#3B82F6;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>`,
-              className: "",
-              iconSize: [14, 14],
-              iconAnchor: [7, 7],
-            })}
-          >
-            <Popup><span className="text-sm font-medium">Your location</span></Popup>
-          </Marker>
-        </>
-      )}
-
       {/* Destination pins */}
-      {spots.map((spot) => {
+      {spots.map((spot: MapSpot) => {
         const color = spot.category?.color ?? "#059669"
         const isSelected = selectedSpot?.id === spot.id
         return (

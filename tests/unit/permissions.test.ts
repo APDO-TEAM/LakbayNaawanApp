@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest"
 import {
   isAdmin,
   isManager,
-  isTourist,
   canAccessAdmin,
   canAccessManager,
   getDefaultRedirectForRole,
@@ -15,7 +14,6 @@ describe("isAdmin", () => {
 
   it("returns false for non-ADMIN roles", () => {
     expect(isAdmin("MANAGER")).toBe(false)
-    expect(isAdmin("TOURIST")).toBe(false)
   })
 })
 
@@ -26,13 +24,6 @@ describe("isManager", () => {
 
   it("returns false for non-MANAGER roles", () => {
     expect(isManager("ADMIN")).toBe(false)
-    expect(isManager("TOURIST")).toBe(false)
-  })
-})
-
-describe("isTourist", () => {
-  it("returns true for TOURIST role", () => {
-    expect(isTourist("TOURIST")).toBe(true)
   })
 })
 
@@ -44,10 +35,6 @@ describe("canAccessAdmin", () => {
   it("denies MANAGER access to admin", () => {
     expect(canAccessAdmin("MANAGER")).toBe(false)
   })
-
-  it("denies TOURIST access to admin", () => {
-    expect(canAccessAdmin("TOURIST")).toBe(false)
-  })
 })
 
 describe("canAccessManager", () => {
@@ -58,10 +45,6 @@ describe("canAccessManager", () => {
   it("allows MANAGER to access manager panel", () => {
     expect(canAccessManager("MANAGER")).toBe(true)
   })
-
-  it("denies TOURIST access to manager panel", () => {
-    expect(canAccessManager("TOURIST")).toBe(false)
-  })
 })
 
 describe("getDefaultRedirectForRole", () => {
@@ -71,9 +54,5 @@ describe("getDefaultRedirectForRole", () => {
 
   it("redirects MANAGER to /manager", () => {
     expect(getDefaultRedirectForRole("MANAGER")).toBe("/manager")
-  })
-
-  it("redirects TOURIST to /", () => {
-    expect(getDefaultRedirectForRole("TOURIST")).toBe("/")
   })
 })

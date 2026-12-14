@@ -1,0 +1,156 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { Plus, MapPin } from "lucide-react"
+import { getSpots } from "@/lib/services/tourist-spots.service"
+import { getCategories } from "@/lib/services/categories.service"
+import { Pagination } from "@/components/shared/pagination"
+import { PageHeader } from "@/components/shared/page-header"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { EmptyState } from "@/components/shared/empty-state"
+import { SpotStatusBadge } from "@/components/features/admin/destinations/spot-status-badge"
+import { SpotTableActions } from "@/components/features/admin/destinations/spot-table-actions"
+import { DestinationsFilter } from "./destinations-filter"
+import type { SpotStatus } from "@/types/spot"
+
+type SpotListItem = Awaited<ReturnType<typeof getSpots>>["spots"][number]
+
+export const metadata: Metadata = {
+  title: "Tourist Spots",
+  description: "Manage tourist spots in Naawan.",
+}
+
+interface DestinationsPageProps {
+  searchParams: Promise<{
+    search?: string
+    status?: string
+    categoryId?: string
+    page?: string
+  }>
+}
+
+export default async function AdminDestinationsPage({
+  searchParams,
+}: DestinationsPageProps) {
+  const params = await searchParams
+  const page = Number(params.page ?? "1")
+
+  const [{ spots, total, totalPages }, categories] = await Promise.all([
+    getSpots({
+      search: params.search,
+      status: "ALL", // #284: no status filter
+      categoryId: params.categoryId,
+      page,
+      pageSize: 20,
+    }),
+    getCategories(true),
+  ])
+
+  return (
+    <div>
+      <PageHeader
+        title="Tourist Spots"
+        description={`${total} destination${total !== 1 ? "s" : ""} total`}
+      >
+        <Button
+          asChild
+          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+        >
+          <Link href="/admin/destinations/new">
+            <Plus className="mr-2 h-4 w-4" />
+            Add Spot
+          </Link>
+        </Button>
+      </PageHeader>
+
+      <DestinationsFilter categories={categories} />
+
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
+        {spots.length === 0 ? (
+          <EmptyState
+            icon={MapPin}
+            title="No tourist spots found"
+            description="Try adjusting your filters or add a new tourist spot."
+            className="py-12"
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-stone-50 hover:bg-stone-50">
+                <TableHead className="text-stone-600">Name</TableHead>
+                <TableHead className="text-stone-600">Category</TableHead>
+                <TableHead className="text-stone-600">Status</TableHead>
+                <TableHead className="text-stone-600">Manager</TableHead>
+                <TableHead className="text-stone-600 w-10" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {spots.map((spot: SpotListItem) => (
+                <TableRow key={spot.id} className="hover:bg-stone-50">
+                  <TableCell className="whitespace-normal min-w-44 [overflow-wrap:anywhere]">
+                    <div>
+                      <p className="text-sm font-medium text-stone-900 flex items-center gap-1.5">
+                        {spot.name}
+                      </p>
+                      <p className="text-xs text-stone-500 truncate max-w-[220px]">
+                        {spot.barangay ? `${spot.barangay}, ` : ""}Naawan
+                      </p>
+                    </div>
+                  </TableCell>
+                  <TableCell className="">
+                    {spot.category ? (
+                      <Badge
+                        variant="outline"
+                        className="text-xs rounded-full"
+                        style={{
+                          backgroundColor: spot.category.color + "18",
+                          color: spot.category.color,
+                          borderColor: spot.category.color + "40",
+                        }}
+                      >
+                        {spot.category.name}
+                      </Badge>
+                    ) : (
+                      <span className="text-xs text-stone-400">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="">
+                    <SpotStatusBadge status={spot.status as SpotStatus} />
+                  </TableCell>
+                  <TableCell className="text-sm text-stone-500 whitespace-normal min-w-44 [overflow-wrap:anywhere]">
+                    {spot.manager ? (
+                      <div>
+                        <p className="text-xs font-medium text-stone-700">{spot.manager.name}</p>
+                        <p className="text-xs text-stone-400">{spot.manager.email}</p>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-stone-400">Unassigned</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <SpotTableActions
+                      id={spot.id}
+                      name={spot.name}
+                      slug={spot.slug}
+                      status={spot.status as SpotStatus}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} noun={["tourist spot", "tourist spots"]} href={(n) => `?${new URLSearchParams({ ...params, page: String(n) })}`} />}
+    </div>
+  )
+}

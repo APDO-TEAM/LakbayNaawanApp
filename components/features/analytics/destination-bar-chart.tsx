@@ -26,7 +26,7 @@ export function DestinationBarChart({ data }: DestinationBarChartProps) {
     )
   }
 
-  const chartData = data.map((d) => ({
+  const chartData = data.map((d: { name: string; visitCount: number; categoryColor: string }) => ({
     name: d.name.length > 16 ? d.name.slice(0, 14) + "…" : d.name,
     fullName: d.name,
     visits: d.visitCount,
@@ -45,7 +45,7 @@ export function DestinationBarChart({ data }: DestinationBarChartProps) {
           labelFormatter={() => ""}
         />
         <Bar dataKey="visits" name="Visits" radius={[0, 4, 4, 0]}>
-          {chartData.map((entry, idx) => (
+          {chartData.map((entry: { name: string; fullName: string; visits: number; color: string }, idx: number) => (
             <Cell key={idx} fill={entry.color} />
           ))}
         </Bar>

@@ -9,7 +9,9 @@ import {
   managerUploadImageAction,
   managerDeleteImageAction,
   managerSetCoverAction,
-} from "@/app/manager/spot/actions"
+} from "@/app/manager/(protected)/spot/actions"
+import { useConfirm } from "@/components/shared/confirm-dialog"
+import { toast, notify } from "@/components/shared/toast"
 
 interface ManagerImageManagerProps {
   spotId: string
@@ -22,6 +24,7 @@ export function ManagerImageManager({
 }: ManagerImageManagerProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const confirm = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -33,21 +36,23 @@ export function ManagerImageManager({
     fd.append("image", file)
     startTransition(async () => {
       const result = await managerUploadImageAction(spotId, fd)
-      if (!result.success) { setError(result.error); return }
+      if (!result.success) { toast.error(result.error); setError(result.error); return }
+      toast.success("Saved successfully.")
       router.refresh()
     })
   }
 
-  function handleDelete(imageId: string, imageUrl: string) {
+  async function handleDelete(imageId: string, imageUrl: string) {
+    if (!(await confirm({ title: "Delete this photo?", description: "It's removed from the listing and from storage. This can't be undone.", confirmLabel: "Delete Photo", tone: "danger" }))) return
     startTransition(async () => {
-      await managerDeleteImageAction(imageId, imageUrl, spotId)
+      notify(await managerDeleteImageAction(imageId, imageUrl, spotId), "Deleted successfully.")
       router.refresh()
     })
   }
 
   function handleSetCover(imageId: string) {
     startTransition(async () => {
-      await managerSetCoverAction(spotId, imageId)
+      notify(await managerSetCoverAction(spotId, imageId), "Cover photo updated.")
       router.refresh()
     })
   }
@@ -58,7 +63,7 @@ export function ManagerImageManager({
         <div>
           <h2 className="font-semibold text-stone-900">Photos</h2>
           <p className="text-xs text-stone-500 mt-0.5">
-            JPEG, PNG, or WebP · max 5 MB · hover to set cover or delete
+            JPEG, PNG, or WebP · max 25 MB · hover to set cover or delete
           </p>
         </div>
         <div>
@@ -102,7 +107,7 @@ export function ManagerImageManager({
         </button>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {initialImages.map((img) => (
+          {initialImages.map((img: { id: string; url: string; alt: string | null; isCover: boolean }) => (
             <div
               key={img.id}
               className="group relative rounded-xl overflow-hidden aspect-[4/3] bg-stone-100"

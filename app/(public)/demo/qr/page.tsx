@@ -2,10 +2,22 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import {
   QrCode, Users, Star, BarChart3, Bell, ArrowRight,
-  CheckCircle2, Database, Smartphone, Zap, MapPin,
+  CheckCircle2, Database, Zap, MapPin,
   ClipboardList, TrendingUp, Shield,
 } from "lucide-react"
 import { prisma } from "@/lib/db/prisma"
+
+type DemoSpot = {
+  id: string
+  name: string
+  slug: string
+  coverImage: string | null
+  rating: number
+  reviewCount: number
+  visitCount: number
+  category: { name: string; color: string } | null
+}
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -16,7 +28,7 @@ export const metadata: Metadata = {
   description: "Live demonstration of the LakbayNaawan QR visitor logging and feedback system.",
 }
 
-export const revalidate = 60
+export const dynamic = "force-dynamic"
 
 export default async function QRDemoPage() {
   // Load all published spots for the demo
@@ -108,7 +120,7 @@ export default async function QRDemoPage() {
                   "visitCount auto-increments",
                   "Manager notified instantly",
                   "Appears in admin/manager analytics",
-                ].map((step, i) => (
+                ].map((step: string, i: number) => (
                   <div key={i} className="flex items-start gap-2 text-sm text-emerald-800">
                     <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                     {step}
@@ -137,7 +149,7 @@ export default async function QRDemoPage() {
                   "Destination average rating recalculates",
                   "Negative reviews trigger manager notification",
                   "Manager can reply to the review",
-                ].map((step, i) => (
+                ].map((step: string, i: number) => (
                   <div key={i} className="flex items-start gap-2 text-sm text-sky-800">
                     <CheckCircle2 className="h-4 w-4 text-sky-500 shrink-0 mt-0.5" />
                     {step}
@@ -191,7 +203,7 @@ export default async function QRDemoPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {spots.map((spot) => (
+              {(spots as DemoSpot[]).map((spot: DemoSpot) => (
                 <QRDemoCard key={spot.id} spot={spot} />
               ))}
             </div>
@@ -217,7 +229,7 @@ export default async function QRDemoPage() {
                 { step: "8", action: "Open manager dashboard", detail: "Show notification, negative count, sentiment chart update", link: "/manager" },
                 { step: "9", action: "Reply to review", detail: "Manager leaves a response to the negative review", link: "/manager/feedback" },
                 { step: "10", action: "Export report", detail: "Download CSV visitor log — shows QR source column", link: "/manager/reports" },
-              ].map(({ step, action, detail, link }) => (
+              ].map(({ step, action, detail, link }: { step: string; action: string; detail: string; link: string | null }) => (
                 <li key={step} className="flex items-start gap-4">
                   <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
                     {step}
@@ -252,9 +264,9 @@ export default async function QRDemoPage() {
             </Link>
           </Button>
           <Button asChild variant="outline" className="rounded-xl h-11">
-            <Link href="/admin/qr-codes">
+            <Link href="/admin/destinations">
               <QrCode className="mr-2 h-4 w-4" />
-              QR Code Manager
+              Establishment QR Codes
             </Link>
           </Button>
           <Button asChild variant="outline" className="rounded-xl h-11">

@@ -1,6 +1,6 @@
 import { config } from "dotenv"
 import { PrismaPg } from "@prisma/adapter-pg"
-import { PrismaClient, type TouristSpot } from "@prisma/client"
+import { PrismaClient, type TouristSpot, type DiningCategory } from "@prisma/client"
 import { hash } from "bcryptjs"
 
 config({ path: ".env.local" })
@@ -50,30 +50,44 @@ async function main() {
 
   // Amenities
   const amenities = await Promise.all([
-    prisma.amenity.upsert({ where: { name: "Parking" }, update: {}, create: { name: "Parking", icon: "ParkingCircle" } }),
-    prisma.amenity.upsert({ where: { name: "Restroom" }, update: {}, create: { name: "Restroom", icon: "Toilet" } }),
-    prisma.amenity.upsert({ where: { name: "Food Stalls" }, update: {}, create: { name: "Food Stalls", icon: "UtensilsCrossed" } }),
-    prisma.amenity.upsert({ where: { name: "Lifeguard" }, update: {}, create: { name: "Lifeguard", icon: "Anchor" } }),
-    prisma.amenity.upsert({ where: { name: "WiFi" }, update: {}, create: { name: "WiFi", icon: "Wifi" } }),
+    prisma.amenity.upsert({ where: { name: "Parking" }, update: {}, create: { name: "Parking", slug: "parking", icon: "ParkingCircle" } }),
+    prisma.amenity.upsert({ where: { name: "Restroom" }, update: {}, create: { name: "Restroom", slug: "restroom", icon: "Toilet" } }),
+    prisma.amenity.upsert({ where: { name: "Food Stalls" }, update: {}, create: { name: "Food Stalls", slug: "food-stalls", icon: "UtensilsCrossed" } }),
+    prisma.amenity.upsert({ where: { name: "Lifeguard" }, update: {}, create: { name: "Lifeguard", slug: "lifeguard", icon: "Anchor" } }),
+    prisma.amenity.upsert({ where: { name: "WiFi" }, update: {}, create: { name: "WiFi", slug: "wifi", icon: "Wifi" } }),
   ])
 
   console.log(`✅ ${amenities.length} amenities created`)
 
   // Activities
   const activities = await Promise.all([
-    prisma.activity.upsert({ where: { name: "Swimming" }, update: {}, create: { name: "Swimming", icon: "Waves" } }),
-    prisma.activity.upsert({ where: { name: "Hiking" }, update: {}, create: { name: "Hiking", icon: "TrendingUp" } }),
-    prisma.activity.upsert({ where: { name: "Snorkeling" }, update: {}, create: { name: "Snorkeling", icon: "Fish" } }),
-    prisma.activity.upsert({ where: { name: "Photography" }, update: {}, create: { name: "Photography", icon: "Camera" } }),
-    prisma.activity.upsert({ where: { name: "Bird Watching" }, update: {}, create: { name: "Bird Watching", icon: "Bird" } }),
+    prisma.activity.upsert({ where: { name: "Swimming" }, update: {}, create: { name: "Swimming", slug: "swimming", icon: "Waves" } }),
+    prisma.activity.upsert({ where: { name: "Hiking" }, update: {}, create: { name: "Hiking", slug: "hiking", icon: "TrendingUp" } }),
+    prisma.activity.upsert({ where: { name: "Snorkeling" }, update: {}, create: { name: "Snorkeling", slug: "snorkeling", icon: "Fish" } }),
+    prisma.activity.upsert({ where: { name: "Photography" }, update: {}, create: { name: "Photography", slug: "photography", icon: "Camera" } }),
+    prisma.activity.upsert({ where: { name: "Bird Watching" }, update: {}, create: { name: "Bird Watching", slug: "bird-watching", icon: "Bird" } }),
   ])
 
   console.log(`✅ ${activities.length} activities created`)
 
+  // Dining food-type/dietary categories (capstone revision 3.4's required list)
+  const diningTags = await Promise.all([
+    prisma.diningTag.upsert({ where: { name: "Filipino Cuisine" }, update: {}, create: { name: "Filipino Cuisine", slug: "filipino-cuisine", icon: "UtensilsCrossed" } }),
+    prisma.diningTag.upsert({ where: { name: "Seafood" }, update: {}, create: { name: "Seafood", slug: "seafood", icon: "Fish" } }),
+    prisma.diningTag.upsert({ where: { name: "Local Cuisine" }, update: {}, create: { name: "Local Cuisine", slug: "local-cuisine", icon: "ChefHat" } }),
+    prisma.diningTag.upsert({ where: { name: "Fast Food" }, update: {}, create: { name: "Fast Food", slug: "fast-food", icon: "Sandwich" } }),
+    prisma.diningTag.upsert({ where: { name: "Café" }, update: {}, create: { name: "Café", slug: "cafe", icon: "Coffee" } }),
+    prisma.diningTag.upsert({ where: { name: "Vegan-Friendly" }, update: {}, create: { name: "Vegan-Friendly", slug: "vegan-friendly", icon: "Leaf" } }),
+    prisma.diningTag.upsert({ where: { name: "Vegetarian-Friendly" }, update: {}, create: { name: "Vegetarian-Friendly", slug: "vegetarian-friendly", icon: "Salad" } }),
+    prisma.diningTag.upsert({ where: { name: "No-Pork Options" }, update: {}, create: { name: "No-Pork Options", slug: "no-pork-options", icon: "Ban" } }),
+    prisma.diningTag.upsert({ where: { name: "Halal" }, update: {}, create: { name: "Halal", slug: "halal", icon: "BadgeCheck" } }),
+  ])
+
+  console.log(`✅ ${diningTags.length} dining tags created`)
+
   // Users
   const adminPassword = await hash("Admin123!", 12)
   const managerPassword = await hash("Manager123!", 12)
-  const touristPassword = await hash("Tourist123!", 12)
 
   await prisma.user.upsert({
     where: { email: "admin@lakbaynaawan.ph" },
@@ -87,31 +101,56 @@ async function main() {
     },
   })
 
-  const manager = await prisma.user.upsert({
-    where: { email: "manager@lakbaynaawan.ph" },
-    update: {},
-    create: {
-      name: "Cultural Center Manager",
-      email: "manager@lakbaynaawan.ph",
-      password: managerPassword,
-      role: "MANAGER",
-      status: "ACTIVE",
-    },
-  })
+  // One manager account per destination (13 total)
+  const managerSeedData = [
+    { slug: "naawan-white-beach", name: "Rosario Bagaipo", email: "manager.whitebeach@lakbaynaawan.ph" },
+    { slug: "mount-naawan-trail", name: "Teodoro Lim-it", email: "manager.mountnaawan@lakbaynaawan.ph" },
+    { slug: "naawan-heritage-church", name: "Fr. Vicente Olarte", email: "manager.heritagechurch@lakbaynaawan.ph" },
+    { slug: "balingasag-natural-spring", name: "Corazon Sumalpong", email: "manager.naturalspring@lakbaynaawan.ph" },
+    { slug: "iponan-cove", name: "Benjie Cuizon", email: "manager.iponancove@lakbaynaawan.ph" },
+    { slug: "naawan-eco-adventure-park", name: "Mark Anthony Diaz", email: "manager.ecoadventure@lakbaynaawan.ph" },
+    { slug: "naawan-cultural-center", name: "Lourdes Pacana", email: "manager.culturalcenter@lakbaynaawan.ph" },
+    { slug: "macajalar-bay-overlook", name: "Samuel Tampos", email: "manager.bayoverlook@lakbaynaawan.ph" },
+    { slug: "naawan-marine-sanctuary", name: "Imelda Cagaanan", email: "manager.marinesanctuary@lakbaynaawan.ph" },
+    { slug: "naawan-mangrove-boardwalk", name: "Joel Anoos", email: "manager.mangroveboardwalk@lakbaynaawan.ph" },
+    { slug: "linggang-falls", name: "Vicenta Maputi", email: "manager.linggangfalls@lakbaynaawan.ph" },
+    { slug: "naawan-fish-port-view", name: "Reynaldo Bacolod", email: "manager.fishportview@lakbaynaawan.ph" },
+    { slug: "tagbalogo-ridge-camp", name: "Annalyn Suarez", email: "manager.ridgecamp@lakbaynaawan.ph" },
+    // Existing production destinations (added via admin UI) — one manager each
+    { slug: "bolyok-spring", name: "Wilfredo Cagoco", email: "manager.bolyokspring@lakbaynaawan.ph" },
+    { slug: "elson-peak", name: "Genalyn Dagohoy", email: "manager.elsonpeak@lakbaynaawan.ph" },
+    { slug: "kanapulan-falls", name: "Rommel Sumagang", email: "manager.kanapulanfalls@lakbaynaawan.ph" },
+    { slug: "mahanggob-water-park", name: "Cherry Anne Bolisay", email: "manager.mahanggobwaterpark@lakbaynaawan.ph" },
+    { slug: "berteri-resort", name: "Edgar Pacquiao", email: "manager.berteriresort@lakbaynaawan.ph" },
+    { slug: "mati-mountain-resort", name: "Susana Villarin", email: "manager.matimountainresort@lakbaynaawan.ph" },
+    { slug: "naawan-boulevard", name: "Federico Abragan", email: "manager.naawanboulevard@lakbaynaawan.ph" },
+    { slug: "beat-naawan-resort", name: "Marivic Conol", email: "manager.beatnaawanresort@lakbaynaawan.ph" },
+    { slug: "villa-christina-resort", name: "Noel Espina", email: "manager.villachristinaresort@lakbaynaawan.ph" },
+    { slug: "naawan-town-hall", name: "Perla Buot", email: "manager.naawantownhall@lakbaynaawan.ph" },
+    { slug: "la-concepcion-beach-resort", name: "Arnel Gabuya", email: "manager.laconcepcionbeachresort@lakbaynaawan.ph" },
+    { slug: "redgs-green-village-camping-site-wellness-hub", name: "Leah Mariano", email: "manager.redgsgreenvillage@lakbaynaawan.ph" },
+    { slug: "joehanz-swimming-pool", name: "Dexter Olano", email: "manager.joehanzswimmingpool@lakbaynaawan.ph" },
+  ]
 
-  const tourist = await prisma.user.upsert({
-    where: { email: "tourist@lakbaynaawan.ph" },
-    update: {},
-    create: {
-      name: "Maria Santos",
-      email: "tourist@lakbaynaawan.ph",
-      password: touristPassword,
-      role: "TOURIST",
-      status: "ACTIVE",
-    },
-  })
+  const managersBySlug: Record<string, { id: string }> = {}
+  for (const m of managerSeedData) {
+    const created = await prisma.user.upsert({
+      where: { email: m.email },
+      update: {},
+      create: {
+        name: m.name,
+        email: m.email,
+        password: managerPassword,
+        role: "MANAGER",
+        status: "ACTIVE",
+      },
+    })
+    managersBySlug[m.slug] = created
+  }
 
-  console.log("✅ 3 users created")
+  console.log(`✅ ${managerSeedData.length} destination managers created`)
+
+  console.log("✅ 2 users created")
 
   // Tourist Spots
   const [catBeach, catMountain, catHeritage, catNature, catAdventure, catCultural] = categories
@@ -183,8 +222,8 @@ async function main() {
         "A pristine white sand beach with crystal-clear waters perfect for swimming and snorkeling along Macajalar Bay.",
       address: "Barangay Poblacion, Naawan, Misamis Oriental",
       barangay: "Poblacion",
-      lat: 8.47,
-      lng: 124.35,
+      lat: 8.4259,
+      lng: 124.2961,
       status: "PUBLISHED" as const,
       entryFee: 50,
       openingTime: "6:00 AM",
@@ -195,7 +234,6 @@ async function main() {
       reviewCount: 124,
       visitCount: 3200,
       categoryId: catBeach.id,
-      managerId: manager.id,
       amenities: [amenParking.id, amenRestroom.id, amenFood.id, amenLifeguard.id],
       activities: [actSwimming.id, actSnorkeling.id, actPhotography.id],
       fareRates: [
@@ -216,8 +254,8 @@ async function main() {
         "A scenic mountain trail offering panoramic views of Macajalar Bay and the lush foothills of Misamis Oriental.",
       address: "Barangay Upper Naawan, Naawan, Misamis Oriental",
       barangay: "Upper Naawan",
-      lat: 8.48,
-      lng: 124.36,
+      lat: 8.4479,
+      lng: 124.3193,
       status: "PUBLISHED" as const,
       entryFee: 30,
       openingTime: "5:00 AM",
@@ -247,8 +285,8 @@ async function main() {
         "A centuries-old church showcasing Spanish colonial architecture and the deep-rooted faith of the Naawanon people.",
       address: "Poblacion, Naawan, Misamis Oriental",
       barangay: "Poblacion",
-      lat: 8.468,
-      lng: 124.348,
+      lat: 8.4337,
+      lng: 124.2985,
       status: "PUBLISHED" as const,
       entryFee: null,
       openingTime: "6:00 AM",
@@ -275,8 +313,8 @@ async function main() {
         "A refreshing natural freshwater spring surrounded by lush tropical vegetation and local wildlife.",
       address: "Barangay Balingasag, Naawan, Misamis Oriental",
       barangay: "Balingasag",
-      lat: 8.455,
-      lng: 124.34,
+      lat: 8.4392,
+      lng: 124.3335,
       status: "PUBLISHED" as const,
       entryFee: 15,
       openingTime: "7:00 AM",
@@ -303,8 +341,8 @@ async function main() {
         "A secluded coastal cove with turquoise waters ideal for kayaking, snorkeling, and peaceful beach picnics.",
       address: "Barangay Iponan, Naawan, Misamis Oriental",
       barangay: "Iponan",
-      lat: 8.475,
-      lng: 124.358,
+      lat: 8.4225,
+      lng: 124.2954,
       status: "PUBLISHED" as const,
       entryFee: 20,
       openingTime: "6:00 AM",
@@ -331,8 +369,8 @@ async function main() {
         "An outdoor adventure park offering zip lines, rope courses, and eco-friendly thrills for the whole family.",
       address: "Barangay Taguanao, Naawan, Misamis Oriental",
       barangay: "Taguanao",
-      lat: 8.49,
-      lng: 124.37,
+      lat: 8.4213,
+      lng: 124.3227,
       status: "PUBLISHED" as const,
       entryFee: 150,
       openingTime: "8:00 AM",
@@ -360,8 +398,8 @@ async function main() {
         "The heart of Naawan's cultural scene — hosting festivals, exhibits, and traditional performing arts year-round.",
       address: "Poblacion, Naawan, Misamis Oriental",
       barangay: "Poblacion",
-      lat: 8.469,
-      lng: 124.349,
+      lat: 8.4335,
+      lng: 124.2970,
       status: "PUBLISHED" as const,
       entryFee: null,
       openingTime: "8:00 AM",
@@ -372,7 +410,6 @@ async function main() {
       reviewCount: 31,
       visitCount: 1450,
       categoryId: catCultural.id,
-      managerId: manager.id,
       amenities: [amenParking.id, amenRestroom.id, amenWifi.id],
       activities: [actPhotography.id],
       fareRates: [],
@@ -387,8 +424,8 @@ async function main() {
         "A scenic ridge viewpoint with sweeping panoramas of Macajalar Bay — ideal for sunset watching and photography.",
       address: "Barangay Maputi, Naawan, Misamis Oriental",
       barangay: "Maputi",
-      lat: 8.462,
-      lng: 124.355,
+      lat: 8.4496,
+      lng: 124.3014,
       status: "PUBLISHED" as const,
       entryFee: null,
       openingTime: "5:00 AM",
@@ -403,20 +440,164 @@ async function main() {
       activities: [actPhotography.id, actBirdWatching.id],
       fareRates: [],
     },
+    {
+      name: "Naawan Marine Sanctuary",
+      slug: "naawan-marine-sanctuary",
+      coverImage: null,
+      description:
+        "The Naawan Marine Sanctuary is a protected reef system established to preserve the rich biodiversity of Macajalar Bay. Home to vibrant coral gardens and schools of tropical fish, the sanctuary offers some of the best snorkeling and diving experiences in Misamis Oriental. Local fisherfolk-turned-guides lead guided tours, supporting community-based conservation efforts.",
+      shortDesc:
+        "A protected coral reef sanctuary teeming with marine life — a top spot for snorkeling and diving in Naawan.",
+      address: "Barangay Mat-i, Naawan, Misamis Oriental",
+      barangay: "Mat-i",
+      lat: 8.4025,
+      lng: 124.3520,
+      status: "PUBLISHED" as const,
+      entryFee: 100,
+      openingTime: "6:00 AM",
+      closingTime: "4:00 PM",
+      contactPhone: "+63 88 856-3010",
+      contactEmail: "marinesanctuary@naawan.gov.ph",
+      rating: 4.9,
+      reviewCount: 67,
+      visitCount: 1340,
+      categoryId: catNature.id,
+      amenities: [amenParking.id, amenRestroom.id],
+      activities: [actSwimming.id, actSnorkeling.id, actPhotography.id],
+      fareRates: [
+        { label: "Snorkeling Pass", amount: 100, description: "Includes gear rental" },
+        { label: "Boat Tour", amount: 250, description: "Per group, up to 4 pax" },
+      ],
+    },
+    {
+      name: "Naawan Mangrove Boardwalk",
+      slug: "naawan-mangrove-boardwalk",
+      coverImage: null,
+      description:
+        "Winding through a thriving mangrove forest along the Naawan coastline, this elevated boardwalk offers visitors an up-close look at one of the region's most vital ecosystems. Spot herons, kingfishers, and mudskippers as you stroll along the wooden path. The boardwalk is part of a community-led mangrove rehabilitation program that has restored hundreds of hectares of coastal forest.",
+      shortDesc:
+        "An elevated boardwalk through a restored mangrove forest, ideal for birdwatching and nature walks.",
+      address: "Barangay Don Pedro, Naawan, Misamis Oriental",
+      barangay: "Don Pedro",
+      lat: 8.4176,
+      lng: 124.3188,
+      status: "PUBLISHED" as const,
+      entryFee: 20,
+      openingTime: "6:00 AM",
+      closingTime: "6:00 PM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.6,
+      reviewCount: 29,
+      visitCount: 760,
+      categoryId: catNature.id,
+      amenities: [amenParking.id],
+      activities: [actBirdWatching.id, actPhotography.id],
+      fareRates: [
+        { label: "Entrance Fee", amount: 20, description: "Per person" },
+      ],
+    },
+    {
+      name: "Linggang Falls",
+      slug: "linggang-falls",
+      coverImage: null,
+      description:
+        "Hidden in the upland barangays of Naawan, Linggang Falls cascades down moss-covered rocks into a cool, clear pool below. The short trek to the falls passes through farmland and forest, making for a pleasant nature walk. Locals consider it a hidden gem, often visited by adventurous travelers seeking a refreshing dip away from the crowds.",
+      shortDesc:
+        "A hidden waterfall cascading into a cool natural pool, reached via a scenic upland trek.",
+      address: "Barangay Linggangao, Naawan, Misamis Oriental",
+      barangay: "Linggangao",
+      lat: 8.4229,
+      lng: 124.2966,
+      status: "PUBLISHED" as const,
+      entryFee: 25,
+      openingTime: "7:00 AM",
+      closingTime: "4:00 PM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.7,
+      reviewCount: 34,
+      visitCount: 890,
+      categoryId: catNature.id,
+      amenities: [amenParking.id],
+      activities: [actSwimming.id, actPhotography.id],
+      fareRates: [
+        { label: "Entrance Fee", amount: 25, description: "Per person" },
+        { label: "Local Guide", amount: 150, description: "Optional, per group" },
+      ],
+    },
+    {
+      name: "Naawan Fish Port View",
+      slug: "naawan-fish-port-view",
+      coverImage: null,
+      description:
+        "Naawan Fish Port View offers visitors a glimpse into the daily life of local fisherfolk as colorful boats return with the morning catch. Early risers can watch the bustling fish auction, browse fresh seafood, and enjoy sweeping views of Macajalar Bay from the pier. It's an authentic, working-class side of Naawan that pairs well with a seafood breakfast nearby.",
+      shortDesc:
+        "A working fish port offering an authentic glimpse of local fishing life and bay views at sunrise.",
+      address: "Naawan Fish Port, Poblacion, Naawan, Misamis Oriental",
+      barangay: "Poblacion",
+      lat: 8.4310,
+      lng: 124.2980,
+      status: "PUBLISHED" as const,
+      entryFee: null,
+      openingTime: "4:00 AM",
+      closingTime: "10:00 AM",
+      contactPhone: null,
+      contactEmail: null,
+      rating: 4.3,
+      reviewCount: 21,
+      visitCount: 610,
+      categoryId: catCultural.id,
+      amenities: [amenParking.id],
+      activities: [actPhotography.id],
+      fareRates: [],
+    },
+    {
+      name: "Tagbalogo Ridge Camp",
+      slug: "tagbalogo-ridge-camp",
+      coverImage: null,
+      description:
+        "Tagbalogo Ridge Camp is a favorite weekend getaway for campers and stargazers, perched on a breezy upland ridge overlooking the Naawan countryside. The camp offers designated tent sites, bonfire areas, and a clear view of the night sky free from city light pollution. By day, visitors can enjoy short nature walks and panoramic views of the surrounding hills.",
+      shortDesc:
+        "A breezy upland camping ground with panoramic countryside views — popular for stargazing and bonfire nights.",
+      address: "Barangay Tagbalogo, Naawan, Misamis Oriental",
+      barangay: "Tagbalogo",
+      lat: 8.4219,
+      lng: 124.3655,
+      status: "PUBLISHED" as const,
+      entryFee: 80,
+      openingTime: "8:00 AM",
+      closingTime: "10:00 PM",
+      contactPhone: "+63 917 234-5680",
+      contactEmail: null,
+      rating: 4.5,
+      reviewCount: 18,
+      visitCount: 430,
+      categoryId: catAdventure.id,
+      amenities: [amenParking.id, amenRestroom.id],
+      activities: [actPhotography.id, actBirdWatching.id],
+      fareRates: [
+        { label: "Camping Fee", amount: 80, description: "Per person, overnight" },
+        { label: "Day Use", amount: 40, description: "Per person, no overnight stay" },
+      ],
+    },
   ]
 
   const spots: TouristSpot[] = []
   for (const spotData of spotsData) {
     const { amenities: amenityIds, activities: activityIds, fareRates, ...data } = spotData
+    const managerId = managersBySlug[data.slug]?.id
     const spot = await prisma.touristSpot.upsert({
       where: { slug: data.slug },
       update: {
         coverImage: data.coverImage ?? undefined,
         safetyNotes: data.safetyNotes ?? undefined,
         travelTips: data.travelTips ?? undefined,
+        managerId: managerId ?? undefined,
       },
       create: {
         ...data,
+        managerId,
         amenities: { connect: amenityIds.map((id) => ({ id })) },
         activities: { connect: activityIds.map((id) => ({ id })) },
         fareRates: { create: fareRates },
@@ -443,6 +624,42 @@ async function main() {
   }
 
   console.log(`✅ ${spots.length} tourist spots created`)
+
+  // Naawan Bus Terminal — a fixed reference point, not a real tourist
+  // destination: kept in DRAFT status so it never appears in the public
+  // destinations list, search, map, or AI itinerary generation, while still
+  // being a normal TouristSpot row so it can be a Transport Route endpoint
+  // (it's the fixed origin tourists depart from for fare purposes).
+  await prisma.touristSpot.upsert({
+    where: { slug: "naawan-bus-terminal" },
+    update: {},
+    create: {
+      name: "Naawan Bus Terminal",
+      slug: "naawan-bus-terminal",
+      description: "The main bus and jeepney terminal in Naawan, Misamis Oriental — the typical starting point for tourists arriving in town.",
+      shortDesc: "Main transport terminal in Naawan",
+      address: "Poblacion, Naawan, Misamis Oriental",
+      lat: 8.4335,
+      lng: 124.2925,
+      status: "DRAFT",
+    },
+  })
+  console.log(`✅ Naawan Bus Terminal reference location seeded`)
+
+  // Assign managers to existing production destinations not covered by spotsData above
+  const seededSlugs = new Set(spotsData.map((s) => s.slug))
+  let extraAssigned = 0
+  for (const [slug, managerUser] of Object.entries(managersBySlug)) {
+    if (seededSlugs.has(slug)) continue
+    const updated = await prisma.touristSpot.updateMany({
+      where: { slug },
+      data: { managerId: managerUser.id },
+    })
+    extraAssigned += updated.count
+  }
+  if (extraAssigned > 0) {
+    console.log(`✅ ${extraAssigned} additional destinations assigned a manager`)
+  }
 
   // QR Codes
   for (const spot of spots) {
@@ -551,7 +768,6 @@ async function main() {
     }
     const batchLogs: LogEntry[] = []
 
-    const now = new Date()
     // 6 months of data, volume varies by month
     const monthConfigs = [
       { daysBack: 180, daysRange: 30, count: 40 }, // Month 6 (oldest)
@@ -588,7 +804,7 @@ async function main() {
           visitorType: isLocal ? "Local" : "Tourist",
           source: Math.random() < 0.65 ? "QR" : "MANUAL",
           visitedAt,
-          userId: logIdx % 8 === 0 ? tourist.id : null,
+          userId: null,
         })
         logIdx++
       }
@@ -666,7 +882,7 @@ async function main() {
         prisma.feedback.create({
           data: {
             spotId: spot.id,
-            userId: i % 3 === 0 ? tourist.id : null,
+            userId: null,
             rating: fd.rating,
             comment: fd.comment,
             sentiment: fd.sentiment,
@@ -700,66 +916,194 @@ async function main() {
 
   console.log("✅ Ratings updated")
 
-  // ── TOURISM CIRCUITS ────────────────────────────────────────────────────
-  const circuitCount = await prisma.tourismCircuit.count()
-  if (circuitCount === 0 && spots.length >= 4) {
-    const circuitsData = [
+  // Dining establishments
+  const diningCount = await prisma.diningEstablishment.count()
+  if (diningCount === 0) {
+    const diningData = [
       {
-        name: "Coastal Bliss Circuit",
-        slug: "coastal-bliss-circuit",
-        description: "Follow Naawan's stunning coastline from cove to bay, discovering hidden beaches and scenic overlooks along Macajalar Bay.",
-        color: "#0284C7",
-        coverImage: "/images/destinations/circuit-coastal-bliss-banner.jpg",
-        isPublished: true,
-        stopSlugs: ["naawan-white-beach", "iponan-cove", "macajalar-bay-overlook"].filter(sl => spots.find(s => s.slug === sl)),
+        name: "Naawan Public Market Carinderia Row",
+        slug: "naawan-public-market-carinderia-row",
+        shortDesc: "Rows of local carinderias inside the Naawan public market serving budget Filipino meals.",
+        description: "The Naawan Public Market carinderia row is the go-to spot for locals and visitors who want authentic and affordable Filipino home-cooked meals. Offerings include adobo, sinigang, pinakbet, grilled fish, and freshly cooked rice. Open early morning for breakfast and serves through lunch.",
+        address: "Naawan Public Market, Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4304,
+        lng: 124.2997,
+        recommendedMeals: ["BREAKFAST", "LUNCH", "DINNER"] as DiningCategory[],
+        priceMin: 60,
+        priceMax: 150,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Adobo, Sinigang, Grilled Fish, Pinakbet, Pork Nilaga",
+        notes: "Open from 5AM. Best to visit early morning for fresh ulam.",
       },
       {
-        name: "Heritage & Culture Trail",
-        slug: "heritage-culture-trail",
-        description: "Journey through centuries of Naawan's history — from centuries-old churches to ancestral homes and cultural landmarks.",
-        color: "#D97706",
-        coverImage: "/images/destinations/circuit-heritage-culture-banner.jpg",
-        isPublished: true,
-        stopSlugs: ["naawan-heritage-church", "naawan-cultural-center"].filter(sl => spots.find(s => s.slug === sl)),
+        name: "Seafront Grill & Restaurant",
+        slug: "seafront-grill-restaurant",
+        shortDesc: "Seaside grilling restaurant along the Naawan coast serving fresh catch of the day.",
+        description: "Located along the scenic Naawan coastline, Seafront Grill serves freshly caught fish and seafood grilled over charcoal. Known for its bangus, tuna panga, and kinilaw. Enjoy meals with a view of Macajalar Bay. A favorite weekend destination for families and groups.",
+        address: "Coastal Road, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4315,
+        lng: 124.2953,
+        recommendedMeals: ["LUNCH"] as DiningCategory[],
+        priceMin: 150,
+        priceMax: 350,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        contactPhone: "0917-555-0101",
+        specialties: "Grilled Tuna Panga, Kinilaw na Tanigue, Bangus Sisig, Grilled Squid",
+        notes: "Best visited during lunch. Weekends can get busy.",
       },
       {
-        name: "Nature & Highlands Loop",
-        slug: "nature-highlands-loop",
-        description: "Explore Naawan's lush mountains, natural springs, and highland trails with breathtaking panoramic views.",
-        color: "#059669",
-        coverImage: "/images/destinations/circuit-nature-highlands-banner.jpg",
-        isPublished: true,
-        stopSlugs: ["mount-naawan-trail", "balingasag-natural-spring", "naawan-eco-adventure-park"].filter(sl => spots.find(s => s.slug === sl)),
+        name: "Aling Nena's Breakfast Turo-Turo",
+        slug: "aling-nenas-breakfast-turo-turo",
+        shortDesc: "Popular breakfast turo-turo near the Naawan transport terminal serving lugaw, goto, and champorado.",
+        description: "Aling Nena's is a beloved breakfast spot in Naawan, known for its warm and comforting morning meals. The menu features goto, arroz caldo, champorado with tuyo, pan de sal, and hot coffee. A staple stop for commuters and tricycle drivers starting their day.",
+        address: "Near Naawan Transport Terminal, Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4296,
+        lng: 124.2962,
+        recommendedMeals: ["BREAKFAST"] as DiningCategory[],
+        priceMin: 40,
+        priceMax: 100,
+        availability: "AVAILABLE" as const,
+        featured: false,
+        specialties: "Goto, Arroz Caldo, Champorado with Tuyo, Pan de Sal, Tapsilog",
+        notes: "Open from 4:30AM to 10AM only.",
+      },
+      {
+        name: "Barangay Imelda Lechon Manok",
+        slug: "barangay-imelda-lechon-manok",
+        shortDesc: "Famous rotisserie chicken stall in Barangay Imelda known for their charcoal-roasted liempo and manok.",
+        description: "A well-known roadside lechon manok and liempo stall in Barangay Imelda, Naawan. Their rotisserie chicken is marinated in local spices and slow-roasted over charcoal. Perfect for takeaway lunches and family dinners. Pairs well with their homemade atchara.",
+        address: "Barangay Imelda, Naawan, Misamis Oriental",
+        barangay: "Imelda",
+        lat: 8.4174,
+        lng: 124.3129,
+        recommendedMeals: ["LUNCH"] as DiningCategory[],
+        priceMin: 80,
+        priceMax: 180,
+        availability: "AVAILABLE" as const,
+        featured: false,
+        specialties: "Lechon Manok, Inihaw na Liempo, Atchara",
+        notes: "Available starting 11AM. Sells out fast on weekends.",
+      },
+      {
+        name: "Naawan Fishermen's Kainan",
+        slug: "naawan-fishermens-kainan",
+        shortDesc: "Casual diner near the fish landing area serving ultra-fresh seafood straight from the boats.",
+        description: "Strategically located near the Naawan fish landing area, this casual eatery sources its ingredients directly from local fishermen each morning. The menu changes daily depending on the catch but always includes fresh grilled fish, seafood soup, and kinilaw. Rustic, no-frills dining with guaranteed fresh food.",
+        address: "Fish Landing Area, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4285,
+        lng: 124.2989,
+        recommendedMeals: ["LUNCH"] as DiningCategory[],
+        priceMin: 70,
+        priceMax: 160,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Fresh Grilled Fish, Kinilaw, Seafood Sinigang, Tinolang Isda",
+        notes: "Daily menu depends on the morning catch. Open 7AM–2PM.",
+      },
+      {
+        name: "Hilltop Viewdeck Cafe",
+        slug: "hilltop-viewdeck-cafe",
+        shortDesc: "Casual cafe on the hills of Naawan with a panoramic view of Macajalar Bay, serving snacks and light meals.",
+        description: "Perched on one of Naawan's scenic hilltops, Hilltop Viewdeck Cafe offers a relaxing dining experience with a sweeping view of Macajalar Bay. The menu features native kakanin, light snacks, brewed coffee, and cold refreshments. A popular spot for sunset viewing and group hangouts.",
+        address: "Hilltop Area, Naawan, Misamis Oriental",
+        barangay: "Moog",
+        lat: 8.4007,
+        lng: 124.3831,
+        recommendedMeals: ["BREAKFAST", "LUNCH", "DINNER"] as DiningCategory[],
+        priceMin: 150,
+        priceMax: 300,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Brewed Coffee, Native Kakanin, Pancit Canton, Pork BBQ Skewers",
+        notes: "Best visited in the afternoon for the sunset view. Reservations for groups recommended.",
+      },
+      {
+        name: "Manang Coring's Dinuguan at Puto",
+        slug: "manang-corings-dinuguan-at-puto",
+        shortDesc: "Beloved local lunch spot famous for slow-cooked dinuguan paired with freshly steamed puto.",
+        description: "Manang Coring's has been a Naawan lunchtime institution for years. Her signature slow-cooked dinuguan is rich, savory, and spiced just right, best enjoyed with warm steamed puto. Also serves pancit bihon, kaldereta, and seasonal native delicacies.",
+        address: "Sitio Centro, Barangay Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4316,
+        lng: 124.2997,
+        recommendedMeals: ["LUNCH"] as DiningCategory[],
+        priceMin: 50,
+        priceMax: 120,
+        availability: "AVAILABLE" as const,
+        featured: false,
+        specialties: "Dinuguan at Puto, Pancit Bihon, Kaldereta, Native Kakanin",
+        notes: "Open for lunch only, 10AM–2PM. Dinuguan sells out fast.",
+      },
+      {
+        name: "Seaside Night Market Naawan",
+        slug: "seaside-night-market-naawan",
+        shortDesc: "Evening food market along the Naawan shoreline with various street food stalls and grilled items.",
+        description: "The Seaside Night Market comes alive after sundown along the Naawan shoreline. Local vendors set up stalls offering a wide variety of street food — isaw, barbeque, kwek-kwek, fish balls, grilled corn, and fresh buko juice. A lively spot for evening hangouts with the whole family.",
+        address: "Naawan Shoreline, Poblacion, Naawan, Misamis Oriental",
+        barangay: "Poblacion",
+        lat: 8.4334,
+        lng: 124.2959,
+        recommendedMeals: ["DINNER"] as DiningCategory[],
+        priceMin: 50,
+        priceMax: 150,
+        availability: "AVAILABLE" as const,
+        featured: true,
+        specialties: "Isaw, BBQ, Kwek-kwek, Grilled Corn, Buko Juice, Fish Ball",
+        notes: "Opens around 6PM. Best enjoyed on weekends.",
       },
     ]
 
-    for (const cd of circuitsData) {
-      if (cd.stopSlugs.length < 2) continue
-      const circuit = await prisma.tourismCircuit.create({
-        data: {
-          name: cd.name,
-          slug: cd.slug,
-          description: cd.description,
-          color: cd.color,
-          coverImage: cd.coverImage,
-          isPublished: cd.isPublished,
-        },
+    for (const d of diningData) {
+      await prisma.diningEstablishment.upsert({
+        where: { slug: d.slug },
+        update: {},
+        create: d,
       })
-
-      for (let seq = 0; seq < cd.stopSlugs.length; seq++) {
-        const spot = spots.find(s => s.slug === cd.stopSlugs[seq])
-        if (!spot) continue
-        await prisma.tourismCircuitStop.create({
-          data: {
-            circuitId: circuit.id,
-            spotId: spot.id,
-            sequence: seq + 1,
-            isActive: true,
-          },
-        })
-      }
     }
-    console.log("✅ Tourism circuits seeded")
+    console.log(`✅ ${diningData.length} dining establishments seeded`)
+  } else {
+    console.log(`⏭️  Dining establishments already seeded (${diningCount} found)`)
+  }
+
+  // Transportation Fare Routes — replaces the old driver-daily-rate model.
+  // Point-to-point fares between registered destinations only; the itinerary
+  // generator never estimates a fare for a leg that isn't listed here.
+  const routeCount = await prisma.transportRoute.count()
+  if (routeCount === 0) {
+    const bySlug = (slug: string) => spots.find((s) => s.slug === slug)
+    const routeDefs: { from: string; to: string; transportType: "TRICYCLE" | "HABAL_HABAL" | "VAN" | "JEEPNEY"; fare: number }[] = [
+      { from: "naawan-white-beach", to: "naawan-heritage-church", transportType: "TRICYCLE", fare: 50 },
+      { from: "naawan-heritage-church", to: "naawan-cultural-center", transportType: "TRICYCLE", fare: 40 },
+      { from: "naawan-white-beach", to: "iponan-cove", transportType: "HABAL_HABAL", fare: 60 },
+      { from: "naawan-white-beach", to: "mount-naawan-trail", transportType: "VAN", fare: 100 },
+      { from: "balingasag-natural-spring", to: "naawan-eco-adventure-park", transportType: "JEEPNEY", fare: 80 },
+    ]
+    const routesToCreate = routeDefs
+      .map((r) => {
+        const fromSpot = bySlug(r.from)
+        const toSpot = bySlug(r.to)
+        if (!fromSpot || !toSpot) return null
+        return {
+          fromSpotId: fromSpot.id,
+          toSpotId: toSpot.id,
+          transportType: r.transportType,
+          fare: r.fare,
+        }
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+
+    if (routesToCreate.length > 0) {
+      await prisma.transportRoute.createMany({ data: routesToCreate })
+    }
+    console.log(`✅ ${routesToCreate.length} transportation fare routes seeded`)
+  } else {
+    console.log(`⏭️  Transportation fare routes already seeded (${routeCount} found)`)
   }
 
   // Emergency contacts

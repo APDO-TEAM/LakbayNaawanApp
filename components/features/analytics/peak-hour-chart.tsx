@@ -15,8 +15,8 @@ interface PeakHourChartProps {
 }
 
 export function PeakHourChart({ data }: PeakHourChartProps) {
-  const hasData = data.some((d) => d.visits > 0)
-  const maxVisits = Math.max(...data.map((d) => d.visits), 1)
+  const hasData = data.some((d: PeakHourData) => d.visits > 0)
+  const maxVisits = Math.max(...data.map((d: PeakHourData) => d.visits), 1)
 
   if (!hasData) {
     return (
@@ -28,7 +28,7 @@ export function PeakHourChart({ data }: PeakHourChartProps) {
   }
 
   // Show only 6AM–9PM range for cleaner chart
-  const displayData = data.filter((d) => d.hour >= 6 && d.hour <= 21)
+  const displayData = data.filter((d: PeakHourData) => d.hour >= 6 && d.hour <= 21)
 
   return (
     <ResponsiveContainer width="100%" height={200}>
@@ -42,7 +42,7 @@ export function PeakHourChart({ data }: PeakHourChartProps) {
           contentStyle={{ borderRadius: "10px", border: "1px solid #E7E5E4", fontSize: 12 }}
         />
         <Bar dataKey="visits" name="Groups" radius={[3, 3, 0, 0]}>
-          {displayData.map((entry) => (
+          {displayData.map((entry: PeakHourData) => (
             <Cell
               key={entry.hour}
               fill={entry.visits / maxVisits > 0.6 ? "#059669" : entry.visits / maxVisits > 0.3 ? "#34D399" : "#A7F3D0"}

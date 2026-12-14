@@ -4,6 +4,8 @@ import {
   Clock, AlertTriangle, CheckCircle2, Info,
 } from "lucide-react"
 import { getEmergencyContacts } from "@/lib/services/emergency-contacts.service"
+
+type EmergencyContact = Awaited<ReturnType<typeof getEmergencyContacts>>[number]
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 
@@ -12,7 +14,7 @@ export const metadata: Metadata = {
   description: "Emergency contacts, safety guidelines, and travel tips for visiting Naawan, Misamis Oriental.",
 }
 
-export const revalidate = 3600
+export const dynamic = "force-dynamic"
 
 const ROLE_STYLES: Record<string, { bg: string; text: string; border: string; iconBg: string }> = {
   Police:             { bg: "bg-blue-50",    text: "text-blue-700",    border: "border-blue-200",    iconBg: "bg-blue-100" },
@@ -99,7 +101,7 @@ export default async function SafetyPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {contacts.map((contact) => {
+              {contacts.map((contact: EmergencyContact) => {
                 const style = ROLE_STYLES[contact.role] ?? DEFAULT_STYLE
                 return (
                   <div
@@ -163,7 +165,7 @@ export default async function SafetyPage() {
           </div>
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
             <div className="space-y-3">
-              {SAFETY_TIPS.map((tip, i) => (
+              {SAFETY_TIPS.map((tip: string, i: number) => (
                 <div key={i} className="flex items-start gap-3">
                   <CheckCircle2 className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-stone-700 text-sm leading-relaxed">{tip}</p>
@@ -187,7 +189,7 @@ export default async function SafetyPage() {
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {WEATHER_TIPS.map(({ season, tip }) => (
+            {WEATHER_TIPS.map(({ season, tip }: { season: string; tip: string }) => (
               <div key={season} className="rounded-2xl border border-sky-200 bg-sky-50 p-5">
                 <p className="font-bold text-sky-700 text-sm mb-2">{season}</p>
                 <p className="text-stone-600 text-sm leading-relaxed">{tip}</p>
@@ -211,7 +213,7 @@ export default async function SafetyPage() {
           </div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
             <div className="space-y-3">
-              {ECO_REMINDERS.map((r, i) => (
+              {ECO_REMINDERS.map((r: string, i: number) => (
                 <div key={i} className="flex items-start gap-3">
                   <Leaf className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
                   <p className="text-stone-700 text-sm leading-relaxed">{r}</p>

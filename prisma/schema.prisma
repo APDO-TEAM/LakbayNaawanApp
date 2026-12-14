@@ -51,12 +51,19 @@ enum AuditAction {
   UNASSIGN
 }
 
+enum ItineraryPlanStatus {
+  DRAFT
+  SAVED
+}
+
 enum TransportType {
   HABAL_HABAL
   TRICYCLE
   BAJAJ
   VAN
+  JEEPNEY
   WALKING
+  MOTORCYCLE
 }
 
 enum ItineraryTheme {
@@ -76,26 +83,41 @@ enum BudgetStatus {
 }
 
 model User {
-  id            String         @id @default(cuid())
-  name          String?
-  email         String         @unique
-  emailVerified DateTime?
-  image         String?
-  password      String?
-  role          UserRole       @default(TOURIST)
-  status        UserStatus     @default(ACTIVE)
-  phone         String?
-  bio           String?
-  accounts      Account[]
-  sessions      Session[]
-  visitorLogs   VisitorLog[]
-  feedbacks     Feedback[]
-  itineraries   Itinerary[]
-  notifications Notification[]
-  auditLogs     AuditLog[]
-  managedSpots  TouristSpot[]  @relation("SpotManager")
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id                       String                     @id @default(cuid())
+  name                     String?
+  email                    String                     @unique
+  emailVerified            DateTime?
+  image                    String?
+  password                 String?
+  role                     UserRole                   @default(TOURIST)
+  status                   UserStatus                 @default(ACTIVE)
+  /// #326: signed in with a temporary password; must set their own before using the portal
+  mustChangePassword       Boolean                    @default(false)
+  phone                    String?
+  phoneVerified            Boolean                    @default(false)
+  bio                      String?
+  accounts                 Account[]
+  sessions                 Session[]
+  visitorLogs              VisitorLog[]
+  feedbacks                Feedback[]
+  diningFeedbacks          DiningFeedback[]
+  accommodationFeedbacks   AccommodationFeedback[]
+  itineraries              Itinerary[]
+  savedPlaces              SavedPlace[]
+  notifications            Notification[]
+  auditLogs                AuditLog[]
+  // A manager account can be linked as the manager of any number of spots,
+  // dining establishments, and accommodations at once — these are three
+  // separate FK relations (one per establishment type) rather than one
+  // polymorphic join, aggregated into a single "my establishments" view at
+  // the service layer.
+  managedSpots             TouristSpot[]              @relation("SpotManager")
+  managedDining            DiningEstablishment[]      @relation("DiningManager")
+  managedAccommodations    Accommodation[]            @relation("AccommodationManager")
+  reviewedApplications     EstablishmentApplication[] @relation("ApplicationReviewer")
+  createdActivityOfferings ActivityOffering[]         @relation("ActivityOfferingCreator")
+  createdAt                DateTime                   @default(now())
+  updatedAt                DateTime                   @updatedAt
 }
 
 model Account {
@@ -146,76 +168,197 @@ model Category {
 }
 
 model Amenity {
-  id       String        @id @default(cuid())
-  name     String        @unique
-  slug     String        @unique @default("")
-  icon     String?
-  isActive Boolean       @default(true)
-  spots    TouristSpot[]
-  createdAt DateTime     @default(now())
+  id             String          @id @default(cuid())
+  name           String          @unique
+  slug           String          @unique @default("")
+  icon           String?
+  isActive       Boolean         @default(true)
+  spots          TouristSpot[]
+  accommodations Accommodation[]
+  createdAt      DateTime        @default(now())
 }
 
+// Doubles as (a) a lightweight tag attached to spots for itinerary
+// theme/activity matching (existing usage — name/slug/icon/isActive) and
+// (b) a standalone browsable "Activity" listing with its own photos,
+// price, and schedule (the richer fields below, all optional so existing
+// tag-only rows are unaffected).
 model Activity {
-  id       String        @id @default(cuid())
-  name     String        @unique
-  slug     String        @unique @default("")
-  icon     String?
-  isActive Boolean       @default(true)
-  spots    TouristSpot[]
-  createdAt DateTime     @default(now())
+  id               String                  @id @default(cuid())
+  name             String                  @unique
+  slug             String                  @unique @default("")
+  icon             String?
+  isActive         Boolean                 @default(true)
+  spots            TouristSpot[]
+  description      String?
+  coverImage       String?
+  price            Float?
+  scheduleInfo     String?
+  associatedSpotId String?
+  associatedSpot   TouristSpot?            @relation("ActivitySpot", fields: [associatedSpotId], references: [id])
+  images           ActivityImage[]
+  advertisements   ActivityAdvertisement[]
+  offerings        ActivityOffering[]
+  createdAt        DateTime                @default(now())
+}
+
+// "Swimming at BEAT Naawan Resort": an official activity (created by the
+// Tourism Admin) offered at a specific destination, with that place's own
+// photo and description (Revision Report §17). The plain Activity<->spot
+// relation above is kept in sync with ACTIVE offerings so the itinerary
+// generator and search keep working unchanged.
+model ActivityOffering {
+  id              String      @id @default(cuid())
+  activityId      String?
+  activity        Activity?   @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  // Things to Do with Admin approval (#246): the manager's own name for it, Visitor Tips, review status
+  name            String?
+  visitorTips     String?
+  // PENDING, APPROVED or REJECTED; only APPROVED ones are public
+  approvalStatus  String      @default("PENDING")
+  rejectionReason String?
+  reviewedAt      DateTime?
+  reviewedById    String?
+  // Soft delete: hidden everywhere but kept for history
+  deletedAt       DateTime?
+  spotId          String
+  spot            TouristSpot @relation("SpotActivityOfferings", fields: [spotId], references: [id], onDelete: Cascade)
+  // Deprecated: kept equal to photoUrls[0] for older code.
+  photoUrl        String?
+  // Actual photos of this activity at this place (Revision Report v2 §5.2).
+  photoUrls       String[]    @default([])
+  description     String?
+  whatToExpect    String?
+  suitableFor     String?
+  bestTimeToVisit String?
+  whatToBring     String?
+  accessInfo      String?
+  safetyReminders String?
+  isActive        Boolean     @default(true)
+  createdById     String?
+  createdBy       User?       @relation("ActivityOfferingCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@unique([activityId, spotId])
+  @@index([spotId])
+  @@index([approvalStatus])
+}
+
+model ActivityImage {
+  id         String   @id @default(cuid())
+  activityId String
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  url        String
+  alt        String?
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+}
+
+// An Event (#159, Events Management). startAt/endAt are when it's shown on the website (publication);
+// eventStartAt/eventEndAt are when it actually happens.
+model ActivityAdvertisement {
+  id          String   @id @default(cuid())
+  activityId  String?
+  activity    Activity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  // FESTIVAL, CULTURAL, ENTERTAINMENT, COMMUNITY or OTHER
+  category    String   @default("OTHER")
+  venue       String?
+  address     String?
+  lat         Float?
+  lng         Float?
+  organizer   String?
+  // null or 0 = free
+  entranceFee Float?
+  eventStartAt DateTime?
+  eventEndAt   DateTime?
+  // The primary image (listing card); imageUrls holds every image, primary first (#266)
+  imageUrl    String
+  imageUrls   String[] @default([])
+  title       String
+  description String?
+  startAt     DateTime
+  endAt       DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive])
+  @@index([startAt, endAt])
+  @@index([eventStartAt])
 }
 
 model TouristSpot {
-  id              String             @id @default(cuid())
-  name            String
-  slug            String             @unique
-  description     String
-  shortDesc       String
-  address         String
-  barangay        String?
-  lat             Float
-  lng             Float
-  coverImage      String?
-  status          SpotStatus         @default(DRAFT)
-  featured        Boolean            @default(false)
+  id                   String                @id @default(cuid())
+  name                 String
+  slug                 String                @unique
+  description          String
+  shortDesc            String
+  address              String
+  barangay             String?
+  lat                  Float
+  lng                  Float
+  coverImage           String?
+  status               SpotStatus            @default(DRAFT)
+  featured             Boolean               @default(false)
+  // Set only by authorized tourism personnel via a dedicated admin action —
+  // never defaulted to true on creation, and not something the manager or
+  // the approval workflow can set on its own.
+  isCertified          Boolean               @default(false)
   // Entrance fees
-  adultFee        Float?
-  childFee        Float?
-  seniorFee       Float?
+  adultFee             Float?
+  childFee             Float?
+  seniorFee            Float?
   // Legacy single fee (kept for backward compatibility)
-  entryFee        Float?
+  entryFee             Float?
   // Hours
-  openingTime     String?
-  closingTime     String?
+  openingTime          String?
+  closingTime          String?
   // Contact
-  contactPhone    String?
-  contactEmail    String?
-  website         String?
-  facebookUrl     String?
-  googleMapsUrl   String?
+  contactPhone         String?
+  contactEmail         String?
+  website              String?
+  facebookUrl          String?
+  googleMapsUrl        String?
   // Content
-  safetyNotes     String?
-  travelTips      String?
+  safetyNotes          String?
+  travelTips           String?
+  rulesAndRegulations  String?
   // Metrics
-  rating          Float              @default(0)
-  reviewCount     Int                @default(0)
-  visitCount      Int                @default(0)
+  rating               Float                 @default(0)
+  reviewCount          Int                   @default(0)
+  visitCount           Int                   @default(0)
   // Relations
-  categoryId      String?
-  category        Category?          @relation(fields: [categoryId], references: [id])
-  managerId       String?
-  manager         User?              @relation("SpotManager", fields: [managerId], references: [id])
-  images          TouristSpotImage[]
-  amenities       Amenity[]
-  activities      Activity[]
-  fareRates       FareRate[]
-  visitorLogs     VisitorLog[]
-  feedbacks       Feedback[]
-  itineraryStops  ItineraryStop[]
-  qrCodes         QRCode[]
-  circuitStops    TourismCircuitStop[]
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  categoryId           String?
+  category             Category?             @relation(fields: [categoryId], references: [id])
+  managerId            String?
+  manager              User?                 @relation("SpotManager", fields: [managerId], references: [id])
+  images               TouristSpotImage[]
+  amenities            Amenity[]
+  activities           Activity[]
+  activityOfferings    ActivityOffering[]    @relation("SpotActivityOfferings")
+  accommodations       Accommodation[]       @relation("SpotAccommodations")
+  diningHere           DiningEstablishment[] @relation("DiningAtSpot")
+  fareRates            FareRate[]
+  feeSchedules         EntranceFeeSchedule[]
+  visitorLogs          VisitorLog[]
+  feedbacks            Feedback[]
+  itineraryStops       ItineraryStop[]
+  qrCodes              QRCode[]
+  circuitStops         TourismCircuitStop[]
+  routesFrom           TransportRoute[]      @relation("RouteFrom")
+  routesTo             TransportRoute[]      @relation("RouteTo")
+  travelGuide          SpotTravelGuide?
+  savedBy              SavedPlace[]
+  missingFaresFrom     MissingFareRoute[]    @relation("MissingFareFrom")
+  missingFaresTo       MissingFareRoute[]    @relation("MissingFareTo")
+  // Explicit AI-theme tags (a spot can belong to more than one) — used
+  // alongside the category/activity matching in the itinerary generator.
+  themes               ItineraryTheme[]      @default([])
+  diningOptions        DiningEstablishment[]
+  standaloneActivities Activity[]            @relation("ActivitySpot")
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   @@index([status])
   @@index([categoryId])
@@ -245,23 +388,71 @@ model FareRate {
   createdAt   DateTime    @default(now())
 }
 
-model TransportFare {
-  id               String        @id @default(cuid())
-  originName       String
-  destinationName  String
-  originLat        Float?
-  originLng        Float?
-  destLat          Float?
-  destLng          Float?
-  transportType    TransportType
-  baseFare         Float
-  farePerPerson    Float         @default(0)
-  durationMinutes  Int?
-  distanceKm       Float?
-  notes            String?
-  isActive         Boolean       @default(true)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+enum FeeScheduleDayType {
+  DAILY
+  WEEKDAY
+  WEEKEND
+  HOLIDAY
+}
+
+model EntranceFeeSchedule {
+  id        String             @id @default(cuid())
+  spotId    String
+  spot      TouristSpot        @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  name      String
+  dayType   FeeScheduleDayType @default(DAILY)
+  // null start/end = applies the whole day
+  startTime String?
+  endTime   String?
+  adultFee  Float              @default(0)
+  childFee  Float              @default(0)
+  seniorFee Float              @default(0)
+  isActive  Boolean            @default(true)
+  order     Int                @default(0)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@index([spotId])
+}
+
+// Replaces the old driver-daily-rate transportation model: an admin-registered
+// point-to-point fare between two tourist spots, looked up by the itinerary
+// generator instead of ever being estimated/invented.
+model TransportRoute {
+  id            String        @id @default(cuid())
+  fromSpotId    String
+  fromSpot      TouristSpot   @relation("RouteFrom", fields: [fromSpotId], references: [id], onDelete: Cascade)
+  toSpotId      String
+  toSpot        TouristSpot   @relation("RouteTo", fields: [toSpotId], references: [id], onDelete: Cascade)
+  transportType TransportType
+  fare          Float
+  // "Use same fare for reverse route": also prices To → From unless that direction has its own fare (#134)
+  isBidirectional Boolean     @default(true)
+  isActive      Boolean       @default(true)
+  guideSteps    SpotTravelGuideStep[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([fromSpotId, toSpotId, transportType])
+  @@index([fromSpotId])
+  @@index([toSpotId])
+}
+
+// A leg a generated itinerary used that had no registered fare — listed under
+// "Routes Needing Fare Information" until the admin registers one (#134).
+model MissingFareRoute {
+  id            String         @id @default(cuid())
+  fromSpotId    String
+  fromSpot      TouristSpot    @relation("MissingFareFrom", fields: [fromSpotId], references: [id], onDelete: Cascade)
+  toSpotId      String
+  toSpot        TouristSpot    @relation("MissingFareTo", fields: [toSpotId], references: [id], onDelete: Cascade)
+  distanceKm    Float?
+  transportType TransportType?
+  timesSeen     Int            @default(1)
+  lastSeenAt    DateTime       @default(now())
+
+  @@unique([fromSpotId, toSpotId])
+  @@index([lastSeenAt])
 }
 
 model TourismCircuit {
@@ -278,15 +469,15 @@ model TourismCircuit {
 }
 
 model TourismCircuitStop {
-  id         String         @id @default(cuid())
-  circuitId  String
-  circuit    TourismCircuit @relation(fields: [circuitId], references: [id], onDelete: Cascade)
-  spotId     String
-  spot       TouristSpot    @relation(fields: [spotId], references: [id])
-  sequence   Int
-  notes      String?
-  isActive   Boolean        @default(true)
-  createdAt  DateTime       @default(now())
+  id        String         @id @default(cuid())
+  circuitId String
+  circuit   TourismCircuit @relation(fields: [circuitId], references: [id], onDelete: Cascade)
+  spotId    String
+  spot      TouristSpot    @relation(fields: [spotId], references: [id])
+  sequence  Int
+  notes     String?
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
 
   @@unique([circuitId, spotId])
   @@unique([circuitId, sequence])
@@ -304,18 +495,26 @@ model QRCode {
 }
 
 model VisitorLog {
-  id              String      @id @default(cuid())
-  spotId          String
-  spot            TouristSpot @relation(fields: [spotId], references: [id])
+  id              String         @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
+  // A check-in is at a tourist spot, an accommodation, or both when they are the
+  // same physical place (Revision Report v3 §10) — one record either way.
+  spotId          String?
+  spot            TouristSpot?   @relation(fields: [spotId], references: [id], onDelete: Restrict)
+  accommodationId String?
+  accommodation   Accommodation? @relation(fields: [accommodationId], references: [id], onDelete: SetNull)
+  // TOURIST_SPOT | ACCOMMODATION | BOTH
+  visitType       String         @default("TOURIST_SPOT")
   userId          String?
-  user            User?       @relation(fields: [userId], references: [id])
+  user            User?          @relation(fields: [userId], references: [id])
   qrCodeId        String?
-  qrCode          QRCode?     @relation(fields: [qrCodeId], references: [id])
+  qrCode          QRCode?        @relation(fields: [qrCodeId], references: [id])
   // Group details
   visitorName     String?
-  groupSize       Int         @default(1)
-  maleCount       Int         @default(0)
-  femaleCount     Int         @default(0)
+  groupSize       Int            @default(1)
+  maleCount       Int            @default(0)
+  femaleCount     Int            @default(0)
   // Origin
   residence       String?
   province        String?
@@ -323,35 +522,41 @@ model VisitorLog {
   // Visit context
   visitPurpose    String?
   visitorType     String?
-  source          String      @default("MANUAL")
+  source          String         @default("MANUAL")
   // Legacy location fields
   lat             Float?
   lng             Float?
   deviceInfo      String?
   notes           String?
-  visitedAt       DateTime    @default(now())
+  visitedAt       DateTime       @default(now())
 
   @@index([spotId])
+  @@index([accommodationId])
+  @@index([visitType])
   @@index([visitedAt(sort: Desc)])
   @@index([source])
 }
 
 model Feedback {
-  id          String            @id @default(cuid())
-  spotId      String
-  spot        TouristSpot       @relation(fields: [spotId], references: [id])
-  userId      String?
-  user        User?             @relation(fields: [userId], references: [id])
-  rating      Int
-  comment     String?
-  sentiment   FeedbackSentiment @default(NEUTRAL)
-  visitorName String?
-  source      String            @default("MANUAL")
-  isApproved    Boolean           @default(false)
-  isReviewed    Boolean           @default(false)
-  managerReply  String?
-  repliedAt     DateTime?
-  createdAt   DateTime          @default(now())
+  id           String            @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
+  spotId       String
+  spot         TouristSpot       @relation(fields: [spotId], references: [id])
+  userId       String?
+  user         User?             @relation(fields: [userId], references: [id])
+  rating       Int
+  comment      String?
+  // Optional visitor photos, moderated with the review (Revision Report v3 §9.3)
+  photoUrls    String[]          @default([])
+  sentiment    FeedbackSentiment @default(NEUTRAL)
+  visitorName  String?
+  source       String            @default("MANUAL")
+  isApproved   Boolean           @default(false)
+  isReviewed   Boolean           @default(false)
+  managerReply String?
+  repliedAt    DateTime?
+  createdAt    DateTime          @default(now())
 
   @@index([spotId])
   @@index([createdAt(sort: Desc)])
@@ -359,32 +564,53 @@ model Feedback {
 }
 
 model Itinerary {
-  id                   String          @id @default(cuid())
-  userId               String?
-  user                 User?           @relation(fields: [userId], references: [id])
-  shareToken           String          @unique @default(cuid())
-  name                 String
-  description          String?
-  theme                ItineraryTheme  @default(COMPLETE_CIRCUIT)
-  startDate            DateTime?
-  endDate              DateTime?
-  startingLocation     String?
-  numberOfDays         Int             @default(1)
-  groupSize            Int             @default(1)
-  budget               Float           @default(0)
-  preferredTransport   TransportType?
-  includeMeals         Boolean         @default(false)
-  pace                 String?
-  totalEntranceCost    Float           @default(0)
-  totalTransportCost   Float           @default(0)
-  totalMealCost        Float           @default(0)
-  totalEstimatedCost   Float           @default(0)
-  budgetStatus         BudgetStatus    @default(WITHIN_BUDGET)
-  generationNotes      String?
-  isPublic             Boolean         @default(true)
-  stops                ItineraryStop[]
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
+  id                 String          @id @default(cuid())
+  userId             String?
+  user               User?           @relation(fields: [userId], references: [id])
+  shareToken         String          @unique @default(cuid())
+  name               String
+  description        String?
+  theme              ItineraryTheme  @default(COMPLETE_CIRCUIT)
+  startDate          DateTime?
+  endDate            DateTime?
+  startingLocation   String?
+  // City picked on the Starting Location step's "Coming from Outside Naawan"
+  // -> "Major City" path — used to re-look-up and embed that city's current
+  // Travel Guide when viewing the saved itinerary. Null for "Already in
+  // Naawan" or "Other Location" (no registered guide to embed).
+  originCity         String?
+  numberOfDays       Int             @default(1)
+  groupSize          Int             @default(1)
+  adultCount         Int             @default(1)
+  childCount         Int             @default(0)
+  seniorCount        Int             @default(0)
+  budget             Float           @default(0)
+  preferredTransport TransportType?
+  includeMeals       Boolean         @default(false)
+  pace               String?
+  totalEntranceCost  Float           @default(0)
+  totalTransportCost Float           @default(0)
+  totalMealCost      Float           @default(0)
+  totalEstimatedCost Float           @default(0)
+  budgetStatus       BudgetStatus    @default(WITHIN_BUDGET)
+  generationNotes    String?
+  // Plain-JSON snapshots of the finalized timeline's meal entries
+  // ([{dayNumber, order, meal, name, estimatedTime, cost, diningId}]) and
+  // nightly stays ([{afterDayNumber, name, roomTypeName, cost, accommodationId}])
+  // — deliberately not relations, so a saved/printed itinerary keeps showing
+  // them even if the referenced DiningEstablishment/Accommodation changes.
+  savedMeals         Json?
+  savedAccommodation Json?
+  isPublic           Boolean         @default(true)
+  // Tourist Account plans (#177): a draft to keep editing, or a saved plan; saved plans whose
+  // dates have passed are Travel History. `snapshot` restores the planner exactly as it was.
+  planStatus         ItineraryPlanStatus @default(SAVED)
+  snapshot           Json?
+  stops              ItineraryStop[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([userId, updatedAt])
 }
 
 model ItineraryStop {
@@ -401,6 +627,9 @@ model ItineraryStop {
   transportCostFromPrevious Float       @default(0)
   distanceFromPreviousKm    Float?
   notes                     String?
+  // Activity ids the tourist selected at this stop, and their whole-group cost.
+  selectedActivityIds       String[]    @default([])
+  activityCost              Float       @default(0)
   createdAt                 DateTime    @default(now())
 }
 
@@ -449,4 +678,407 @@ model EmergencyContact {
   sortOrder    Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+enum DiningCategory {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+enum DiningAvailability {
+  AVAILABLE
+  NOT_AVAILABLE
+}
+
+model DiningEstablishment {
+  id                   String             @id @default(cuid())
+  name                 String
+  slug                 String             @unique
+  description          String
+  shortDesc            String
+  address              String
+  barangay             String?
+  lat                  Float?
+  lng                  Float?
+  coverImage           String?
+  recommendedMeals     DiningCategory[]   @default([])
+  priceMin             Int?
+  priceMax             Int?
+  availability         DiningAvailability @default(AVAILABLE)
+  featured             Boolean            @default(false)
+  // Secret in this establishment's review QR code (/dining/review/<token>):
+  // only someone at the place can scan it, so only they can leave a review.
+  reviewToken          String             @unique @default(dbgenerated("md5((random())::text || (clock_timestamp())::text)"))
+  // Hours
+  openingTime          String?
+  closingTime          String?
+  // Typical wait between ordering and being served, shown on the public page.
+  avgWaitMinutes       Int?
+  // Contact
+  contactPhone         String?
+  website              String?
+  facebookUrl          String?
+  googleMapsUrl        String?
+  // Content
+  specialties          String?
+  notes                String?
+  // Metrics
+  rating               Float              @default(0)
+  reviewCount          Int                @default(0)
+  images               DiningImage[]
+  feedbacks            DiningFeedback[]
+  tags                 DiningTag[]
+  // Destinations this establishment is available at/associated with — a
+  // dining record can be linked to more than one destination instead of
+  // being re-entered for each.
+  spots                TouristSpot[]
+  // Same physical place as a tourist spot or accommodation (e.g. a resort's restaurant),
+  // so one Review QR covers all its services (Revision Report v3 §9.1)
+  placeSpotId          String?
+  placeSpot            TouristSpot?       @relation("DiningAtSpot", fields: [placeSpotId], references: [id], onDelete: SetNull)
+  placeAccommodationId String?
+  placeAccommodation   Accommodation?     @relation("DiningAtAccommodation", fields: [placeAccommodationId], references: [id], onDelete: SetNull)
+  managerId            String?
+  manager              User?              @relation("DiningManager", fields: [managerId], references: [id])
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([availability])
+  @@index([featured])
+}
+
+enum DiningImageType {
+  GENERAL
+  MENU
+}
+
+model DiningImage {
+  id        String              @id @default(cuid())
+  diningId  String
+  dining    DiningEstablishment @relation(fields: [diningId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  order     Int                 @default(0)
+  isCover   Boolean             @default(false)
+  imageType DiningImageType     @default(GENERAL)
+  createdAt DateTime            @default(now())
+}
+
+// Separate from the TouristSpot Feedback model (rather than making its
+// spotId nullable) so existing spot-feedback code and types are untouched —
+// mirrors the same shape (rating/comment/sentiment/moderation) for dining.
+model DiningFeedback {
+  id           String              @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
+  diningId     String
+  dining       DiningEstablishment @relation(fields: [diningId], references: [id], onDelete: Cascade)
+  userId       String?
+  user         User?               @relation(fields: [userId], references: [id])
+  rating       Int
+  comment      String?
+  // Optional visitor photos, moderated with the review (Revision Report v3 §9.3)
+  photoUrls    String[]            @default([])
+  sentiment    FeedbackSentiment   @default(NEUTRAL)
+  visitorName  String?
+  isApproved   Boolean             @default(false)
+  isReviewed   Boolean             @default(false)
+  managerReply String?
+  repliedAt    DateTime?
+  createdAt    DateTime            @default(now())
+
+  @@index([diningId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model DiningTag {
+  id        String                @id @default(cuid())
+  name      String                @unique
+  slug      String                @unique
+  icon      String?
+  isActive  Boolean               @default(true)
+  dining    DiningEstablishment[]
+  createdAt DateTime              @default(now())
+}
+
+// ─── Accommodation ───────────────────────────────────────────────────────────
+
+enum AccommodationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Accommodation {
+  id                String                  @id @default(cuid())
+  name              String
+  slug              String                  @unique
+  description       String
+  shortDesc         String
+  address           String
+  barangay          String?
+  lat               Float?
+  lng               Float?
+  coverImage        String?
+  status            AccommodationStatus     @default(DRAFT)
+  featured          Boolean                 @default(false)
+  // Secret in this accommodation's review QR (/accommodations/review/<token>)
+  // so only guests who are actually there can leave a review.
+  reviewToken       String                  @unique @default(dbgenerated("md5((random())::text || (clock_timestamp())::text)"))
+  // Resort / Inn / Lodge / Guesthouse … (see ACCOMMODATION_TYPES)
+  accommodationType String?
+  // "HH:mm", 24-hour
+  checkInTime       String?
+  checkOutTime      String?
+  contactPhone      String?
+  contactEmail      String?
+  website           String?
+  facebookUrl       String?
+  googleMapsUrl     String?
+  amenities         Amenity[]
+  roomTypes         RoomType[]
+  images            AccommodationImage[]
+  feedbacks         AccommodationFeedback[]
+  visitorLogs       VisitorLog[]
+  diningHere        DiningEstablishment[]   @relation("DiningAtAccommodation")
+  managerId         String?
+  manager           User?                   @relation("AccommodationManager", fields: [managerId], references: [id])
+  // Same physical place as a tourist spot (e.g. BEAT Naawan Resort is both),
+  // so the destination page can show its rooms without copying data.
+  spotId            String?
+  spot              TouristSpot?            @relation("SpotAccommodations", fields: [spotId], references: [id], onDelete: SetNull)
+  rating            Float                   @default(0)
+  reviewCount       Int                     @default(0)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  @@index([status])
+  @@index([featured])
+  @@index([spotId])
+}
+
+// Mirrors DiningFeedback's shape (rating/comment/sentiment/moderation) for
+// accommodations — kept as its own model (rather than a nullable spotId on
+// the TouristSpot Feedback model) for the same reason DiningFeedback is
+// separate: existing spot-feedback code and types stay untouched.
+model AccommodationFeedback {
+  id              String            @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
+  accommodationId String
+  accommodation   Accommodation     @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?             @relation(fields: [userId], references: [id])
+  rating          Int
+  comment         String?
+  // Optional visitor photos, moderated with the review (Revision Report v3 §9.3)
+  photoUrls       String[]          @default([])
+  sentiment       FeedbackSentiment @default(NEUTRAL)
+  visitorName     String?
+  isApproved      Boolean           @default(false)
+  isReviewed      Boolean           @default(false)
+  managerReply    String?
+  repliedAt       DateTime?
+  createdAt       DateTime          @default(now())
+
+  @@index([accommodationId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model AccommodationImage {
+  id              String        @id @default(cuid())
+  accommodationId String
+  accommodation   Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  url             String
+  alt             String?
+  order           Int           @default(0)
+  isCover         Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+}
+
+model RoomType {
+  id              String        @id @default(cuid())
+  accommodationId String
+  accommodation   Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  name            String
+  // Room category / type the room belongs to, e.g. "Pacific Chalet" for "Pacific Chalet 1" (Revision Report v2 §6.1)
+  category        String?
+  description     String?
+  capacity        Int           @default(2)
+  pricePerNight   Float
+  // Shown as Active/Inactive in the UI (Revision Report §18.10).
+  isAvailable     Boolean       @default(true)
+  bedCount        Int?
+  // e.g. "Queen", "Double", "Twin" (see ROOM_BED_TYPES)
+  bedType         String?
+  // Room-level amenities, e.g. "Air Conditioning", "Private Bathroom"
+  amenities       String[]      @default([])
+  imageUrls       String[]      @default([])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+// ─── Establishment registration & approval ───────────────────────────────────
+
+enum ApplicationEstablishmentType {
+  DESTINATION
+  DINING
+  ACCOMMODATION
+}
+
+enum ApplicationStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model EstablishmentApplication {
+  id                          String                       @id @default(cuid())
+  // One per form submission, so a retry after a dropped connection never saves it twice (#155)
+  submissionKey String? @unique
+  establishmentType           ApplicationEstablishmentType
+  name                        String
+  description                 String
+  shortDesc                   String?
+  address                     String
+  barangay                    String?
+  lat                         Float?
+  lng                         Float?
+  contactPhone                String?
+  applicantName               String
+  applicantEmail              String
+  applicantPhone              String?
+  // Private-storage object key (not a public URL) — only ever served via a
+  // short-lived signed URL to an authorized admin/officer.
+  businessPermitKey           String
+  // Public image-bucket URLs uploaded by the applicant; copied to the
+  // created listing's gallery (first one becomes the cover) on approval.
+  photoUrls                   String[]                     @default([])
+  // Accommodation applications only.
+  accommodationType           String?
+  // Accommodation applications: rooms the applicant lists ({ category, name, capacity, pricePerNight }[]); created on approval
+  rooms                       Json                         @default("[]")
+  // Dining only — menu photos, copied as MENU-type dining images.
+  menuPhotoUrls               String[]                     @default([])
+  status                      ApplicationStatus            @default(PENDING)
+  rejectionReason             String?
+  reviewedByUserId            String?
+  reviewedBy                  User?                        @relation("ApplicationReviewer", fields: [reviewedByUserId], references: [id])
+  reviewedAt                  DateTime?
+  // Id of the TouristSpot/DiningEstablishment/Accommodation row created once
+  // approved, so the application record stays linked to what it became.
+  createdEntityId             String?
+  managerCredentialsEmailSent Boolean                      @default(false)
+  // Set the first time an admin opens the application; null = "New" badge.
+  seenByAdminAt               DateTime?
+  createdAt                   DateTime                     @default(now())
+  updatedAt                   DateTime                     @updatedAt
+
+  @@index([status])
+  @@index([establishmentType])
+}
+
+// ─── Travel guide (major city -> Naawan) ─────────────────────────────────────
+
+model TravelGuide {
+  id            String            @id @default(cuid())
+  originCity    String
+  // Distinguishes multiple travel options from the same city, e.g.
+  // "By Air" vs. "By Sea + Land (Alternative)" — originCity is no longer
+  // unique on its own so a city can have more than one TravelGuide.
+  label         String            @default("Primary Route")
+  isActive      Boolean           @default(true)
+  mapImageUrl   String?
+  googleMapsUrl String?
+  // Guide-level "Important travel notes" shown under the steps.
+  notes         String?
+  steps         TravelGuideStep[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@unique([originCity, label])
+  @@index([originCity])
+}
+
+model TravelGuideStep {
+  id                String      @id @default(cuid())
+  travelGuideId     String
+  travelGuide       TravelGuide @relation(fields: [travelGuideId], references: [id], onDelete: Cascade)
+  order             Int
+  title             String
+  description       String
+  transportType     String?
+  // Airport / seaport / bus terminal / transfer point this step departs
+  // from or arrives at — e.g. "NAIA Terminal 3", "Cagayan de Oro Port".
+  fromLocation      String?
+  toLocation        String?
+  transferPoint     String?
+  estimatedDuration String?
+  estimatedFare     String?
+  bookingUrl        String?
+  createdAt         DateTime    @default(now())
+}
+
+// Feedback about Naawan Tourism from the public homepage (#165). Seen only by admins; separate
+// from establishment reviews, which their managers handle.
+model TourismFeedback {
+  id            String   @id @default(cuid())
+  message       String
+  // Homepage pop-up (#244): optional 1–5 stars; SUGGESTION, COMMENDATION or CONCERN (older feedback has none)
+  rating        Int?
+  feedbackType  String?
+  isRead        Boolean  @default(false)
+  // One per form submission, so a retry never saves it twice (#155)
+  submissionKey String?  @unique
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// How to get to a tourist spot from Naawan Bus Terminal (#163/#164): ordered rides shown on the
+// spot's page. One guide per spot.
+model SpotTravelGuide {
+  id                  String                @id @default(cuid())
+  spotId              String                @unique
+  spot                TouristSpot           @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  // e.g. "20–30 minutes"
+  estimatedTravelTime String?
+  isActive            Boolean               @default(true)
+  steps               SpotTravelGuideStep[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+}
+
+model SpotTravelGuideStep {
+  id               String          @id @default(cuid())
+  guideId          String
+  guide            SpotTravelGuide @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  order            Int
+  transportType    TransportType
+  instruction      String
+  boardingLocation String
+  dropOffLocation  String
+  // A registered Transport Fare Route: its current fare is shown, so a fare change needs no edit here
+  fareRouteId      String?
+  fareRoute        TransportRoute? @relation(fields: [fareRouteId], references: [id], onDelete: SetNull)
+  // Otherwise the step's own fare; none → "Fare Not Available" (never ₱0)
+  fare             Float?
+
+  @@index([guideId, order])
+  @@index([fareRouteId])
+}
+
+// A tourist spot a tourist saved in their Tourist Account (#177)
+model SavedPlace {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spotId    String
+  spot      TouristSpot @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, spotId])
+  @@index([spotId])
 }

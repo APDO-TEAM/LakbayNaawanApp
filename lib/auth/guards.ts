@@ -7,7 +7,7 @@
  * All helpers:
  *   - Are server-only (redirect() works only in RSC / Server Actions).
  *   - Never trust client-supplied role data.
- *   - Redirect to /login when unauthenticated.
+ *   - Redirect to /admin/login when unauthenticated.
  *   - Redirect to /unauthorized when authenticated but wrong role.
  */
 
@@ -18,7 +18,7 @@ import type { UserRole } from "@/types/user"
 // ── Require any authenticated user ────────────────────────────────────────────
 export async function requireAuth() {
   const session = await auth()
-  if (!session?.user) redirect("/login")
+  if (!session?.user) redirect("/admin/login")
   return session
 }
 

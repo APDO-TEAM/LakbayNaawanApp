@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
 import {
@@ -11,16 +10,30 @@ import {
   Bus,
   ArrowLeft,
   Info,
+  AlertCircle,
+  UtensilsCrossed,
+  LogIn,
+  LogOut,
+  Ticket,
+  Plane,
+  ExternalLink,
 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { getPublicItinerary } from "@/lib/services/itinerary.service"
+
+type PublicItinerary = NonNullable<Awaited<ReturnType<typeof getPublicItinerary>>>
+type ItineraryStop = PublicItinerary["stops"][number]
 import { Badge } from "@/components/ui/badge"
 import { CostBreakdownCard } from "@/components/features/itinerary/cost-breakdown-card"
 import { BudgetHealthIndicator } from "@/components/features/itinerary/budget-health-indicator"
 import { ItineraryMapPreview } from "@/components/features/itinerary/itinerary-map-preview"
-import { THEMES } from "@/components/features/itinerary/theme-selector"
+import { THEMES } from "@/lib/constants/itinerary-themes"
+
+type ThemeItem = (typeof THEMES)[number]
 import { PrintShareButtons } from "./print-share-buttons"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
-import type { BudgetStatus } from "@prisma/client"
+import { mergeSavedDay, MEALS_LEFT_OUT_OF_TOTAL_SINCE } from "@/lib/services/itinerary-timeline"
+type BudgetStatus = "WITHIN_BUDGET" | "NEAR_LIMIT" | "OVER_BUDGET"
 
 interface PageProps {
   params: Promise<{ shareToken: string }>
@@ -31,7 +44,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const itinerary = await getPublicItinerary(shareToken)
   if (!itinerary) return { title: "Itinerary Not Found" }
 
-  const themeLabel = THEMES.find((t) => t.value === itinerary.theme)?.label ?? itinerary.theme
+  const themeLabel = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)?.label ?? itinerary.theme
 
   return {
     title: itinerary.name,
@@ -47,18 +60,52 @@ export default async function PublicItineraryPage({ params }: PageProps) {
   const { shareToken } = await params
   const itinerary = await getPublicItinerary(shareToken)
 
-  if (!itinerary) notFound()
+  if (!itinerary) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center px-4 py-12">
+        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-8 text-center max-w-md w-full">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 mx-auto mb-4">
+            <AlertCircle className="h-7 w-7 text-red-500" />
+          </div>
+          <h1 className="text-2xl font-bold text-stone-900 mb-2">Itinerary No Longer Available</h1>
+          <p className="text-stone-600 text-base">
+            This link may have expired, been removed, or the itinerary was never saved. Generate a
+            new one to keep planning your Naawan trip.
+          </p>
+          <Button asChild className="mt-6 rounded-xl" variant="outline">
+            <Link href="/itinerary">Plan a New Itinerary</Link>
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
-  const themeConfig = THEMES.find((t) => t.value === itinerary.theme)
+  const themeConfig = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
 
-  // Group stops by day
-  const stopsByDay: Record<number, (typeof itinerary.stops)> = {}
+  const travelerBreakdown = [
+    itinerary.adultCount > 0 ? `${itinerary.adultCount} Adult${itinerary.adultCount !== 1 ? "s" : ""}` : null,
+    itinerary.childCount > 0 ? `${itinerary.childCount} Child${itinerary.childCount !== 1 ? "ren" : ""}` : null,
+    itinerary.seniorCount > 0 ? `${itinerary.seniorCount} Senior/PWD` : null,
+  ].filter(Boolean).join(", ")
+
+  // Group stops by day, then re-interleave each day's saved meals and
+  // check-in/check-out snapshot so the shared/printed view matches the
+  // timeline the tourist finalized. Itineraries saved before meals/stays were
+  // snapshotted simply have none, and render stops-only as before.
+  const stopsByDay: Record<number, ItineraryStop[]> = {}
   for (const stop of itinerary.stops) {
     if (!stopsByDay[stop.dayNumber]) stopsByDay[stop.dayNumber] = []
     stopsByDay[stop.dayNumber].push(stop)
   }
+  const timelineDays = Array.from({ length: itinerary.numberOfDays }, (_, i) => i + 1)
+    .map((dayNum) => ({
+      dayNum,
+      items: mergeSavedDay(dayNum, stopsByDay[dayNum] ?? [], itinerary.savedMeals, itinerary.savedAccommodation),
+    }))
+    .filter((d) => d.items.length > 0)
+  const totalAccommodationCost = itinerary.savedAccommodation.reduce((sum, a) => sum + a.cost, 0)
 
-  const mapStops = itinerary.stops.map((s) => ({
+  const mapStops = itinerary.stops.map((s: ItineraryStop) => ({
     name: s.spot.name,
     lat: s.spot.lat,
     lng: s.spot.lng,
@@ -97,6 +144,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
                 <span className="flex items-center gap-1.5">
                   <Users className="h-4 w-4" />
                   {itinerary.groupSize} person{itinerary.groupSize !== 1 ? "s" : ""}
+                  {travelerBreakdown && <span className="text-emerald-400/70"> ({travelerBreakdown})</span>}
                 </span>
                 {itinerary.startingLocation && (
                   <span className="flex items-center gap-1.5">
@@ -120,8 +168,8 @@ export default async function PublicItineraryPage({ params }: PageProps) {
       <div className="hidden print:block px-6 py-4 border-b">
         <h1 className="text-2xl font-bold">{itinerary.name}</h1>
         <p className="text-sm text-stone-500 mt-1">
-          {itinerary.numberOfDays} days · {itinerary.groupSize} persons ·{" "}
-          {itinerary.startingLocation} · Generated by LakbayNaawan
+          {itinerary.numberOfDays} days · {itinerary.groupSize} persons
+          {travelerBreakdown && ` (${travelerBreakdown})`} · {itinerary.startingLocation} · Generated by LakbayNaawan
         </p>
       </div>
 
@@ -153,9 +201,7 @@ export default async function PublicItineraryPage({ params }: PageProps) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Day-by-day */}
           <div className="lg:col-span-2 space-y-10">
-            {Object.entries(stopsByDay)
-              .sort(([a], [b]) => Number(a) - Number(b))
-              .map(([dayNum, stops]) => {
+            {timelineDays.map(({ dayNum, items }) => {
                 const dayDate = itinerary.startDate
                   ? (() => {
                       try {
@@ -179,7 +225,47 @@ export default async function PublicItineraryPage({ params }: PageProps) {
                     </div>
 
                     <div className="space-y-3 pl-5 border-l-2 border-emerald-100">
-                      {stops.map((stop, idx) => (
+                      {items.map((item, itemIdx) => {
+                        if (item.type === "MEAL") {
+                          const m = item.meal
+                          return (
+                            <div key={`meal-${m.meal}-${itemIdx}`} className="flex items-center gap-3 rounded-2xl border border-amber-100 bg-amber-50/60 px-4 py-3">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                                <UtensilsCrossed className="h-4 w-4" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm text-stone-900">
+                                  <span className="text-xs font-semibold text-stone-500">{m.estimatedTime} — </span>
+                                  <span className="text-xs font-bold uppercase text-amber-800">{m.meal}</span>
+                                  <span className="font-semibold"> · {m.name}</span>
+                                </p>
+                              </div>
+                              <span className="shrink-0 text-xs font-semibold text-amber-700">~{formatCurrency(m.cost)}</span>
+                            </div>
+                          )
+                        }
+                        if (item.type === "ACCOMMODATION_CHECKIN" || item.type === "ACCOMMODATION_CHECKOUT") {
+                          const a = item.accommodation
+                          const isCheckin = item.type === "ACCOMMODATION_CHECKIN"
+                          return (
+                            <div key={`${item.type}-${itemIdx}`} className="flex items-center gap-3 rounded-2xl border border-sky-100 bg-sky-50/60 px-4 py-3">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+                                {isCheckin ? <LogIn className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm text-stone-900">
+                                  <span className="text-xs font-bold uppercase text-sky-800">{isCheckin ? "Check-in" : "Check-out"}</span>
+                                  <span className="font-semibold"> · {a.name}</span>
+                                </p>
+                                {a.roomTypeName && <p className="text-xs text-stone-500">{a.roomTypeName}</p>}
+                              </div>
+                              {isCheckin && <span className="shrink-0 text-xs font-semibold text-amber-700">~{formatCurrency(a.cost)}/night</span>}
+                            </div>
+                          )
+                        }
+                        const stop = item.stop
+                        const idx = stop.order - 1
+                        return (
                         <div key={stop.id} className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
                           <div className="flex gap-3 p-3 sm:p-4">
                             <div className="flex flex-col items-center gap-1 shrink-0">
@@ -232,11 +318,22 @@ export default async function PublicItineraryPage({ params }: PageProps) {
                                   </span>
                                 )}
                               </div>
+                              {stop.selectedActivities.length > 0 && (
+                                <div className="mt-2 rounded-lg border border-rose-100 bg-rose-50/60 px-2.5 py-1.5 text-xs text-rose-800">
+                                  <span className="inline-flex items-center gap-1 font-semibold">
+                                    <Ticket className="h-3 w-3" />
+                                    Activities:
+                                  </span>{" "}
+                                  {stop.selectedActivities.map((a) => a.name).join(", ")}
+                                  {stop.activityCost > 0 && <span className="font-semibold"> · {formatCurrency(stop.activityCost)}</span>}
+                                </div>
+                              )}
                               {stop.notes && <p className="text-xs text-stone-500 mt-2 leading-relaxed">{stop.notes}</p>}
                             </div>
                           </div>
                         </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   </div>
                 )
@@ -248,11 +345,15 @@ export default async function PublicItineraryPage({ params }: PageProps) {
             <CostBreakdownCard
               totalEntranceCost={itinerary.totalEntranceCost}
               totalTransportCost={itinerary.totalTransportCost}
-              totalMealCost={itinerary.totalMealCost}
               totalEstimatedCost={itinerary.totalEstimatedCost}
               budget={itinerary.budget}
               budgetStatus={itinerary.budgetStatus as BudgetStatus}
               groupSize={itinerary.groupSize}
+              includeMeals={itinerary.includeMeals}
+              totalActivityCost={itinerary.totalActivityCost}
+              totalMealCost={itinerary.totalMealCost}
+              mealsInTotal={itinerary.createdAt < MEALS_LEFT_OUT_OF_TOTAL_SINCE}
+              totalAccommodationCost={totalAccommodationCost}
             />
 
             {mapStops.length > 0 && (
@@ -264,12 +365,21 @@ export default async function PublicItineraryPage({ params }: PageProps) {
         {/* Print cost summary */}
         <div className="hidden print:block mt-8 border-t pt-6">
           <h3 className="font-semibold text-stone-900 mb-3">Cost Summary</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
             <div><p className="text-stone-500">Entrance</p><p className="font-semibold">{formatCurrency(itinerary.totalEntranceCost)}</p></div>
             <div><p className="text-stone-500">Transport</p><p className="font-semibold">{formatCurrency(itinerary.totalTransportCost)}</p></div>
-            <div><p className="text-stone-500">Meals</p><p className="font-semibold">{formatCurrency(itinerary.totalMealCost)}</p></div>
+            {itinerary.totalActivityCost > 0 && (
+              <div><p className="text-stone-500">Activities</p><p className="font-semibold">{formatCurrency(itinerary.totalActivityCost)}</p></div>
+            )}
+            {itinerary.totalMealCost > 0 && (
+              <div><p className="text-stone-500">{itinerary.createdAt < MEALS_LEFT_OUT_OF_TOTAL_SINCE ? "Meals (est.)" : "Suggested meals (not in total)"}</p><p className="font-semibold">{formatCurrency(itinerary.totalMealCost)}</p></div>
+            )}
+            {totalAccommodationCost > 0 && (
+              <div><p className="text-stone-500">Accommodation (est.)</p><p className="font-semibold">{formatCurrency(totalAccommodationCost)}</p></div>
+            )}
             <div><p className="text-stone-500">Total</p><p className="font-bold text-lg">{formatCurrency(itinerary.totalEstimatedCost)}</p></div>
           </div>
+          <p className="text-xs text-stone-400 mt-2">Meal and accommodation costs are estimates. The total also includes estimated other expenses (parking, souvenirs, contingency) and any cottage rental chosen.</p>
           <p className="text-xs text-stone-400 mt-4">Generated by LakbayNaawan — Naawan Tourism Office · lakbaynaawan.ph</p>
         </div>
       </div>

@@ -1,318 +1,1134 @@
 "use client"
 
-import { useState, useTransition } from "react"
-import Link from "next/link"
+import { useEffect, useState, useTransition, useRef } from "react"
 import {
-  Save,
-  Printer,
-  Share2,
-  RotateCcw,
-  Check,
-  Loader2,
-  MapPin,
-  Users,
-  CalendarDays,
-  Info,
-  ExternalLink,
+  Loader2, MapPin,
+  CalendarDays, Map, Navigation,
+  AlertTriangle, Bus, ExternalLink,
+  Car, CreditCard, Download,
+  Home, Pencil,
+  ArrowLeft, Route, Wallet, Bookmark, ChevronDown, Ticket, Sparkles, BedDouble, Layers,
 } from "lucide-react"
+import Image from "next/image"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/shared/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { ItineraryDayCard } from "./itinerary-day-card"
-import { CostBreakdownCard } from "./cost-breakdown-card"
-import { BudgetHealthIndicator } from "./budget-health-indicator"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { ItineraryDayCard, DayTabs } from "./itinerary-day-card"
+import type { CottageState, EditState } from "./itinerary-day-card"
 import { ItineraryMapPreview } from "./itinerary-map-preview"
+import { AddStopDialog } from "./add-stop-dialog"
+import { ItineraryExport } from "./itinerary-export"
 import { THEMES } from "./theme-selector"
-import type { GeneratedItinerary } from "@/lib/services/itinerary.service"
-import { saveItineraryAction } from "@/app/(public)/itinerary/actions"
+import type {
+  GeneratedItinerary,
+  GeneratedStop,
+  CottageOption,
+  ItineraryStatus,
+  MealType,
+} from "@/lib/services/itinerary.service"
+import {
+  allCheckins,
+  allMeals,
+  allStops,
+  stopsOfDay,
+} from "@/lib/services/itinerary-timeline"
+import type { TripDetailsInput } from "@/lib/validations/itinerary.schema"
+import { recalculateItineraryAction, planFromSpotsAction } from "@/app/(public)/itinerary/actions"
 import { formatDate, formatCurrency } from "@/lib/utils/format"
+import { ExpenseSummaryDialog } from "./expense-summary-dialog"
+import { cn } from "@/lib/utils"
+
+type ThemeItem = (typeof THEMES)[number]
 
 interface GeneratedItineraryViewProps {
   itinerary: GeneratedItinerary
+  tripDetails: TripDetailsInput
   onStartOver: () => void
+  /** Lets the page around this view reflect the draft/finalized state. */
+  onStatusChange?: (status: ItineraryStatus) => void
+  /** Back to the trip-details step, keeping what was entered. */
+  onEditDetails?: () => void
+  /** Create Your Own: shown instead of the theme (Revision Report v3 §4.2). */
+  planLabel?: { label: string; desc: string }
+  /** Save Money / Save Time from the planner, shown in the trip overview (#162) */
+  travelPriority?: string
+  /** The header (#214): Ready-Made theme or My Chosen Tourist Spots, with its picture and back link */
+  hero?: { eyebrow: string; title: string; subtitle: string; image?: string | null; back?: { label: string; onClick: () => void } }
+  /** Personalize This Trip: the one place itinerary editing happens (#214) */
+  onPersonalize?: () => void
+  /** Optimize My Route (#162): re-orders the current stops for this priority */
+  onOptimized?: (priority: "NEARBY_FIRST" | "FARTHEST_FIRST") => void
+  /** Create Your Own: back to the day planner with the current destinations. */
+  onEditDestinations?: (arrangement: { spotId: string; dayNumber: number; order: number }[]) => void
+  /** Tourist Account (#177): reopen a saved plan as finalized, follow every edit, and show Save to My Plans. */
+  initialStatus?: ItineraryStatus
+  onChange?: (itinerary: GeneratedItinerary) => void
+  accountActions?: React.ReactNode
+}
+
+type ArrangementItem = {
+  spotId: string
+  dayNumber: number
+  order: number
+  selectedActivityIds: string[]
+  notes?: string
+  arrivalTime?: string
+  durationMinutes?: number
+}
+type MealSelection = { dayNumber: number; meal: MealType; diningId: string }
+type AccommodationSelection = { afterDayNumber: number; accommodationId: string }
+
+function formatTravelTime(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return m > 0 ? `${h} hr${h !== 1 ? "s" : ""} ${m} min` : `${h} hr${h !== 1 ? "s" : ""}`
 }
 
 export function GeneratedItineraryView({
-  itinerary,
+  itinerary: initialItinerary,
+  tripDetails,
   onStartOver,
+  onStatusChange,
+  onEditDetails,
+  planLabel,
+  travelPriority,
+  hero,
+  onPersonalize,
+  onOptimized,
+  onEditDestinations,
+  initialStatus = "DRAFT",
+  onChange,
+  accountActions,
 }: GeneratedItineraryViewProps) {
-  const [isPending, startTransition] = useTransition()
-  const [saveOpen, setSaveOpen] = useState(false)
-  const [itineraryName, setItineraryName] = useState("My Naawan Trip")
-  const [saved, setSaved] = useState<{ id: string; shareToken: string } | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const confirm = useConfirm()
+  const [itinerary, setItinerary] = useState<GeneratedItinerary>({ ...initialItinerary, status: initialStatus })
+  useEffect(() => { onChange?.(itinerary) }, [itinerary, onChange])
+  const [isRecalculating, startRecalculate] = useTransition()
+  const [recalcError, setRecalcError] = useState<string | null>(null)
+  const [addStopDay, setAddStopDay] = useState<number | null>(null)
+  const [changeStop, setChangeStop] = useState<GeneratedStop | null>(null)
+  const [finalizeOpen, setFinalizeOpen] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
+  const [selectedDay, setSelectedDay] = useState(1)
+  const [savingImage, setSavingImage] = useState(false)
+  // While saving as PDF/PNG the dedicated export layout is mounted off-screen (#135)
+  const [exporting, setExporting] = useState(false)
+  const exportRef = useRef<HTMLDivElement>(null)
+  const [showAdjustHint, setShowAdjustHint] = useState(false)
+  const printRef = useRef<HTMLDivElement>(null)
+  const timelineRef = useRef<HTMLDivElement>(null)
 
-  const themeConfig = THEMES.find((t) => t.value === itinerary.theme)
+  const isDraft = itinerary.status === "DRAFT"
 
-  // Group stops by day
-  const stopsByDay: Record<number, (typeof itinerary.stops)[number][]> = {}
-  for (const stop of itinerary.stops) {
-    if (!stopsByDay[stop.dayNumber]) stopsByDay[stop.dayNumber] = []
-    stopsByDay[stop.dayNumber].push(stop)
+  // Budget adjustment — the tourist's daily budget never changes on its own;
+  // it only moves when they explicitly confirm a new amount in the dialog
+  // below, so the "over budget" state after picking a cottage is always
+  // visible and actionable, never silently absorbed.
+  const [budgetOverride, setBudgetOverride] = useState(itinerary.budget)
+  const [budgetDialogOpen, setBudgetDialogOpen] = useState(false)
+  const [budgetDraft, setBudgetDraft] = useState(String(itinerary.budget))
+
+  // ── Views over the unified timeline ───────────────────────────────────────
+  const stops = allStops(itinerary.days)
+  const stopsByDay: Record<number, GeneratedStop[]> = Object.fromEntries(
+    itinerary.days.map((d) => [d.dayNumber, stopsOfDay(d)])
+  )
+  const meals = allMeals(itinerary.days)
+  const checkins = allCheckins(itinerary.days)
+  const selectedActivities = stops.flatMap((s) =>
+    s.availableActivities
+      .filter((a) => s.selectedActivityIds.includes(a.id))
+      .map((a) => ({ ...a, groupCost: (a.price ?? 0) * itinerary.groupSize }))
+  )
+  const anyActivitiesAvailable = stops.some((s) => s.availableActivities.length > 0)
+
+  // ── Edits (draft only) ────────────────────────────────────────────────────
+
+  // The plan exactly as currently shown — every edit sends the whole thing so
+  // the server re-prices/re-times the tourist's own choices rather than
+  // re-picking defaults for slots they've already customized.
+  function currentArrangement(): ArrangementItem[] {
+    return stops.map((s) => ({
+      spotId: s.spot.id,
+      dayNumber: s.dayNumber,
+      order: s.order,
+      selectedActivityIds: s.selectedActivityIds,
+      notes: s.notes ?? undefined,
+      arrivalTime: s.fixedArrivalTime ?? undefined,
+      durationMinutes: s.customDurationMinutes ?? undefined,
+    }))
+  }
+  function currentMealSelections(): MealSelection[] {
+    return meals.flatMap((m) =>
+      m.dining.diningId ? [{ dayNumber: m.dining.dayNumber, meal: m.meal, diningId: m.dining.diningId }] : []
+    )
+  }
+  function currentAccommodationSelections(): AccommodationSelection[] {
+    return checkins.map((c) => ({ afterDayNumber: c.afterDayNumber, accommodationId: c.accommodation.id }))
   }
 
-  // Map stops
-  const mapStops = itinerary.stops.map((s) => ({
-    name: s.spot.name,
-    lat: s.spot.lat,
-    lng: s.spot.lng,
-    order: (s.dayNumber - 1) * 10 + s.order,
-    dayNumber: s.dayNumber,
-    color: s.spot.category?.color ?? "#059669",
-  }))
-
-  function handleSave() {
-    setSaveError(null)
-    startTransition(async () => {
-      const payload = {
-        name: itineraryName,
-        tripDetails: {
-          startDate: itinerary.startDate,
-          startingLocation: itinerary.startingLocation,
-          numberOfDays: itinerary.numberOfDays,
-          groupSize: itinerary.groupSize,
-          budget: itinerary.budget,
-          includeMeals: itinerary.totalMealCost > 0,
-          pace: "BALANCED" as const,
-        },
-        theme: itinerary.theme,
-        stops: itinerary.stops.map((s) => ({
-          spotId: s.spot.id,
-          dayNumber: s.dayNumber,
-          order: s.order,
-          estimatedArrivalTime: s.estimatedArrivalTime,
-          estimatedDurationMinutes: s.estimatedDurationMinutes,
-          entranceCost: s.entranceCost,
-          transportCostFromPrevious: s.transportCostFromPrevious,
-          distanceFromPreviousKm: s.distanceFromPreviousKm ?? undefined,
-          notes: s.notes ?? undefined,
-        })),
-        totalEntranceCost: itinerary.totalEntranceCost,
-        totalTransportCost: itinerary.totalTransportCost,
-        totalMealCost: itinerary.totalMealCost,
-        totalEstimatedCost: itinerary.totalEstimatedCost,
-        budgetStatus: itinerary.budgetStatus,
-        generationNotes:
-          itinerary.generationNotes.length > 0
-            ? itinerary.generationNotes.join(" | ")
-            : undefined,
-      }
-
-      const result = await saveItineraryAction(payload)
+  // Asks the server to re-price and re-time the edited draft — used after
+  // every add/remove/reorder, activity toggle, and meal/stay swap so arrival
+  // times, route fares, and every budget total stay accurate for exactly what
+  // the tourist now has. Stop order is never re-optimized here.
+  function recalculate(changes: {
+    arrangement?: ArrangementItem[]
+    mealSelections?: MealSelection[]
+    accommodationSelections?: AccommodationSelection[]
+  }) {
+    setRecalcError(null)
+    const payload = {
+      tripDetails: { ...tripDetails, budget: budgetOverride, theme: itinerary.theme },
+      arrangement: changes.arrangement ?? currentArrangement(),
+      mealSelections: changes.mealSelections ?? currentMealSelections(),
+      accommodationSelections: changes.accommodationSelections ?? currentAccommodationSelections(),
+    }
+    startRecalculate(async () => {
+      const result = await recalculateItineraryAction(payload)
       if (!result.success) {
-        setSaveError(result.error)
+        setRecalcError(result.error)
         return
       }
-      setSaved(result.data)
-      setSaveOpen(false)
+      setItinerary({ ...result.data, status: "DRAFT" })
     })
   }
 
-  function handleCopyLink() {
-    if (!saved) return
-    const url = `${window.location.origin}/itinerary/${saved.shareToken}`
-    navigator.clipboard.writeText(url).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2500)
+  // Optimize My Route (#162): the system re-orders the current stops (and their days) for the
+  // chosen priority; every other edit keeps the tourist's own order.
+  function handleOptimize(priority: "NEARBY_FIRST" | "FARTHEST_FIRST") {
+    setRecalcError(null)
+    const spotIds = currentArrangement().sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order).map((s) => s.spotId)
+    if (!spotIds.length) return
+    startRecalculate(async () => {
+      const result = await planFromSpotsAction({ spotIds, tripDetails: { ...tripDetails, budget: budgetOverride, theme: itinerary.theme }, priority })
+      if (!result.success) { setRecalcError(result.error); return }
+      setItinerary({ ...result.data.itinerary, status: "DRAFT" })
+      onOptimized?.(priority)
     })
   }
 
-  function handlePrint() {
-    window.print()
+  // Move to Day N: the stop goes to the end of that day, back to an estimated time
+  function handleMoveToDay(spotId: string, dayNumber: number) {
+    const arrangement = currentArrangement()
+    const last = arrangement.filter((s) => s.dayNumber === dayNumber).reduce((m, s) => Math.max(m, s.order), 0)
+    const moved = arrangement.map((s) => (s.spotId === spotId ? { ...s, dayNumber, order: last + 1, arrivalTime: undefined } : s))
+    // Close the gap left in the old day
+    const days = [...new Set(moved.map((s) => s.dayNumber))]
+    recalculate({
+      arrangement: days.flatMap((d) => moved.filter((s) => s.dayNumber === d).sort((a, b) => a.order - b.order).map((s, i) => ({ ...s, order: i + 1 }))),
+    })
   }
+
+  async function handleRemoveStop(spotId: string) {
+    const name = stops.find((st) => st.spot.id === spotId)?.spot.name ?? "this destination"
+    if (!(await confirm({ title: `Remove ${name}?`, description: "Times and costs are recalculated without it.", confirmLabel: "Remove Destination", tone: "danger" }))) return
+    recalculate({ arrangement: currentArrangement().filter((s) => s.spotId !== spotId) })
+  }
+
+  function handleMoveStop(spotId: string, direction: -1 | 1) {
+    const arrangement = currentArrangement()
+    const target = arrangement.find((s) => s.spotId === spotId)
+    if (!target) return
+    const dayNumber = target.dayNumber
+    const sameDay = arrangement.filter((s) => s.dayNumber === dayNumber).sort((a, b) => a.order - b.order)
+    const idx = sameDay.findIndex((s) => s.spotId === spotId)
+    const targetIdx = idx + direction
+    if (targetIdx < 0 || targetIdx >= sameDay.length) return
+    ;[sameDay[idx], sameDay[targetIdx]] = [sameDay[targetIdx], sameDay[idx]]
+
+    const reordered = arrangement.filter((s) => s.dayNumber !== dayNumber)
+    // A set time belongs to a slot in the day, so the two swapped stops go back to estimated times.
+    const moved = new Set([sameDay[idx].spotId, sameDay[targetIdx].spotId])
+    sameDay.forEach((s, i) => reordered.push({ ...s, order: i + 1, arrivalTime: moved.has(s.spotId) ? undefined : s.arrivalTime }))
+    recalculate({ arrangement: reordered })
+  }
+
+  // "Change Destination": the new place takes the old one's slot (day, order, set time).
+  function handleChangeDestination(oldSpotId: string, newSpotId: string) {
+    setChangeStop(null)
+    recalculate({
+      arrangement: currentArrangement().map((s) =>
+        s.spotId === oldSpotId ? { ...s, spotId: newSpotId, selectedActivityIds: [], notes: undefined } : s
+      ),
+    })
+  }
+
+  // "Edit Time": null goes back to the estimated time.
+  function handleChangeTime(spotId: string, arrivalTime: string | null) {
+    recalculate({
+      arrangement: currentArrangement().map((s) => (s.spotId === spotId ? { ...s, arrivalTime: arrivalTime ?? undefined } : s)),
+    })
+  }
+
+  function handleAddStop(spotId: string) {
+    const day = addStopDay ?? selectedDay
+    const existingDayCount = (stopsByDay[day] ?? []).length
+    setAddStopDay(null)
+    recalculate({
+      arrangement: [
+        ...currentArrangement(),
+        { spotId, dayNumber: day, order: existingDayCount + 1, selectedActivityIds: [] },
+      ],
+    })
+  }
+
+  function handleToggleActivity(spotId: string, activityId: string, checked: boolean) {
+    recalculate({
+      arrangement: currentArrangement().map((s) =>
+        s.spotId !== spotId
+          ? s
+          : {
+              ...s,
+              selectedActivityIds: checked
+                ? [...new Set([...s.selectedActivityIds, activityId])]
+                : s.selectedActivityIds.filter((id) => id !== activityId),
+            }
+      ),
+    })
+  }
+
+  function handleChangeMeal(dayNumber: number, meal: MealType, diningId: string) {
+    recalculate({
+      mealSelections: [
+        ...currentMealSelections().filter((m) => !(m.dayNumber === dayNumber && m.meal === meal)),
+        { dayNumber, meal, diningId },
+      ],
+    })
+  }
+
+  async function handleChangeAccommodation(afterDayNumber: number, accommodationId: string) {
+    const next = itinerary.accommodationOptions.find((a) => a.id === accommodationId)?.name ?? "the selected accommodation"
+    if (!(await confirm({ title: `Replace the accommodation for night ${afterDayNumber}?`, description: `${next} will be used instead, and the total cost is recalculated.`, confirmLabel: "Replace Accommodation" }))) return
+    recalculate({
+      accommodationSelections: [
+        ...currentAccommodationSelections().filter((a) => a.afterDayNumber !== afterDayNumber),
+        { afterDayNumber, accommodationId },
+      ],
+    })
+  }
+
+  const editState: EditState | undefined = isDraft
+    ? {
+        onRemoveStop: handleRemoveStop,
+        onMoveStop: handleMoveStop,
+        onMoveToDay: handleMoveToDay,
+        numberOfDays: itinerary.numberOfDays,
+        onChangeDestinationClick: (stop) => setChangeStop(stop),
+        onChangeTime: handleChangeTime,
+        onAddStopClick: (day) => setAddStopDay(day),
+        onToggleActivity: handleToggleActivity,
+        onChangeMeal: handleChangeMeal,
+        onChangeAccommodation: handleChangeAccommodation,
+        diningOptions: itinerary.diningOptions,
+        accommodationOptions: itinerary.accommodationOptions,
+        isRecalculating,
+      }
+    : undefined
+
+  // ── Draft → Final gate (purely client-side) ───────────────────────────────
+
+  function setStatus(status: ItineraryStatus) {
+    setItinerary((prev) => ({ ...prev, status }))
+    onStatusChange?.(status)
+  }
+  function handleFinalize() {
+    setFinalizeOpen(false)
+    setShowAdjustHint(false)
+    setStatus("FINAL")
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+  function handleBackToEdit() {
+    setStatus("DRAFT")
+  }
+  function handleAdjustItinerary() {
+    if (!isDraft) setStatus("DRAFT")
+    setShowAdjustHint(true)
+    timelineRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  // ── Cottage rental state ──────────────────────────────────────────────────
+  const [selectedCottages, setSelectedCottages] = useState<Record<string, CottageOption>>({})
+  const [cottageModalSpotId, setCottageModalSpotId] = useState<string | null>(null)
+  const [pendingCottageChoice, setPendingCottageChoice] = useState<string | null>(null)
+  const [lastCottageSpotId, setLastCottageSpotId] = useState<string | null>(null)
+
+  const cottageModalStop = stops.find((s) => s.spot.id === cottageModalSpotId)
+  // Only count cottage selections for stops still in the itinerary — a stop
+  // removed via editing takes its cottage choice with it.
+  const currentStopIds = new Set(stops.map((s) => s.spot.id))
+  const cottageTotal = Object.entries(selectedCottages)
+    .filter(([spotId]) => currentStopIds.has(spotId))
+    .reduce((sum, [, c]) => sum + c.ratePerDay * itinerary.numberOfDays, 0)
+  const anyCottageAvailable = stops.some((s) => s.availableCottages.length > 0)
+  // The picked cottages, itemized in the Full Expense Summary and the PNG/PDF (#375)
+  const cottagePicks = stops.flatMap((s) => (selectedCottages[s.spot.id] ? [{ spotName: s.spot.name, label: selectedCottages[s.spot.id].label, ratePerDay: selectedCottages[s.spot.id].ratePerDay }] : []))
+
+  function openCottageModal(spotId: string) {
+    setPendingCottageChoice(selectedCottages[spotId]?.id ?? null)
+    setCottageModalSpotId(spotId)
+  }
+  function confirmCottage() {
+    if (!cottageModalSpotId || !cottageModalStop) return
+    const chosen = cottageModalStop.availableCottages.find((c) => c.id === pendingCottageChoice)
+    if (chosen) {
+      setSelectedCottages((prev) => ({ ...prev, [cottageModalSpotId]: chosen }))
+      setLastCottageSpotId(cottageModalSpotId)
+    }
+    setCottageModalSpotId(null)
+  }
+  function removeCottage(spotId: string) {
+    setSelectedCottages((prev) => { const n = { ...prev }; delete n[spotId]; return n })
+  }
+
+  function openBudgetDialog() {
+    setBudgetDraft(String(budgetOverride))
+    setBudgetDialogOpen(true)
+  }
+  function bumpBudgetDraft(amount: number) {
+    setBudgetDraft((prev) => String((Number(prev) || 0) + amount))
+  }
+  function applyBudgetIncrease() {
+    const parsed = Number(budgetDraft)
+    if (!Number.isFinite(parsed) || parsed <= 0) return
+    setBudgetOverride(parsed)
+    setBudgetDialogOpen(false)
+  }
+  function chooseAnotherCottage() {
+    const targetSpotId = lastCottageSpotId ?? Object.keys(selectedCottages)[0]
+    if (targetSpotId) openCottageModal(targetSpotId)
+  }
+
+  const cottageState: CottageState = {
+    includeCottage: itinerary.includeCottage,
+    selectedCottages,
+    onAddCottage: openCottageModal,
+    onRemoveCottage: removeCottage,
+    readOnly: !isDraft,
+  }
+
+  const theme = THEMES.find((t: ThemeItem) => t.value === itinerary.theme)
+  const themeConfig = planLabel && theme ? { ...theme, label: planLabel.label, desc: planLabel.desc } : theme
+
+  const totalDestinations = stops.length
+  const totalTravelMinutes = stops.reduce((sum, s) => {
+    const km = s.distanceFromPreviousKm
+    return sum + (km ? Math.max(10, Math.round(km * 4)) : 15)
+  }, 0)
+
+  const uiGrandTotal = itinerary.totalEstimatedCost + itinerary.otherExpenses.total + cottageTotal
+  // A budget is optional (#162): with none set there is nothing to be over
+  const noBudget = budgetOverride <= 0
+  const remaining = noBudget ? 0 : budgetOverride - uiGrandTotal
+  const budgetWasIncreased = budgetOverride !== itinerary.budget
+
+  const exportFileName = `Naawan-Itinerary-${itinerary.numberOfDays}Days-${itinerary.startDate ?? "trip"}`
+
+  // Save as PNG / PDF from the dedicated export layout, never a screenshot of this page (#135):
+  // PNG is one complete image; PDF is A4 pages cut only between blocks, each day after Day 1 on a new page.
+  async function handleDownload(format: "png" | "pdf") {
+    setExportError(null)
+    setSavingImage(true)
+    setExporting(true)
+    // Let React mount the export layout before the capture
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))
+    const el = exportRef.current
+    try {
+      if (!el) throw new Error("export layout not mounted")
+      // html2canvas-pro (not the plain html2canvas package) — the original library
+      // can't parse the oklch()/lab() color functions Tailwind CSS v4 emits by
+      // default, and throws on every capture attempt against this app's styles.
+      const { default: html2canvas } = await import("html2canvas-pro")
+      const scale = 2
+      const canvas = await html2canvas(el, { scale, useCORS: true, backgroundColor: "#ffffff", logging: false, windowWidth: el.offsetWidth })
+
+      if (format === "pdf") {
+        const { default: jsPDF } = await import("jspdf")
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" })
+        const pxPerMm = el.offsetWidth / 210
+        const marginMm = 10
+        const usable = (297 - marginMm * 2) * pxPerMm
+        // A page may be shrunk to 85% rather than leave a near-empty page for a short last block
+        const maxPage = usable / 0.85
+        const elTop = el.getBoundingClientRect().top
+        const blocks = Array.from(el.querySelectorAll<HTMLElement>("[data-export-block]")).map((b) => {
+          const r = b.getBoundingClientRect()
+          return { top: r.top - elTop, bottom: r.bottom - elTop, newPage: b.hasAttribute("data-export-break") }
+        })
+        // Page ranges in CSS px: a page ends before the block that would not fit, or before a new day
+        const pages: { start: number; end: number }[] = []
+        let start = 0
+        let end = 0
+        for (const b of blocks) {
+          if (end > start && (b.newPage || b.bottom - start > maxPage)) {
+            pages.push({ start, end })
+            start = b.top
+          }
+          end = b.bottom
+        }
+        pages.push({ start, end: el.offsetHeight })
+        pages.forEach((pg, i) => {
+          const slice = document.createElement("canvas")
+          slice.width = canvas.width
+          slice.height = Math.ceil((pg.end - pg.start) * scale)
+          const ctx = slice.getContext("2d")!
+          ctx.fillStyle = "#ffffff"
+          ctx.fillRect(0, 0, slice.width, slice.height)
+          ctx.drawImage(canvas, 0, -pg.start * scale)
+          if (i > 0) doc.addPage()
+          const fit = Math.min(1, usable / (pg.end - pg.start))
+          const widthMm = 210 * fit
+          doc.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", (210 - widthMm) / 2, marginMm, widthMm, ((pg.end - pg.start) / pxPerMm) * fit)
+        })
+        doc.save(`${exportFileName}.pdf`)
+      } else {
+        const link = document.createElement("a")
+        link.download = `${exportFileName}.png`
+        link.href = canvas.toDataURL("image/png")
+        link.click()
+      }
+    } catch (err) {
+      console.error("[download] failed:", err)
+      setExportError(`Couldn't save the ${format.toUpperCase()}. Please try again.`)
+    }
+    setExporting(false)
+    setSavingImage(false)
+  }
+
+  function buildGoogleMapsUrl(dayStops: GeneratedStop[]) {
+    const validStops = dayStops.filter((s: GeneratedStop) => s.spot.lat !== 0 && s.spot.lng !== 0)
+    if (validStops.length === 0) return "https://maps.google.com"
+    const waypoints = validStops.slice(1, -1).map((s: GeneratedStop) => `${s.spot.lat},${s.spot.lng}`).join("|")
+    const origin = `${validStops[0].spot.lat},${validStops[0].spot.lng}`
+    const destination = `${validStops[validStops.length - 1].spot.lat},${validStops[validStops.length - 1].spot.lng}`
+    return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}${waypoints ? `&waypoints=${waypoints}` : ""}&travelmode=driving`
+  }
+
+  const currentDayStops = stopsByDay[selectedDay] ?? []
+
+  const finalizeButton = (
+    <Button
+      size="sm"
+      onClick={() => setFinalizeOpen(true)}
+      disabled={isRecalculating}
+      className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2 font-semibold"
+    >
+      Finalize Itinerary
+    </Button>
+  )
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-emerald-950 rounded-2xl p-6 text-white">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            {themeConfig && (
-              <Badge
-                className="mb-3 rounded-full text-xs border-0"
-                style={{ backgroundColor: themeConfig.color + "33", color: themeConfig.color === "#059669" ? "#6EE7B7" : themeConfig.color }}
-              >
-                {themeConfig.label}
-              </Badge>
-            )}
-            <h2 className="text-2xl font-bold leading-tight">Your Naawan Itinerary</h2>
-            <div className="flex flex-wrap gap-4 mt-3 text-emerald-300 text-sm">
-              <span className="flex items-center gap-1.5">
-                <CalendarDays className="h-4 w-4" />
-                {formatDate(itinerary.startDate)} · {itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Users className="h-4 w-4" />
-                {itinerary.groupSize} person{itinerary.groupSize !== 1 ? "s" : ""}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-4 w-4" />
-                {itinerary.startingLocation}
-              </span>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-emerald-400 text-sm">Total Estimated</p>
-            <p className="text-3xl font-bold">{formatCurrency(itinerary.totalEstimatedCost)}</p>
-            <p className="text-xs text-emerald-400 mt-1">of {formatCurrency(itinerary.budget)} budget</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Budget health */}
-      <BudgetHealthIndicator
-        budget={itinerary.budget}
-        estimated={itinerary.totalEstimatedCost}
-        status={itinerary.budgetStatus}
-      />
-
-      {/* Generation notes */}
-      {itinerary.generationNotes.length > 0 && (
-        <div className="bg-sky-50 rounded-2xl border border-sky-200 p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Info className="h-4 w-4 text-sky-600" />
-            <p className="text-sm font-semibold text-sky-800">Itinerary Notes</p>
-          </div>
-          <ul className="space-y-1">
-            {itinerary.generationNotes.map((note, i) => (
-              <li key={i} className="text-xs text-sky-700">{note}</li>
-            ))}
-          </ul>
+    <div ref={printRef}>
+      {exporting && (
+        <div aria-hidden className="print-hidden pointer-events-none fixed left-[-10000px] top-0">
+          <ItineraryExport ref={exportRef} itinerary={itinerary} themeLabel={themeConfig?.label ?? itinerary.theme} planLabel={planLabel?.label} grandTotal={uiGrandTotal} cottages={cottagePicks} />
         </div>
       )}
+      {/* ── Hero header (#214): the plan's picture, what it is, and only the main actions ─────── */}
+      <section aria-label="Itinerary header" className="print-hidden relative mb-4 overflow-hidden rounded-3xl bg-emerald-900 text-white">
+        {hero?.image && <Image src={hero.image} alt="" fill priority sizes="(max-width: 1280px) 100vw, 1280px" className="object-cover" />}
+        <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/85 via-emerald-900/60 to-emerald-900/10" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4 px-5 py-5 sm:px-7 sm:py-6">
+          <div className="min-w-0">
+            {/* The same pill as Back to Destinations (#243 §8) */}
+            {hero?.back && (
+              <button type="button" onClick={hero.back.onClick} className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/70 bg-white px-4 py-2 text-sm font-semibold text-stone-800 shadow-sm transition hover:bg-stone-50 hover:text-emerald-800">
+                <ArrowLeft className="h-4 w-4" />{hero.back.label}
+              </button>
+            )}
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/90"><Route className="h-5 w-5" /></span>
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-100">{hero?.eyebrow ?? "Itinerary"}
+                  <span className={cn("rounded-full px-2 py-0.5 text-[10px] tracking-wide", isDraft ? "bg-amber-300 text-amber-950" : "bg-emerald-300 text-emerald-950")}>{isDraft ? "Draft" : "Finalized"}</span></p>
+                <h2 className="text-2xl font-extrabold leading-tight sm:text-3xl">{hero?.title ?? "Your Naawan Adventure Itinerary"}</h2>
+                <p className="text-sm text-white/85">{hero?.subtitle ?? "Explore the best of Naawan, Misamis Oriental"}</p>
+              </div>
 
-      {/* Main content: itinerary + sidebar */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Day-by-day itinerary */}
-        <div className="lg:col-span-2 space-y-8">
-          {Object.entries(stopsByDay)
-            .sort(([a], [b]) => Number(a) - Number(b))
-            .map(([dayNum, stops]) => (
-              <ItineraryDayCard
-                key={dayNum}
-                dayNumber={Number(dayNum)}
-                date={itinerary.startDate}
-                stops={stops}
-              />
-            ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {/* Draft: Save Draft (#211), Personalize This Trip and Finalize only (#214). Final: Save As, Back to Edit, Save Itinerary */}
+            {isDraft ? (
+              <>
+                {accountActions}
+                {onPersonalize && (
+                  <Button size="sm" variant="outline" onClick={onPersonalize} className="gap-2 rounded-full border-white bg-white text-emerald-900 hover:bg-emerald-50">
+                    <Pencil className="h-4 w-4" />Personalize This Trip
+                  </Button>
+                )}
+                {finalizeButton}
+              </>
+            ) : (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="gap-2 rounded-full bg-white text-emerald-900" disabled={savingImage}>
+                      {savingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      Save As
+                    </Button>
+                  </DropdownMenuTrigger>
+                  {/* Only PDF and PNG (Revision Report v4 §5) */}
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onClick={() => handleDownload("pdf")}>Save as PDF</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleDownload("png")}>Save as PNG</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button variant="outline" size="sm" className="gap-2 rounded-full bg-white text-emerald-900" onClick={handleBackToEdit}>
+                  <Pencil className="h-4 w-4" />
+                  Back to Edit
+                </Button>
+                {accountActions}
+              </>
+            )}
+          </div>
         </div>
+      </section>
 
-        {/* Sidebar */}
-        <div className="space-y-4">
-          <CostBreakdownCard
-            totalEntranceCost={itinerary.totalEntranceCost}
-            totalTransportCost={itinerary.totalTransportCost}
-            totalMealCost={itinerary.totalMealCost}
-            totalEstimatedCost={itinerary.totalEstimatedCost}
-            budget={itinerary.budget}
-            budgetStatus={itinerary.budgetStatus}
-            groupSize={itinerary.groupSize}
-          />
+      {exportError && (
+        <p role="alert" className="print-hidden -mt-2 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{exportError}</p>
+      )}
 
-          {/* Map preview */}
-          {mapStops.length > 0 && (
-            <ItineraryMapPreview stops={mapStops} className="h-56" />
-          )}
-        </div>
-      </div>
+      {/* ── Trip stats with icons (#214) */}
+      <dl aria-label="Trip stats" className={cn("print-hidden mb-5 grid grid-cols-2 gap-y-2 rounded-2xl border border-stone-200 bg-white px-2 py-2 sm:divide-x sm:divide-stone-100", travelPriority ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
+        {[
+          { icon: CalendarDays, label: "Duration", value: `${itinerary.numberOfDays} Day${itinerary.numberOfDays !== 1 ? "s" : ""}${itinerary.numberOfDays > 1 && itinerary.includeAccommodation ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}` },
+          { icon: MapPin, label: "Destinations", value: `${totalDestinations} Place${totalDestinations !== 1 ? "s" : ""}` },
+          { icon: Route, label: "Total Distance", value: `${itinerary.totalTripDistanceKm.toFixed(1)} km` },
+          { icon: Wallet, label: "Estimated Cost", value: formatCurrency(uiGrandTotal) },
+          ...(travelPriority ? [{ icon: Bookmark, label: "Route Order", value: travelPriority }] : []),
+        ].map(({ icon: Icon, label, value }) => (
+          <div key={label} className="flex items-center gap-3 px-3 py-1.5">
+            <Icon aria-hidden className="h-6 w-6 shrink-0 text-emerald-700" />
+            <div className="flex flex-col-reverse">
+              <dt className="text-xs text-stone-500">{label}</dt>
+              <dd className="text-base font-bold leading-tight text-stone-900">{value}</dd>
+            </div>
+          </div>
+        ))}
+      </dl>
 
-      {/* Action bar */}
-      <div className="flex flex-wrap gap-3 pt-2 print:hidden">
-        {saved ? (
-          <>
-            <Button
-              onClick={handleCopyLink}
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
-            >
-              {copied ? (
-                <>
-                  <Check className="mr-2 h-4 w-4" />
-                  Copied!
-                </>
-              ) : (
-                <>
-                  <Share2 className="mr-2 h-4 w-4" />
-                  Copy Share Link
-                </>
+      {/* ── Two-column layout ────────────────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
+
+        {/* ── LEFT: Main content ────────────────────────────────── */}
+        <div className="space-y-5">
+
+          {/* 1. Trip Summary — on screen it's the stats strip + sidebar; kept here for Print */}
+          <div className="hidden print-only rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <div className="px-5 py-3 border-b border-stone-100 flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">1</span>
+              <h3 className="text-sm font-bold text-stone-800 uppercase tracking-wide">Trip Summary</h3>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 divide-y sm:divide-y-0 divide-x divide-stone-100">
+              <div className="p-4 text-center">
+                <CalendarDays className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Duration</p>
+                <p className="text-sm font-bold text-stone-900 mt-0.5">
+                  {itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}
+                  {itinerary.numberOfDays > 1 && itinerary.includeAccommodation ? ` / ${itinerary.numberOfDays - 1} Night${itinerary.numberOfDays > 2 ? "s" : ""}` : ""}
+                </p>
+              </div>
+              <div className="p-4 text-center border-l border-stone-100">
+                <MapPin className="h-5 w-5 text-orange-400 mx-auto mb-1" />
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Destinations</p>
+                <p className="text-sm font-bold text-stone-900 mt-0.5">{totalDestinations} Place{totalDestinations !== 1 ? "s" : ""}</p>
+              </div>
+              <div className="p-4 text-center border-l border-stone-100">
+                <Navigation className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Total Distance</p>
+                <p className="text-sm font-bold text-stone-900 mt-0.5">{itinerary.totalTripDistanceKm.toFixed(1)} km</p>
+                <p className="text-[10px] text-stone-400">Estimated</p>
+              </div>
+              <div className="p-4 text-center border-t border-l border-stone-100">
+                <svg className="h-5 w-5 text-blue-400 mx-auto mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+                </svg>
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Travel Time</p>
+                <p className="text-sm font-bold text-stone-900 mt-0.5">{formatTravelTime(totalTravelMinutes)}</p>
+                <p className="text-[10px] text-stone-400">Estimated</p>
+              </div>
+              <div className="p-4 text-center border-t border-l border-stone-100">
+                {itinerary.hasOwnVehicle ? (
+                  <Car className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
+                ) : (
+                  <Bus className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
+                )}
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Transportation</p>
+                <p className="text-sm font-bold text-stone-900 mt-0.5 truncate px-1">
+                  {itinerary.hasOwnVehicle ? "Private Vehicle" : "Local Transport"}
+                </p>
+              </div>
+              <div className="p-4 text-center border-t border-l border-stone-100">
+                <CreditCard className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
+                <p className="text-[10px] text-stone-400 font-medium uppercase">Est. Total Cost</p>
+                <p className="text-sm font-bold text-emerald-700 mt-0.5">{formatCurrency(itinerary.totalEstimatedCost)}</p>
+                <p className="text-[10px] text-stone-400">For entire trip</p>
+              </div>
+            </div>
+
+            {itinerary.startDate && (
+              <div className="px-5 py-3 border-t border-stone-100 flex items-center gap-2 text-xs text-stone-500">
+                <CalendarDays className="h-3.5 w-3.5" />
+                Starting {formatDate(itinerary.startDate)} · From {itinerary.startingLocation}
+                {themeConfig && (
+                  <span
+                    className="ml-auto inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                    style={{ backgroundColor: themeConfig.color }}
+                  >
+                    {themeConfig.label}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 3. Day-by-day timeline: destinations, activities, meals, and stays */}
+          <div ref={timelineRef} className="scroll-mt-6 rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-lg font-bold text-stone-900"><CalendarDays className="h-5 w-5 text-emerald-700" />Itinerary Timeline</h3>
+              {isRecalculating && (
+                <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Updating times &amp; budget…
+                </span>
               )}
-            </Button>
-            <Button asChild variant="outline" className="rounded-xl">
-              <Link href={`/itinerary/${saved.shareToken}`} target="_blank">
-                <ExternalLink className="mr-2 h-4 w-4" />
-                View Saved
-              </Link>
-            </Button>
-          </>
-        ) : (
-          <Button
-            onClick={() => setSaveOpen(true)}
-            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
-          >
-            <Save className="mr-2 h-4 w-4" />
-            Save Itinerary
-          </Button>
-        )}
+            </div>
+            {recalcError && (
+              <div className="mx-5 mt-3 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs text-red-700">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                {recalcError}
+              </div>
+            )}
+            <div className="p-5 space-y-3">
+              {/* Day tabs */}
+              {itinerary.numberOfDays > 1 && (
+                <DayTabs
+                  totalDays={itinerary.numberOfDays}
+                  date={itinerary.startDate}
+                  selectedDay={selectedDay}
+                  onSelect={setSelectedDay}
+                />
+              )}
+              {/* All days */}
+              <div className="space-y-3">
+                {itinerary.days.map((day) => (
+                  <ItineraryDayCard
+                    key={day.dayNumber}
+                    multiDay={itinerary.numberOfDays > 1}
+                    day={day}
+                    groupSize={itinerary.groupSize}
+                    date={itinerary.startDate}
+                    startingLocation={day.dayNumber === 1 ? itinerary.startingLocation : undefined}
+                    originTravelGuide={day.dayNumber === 1 ? itinerary.originTravelGuide : undefined}
+                    theme={themeConfig ? { label: themeConfig.label, icon: themeConfig.icon, desc: themeConfig.desc } : undefined}
+                    isExpanded={selectedDay === day.dayNumber}
+                    onToggle={() => setSelectedDay(selectedDay === day.dayNumber ? (day.dayNumber > 1 ? day.dayNumber - 1 : day.dayNumber + 1) : day.dayNumber)}
+                    cottageState={cottageState}
+                    editState={editState}
+                    hasOwnVehicle={itinerary.hasOwnVehicle}
+                  />
+                ))}
+              </div>
+              {meals.length > 0 && (
+                <p className="text-xs text-stone-400 text-center">
+                  Meal costs are estimates based on average menu prices — actual spending may vary by order and restaurant.
+                </p>
+              )}
+            </div>
+          </div>
 
-        <Button variant="outline" className="rounded-xl" onClick={handlePrint}>
-          <Printer className="mr-2 h-4 w-4" />
-          Print
-        </Button>
+        </div>
 
-        <Button variant="outline" className="rounded-xl" onClick={onStartOver}>
-          <RotateCcw className="mr-2 h-4 w-4" />
-          Start Over
-        </Button>
+        {/* ── RIGHT: Sticky sidebar ─────────────────────────────── */}
+        <div className="space-y-4 lg:sticky lg:top-6 print-hidden">
+          {/* 4. Final Cost Breakdown */}
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+            <div className="flex items-center justify-between gap-2 bg-[#115C35] px-5 py-3">
+              <h3 className="flex items-center gap-2 text-base font-bold text-white"><Wallet className="h-4 w-4" />{isDraft ? "Trip Cost (Draft)" : "Trip Cost"}</h3>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#115C35]">{itinerary.numberOfDays} Day{itinerary.numberOfDays !== 1 ? "s" : ""}</span>
+            </div>
+
+            <div className="px-5 py-3 border-b border-stone-100 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wide">Daily Budget</p>
+                <p className="text-lg font-extrabold text-stone-900">{noBudget ? "No budget set" : formatCurrency(budgetOverride)}</p>
+              </div>
+              {isDraft && (
+                <Button size="sm" variant="outline" className="rounded-xl" onClick={openBudgetDialog}>
+                  {noBudget ? "Set Budget" : budgetWasIncreased ? "Edit Budget" : "Increase Budget"}
+                </Button>
+              )}
+            </div>
+
+            <div className="p-5 space-y-3">
+              {/* #375/#376: the main categories, each with its status; the details are in View Full Expense Summary */}
+              <dl aria-label="Cost categories" className="space-y-2 text-sm">
+                {[
+                  { label: "Entrance Fees", icon: Ticket, value: itinerary.totalEntranceCost, tag: "Confirmed" },
+                  ...(anyCottageAvailable || cottageTotal > 0 ? [{ label: "Cottage Rental", icon: Home, value: cottageTotal, tag: cottageTotal > 0 ? "Estimated" : "Not selected" }] : []),
+                  { label: "Transportation", icon: Car, value: itinerary.hasOwnVehicle ? 0 : itinerary.totalTransportCost, tag: "Confirmed" },
+                  ...(anyActivitiesAvailable || selectedActivities.length > 0 ? [{ label: "Activities", icon: Sparkles, value: itinerary.totalActivityCost, tag: itinerary.totalActivityCost > 0 ? "Confirmed" : "Not selected" }] : []),
+                  ...(checkins.length > 0 ? [{ label: "Accommodation", icon: BedDouble, value: itinerary.totalAccommodationCost, tag: "Estimated" }] : []),
+                  { label: "Other Expenses", icon: Layers, value: itinerary.otherExpenses.total, tag: "Estimated" },
+                ].map(({ label, icon: Icon, value, tag }) => (
+                  <div key={label} className="flex items-center justify-between gap-2">
+                    <dt className="flex items-center gap-2 text-[#202520]">
+                      <Icon aria-hidden className="h-4 w-4 text-[#115C35]" />
+                      {label}
+                      <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                        tag === "Confirmed" ? "bg-[#E8F5EE] text-[#115C35]" : tag === "Estimated" ? "bg-amber-50 text-[#D97706]" : "bg-stone-100 text-stone-500")}>{tag}</span>
+                    </dt>
+                    <dd className="font-semibold text-[#202520]">{tag === "Not selected" ? "—" : formatCurrency(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+              {meals.length > 0 && (
+                <p aria-label="Suggested meals" className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 px-2.5 py-1.5 text-xs text-stone-500">
+                  <span>Suggested Meals <span className="whitespace-nowrap rounded-full bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">Not included in total</span></span>
+                  <span>≈ {formatCurrency(itinerary.totalMealCost)}</span>
+                </p>
+              )}
+
+              {/* #316: the whole expense summary in a larger view */}
+              <ExpenseSummaryDialog itinerary={itinerary} cottages={cottagePicks} grandTotal={uiGrandTotal} />
+              {/* Confirmed vs Estimated split */}
+              <div className="border-t border-stone-100 pt-3 flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-stone-500">
+                  <span className="h-2 w-2 rounded-full bg-[#115C35]" />
+                  Confirmed (fees, fares &amp; activities)
+                </span>
+                <span className="font-semibold text-stone-700">{formatCurrency(itinerary.confirmedCost)}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-stone-500">
+                  <span className="h-2 w-2 rounded-full bg-[#D97706]" />
+                  Estimated (stay &amp; extras)
+                </span>
+                <span className="font-semibold text-stone-700">{formatCurrency(itinerary.estimatedCost + itinerary.otherExpenses.total + cottageTotal)}</span>
+              </div>
+
+              {/* Grand Total */}
+              <div className={cn(
+                "rounded-xl border p-4 mt-1",
+                remaining >= 0 ? "border-[#cfe9da] bg-[#E8F5EE]" : "border-red-200 bg-red-50"
+              )}>
+                <p className="text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">Grand Total (Estimated)</p>
+                <p className={cn("text-3xl font-extrabold", remaining >= 0 ? "text-[#115C35]" : "text-red-700")}>
+                  {formatCurrency(uiGrandTotal)}
+                </p>
+                <p className="text-xs text-stone-500 mt-1">
+                  {remaining >= 0
+                    ? budgetWasIncreased && !noBudget ? "Within Budget ✅" : "Good luck and have a safe trip!"
+                    : `${formatCurrency(Math.abs(remaining))} over budget`}
+                </p>
+
+                {remaining < 0 && (
+                  <div className="mt-3 pt-3 border-t border-red-200 space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-red-700">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Over Budget
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        {isDraft && (
+                          <Button size="sm" className="flex-1 rounded-lg bg-red-600 hover:bg-red-700 text-white" onClick={openBudgetDialog}>
+                            Increase Budget
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" className="flex-1 rounded-lg border-red-300 text-red-700 hover:bg-red-100" onClick={handleAdjustItinerary}>
+                          Adjust Itinerary
+                        </Button>
+                      </div>
+                      {isDraft && Object.keys(selectedCottages).length > 0 && (
+                        <Button size="sm" variant="outline" className="rounded-lg border-red-300 text-red-700 hover:bg-red-100" onClick={chooseAnotherCottage}>
+                          Choose Another Cottage
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Day Route + View Map per day (#214): the Travel Guide panel's useful part, kept compact */}
+          {itinerary.days.map((day) => {
+            const dayStops = stopsByDay[day.dayNumber] ?? []
+            if (dayStops.length === 0) return null
+            return (
+              <section key={day.dayNumber} aria-label={`Day ${day.dayNumber} Route`} className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-[#202520]"><Map className="h-4 w-4 text-[#115C35]" />Day {day.dayNumber} Route</h3>
+                <p className="mt-1 text-xs text-[#202520]">
+                  {[day.dayNumber === 1 ? itinerary.startingLocation : dayStops[0]?.transportFromLabel, ...dayStops.map((st) => st.spot.name)].filter(Boolean).join(" → ")}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" className="flex-1 gap-2 rounded-xl bg-[#E8F5EE] text-[#115C35] hover:bg-[#d6efe0]" onClick={() => { setSelectedDay(day.dayNumber); setMapOpen(true) }}>
+                    <Map className="h-4 w-4" />View Map
+                  </Button>
+                  <a href={buildGoogleMapsUrl(dayStops)} target="_blank" rel="noopener noreferrer" aria-label={`Open Day ${day.dayNumber} in Google Maps`}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#115C35]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#115C35] hover:bg-[#E8F5EE]">
+                    Google Maps<ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </section>
+            )
+          })}
+
+          {/* Important Notes — the yellow card, collapsible (#214) */}
+          <details open className="group/notes rounded-2xl border border-amber-300/60 bg-white px-4 py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-[#202520] [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-[#D97706]" />Important Notes</span>
+              <ChevronDown className="h-4 w-4 transition group-open/notes:rotate-180" />
+            </summary>
+            <ul className="mt-2 space-y-1.5 text-xs text-stone-700">
+              <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Prices may change without prior notice.</li>
+              <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Bring extra budget for emergencies.</li>
+              <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Follow the rules and regulations of each destination.</li>
+              <li className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0">•</span>Keep the area clean and respect nature.</li>
+            </ul>
+          </details>
+        </div>
       </div>
 
-      {/* Save dialog */}
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
+      {/* ── Cottage Selection Modal ──────────────────────────────── */}
+      <Dialog open={!!cottageModalSpotId} onOpenChange={(open) => { if (!open) setCottageModalSpotId(null) }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Save Your Itinerary</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <Home className="h-4 w-4 text-amber-600" />
+              Select a Cottage
+            </DialogTitle>
           </DialogHeader>
-          {saveError && <p className="text-sm text-red-600">{saveError}</p>}
+          {cottageModalStop && (
+            <div className="space-y-3">
+              <p className="text-xs text-stone-500">
+                Choose a cottage for <span className="font-semibold text-stone-700">{cottageModalStop.spot.name}</span>
+              </p>
+              <div className="space-y-2">
+                {cottageModalStop.availableCottages.map((cottage) => (
+                  <button
+                    key={cottage.id}
+                    type="button"
+                    onClick={() => setPendingCottageChoice(cottage.id)}
+                    className={cn(
+                      "w-full flex items-center justify-between rounded-xl border-2 px-4 py-3 text-left transition-all",
+                      pendingCottageChoice === cottage.id
+                        ? "border-amber-500 bg-amber-50"
+                        : "border-stone-200 bg-white hover:border-stone-300"
+                    )}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-stone-900">{cottage.label}</p>
+                      {cottage.description && (
+                        <p className="text-xs text-stone-500">Good for {cottage.description}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-amber-700">{formatCurrency(cottage.ratePerDay)}</p>
+                        <p className="text-[10px] text-stone-400">per day</p>
+                      </div>
+                      <div className={cn(
+                        "h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
+                        pendingCottageChoice === cottage.id ? "border-amber-500 bg-amber-500" : "border-stone-300"
+                      )}>
+                        {pendingCottageChoice === cottage.id && <div className="h-2 w-2 rounded-full bg-white" />}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-stone-400">
+                Cost will be added to your Grand Total: {formatCurrency((cottageModalStop.availableCottages.find(c => c.id === pendingCottageChoice)?.ratePerDay ?? 0) * itinerary.numberOfDays)} total for {itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""}
+              </p>
+              <div className="flex gap-2 pt-1">
+                <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setCottageModalSpotId(null)}>Cancel</Button>
+                <Button
+                  className="flex-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
+                  onClick={confirmCottage}
+                  disabled={!pendingCottageChoice}
+                >
+                  Confirm
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Adjust Daily Budget dialog ───────────────────────────── */}
+      <Dialog open={budgetDialogOpen} onOpenChange={setBudgetDialogOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Adjust Daily Budget</DialogTitle>
+          </DialogHeader>
           <div className="space-y-3">
+            <p className="text-xs text-stone-500">
+              Current Daily Budget: <span className="font-semibold text-stone-700">{formatCurrency(budgetOverride)}</span>
+            </p>
             <div className="space-y-1.5">
-              <Label htmlFor="itin-name">Itinerary Name</Label>
+              <Label htmlFor="new-budget">New Budget (₱)</Label>
               <Input
-                id="itin-name"
-                value={itineraryName}
-                onChange={(e) => setItineraryName(e.target.value)}
-                placeholder="My Naawan Trip"
+                id="new-budget"
+                type="number"
+                min={0}
+                value={budgetDraft}
+                onChange={(e) => setBudgetDraft(e.target.value)}
               />
             </div>
-            <p className="text-xs text-stone-500">
-              A shareable link will be created. No login required.
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                className="flex-1 rounded-xl"
-                onClick={() => setSaveOpen(false)}
-                disabled={isPending}
-              >
-                Cancel
-              </Button>
+            <div className="flex flex-wrap gap-2">
+              {[500, 1000, 2000, 3000].map((amt) => (
+                <Button
+                  key={amt}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-lg"
+                  onClick={() => bumpBudgetDraft(amt)}
+                >
+                  + ₱{amt.toLocaleString()}
+                </Button>
+              ))}
+            </div>
+            <p className="text-[11px] text-stone-400">Your itinerary will be recalculated using the new budget.</p>
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setBudgetDialogOpen(false)}>Cancel</Button>
               <Button
                 className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
-                onClick={handleSave}
-                disabled={isPending || !itineraryName.trim()}
+                onClick={applyBudgetIncrease}
+                disabled={!Number(budgetDraft) || Number(budgetDraft) <= 0}
               >
-                {isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  "Save"
-                )}
+                Update Budget
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Interactive Map Modal ────────────────────────────────── */}
+      <Dialog open={mapOpen} onOpenChange={setMapOpen}>
+        <DialogContent className="sm:max-w-lg p-0 overflow-hidden max-h-[90vh] flex flex-col">
+          <DialogHeader className="px-4 pt-4 pb-3 border-b border-stone-100 shrink-0">
+            <DialogTitle className="flex items-center gap-2 text-sm">
+              <Map className="h-4 w-4 text-emerald-600" />
+              Day {selectedDay} Route · {currentDayStops.length} stop{currentDayStops.length !== 1 ? "s" : ""}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="overflow-y-auto flex-1">
+            <ItineraryMapPreview
+              stops={currentDayStops.map((s: GeneratedStop, i: number) => ({
+                name: s.spot.name,
+                lat: s.spot.lat,
+                lng: s.spot.lng,
+                order: i + 1,
+                dayNumber: s.dayNumber,
+                color: s.spot.category?.color ?? "#7c3aed",
+              }))}
+              className="h-48 rounded-none"
+            />
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex items-center gap-2 text-xs text-stone-500 py-1">
+                <div className="h-5 w-5 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                  <MapPin className="h-3 w-3 text-blue-600" />
+                </div>
+                <span className="font-semibold text-stone-700">{itinerary.startingLocation}</span>
+                <span className="ml-auto text-stone-400">Start</span>
+              </div>
+              {currentDayStops.map((stop: GeneratedStop, idx: number) => (
+                <div key={stop.spot.id} className="flex items-center gap-2">
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#115C35] text-white text-[10px] font-bold">{idx + 1}</div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-stone-900 truncate">{stop.spot.name}</p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-stone-500 shrink-0">
+                    {idx > 0 && stop.distanceFromPreviousKm != null && (
+                      <span className="text-blue-600 font-medium">{stop.distanceFromPreviousKm.toFixed(1)}km</span>
+                    )}
+                    <span className="text-stone-600 font-semibold">{formatCurrency(stop.entranceCost)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 border-t border-stone-100 divide-x divide-stone-100">
+              <div className="p-3 text-center">
+                <p className="text-[10px] text-stone-400 uppercase font-medium">Distance</p>
+                <p className="text-sm font-bold text-stone-900">{currentDayStops.reduce((sum, s) => sum + (s.distanceFromPreviousKm ?? 0), 0).toFixed(1)} km</p>
+              </div>
+              <div className="p-3 text-center">
+                <p className="text-[10px] text-stone-400 uppercase font-medium">Travel</p>
+                <p className="text-sm font-bold text-stone-900">~{currentDayStops.length * 15} min</p>
+              </div>
+              <div className="p-3 text-center">
+                <p className="text-[10px] text-stone-400 uppercase font-medium">Cost</p>
+                <p className="text-sm font-bold text-emerald-700">{formatCurrency(currentDayStops.reduce((sum, s) => sum + s.entranceCost, 0))}</p>
+              </div>
+            </div>
+          </div>
+          <div className="shrink-0 border-t border-stone-100 p-3">
+            <Button asChild className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white h-10 text-sm font-semibold">
+              <a href={buildGoogleMapsUrl(currentDayStops)} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="mr-2 h-4 w-4" />
+                Open in Google Maps
+              </a>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {isDraft && (
+        <AddStopDialog
+          open={addStopDay !== null}
+          dayNumber={addStopDay ?? selectedDay}
+          excludeSpotIds={stops.map((s) => s.spot.id)}
+          onClose={() => setAddStopDay(null)}
+          onSelect={handleAddStop}
+        />
+      )}
+      {isDraft && (
+        <AddStopDialog
+          open={changeStop !== null}
+          dayNumber={changeStop?.dayNumber ?? selectedDay}
+          replacing={changeStop?.spot.name ?? ""}
+          excludeSpotIds={stops.map((s) => s.spot.id)}
+          onClose={() => setChangeStop(null)}
+          onSelect={(spotId) => changeStop && handleChangeDestination(changeStop.spot.id, spotId)}
+        />
+      )}
+
+      {/* "Are you sure?" before the draft becomes final (Revision Report v2 §2) */}
+      <Dialog open={finalizeOpen} onOpenChange={setFinalizeOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Finalize your itinerary?</DialogTitle>
+            <p className="text-sm text-stone-500 pt-1">
+              Are you sure? You can still go back to edit it, but make sure your destinations, times, dining, and stay look right first.
+            </p>
+          </DialogHeader>
+          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 space-y-2 text-sm">
+            <div className="flex justify-between"><span className="text-stone-600">Destinations</span><span className="font-semibold text-stone-900">{totalDestinations}</span></div>
+            <div className="flex justify-between"><span className="text-stone-600">Duration</span><span className="font-semibold text-stone-900">{itinerary.numberOfDays} day{itinerary.numberOfDays !== 1 ? "s" : ""}</span></div>
+            <div className="flex justify-between"><span className="text-stone-600">Estimated total</span><span className="font-semibold text-emerald-700">{formatCurrency(uiGrandTotal)}</span></div>
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setFinalizeOpen(false)}>Keep Editing</Button>
+            <Button className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" onClick={handleFinalize}>
+              Yes, Finalize
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

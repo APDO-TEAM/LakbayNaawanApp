@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma"
-import { notifyAdminsAndManager } from "@/lib/services/notifications.service"
+import { saveOnce } from "@/lib/db/save-once"
 import type { FeedbackSentiment } from "@prisma/client"
 
 export function calculateSentiment(rating: number): FeedbackSentiment {
@@ -12,12 +12,17 @@ export interface CreateFeedbackData {
   spotId: string
   rating: number
   comment?: string
+  photoUrls?: string[]
   visitorName?: string
   source?: string
   userId?: string
+  /** The form's submission key, so it's saved once (#155). */
+  submissionKey?: string
 }
 
 export interface GetFeedbackParams {
+  /** A review opened from a notification: shown even when it isn't on this page (Revision Report v4 §6). */
+  pinId?: string
   spotId?: string
   search?: string
   rating?: number | "ALL"
@@ -33,6 +38,7 @@ const FEEDBACK_SELECT = {
   spotId: true,
   rating: true,
   comment: true,
+  photoUrls: true,
   sentiment: true,
   visitorName: true,
   source: true,
@@ -47,40 +53,30 @@ const FEEDBACK_SELECT = {
 export async function createFeedback(data: CreateFeedbackData) {
   const sentiment = calculateSentiment(data.rating)
 
-  const feedback = await prisma.feedback.create({
+  const { record: feedback, alreadySaved } = await saveOnce(
+    data.submissionKey,
+    (key) => prisma.feedback.findUnique({ where: { submissionKey: key }, select: FEEDBACK_SELECT }),
+    () => prisma.feedback.create({
     data: {
+      submissionKey: data.submissionKey,
       spotId: data.spotId,
       rating: data.rating,
       comment: data.comment,
+      photoUrls: data.photoUrls ?? [],
       visitorName: data.visitorName,
       sentiment,
       source: data.source ?? "QR",
       userId: data.userId,
-      isApproved: true,
+      // Pending until a Manager/Admin approves it (Revision Report v3 §9.4)
+      isApproved: false,
     },
     select: FEEDBACK_SELECT,
-  })
+  }))
 
   await recomputeSpotRating(data.spotId)
 
-  // Notify admins + manager on negative feedback
-  if (sentiment === "NEGATIVE") {
-    const spot = await prisma.touristSpot.findUnique({
-      where: { id: data.spotId },
-      select: { name: true, managerId: true },
-    })
-    if (spot) {
-      const reviewer = data.visitorName?.trim() || "Anonymous"
-      await notifyAdminsAndManager(spot.managerId, {
-        title: "Negative feedback received",
-        message: `${spot.name} received a ${data.rating}-star review from ${reviewer}.`,
-        type: "WARNING",
-        link: `/admin/feedback`,
-      })
-    }
-  }
-
-  return feedback
+  // The submit action sends the one "New/Negative Feedback Received" notification (#136)
+  return Object.assign(feedback, { alreadySaved })
 }
 
 async function recomputeSpotRating(spotId: string): Promise<void> {
@@ -110,6 +106,7 @@ export async function getFeedback({
   dateTo,
   page = 1,
   pageSize = 20,
+  pinId,
 }: GetFeedbackParams = {}) {
   const where = {
     AND: [
@@ -140,7 +137,15 @@ export async function getFeedback({
     prisma.feedback.count({ where }),
   ])
 
-  return { feedback, total, totalPages: Math.ceil(total / pageSize) }
+  // Older reviews opened from a notification may be on a later page (or removed)
+  let pinMissing = false
+  if (pinId && !feedback.some((f) => f.id === pinId)) {
+    const pinned = await prisma.feedback.findFirst({ where: { AND: [where, { id: pinId }] }, select: FEEDBACK_SELECT })
+    if (pinned) feedback.unshift(pinned)
+    else pinMissing = true
+  }
+
+  return { feedback, total, totalPages: Math.ceil(total / pageSize), pinMissing }
 }
 
 export async function markFeedbackReviewed(id: string) {

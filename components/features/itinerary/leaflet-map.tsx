@@ -7,7 +7,6 @@ import "leaflet/dist/leaflet.css"
 
 // Fix default icon in Next.js
 import L from "leaflet"
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
@@ -35,7 +34,7 @@ function AutoBounds({ positions }: { positions: LatLngTuple[] }) {
 }
 
 export default function LeafletMap({ stops }: { stops: MapStop[] }) {
-  const positions = stops.map((s) => [s.lat, s.lng] as LatLngTuple)
+  const positions = stops.map((s: MapStop) => [s.lat, s.lng] as LatLngTuple)
   const center = positions[0] ?? ([8.47, 124.35] as LatLngTuple)
 
   // Create numbered markers
@@ -73,7 +72,7 @@ export default function LeafletMap({ stops }: { stops: MapStop[] }) {
       )}
 
       {/* Markers */}
-      {stops.map((stop) => (
+      {stops.map((stop: MapStop) => (
         <Marker
           key={stop.order}
           position={[stop.lat, stop.lng] as LatLngTuple}

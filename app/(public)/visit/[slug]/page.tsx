@@ -1,12 +1,11 @@
 import type { Metadata } from "next"
 import Image from "next/image"
-import Link from "next/link"
 import { notFound } from "next/navigation"
-import { MapPin, QrCode, AlertCircle, Users, ClipboardList } from "lucide-react"
-import { prisma } from "@/lib/db/prisma"
+import { MapPin, Users, ClipboardList } from "lucide-react"
+import { resolveCheckInPlace, visitTypesFor } from "@/lib/services/visitor-logs.service"
 import { PublicVisitorLogForm } from "@/components/features/qr/public-visitor-log-form"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { prisma } from "@/lib/db/prisma"
+import { resolveReviewPlace } from "@/lib/services/review-place.service"
 
 interface PageProps {
   params: Promise<{ slug: string }>
@@ -14,12 +13,9 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
-  const spot = await prisma.touristSpot.findUnique({
-    where: { slug },
-    select: { name: true },
-  })
+  const place = await resolveCheckInPlace(slug)
   return {
-    title: spot ? `Visitor Check-in — ${spot.name}` : "Visitor Check-in",
+    title: place ? `Visitor Check-in — ${place.name}` : "Visitor Check-in",
     description: "Log your group visit and contribute to Naawan's tourism data.",
   }
 }
@@ -27,22 +23,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function VisitPage({ params }: PageProps) {
   const { slug } = await params
 
-  const spot = await prisma.touristSpot.findUnique({
-    where: { slug },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      shortDesc: true,
-      coverImage: true,
-      status: true,
-      address: true,
-      barangay: true,
-      category: { select: { name: true, color: true } },
-    },
-  })
-
-  if (!spot || spot.status !== "PUBLISHED") notFound()
+  // A published tourist spot and/or accommodation — never dining (Revision Report v3 §10.1)
+  const spot = await resolveCheckInPlace(slug)
+  if (!spot) notFound()
+  const visitTypes = visitTypesFor(spot)
+  // #325: one QR — check in, then (optionally) rate and review what was checked in for
+  const stay = !spot.spotId && spot.accommodationId
+    ? await prisma.accommodation.findUnique({ where: { id: spot.accommodationId }, select: { reviewToken: true } })
+    : null
+  const reviewPlace = spot.spotId ? await resolveReviewPlace({ spotSlug: spot.slug }) : stay ? await resolveReviewPlace({ accommodationToken: stay.reviewToken }) : null
+  const services = reviewPlace?.services ?? []
+  const subtitle = visitTypes.length > 1 ? "Tourist Spot + Accommodation" : spot.spotId ? "Tourist Spot" : "Accommodation"
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -60,7 +51,7 @@ export default async function VisitPage({ params }: PageProps) {
         ) : (
           <div
             className="absolute inset-0"
-            style={{ background: `linear-gradient(135deg, ${spot.category?.color ?? "#059669"}cc, ${spot.category?.color ?? "#0284C7"}88)` }}
+            style={{ background: `linear-gradient(135deg, ${spot.color ?? "#059669"}cc, ${spot.color ?? "#0284C7"}88)` }}
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
@@ -68,9 +59,9 @@ export default async function VisitPage({ params }: PageProps) {
           {spot.category && (
             <span
               className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold text-white mb-2"
-              style={{ backgroundColor: spot.category.color }}
+              style={{ backgroundColor: spot.color ?? "#059669" }}
             >
-              {spot.category.name}
+              {spot.category}
             </span>
           )}
           <h1 className="text-2xl sm:text-3xl font-bold text-white leading-tight">{spot.name}</h1>
@@ -100,29 +91,16 @@ export default async function VisitPage({ params }: PageProps) {
                 <Users className="h-5 w-5 text-emerald-600" />
               </div>
               <div>
-                <p className="font-bold text-stone-900 text-base">Visitor Check-in</p>
+                <p className="font-bold text-stone-900 text-base">Visitor Check-in <span className="font-semibold text-emerald-700">({subtitle})</span></p>
                 <p className="text-xs text-stone-500">Fill in your group details below</p>
               </div>
             </div>
           </div>
           <div className="p-5">
-            <PublicVisitorLogForm spotId={spot.id} spotName={spot.name} spotSlug={spot.slug} />
+            <PublicVisitorLogForm slug={slug} placeName={spot.name} visitTypes={visitTypes} services={services} />
           </div>
         </div>
 
-        {/* Link to feedback */}
-        <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex items-start gap-3">
-          <QrCode className="h-4 w-4 text-sky-600 mt-0.5 shrink-0" />
-          <div>
-            <p className="text-sm font-semibold text-sky-800">Want to leave a review?</p>
-            <p className="text-xs text-sky-600 mt-0.5">
-              After your visit, share your experience to help future travelers.{" "}
-              <Link href={`/review/${spot.slug}`} className="font-bold underline">
-                Leave a review →
-              </Link>
-            </p>
-          </div>
-        </div>
       </div>
     </div>
   )

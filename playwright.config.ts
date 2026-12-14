@@ -10,6 +10,8 @@ export default defineConfig({
   workers: process.env.CI ? 1 : 1,
   reporter: "html",
   timeout: 30_000,
+  // A dev server on a busy machine can take more than the 5 s default to answer a server round trip
+  expect: { timeout: 15_000 },
   use: {
     baseURL: BASE_URL,
     trace: "on-first-retry",

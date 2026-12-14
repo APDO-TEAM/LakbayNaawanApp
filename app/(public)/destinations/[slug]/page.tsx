@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { ReviewPhotos } from "@/components/features/reviews/review-photos"
 import Image from "next/image"
 import {
   MapPin,
@@ -12,19 +13,48 @@ import {
   Banknote,
   ArrowLeft,
   Navigation,
-  ShieldAlert,
-  Lightbulb,
-  CalendarPlus,
+  Users,
+  MessageSquare,
+  Shield,
+  CheckCircle2,
+  ThumbsUp,
+  ThumbsDown,
+  Minus,
+  UtensilsCrossed,
+  ChevronDown,
+  Home,
+  ExternalLink,
+  Share2,
 } from "lucide-react"
+import { ShareButton } from "@/components/shared/share-button"
+import { LocationMapPreview } from "@/components/features/accommodations/location-map-preview"
+import { mapsUrlFor } from "@/components/features/accommodations/place-contact-cards"
 import { getSpotBySlug, getPublishedSpots } from "@/lib/services/tourist-spots.service"
+import { getOfferingsForSpot, offeringName } from "@/lib/services/activity-offerings.service"
+import { ActivitiesOffered } from "@/components/features/destinations/activities-offered"
+import { SpotAccommodationSection } from "@/components/features/destinations/spot-accommodation-section"
+import { getAccommodationsForSpot } from "@/lib/services/accommodations.service"
+import { getActiveTravelGuideForSpot } from "@/lib/services/spot-travel-guide.service"
+import { SpotTravelGuide } from "@/components/features/destinations/spot-travel-guide"
+import { getFeedback } from "@/lib/services/feedback.service"
+import { getActiveFeeSchedules, getStartingAdultFee } from "@/lib/services/fee-schedule.service"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { ImageGallery } from "@/components/features/destinations/image-gallery"
-import { DestinationQRSection } from "@/components/features/destinations/destination-qr-section"
+import { DetailCover } from "@/components/shared/detail-cover"
+import { SectionTabs } from "@/components/shared/section-tabs"
 import { DestinationCard } from "@/components/shared/destination-card"
+import { FeeScheduleDialog } from "@/components/features/destinations/fee-schedule-dialog"
 import { formatCurrency } from "@/lib/utils/format"
 import type { TouristSpotCard } from "@/types"
+
+type SpotDetail = NonNullable<Awaited<ReturnType<typeof getSpotBySlug>>>
+type SpotAmenityItem = SpotDetail["amenities"][number]
+type SpotFareRateItem = SpotDetail["fareRates"][number]
+type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
+type SpotImageItem = SpotDetail["images"][number]
+type SpotDiningItem = SpotDetail["diningOptions"][number]
+type FeedbackItem = Awaited<ReturnType<typeof getFeedback>>["feedback"][number]
 
 interface DestinationPageProps {
   params: Promise<{ slug: string }>
@@ -51,12 +81,26 @@ export async function generateMetadata({ params }: DestinationPageProps): Promis
   }
 }
 
-export async function generateStaticParams() {
-  const { spots } = await getPublishedSpots({ pageSize: 100 })
-  return spots.map((s) => ({ slug: s.slug }))
+export const dynamic = "force-dynamic"
+
+function SentimentIcon({ sentiment }: { sentiment: string }) {
+  if (sentiment === "POSITIVE") return <ThumbsUp className="h-3.5 w-3.5 text-emerald-500" />
+  if (sentiment === "NEGATIVE") return <ThumbsDown className="h-3.5 w-3.5 text-red-500" />
+  return <Minus className="h-3.5 w-3.5 text-stone-400" />
 }
 
-export const revalidate = 3600
+function StarRating({ rating }: { rating: number }) {
+  return (
+    <div className="flex items-center gap-0.5">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <Star
+          key={i}
+          className={`h-3.5 w-3.5 ${i < rating ? "fill-amber-400 text-amber-400" : "text-stone-200"}`}
+        />
+      ))}
+    </div>
+  )
+}
 
 export default async function DestinationPage({ params }: DestinationPageProps) {
   const { slug } = await params
@@ -67,20 +111,30 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
 
   if (!spot || spot.status !== "PUBLISHED") notFound()
 
+  const [feeSchedules, offerings, spotAccommodations, travelGuide] = await Promise.all([
+    getActiveFeeSchedules(spot.id),
+    getOfferingsForSpot(spot.id, { activeOnly: true }),
+    getAccommodationsForSpot(spot.id),
+    getActiveTravelGuideForSpot(spot.id),
+  ])
+
+  // Get approved reviews for this specific spot
+  const rawReviews = await getFeedback({ spotId: spot.id, page: 1, pageSize: 12 })
+  const approvedFeedback = rawReviews.feedback.filter((r) => r.isApproved).slice(0, 6)
+
   const coverImage =
-    spot.images.find((i) => i.isCover)?.url ?? spot.coverImage ?? spot.images[0]?.url ?? null
-  const otherImages = spot.images.filter((i) => i.url !== coverImage)
+    spot.images.find((i: SpotImageItem) => i.isCover)?.url ?? spot.coverImage ?? spot.images[0]?.url ?? null
 
   // Related: same category first, exclude current, limit 3
   const relatedSpots: TouristSpotCard[] = relatedResult.spots
-    .filter((s) => s.slug !== slug)
-    .sort((a, b) => {
+    .filter((s: SpotListItem) => s.slug !== slug)
+    .sort((a: SpotListItem, b: SpotListItem) => {
       const aMatch = a.category?.id === spot.categoryId ? -1 : 0
       const bMatch = b.category?.id === spot.categoryId ? -1 : 0
       return aMatch - bMatch
     })
     .slice(0, 3)
-    .map((s) => ({
+    .map((s: SpotListItem) => ({
       id: s.id,
       name: s.name,
       slug: s.slug,
@@ -98,11 +152,32 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
         : null,
     }))
 
-  const adultFee = spot.adultFee ?? spot.entryFee
+  const adultFee = getStartingAdultFee(feeSchedules, spot.adultFee ?? spot.entryFee)
   const feeLabel =
     adultFee === null || adultFee === 0
       ? "Free Entrance"
-      : formatCurrency(adultFee)
+      : feeSchedules.length > 0
+        ? `Starting at ${formatCurrency(adultFee)}`
+        : formatCurrency(adultFee)
+
+  // The cover carousel is the gallery (Revision Report v3 §3.2)
+  const photos = [...new Set([coverImage, ...spot.images.map((i: SpotImageItem) => i.url)].filter((u): u is string => !!u))]
+  const mapsUrl = mapsUrlFor(spot)
+  const tabs = [
+    { href: "#overview", label: "Overview" },
+    ...(offerings.length ? [{ href: "#things-to-do", label: "Things to Do" }] : []),
+    ...(spotAccommodations.length ? [{ href: "#accommodation", label: "Accommodations" }] : []),
+    ...(spot.amenities.length ? [{ href: "#amenities", label: "Amenities" }] : []),
+    // #314: the Travel Guide (How to Get There from Naawan Bus Terminal) has its own tab
+    { href: "#travel-guide", label: "Travel Guide" },
+    { href: "#location", label: "Location & Contact" },
+  ]
+  const longAbout = spot.description.length > 320
+
+  // Separate cottage rates from general fare rates
+  const cottageRates = spot.fareRates.filter((r: SpotFareRateItem) =>
+    r.label.toLowerCase().includes("cottage") || r.label.toLowerCase().includes("room") || r.label.toLowerCase().includes("hut")
+  )
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -121,72 +196,24 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
         }}
       />
 
-      {/* Hero */}
-      <div className="relative h-56 sm:h-72 lg:h-[420px] overflow-hidden">
-        {coverImage ? (
-          <Image
-            src={coverImage}
-            alt={spot.name}
-            fill
-            className="object-cover"
-            priority
-            sizes="100vw"
-          />
-        ) : (
-          <div
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(135deg, ${spot.category?.color ?? "#059669"}cc, ${spot.category?.color ?? "#0284C7"}88)`,
-            }}
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-
-        <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl">
-            <Link
-              href="/destinations"
-              className="inline-flex items-center gap-1.5 text-white/70 hover:text-white text-sm mb-4 transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Destinations
-            </Link>
-
-            <div className="flex flex-wrap items-end gap-4">
-              <div>
-                {spot.category && (
-                  <span
-                    className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white mb-2"
-                    style={{ backgroundColor: spot.category.color }}
-                  >
-                    {spot.category.name}
-                  </span>
-                )}
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">
-                  {spot.name}
-                </h1>
-                <div className="flex flex-wrap items-center gap-4 mt-2 text-white/80 text-sm">
-                  {spot.rating > 0 && (
-                    <div className="flex items-center gap-1">
-                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                      <span className="font-medium text-white">{spot.rating.toFixed(1)}</span>
-                      <span>({spot.reviewCount} reviews)</span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1">
-                    <MapPin className="h-4 w-4" />
-                    {spot.barangay ? `${spot.barangay}, ` : ""}Naawan
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Banknote className="h-4 w-4" />
-                    {feeLabel}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      <DetailCover
+        photos={photos}
+        name={spot.name}
+        back={{ href: "/destinations", label: "Destinations" }}
+        fallback={`linear-gradient(135deg, ${spot.category?.color ?? "#059669"}cc, ${spot.category?.color ?? "#0284C7"}88)`}
+        action={<ShareButton title={spot.name} className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-stone-800 shadow-lg hover:bg-stone-50" />}
+        title={spot.name}
+      >
+        <p className="mt-1.5 flex items-center gap-1.5 text-sm sm:text-base text-white/95"><MapPin className="h-4 w-4" />{spot.address}</p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/90">
+          {spot.category && <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white" style={{ backgroundColor: spot.category.color }}>{spot.category.name}</span>}
+          {spot.rating > 0 && <span className="flex items-center gap-1"><Star className="h-4 w-4 fill-amber-400 text-amber-400" /><span className="font-medium text-white">{spot.rating.toFixed(1)}</span>({spot.reviewCount} reviews)</span>}
+          {spot.visitCount > 0 && <span className="flex items-center gap-1"><Users className="h-4 w-4" />{spot.visitCount.toLocaleString()} visitors</span>}
+          <span className="flex items-center gap-1 border-white/40 sm:border-l sm:pl-4"><Banknote className="h-4 w-4" />{feeLabel}</span>
         </div>
-      </div>
+      </DetailCover>
+
+      <SectionTabs label="Destination sections" tabs={tabs} />
 
       {/* Content */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
@@ -194,133 +221,258 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
           {/* Main content */}
           <div className="lg:col-span-2 space-y-6">
             {/* Description */}
-            <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-              <h2 className="text-lg font-semibold text-stone-900 mb-3">About</h2>
-              <p className="text-stone-600 leading-relaxed whitespace-pre-line">
-                {spot.description}
-              </p>
-            </div>
+            <section id="overview" aria-label={`About ${spot.name}`} className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+              <h2 className="flex items-center gap-3 text-lg font-bold text-stone-900 mb-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white"><Home className="h-5 w-5" /></span>About {spot.name}
+              </h2>
+              {longAbout ? (
+                <details className="group">
+                  <summary className="list-none cursor-pointer">
+                    <p className="text-stone-600 leading-relaxed whitespace-pre-line line-clamp-3 group-open:line-clamp-none">{spot.description}</p>
+                    <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 group-open:hidden">Show More <ChevronDown className="h-4 w-4" /></span>
+                  </summary>
+                </details>
+              ) : (
+                <p className="text-stone-600 leading-relaxed whitespace-pre-line">{spot.description}</p>
+              )}
+            </section>
 
-            {/* Gallery */}
-            {otherImages.length > 0 && (
+            {/* Things to Do — each opens its details (#161); #activities kept for old links */}
+            <div id="things-to-do" className="scroll-mt-32" />
+            <div id="activities" className="scroll-mt-32" />
+            <ActivitiesOffered
+              spotName={spot.name}
+              spotSlug={spot.slug}
+              offerings={offerings.map((o) => ({
+                id: o.id,
+                // No offering or activity photo → the destination's own cover, never an empty tile
+                name: offeringName(o),
+                photoUrl: o.photoUrls[0] ?? o.photoUrl ?? o.activity?.coverImage ?? coverImage,
+                description: o.description,
+              }))}
+            />
+
+            {/* Rooms of the accommodation at this same place (no copied data) */}
+            <SpotAccommodationSection spotName={spot.name} accommodations={spotAccommodations} />
+
+            {/* Where to Eat */}
+            {spot.diningOptions.filter((d: SpotDiningItem) => d.availability === "AVAILABLE").length > 0 && (
               <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">
-                  Gallery <span className="text-stone-400 font-normal text-sm">({otherImages.length} photo{otherImages.length !== 1 ? "s" : ""})</span>
+                <h2 className="text-lg font-semibold text-stone-900 mb-4 flex items-center gap-2">
+                  <UtensilsCrossed className="h-5 w-5 text-amber-600" />
+                  Where to Eat
                 </h2>
-                <ImageGallery images={otherImages} spotName={spot.name} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {spot.diningOptions
+                    .filter((d: SpotDiningItem) => d.availability === "AVAILABLE")
+                    .map((d: SpotDiningItem) => (
+                      <Link
+                        key={d.id}
+                        href={`/dining/${d.slug}`}
+                        className="flex gap-3 rounded-xl border border-stone-200 p-3 hover:border-amber-300 hover:shadow-sm transition-all"
+                      >
+                        <div className="relative h-16 w-16 shrink-0 rounded-lg overflow-hidden bg-stone-100">
+                          {d.coverImage ? (
+                            <Image src={d.coverImage} alt={d.name} fill className="object-cover" sizes="64px" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
+                              <UtensilsCrossed className="h-6 w-6 text-stone-300" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-stone-900 text-sm truncate">{d.name}</p>
+                          <p className="text-xs text-stone-500 line-clamp-2">{d.shortDesc}</p>
+                          {(d.priceMin != null || d.priceMax != null) && (
+                            <p className="text-xs font-medium text-amber-700 mt-1">
+                              ₱{d.priceMin ?? 0}–₱{d.priceMax ?? 0} / person
+                            </p>
+                          )}
+                        </div>
+                      </Link>
+                    ))}
+                </div>
               </div>
             )}
 
-            {/* Amenities */}
-            {spot.amenities.length > 0 && (
+            {/* Cottage Rates */}
+            {cottageRates.length > 0 && (
               <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Amenities</h2>
-                <div className="flex flex-wrap gap-2">
-                  {spot.amenities.map((a) => (
-                    <Badge
-                      key={a.id}
-                      variant="outline"
-                      className="rounded-full px-3 py-1.5 text-sm border-stone-200"
-                    >
-                      {a.name}
-                    </Badge>
-                  ))}
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100">
+                    <svg className="h-4 w-4 text-amber-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                    </svg>
+                  </div>
+                  <h2 className="text-base font-bold text-stone-900">Cottage Rates</h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-stone-200">
+                        <th className="text-left py-2 pr-4 text-xs font-bold text-stone-500 uppercase tracking-wide">Cottage Type</th>
+                        <th className="text-left py-2 pr-4 text-xs font-bold text-stone-500 uppercase tracking-wide">Capacity</th>
+                        <th className="text-right py-2 text-xs font-bold text-stone-500 uppercase tracking-wide">Rate (Per Day)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cottageRates.map((r: SpotFareRateItem) => (
+                        <tr key={r.id} className="border-b border-stone-100 last:border-0">
+                          <td className="py-3 pr-4 font-medium text-stone-900">{r.label}</td>
+                          <td className="py-3 pr-4 text-stone-500">{r.description ?? "—"}</td>
+                          <td className="py-3 text-right font-semibold text-emerald-700">{formatCurrency(r.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             )}
 
-            {/* Activities */}
-            {spot.activities.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Activities</h2>
-                <div className="flex flex-wrap gap-2">
-                  {spot.activities.map((a) => (
-                    <Badge
-                      key={a.id}
-                      variant="outline"
-                      className="rounded-full px-3 py-1.5 text-sm bg-emerald-50 text-emerald-700 border-emerald-200"
-                    >
-                      {a.name}
-                    </Badge>
-                  ))}
+            {/* Rules & Regulations */}
+            {spot.rulesAndRegulations && (
+              <div className="bg-sky-50 rounded-2xl border border-sky-100 p-4 sm:p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-100">
+                    <Shield className="h-4 w-4 text-sky-700" />
+                  </div>
+                  <h2 className="text-base font-bold text-stone-900">Rules &amp; Regulations</h2>
                 </div>
-              </div>
-            )}
-
-            {/* Safety Notes */}
-            {spot.safetyNotes && (
-              <div className="bg-amber-50 rounded-2xl border border-amber-200 p-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <ShieldAlert className="h-5 w-5 text-amber-600" />
-                  <h2 className="text-base font-semibold text-amber-800">Safety Notes</h2>
-                </div>
-                <p className="text-amber-700 text-sm leading-relaxed whitespace-pre-line">
-                  {spot.safetyNotes}
-                </p>
-              </div>
-            )}
-
-            {/* Travel Tips */}
-            {spot.travelTips && (
-              <div className="bg-sky-50 rounded-2xl border border-sky-200 p-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <Lightbulb className="h-5 w-5 text-sky-600" />
-                  <h2 className="text-base font-semibold text-sky-800">Travel Tips</h2>
-                </div>
-                <p className="text-sky-700 text-sm leading-relaxed whitespace-pre-line">
-                  {spot.travelTips}
-                </p>
-              </div>
-            )}
-
-            {/* Fare Rates */}
-            {spot.fareRates.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
-                <h2 className="text-lg font-semibold text-stone-900 mb-4">Entrance Fees</h2>
-                <div className="space-y-2">
-                  {spot.fareRates.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between py-2 border-b border-stone-100 last:border-0"
-                    >
-                      <div>
-                        <span className="text-sm font-medium text-stone-800">{r.label}</span>
-                        {r.description && (
-                          <p className="text-xs text-stone-500">{r.description}</p>
-                        )}
-                      </div>
-                      <span className="text-sm font-semibold text-stone-900">
-                        {formatCurrency(r.amount)}
-                      </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+                  {spot.rulesAndRegulations.split("\n").filter((r) => r.trim()).map((rule, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <span className="text-sm text-stone-700 leading-snug">{rule.trim()}</span>
                     </div>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Itinerary CTA */}
-            <div>
-              <Button asChild className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white h-11">
-                <Link href="/itinerary">
-                  <CalendarPlus className="mr-2 h-4 w-4" />
-                  Plan an Itinerary
-                </Link>
-              </Button>
-            </div>
+            {/* Plan My Itinerary now sits under the Travel Guide in the sidebar (#164) */}
+            {/* Reviews Section (replaces QR section) */}
+            <div className="bg-white rounded-2xl border border-stone-100 p-4 sm:p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100">
+                    <MessageSquare className="h-4 w-4 text-amber-700" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-stone-900">Visitor Reviews</h2>
+                    {spot.rating > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                        <span className="text-xs font-semibold text-stone-700">{spot.rating.toFixed(1)}</span>
+                        <span className="text-xs text-stone-400">({spot.reviewCount} review{spot.reviewCount !== 1 ? "s" : ""})</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
 
-            {/* QR section — visitor log + feedback */}
-            <DestinationQRSection
-              spotId={spot.id}
-              spotSlug={spot.slug}
-              spotName={spot.name}
-            />
+              {approvedFeedback.length === 0 ? (
+                <div className="rounded-xl bg-stone-50 border border-stone-100 px-4 py-8 text-center">
+                  <Star className="h-8 w-8 text-stone-300 mx-auto mb-2" />
+                  <p className="text-sm text-stone-500">No reviews yet. Scan the QR code at the destination to leave a review.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {approvedFeedback.map((review: FeedbackItem) => (
+                    <div key={review.id} className="rounded-xl border border-stone-100 bg-stone-50 p-4">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold text-stone-900">
+                              {review.visitorName ?? "Anonymous Visitor"}
+                            </p>
+                            <SentimentIcon sentiment={review.sentiment} />
+                          </div>
+                          <StarRating rating={review.rating} />
+                        </div>
+                        <span className="text-[11px] text-stone-400 shrink-0">
+                          {new Date(review.createdAt).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}
+                        </span>
+                      </div>
+                      {review.comment && (
+                        <p className="text-sm text-stone-600 leading-relaxed">{review.comment}</p>
+                      )}
+                      <ReviewPhotos urls={review.photoUrls} alt={`Visitor photo of ${spot.name}`} />
+                      {review.managerReply && (
+                        <div className="mt-2 pl-3 border-l-2 border-emerald-300">
+                          <p className="text-xs font-semibold text-emerald-700 mb-0.5">Manager Reply</p>
+                          <p className="text-xs text-stone-600">{review.managerReply}</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {rawReviews.total > 6 && (
+                    <p className="text-xs text-stone-400 text-center pt-1">
+                      Showing 6 of {rawReviews.total} reviews
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Sidebar */}
           <div className="space-y-4">
+            {/* Travel Guide (How to Get Here), beside About and above Location & Contact (#164) */}
+            <SpotTravelGuide guide={travelGuide} spotName={spot.name} spotSlug={spot.slug} spot={{ lat: spot.lat, lng: spot.lng, barangay: spot.barangay }} />
+            <section id="location" aria-label="Location & Contact" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-5 space-y-3">
+              <h2 className="flex items-center gap-2.5 font-bold text-stone-900">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><MapPin className="h-4 w-4" /></span>Location &amp; Contact
+              </h2>
+              {spot.lat != null && spot.lng != null && <LocationMapPreview lat={spot.lat} lng={spot.lng} label={spot.name} />}
+              <ul className="space-y-2.5 text-sm">
+                <li className="flex items-start gap-2.5"><MapPin className="h-4 w-4 mt-0.5 shrink-0 text-stone-500" /><span className="text-stone-700">{spot.address}</span></li>
+                {spot.contactPhone && <li><a href={`tel:${spot.contactPhone}`} className="flex items-center gap-2.5 text-stone-700 hover:text-emerald-700"><Phone className="h-4 w-4 shrink-0 text-stone-500" />{spot.contactPhone}</a></li>}
+                {spot.contactEmail && <li><a href={`mailto:${spot.contactEmail}`} className="flex items-center gap-2.5 text-emerald-700 hover:underline"><Mail className="h-4 w-4 shrink-0 text-stone-500" />{spot.contactEmail}</a></li>}
+                {spot.facebookUrl && <li><a href={spot.facebookUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 font-medium text-blue-600 hover:underline"><Share2 className="h-4 w-4 shrink-0" />{spot.name} Facebook Page</a></li>}
+                {spot.website && <li><a href={spot.website} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 text-emerald-700 hover:underline"><Globe className="h-4 w-4 shrink-0 text-stone-500" />Visit Website</a></li>}
+              </ul>
+              {mapsUrl && (
+                <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+                  <Navigation className="h-4 w-4" />View on Google Maps<ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </section>
+
             <div className="bg-white rounded-2xl border border-stone-100 p-6 space-y-4">
+              {/* Visitor stats */}
+              {spot.visitCount > 0 && (
+                <>
+                  <div className="flex items-center gap-3 rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3">
+                    <Users className="h-5 w-5 text-emerald-600 shrink-0" />
+                    <div>
+                      <p className="text-xs text-emerald-600">Total Visitors</p>
+                      <p className="text-lg font-bold text-emerald-800">{spot.visitCount.toLocaleString()}</p>
+                    </div>
+                  </div>
+                  <Separator />
+                </>
+              )}
+
               {/* Fees */}
-              {(adultFee !== null || spot.childFee !== null || spot.seniorFee !== null) && (
+              {feeSchedules.length > 0 ? (
+                <>
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                      Entrance Fees
+                    </p>
+                    <div>
+                      <p className="text-[11px] text-stone-400">Starting at</p>
+                      <p className="text-xl font-bold text-stone-900">
+                        {adultFee === 0 ? "Free" : formatCurrency(adultFee!)}
+                        <span className="text-xs font-normal text-stone-400"> / Adult</span>
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-stone-400">Rates vary by day and schedule.</p>
+                    <FeeScheduleDialog schedules={feeSchedules} />
+                  </div>
+                  <Separator />
+                </>
+              ) : (adultFee !== null || spot.childFee !== null || spot.seniorFee !== null) && (
                 <>
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-2">
@@ -337,7 +489,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                       )}
                       {spot.childFee !== null && (
                         <div className="flex justify-between text-sm">
-                          <span className="text-stone-600">Child</span>
+                          <span className="text-stone-600">Children</span>
                           <span className="font-semibold text-stone-900">
                             {spot.childFee === 0 ? "Free" : formatCurrency(spot.childFee)}
                           </span>
@@ -357,6 +509,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                 </>
               )}
 
+
               {/* Hours */}
               {(spot.openingTime || spot.closingTime) && (
                 <>
@@ -373,83 +526,21 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                 </>
               )}
 
-              {/* Contact */}
-              {spot.contactPhone && (
-                <div className="flex items-start gap-3">
-                  <Phone className="h-4 w-4 text-stone-400 mt-0.5 shrink-0" />
-                  <div>
-                    <p className="text-xs text-stone-500">Phone</p>
-                    <p className="text-sm font-medium text-stone-900">{spot.contactPhone}</p>
-                  </div>
-                </div>
-              )}
-              {spot.contactEmail && (
-                <div className="flex items-start gap-3">
-                  <Mail className="h-4 w-4 text-stone-400 mt-0.5 shrink-0" />
-                  <div>
-                    <p className="text-xs text-stone-500">Email</p>
-                    <a
-                      href={`mailto:${spot.contactEmail}`}
-                      className="text-sm font-medium text-emerald-600 hover:underline"
-                    >
-                      {spot.contactEmail}
-                    </a>
-                  </div>
-                </div>
-              )}
-
-              {/* Address */}
-              <Separator />
-              <div className="flex items-start gap-3">
-                <MapPin className="h-4 w-4 text-stone-400 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-xs text-stone-500">Address</p>
-                  <p className="text-sm text-stone-900">{spot.address}</p>
-                </div>
-              </div>
             </div>
 
-            {/* External links */}
-            {(spot.facebookUrl || spot.googleMapsUrl || spot.website) && (
-              <div className="bg-white rounded-2xl border border-stone-100 p-5 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-3">
-                  Links
-                </p>
-                {spot.googleMapsUrl && (
-                  <a
-                    href={spot.googleMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-sm text-stone-700 hover:text-emerald-700 transition-colors"
-                  >
-                    <Navigation className="h-4 w-4 text-stone-400" />
-                    Get Directions
-                  </a>
-                )}
-                {spot.facebookUrl && (
-                  <a
-                    href={spot.facebookUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-sm text-stone-700 hover:text-sky-700 transition-colors"
-                  >
-                    <Globe className="h-4 w-4 text-stone-400" />
-                    Facebook Page
-                  </a>
-                )}
-                {spot.website && (
-                  <a
-                    href={spot.website}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-sm text-stone-700 hover:text-emerald-700 transition-colors"
-                  >
-                    <Globe className="h-4 w-4 text-stone-400" />
-                    Visit Website
-                  </a>
-                )}
-              </div>
+            {spot.amenities.length > 0 && (
+              <section id="amenities" aria-label="Amenities" className="scroll-mt-32 bg-white rounded-2xl border border-stone-100 p-5">
+                <h2 className="flex items-center gap-2.5 font-bold text-stone-900 mb-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"><CheckCircle2 className="h-4 w-4" /></span>Amenities
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  {spot.amenities.map((a: SpotAmenityItem) => (
+                    <Badge key={a.id} variant="outline" className="rounded-full px-3 py-1.5 text-sm border-stone-200">{a.name}</Badge>
+                  ))}
+                </div>
+              </section>
             )}
+
           </div>
         </div>
       </div>
@@ -465,7 +556,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
                 </h2>
                 <p className="text-stone-500 text-sm mt-1">More destinations in Naawan</p>
               </div>
-              <Button asChild variant="outline" className="rounded-xl hidden sm:flex">
+              <Button asChild variant="outline" className="rounded-xl shrink-0">
                 <Link href="/destinations">
                   Explore More
                   <ArrowLeft className="ml-2 h-4 w-4 rotate-180" />
@@ -473,7 +564,7 @@ export default async function DestinationPage({ params }: DestinationPageProps) 
               </Button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-              {relatedSpots.map((s) => (
+              {relatedSpots.map((s: TouristSpotCard) => (
                 <DestinationCard key={s.id} spot={s} />
               ))}
             </div>

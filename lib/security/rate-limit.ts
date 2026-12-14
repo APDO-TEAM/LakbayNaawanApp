@@ -57,16 +57,50 @@ export function rateLimit(
   return { allowed: true, remaining: config.max - existing.count, resetAt: existing.resetAt }
 }
 
+/** Whether `identifier` is already at its limit, without counting this call. */
+export function isRateLimited(identifier: string, config: RateLimitConfig): { limited: boolean; resetAt: number } {
+  const e = store.get(identifier)
+  if (!e || e.resetAt < Date.now()) return { limited: false, resetAt: 0 }
+  return { limited: e.count >= config.max, resetAt: e.resetAt }
+}
+
+/** Forgets `identifier`'s count (e.g. after a successful sign-in). */
+export function clearRateLimit(identifier: string) {
+  store.delete(identifier)
+}
+
+// The e2e suite signs in many accounts from one machine within 15 minutes; a dev server may raise
+// the login limit with E2E_LOGIN_LIMIT. Production always keeps 5.
+const E2E_LOGIN_LIMIT = process.env.NODE_ENV === "production" ? 0 : Number(process.env.E2E_LOGIN_LIMIT) || 0
+
 // Preset configurations
 export const RATE_LIMITS = {
   /** QR visitor log submissions: 10 per IP per 10 minutes */
   QR_SUBMISSION: { windowMs: 10 * 60 * 1000, max: 10 },
   /** QR feedback submissions: 5 per IP per 10 minutes */
   FEEDBACK_SUBMISSION: { windowMs: 10 * 60 * 1000, max: 5 },
+  /** Forgot password (#191): 5 code requests or reset attempts per IP per 15 minutes */
+  PASSWORD_RESET: { windowMs: 15 * 60 * 1000, max: E2E_LOGIN_LIMIT || 5 },
   /** Login attempts: 5 per IP per 15 minutes */
-  LOGIN_ATTEMPT: { windowMs: 15 * 60 * 1000, max: 5 },
+  /**
+   * Wrong passwords per email from one network: 5 per 15 minutes. Only failures count, so staff who share a
+   * network (e.g. the tourism office or a campus Wi-Fi) don't lock each other out by signing in correctly.
+   */
+  LOGIN_ATTEMPT: { windowMs: 15 * 60 * 1000, max: E2E_LOGIN_LIMIT || 5 },
+  /** Wrong passwords from one network across all emails (guessing many accounts): 30 per 15 minutes */
+  LOGIN_ATTEMPT_PER_NETWORK: { windowMs: 15 * 60 * 1000, max: E2E_LOGIN_LIMIT || 30 },
+  /** Saving itineraries without an account (#241): 30 per IP per 10 minutes */
+  SAVE_ITINERARY: { windowMs: 10 * 60 * 1000, max: 30 },
   /** Export endpoint: 10 per IP per hour */
   EXPORT: { windowMs: 60 * 60 * 1000, max: 10 },
+  /** Registration photo uploads: 20 per IP per 10 minutes */
+  APPLICATION_PHOTO: { windowMs: 10 * 60 * 1000, max: 20 },
+  /** Optional review photos: 25 per IP per 10 minutes (5 photos × a few services) */
+  REVIEW_PHOTO: { windowMs: 10 * 60 * 1000, max: 25 },
+  /** Password / email changes (current-password checks, code requests): 5 per user per 15 minutes */
+  ACCOUNT_CHANGE: { windowMs: 15 * 60 * 1000, max: 5 },
+  /** Email-change code entry: 5 wrong guesses per user per 15 minutes */
+  EMAIL_CODE_ATTEMPT: { windowMs: 15 * 60 * 1000, max: 5 },
 } as const
 
 /**

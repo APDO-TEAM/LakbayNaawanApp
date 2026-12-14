@@ -1,0 +1,156 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import Image from "next/image"
+import { Plus, UtensilsCrossed, Globe, MapPin } from "lucide-react"
+import { getDiningEstablishments } from "@/lib/services/dining.service"
+import { Pagination } from "@/components/shared/pagination"
+import { PageHeader } from "@/components/shared/page-header"
+import { Button } from "@/components/ui/button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { EmptyState } from "@/components/shared/empty-state"
+import {
+  DiningAvailabilityBadge,
+  DiningMealBadges,
+  DiningPriceRangeText,
+} from "@/components/features/admin/dining/dining-status-badge"
+import { DiningTableActions } from "@/components/features/admin/dining/dining-table-actions"
+import { DiningFilter } from "./dining-filter"
+import type { DiningAvailability, DiningCategory } from "@prisma/client"
+
+export const metadata: Metadata = {
+  title: "Dining Management",
+  description: "Manage dining places in Naawan.",
+}
+
+interface DiningPageProps {
+  searchParams: Promise<{
+    search?: string
+    meal?: string
+    availability?: string
+    page?: string
+  }>
+}
+
+export default async function AdminDiningPage({ searchParams }: DiningPageProps) {
+  const params = await searchParams
+  const page = Number(params.page ?? "1")
+
+  const { establishments, total, totalPages } = await getDiningEstablishments({
+    search: params.search,
+    meal: params.meal as DiningCategory | undefined,
+    availability: (params.availability as DiningAvailability | "ALL") ?? "ALL",
+    page,
+    pageSize: 20,
+  })
+
+  return (
+    <div>
+      <PageHeader
+        title="Dining Management"
+        description={`${total} dining place${total !== 1 ? "s" : ""} total`}
+      >
+        <Button
+          asChild
+          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+        >
+          <Link href="/admin/dining/new">
+            <Plus className="mr-2 h-4 w-4" />
+            Add Dining Place
+          </Link>
+        </Button>
+      </PageHeader>
+
+      <DiningFilter />
+
+      <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden overflow-x-auto">
+        {establishments.length === 0 ? (
+          <EmptyState
+            icon={UtensilsCrossed}
+            title="No dining places found"
+            description="Try adjusting your filters or add a new dining place."
+            className="py-12"
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-stone-50 hover:bg-stone-50">
+                <TableHead className="text-stone-600 w-16" />
+                <TableHead className="text-stone-600">Name</TableHead>
+                <TableHead className="text-stone-600">Recommended Meals</TableHead>
+                <TableHead className="text-stone-600">Price Range</TableHead>
+                <TableHead className="text-stone-600">Links</TableHead>
+                <TableHead className="text-stone-600">Status</TableHead>
+                <TableHead className="text-stone-600 w-10" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {establishments.map((item) => (
+                <TableRow key={item.id} className="hover:bg-stone-50">
+                  <TableCell>
+                    <div className="relative h-10 w-10 rounded-lg overflow-hidden bg-stone-100 shrink-0">
+                      {item.coverImage ? (
+                        <Image src={item.coverImage} alt={item.name} fill className="object-cover" sizes="40px" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <UtensilsCrossed className="h-4 w-4 text-stone-300" />
+                        </div>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div>
+                      <p className="text-sm font-medium text-stone-900">{item.name}</p>
+                      <p className="text-xs text-stone-500 truncate max-w-[220px]">
+                        {item.shortDesc}
+                      </p>
+                    </div>
+                  </TableCell>
+                  <TableCell className="">
+                    <DiningMealBadges meals={item.recommendedMeals as DiningCategory[]} />
+                  </TableCell>
+                  <TableCell className="">
+                    <DiningPriceRangeText priceMin={item.priceMin} priceMax={item.priceMax} />
+                  </TableCell>
+                  <TableCell className="">
+                    <div className="flex items-center gap-2">
+                      {item.facebookUrl && (
+                        <a href={item.facebookUrl} target="_blank" rel="noopener noreferrer" className="text-sky-600 hover:text-sky-800" aria-label="Facebook">
+                          <Globe className="h-4 w-4" />
+                        </a>
+                      )}
+                      {item.googleMapsUrl && (
+                        <a href={item.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:text-emerald-800" aria-label="Google Maps">
+                          <MapPin className="h-4 w-4" />
+                        </a>
+                      )}
+                      {!item.facebookUrl && !item.googleMapsUrl && <span className="text-xs text-stone-400">—</span>}
+                    </div>
+                  </TableCell>
+                  <TableCell className="">
+                    <DiningAvailabilityBadge availability={item.availability as DiningAvailability} />
+                  </TableCell>
+                  <TableCell>
+                    <DiningTableActions
+                      id={item.id}
+                      name={item.name}
+                      availability={item.availability as DiningAvailability}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} total={total} pageSize={20} noun={["dining establishment", "dining establishments"]} href={(n) => `?${new URLSearchParams({ ...params, page: String(n) })}`} />}
+    </div>
+  )
+}

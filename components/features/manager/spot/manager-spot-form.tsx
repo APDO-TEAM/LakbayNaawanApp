@@ -14,13 +14,15 @@ import {
   managerSpotUpdateSchema,
   type ManagerSpotUpdateInput,
 } from "@/lib/validations/feedback.schema"
-import { updateManagerSpotAction } from "@/app/manager/spot/actions"
+import { updateManagerSpotAction } from "@/app/manager/(protected)/spot/actions"
+import { toast } from "@/components/shared/toast"
 
 interface ManagerSpotFormProps {
+  spotId: string
   defaultValues: ManagerSpotUpdateInput
 }
 
-export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
+export function ManagerSpotForm({ spotId, defaultValues }: ManagerSpotFormProps) {
   const [isPending, startTransition] = useTransition()
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,10 +36,11 @@ export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
     setSuccess(false)
     setError(null)
     startTransition(async () => {
-      const result = await updateManagerSpotAction(data)
-      if (!result.success) {
+      const result = await updateManagerSpotAction(spotId, data)
+      if (!result.success) { toast.error(result.error);
         setError(result.error)
       } else {
+        toast.success("Changes saved successfully.")
         setSuccess(true)
         setTimeout(() => setSuccess(false), 3000)
       }
@@ -176,25 +179,22 @@ export function ManagerSpotForm({ defaultValues }: ManagerSpotFormProps) {
       </div>
 
       <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
-        <h2 className="font-semibold text-stone-900">Safety &amp; Travel Tips</h2>
+        <div>
+          <h2 className="font-semibold text-stone-900">Rules &amp; Regulations</h2>
+          <p className="text-xs text-stone-500 mt-1">
+            These rules will be displayed on your destination&apos;s public profile page.
+          </p>
+        </div>
         <Separator />
         <div className="space-y-1.5">
-          <Label htmlFor="safetyNotes">Safety Notes</Label>
+          <Label htmlFor="rulesAndRegulations">Rules &amp; Regulations</Label>
           <Textarea
-            id="safetyNotes"
-            rows={3}
-            placeholder="Important safety information for visitors…"
-            {...register("safetyNotes")}
+            id="rulesAndRegulations"
+            rows={8}
+            placeholder={"Enter each rule on a new line, e.g.:\nAlways wear proper swimwear.\nNo smoking inside the premises.\nChildren must be accompanied by an adult."}
+            {...register("rulesAndRegulations")}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="travelTips">Travel Tips</Label>
-          <Textarea
-            id="travelTips"
-            rows={3}
-            placeholder="Tips for getting there, best time to visit, what to bring…"
-            {...register("travelTips")}
-          />
+          <p className="text-xs text-stone-400">Enter each rule on its own line.</p>
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/shared/navbar"
 import { Footer } from "@/components/shared/footer"
+import { HideOnHome } from "@/components/shared/hide-on-home"
 
 export default function PublicLayout({
   children,
@@ -10,7 +11,7 @@ export default function PublicLayout({
     <>
       <Navbar />
       <main id="main-content">{children}</main>
-      <Footer />
+      <HideOnHome><Footer /></HideOnHome>
     </>
   )
 }

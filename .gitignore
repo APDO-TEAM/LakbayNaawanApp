@@ -1,4 +1,5 @@
 node_modules
+.pnpm-store
 # Keep environment variables out of version control
 .env
 
@@ -7,6 +8,8 @@ node_modules
 /.env.development.local
 /.env.test.local
 /.env.production.local
+# Production values pulled from Vercel (vercel env pull) — secrets, never commit
+/.env.prod
 /.DS_Store
 npm-debug.log*
 pnpm-debug.log*
@@ -18,6 +21,10 @@ debug.log*
 # Build output
 out/
 build/
+
+# Playwright artifacts
+/test-results/
+/playwright-report/
 
 # Prisma generated client
 /app/generated/prisma
@@ -33,3 +40,13 @@ Thumbs.db
 DEFENSE_READY.md
 IMAGE_SOURCES.md
 AGENT.md
+
+# Demo/staging database credentials (#168)
+/.env.staging
+/vercel_api_key
+/.seed-live-backup.json
+
+# Resend API key (local only)
+/resend_creds.txt
+/brevo_smtp.txt
+.fixture334-backup.json

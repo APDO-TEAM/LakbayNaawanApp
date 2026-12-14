@@ -8,10 +8,6 @@ export function isManager(role: string): role is "MANAGER" {
   return role === "MANAGER"
 }
 
-export function isTourist(role: string): role is "TOURIST" {
-  return role === "TOURIST"
-}
-
 export function canAccessAdmin(role: string): boolean {
   return role === "ADMIN"
 }

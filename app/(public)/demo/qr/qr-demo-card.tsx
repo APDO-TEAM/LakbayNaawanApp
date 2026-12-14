@@ -3,8 +3,7 @@
 import { useState, useEffect } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { Users, Star, QrCode, ExternalLink, Loader2, MapPin } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { Star, ExternalLink, Loader2, MapPin } from "lucide-react"
 import { generateQRDataURL } from "@/lib/services/qr-code.service"
 
 interface DemoSpot {

@@ -1,32 +1,41 @@
 import Link from "next/link"
 import Image from "next/image"
 import { Star, MapPin } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import type { TouristSpotCard } from "@/types"
 
 interface DestinationCardProps {
   spot: TouristSpotCard
   className?: string
+  /** "list" lays the card out horizontally (Destinations page List view). */
+  layout?: "grid" | "list"
+  /** Where the card opens; the Tourist Account opens its own details page (#177). */
+  href?: string
 }
 
-export function DestinationCard({ spot, className }: DestinationCardProps) {
+/**
+ * Destination card — photo, category, rating, location, short description. The whole
+ * card opens the destination; no View Details button, arrow or review count (Revision Report v4 §2).
+ */
+export function DestinationCard({ spot, className, layout = "grid", href }: DestinationCardProps) {
+  const list = layout === "list"
   return (
     <article
+      aria-label={spot.name}
       className={cn(
-        "group rounded-2xl overflow-hidden border border-stone-200 bg-white shadow-sm hover:shadow-md transition-all duration-200",
+        "group rounded-2xl overflow-hidden border border-stone-200 bg-white shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200",
         className
       )}
     >
-      <Link href={`/destinations/${spot.slug}`} className="block">
-        <div className="relative aspect-[4/3] overflow-hidden bg-stone-200">
+      <Link href={href ?? `/destinations/${spot.slug}`} className={cn("flex h-full", list ? "flex-col sm:flex-row" : "flex-col")}>
+        <div className={cn("relative overflow-hidden bg-stone-200 shrink-0", list ? "aspect-[4/3] sm:aspect-auto sm:w-72" : "aspect-[16/10]")}>
           {spot.coverImage ? (
             <Image
               src={spot.coverImage}
               alt={spot.name}
               fill
               className="object-cover group-hover:scale-105 transition-transform duration-300"
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             />
           ) : (
             <div
@@ -35,55 +44,35 @@ export function DestinationCard({ spot, className }: DestinationCardProps) {
                 background: `linear-gradient(135deg, ${spot.category?.color ?? "#10b981"}22, ${spot.category?.color ?? "#10b981"}44)`,
               }}
             >
-              <MapPin
-                className="h-12 w-12 opacity-30"
-                style={{ color: spot.category?.color ?? "#10b981" }}
-              />
+              <MapPin className="h-12 w-12 opacity-30" style={{ color: spot.category?.color ?? "#10b981" }} />
             </div>
           )}
 
           {spot.category && (
-            <div className="absolute top-3 left-3">
-              <span
-                className="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold text-white shadow-sm"
-                style={{ backgroundColor: spot.category.color }}
-              >
-                {spot.category.name}
-              </span>
-            </div>
+            <span
+              className="absolute top-3 left-3 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm"
+              style={{ backgroundColor: spot.category.color }}
+            >
+              {spot.category.name}
+            </span>
           )}
-
-          <div className="absolute top-3 right-3">
-            {spot.entryFee === null || spot.entryFee === 0 ? (
-              <Badge className="bg-emerald-600 text-white border-0 text-xs">
-                Free
-              </Badge>
-            ) : (
-              <Badge className="bg-white/90 text-stone-800 border-0 text-xs font-semibold">
-                ₱{spot.entryFee}
-              </Badge>
-            )}
-          </div>
         </div>
 
-        <div className="p-5">
-          <h3 className="font-bold text-stone-900 text-lg leading-tight mb-1.5">
+        <div className="flex flex-1 flex-col p-4">
+          <h3 className="font-bold text-stone-900 text-base leading-tight flex items-center gap-1.5">
             {spot.name}
           </h3>
-          <p className="text-sm sm:text-base text-stone-500 line-clamp-2 mb-4">
-            {spot.shortDesc}
-          </p>
-          <div className="flex items-center justify-between text-sm text-stone-500">
-            <div className="flex items-center gap-1.5">
+          <div className="mt-1.5 flex items-center gap-3 text-sm text-stone-500">
+            <span className="flex items-center gap-1">
               <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-              <span className="font-semibold text-stone-700">{spot.rating.toFixed(1)}</span>
-              <span>({spot.reviewCount})</span>
-            </div>
-            <div className="flex items-center gap-1.5 truncate ml-2">
+              <span className="font-semibold text-amber-600">{spot.rating.toFixed(1)}</span>
+            </span>
+            <span className="flex min-w-0 items-center gap-1">
               <MapPin className="h-4 w-4 shrink-0" />
               <span className="truncate">{spot.barangay ?? spot.address}</span>
-            </div>
+            </span>
           </div>
+          <p className="mt-2 text-sm text-stone-500 line-clamp-3">{spot.shortDesc}</p>
         </div>
       </Link>
     </article>

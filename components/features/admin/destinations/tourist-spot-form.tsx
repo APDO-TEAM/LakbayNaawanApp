@@ -1,11 +1,15 @@
 "use client"
 
+import type React from "react"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm, Controller } from "react-hook-form"
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema"
-import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react"
+import { Loader2, AlertCircle, CheckCircle2, MapPin } from "lucide-react"
+import { MapAddressPicker } from "@/components/features/shared/map-address-picker"
 import { Button } from "@/components/ui/button"
+import { CredentialsEmailNotice } from "@/components/features/admin/shared/credentials-email-notice"
+import type { EmailStatus } from "@/lib/services/email.service"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -20,9 +24,24 @@ import { Separator } from "@/components/ui/separator"
 import { TimePicker } from "@/components/ui/time-picker"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { touristSpotSchema, type TouristSpotInput } from "@/lib/validations/tourist-spot.schema"
+import { THEMES, DISPLAYED_THEME_VALUES } from "@/lib/constants/itinerary-themes"
 import { slugify } from "@/lib/utils/format"
-import { createSpotAction, updateSpotAction } from "@/app/admin/destinations/actions"
+import { createSpotAction, updateSpotAction } from "@/app/admin/(protected)/destinations/actions"
 import type { CategoryListItem } from "@/lib/services/categories.service"
+import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes"
+
+const FIELD_LABELS: Record<string, string> = {
+  name: "Name",
+  slug: "Slug",
+  shortDesc: "Short Description",
+  description: "Description",
+  address: "Address",
+  lat: "Map Location",
+  lng: "Map Location",
+  categoryId: "Category",
+  contactEmail: "Contact Email",
+  newManagerEmail: "New Manager Email",
+}
 
 interface TouristSpotFormProps {
   mode: "create" | "edit"
@@ -30,7 +49,7 @@ interface TouristSpotFormProps {
   defaultValues?: Partial<TouristSpotInput>
   categories: CategoryListItem[]
   amenities: { id: string; name: string; icon: string | null }[]
-  activities: { id: string; name: string; icon: string | null }[]
+  diningOptions: { id: string; name: string }[]
   managers: { id: string; name: string | null; email: string }[]
 }
 
@@ -40,12 +59,15 @@ export function TouristSpotForm({
   defaultValues,
   categories,
   amenities,
-  activities,
+  diningOptions,
   managers,
 }: TouristSpotFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [managerCredentialsResult, setManagerCredentialsResult] = useState<
+    { email: string; tempPassword: string; emailSent: boolean; emailStatus: EmailStatus; emailError?: string; emailDelivery?: "accepted" | "delivered" } | null
+  >(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const {
@@ -54,22 +76,37 @@ export function TouristSpotForm({
     watch,
     setValue,
     control,
-    formState: { errors },
+    reset,
+    formState: { errors, isValid, dirtyFields },
   } = useForm({
-    resolver: zodResolver(touristSpotSchema),
+    // Edit mode must validate against the partial schema — create-only
+    // fields like newManagerEmail aren't shown/editable here, so requiring
+    // them against the full schema would fail validation on every save.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver: zodResolver(mode === "create" ? touristSpotSchema : touristSpotSchema.partial()) as any,
+    mode: "onChange",
     defaultValues: {
-      status: "DRAFT",
+      status: mode === "create" ? "PUBLISHED" : "DRAFT",
       featured: false,
       amenityIds: [],
-      activityIds: [],
+      diningIds: [],
+      themes: [],
+      sendManagerCredentials: true,
       ...defaultValues,
     },
   })
 
+  // Leaving with unsaved changes asks first — Continue Editing or Discard Changes — from Cancel, the
+  // sidebar, Back or any other link, and the browser warns on close/reload (Revision Report v3 §1.2, #284)
+  const [saved, setSaved] = useState(false)
+  // Counts only fields the admin changed (the form-wide isDirty is already true on an untouched new form)
+  const cancelEdit = useUnsavedChanges(Object.keys(dirtyFields).length > 0 && !saved)
+
   const nameValue = watch("name")
   const selectedAmenityIds = watch("amenityIds") ?? []
-  const selectedActivityIds = watch("activityIds") ?? []
+  const selectedDiningIds = watch("diningIds") ?? []
   const statusValue = watch("status")
+  const newManagerEmailValue = watch("newManagerEmail")
 
   function handleNameBlur() {
     if (!defaultValues?.slug) {
@@ -81,15 +118,15 @@ export function TouristSpotForm({
     const current = watch("amenityIds") ?? []
     setValue(
       "amenityIds",
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+      current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
     )
   }
 
-  function toggleActivity(id: string) {
-    const current = watch("activityIds") ?? []
+  function toggleDining(id: string) {
+    const current = watch("diningIds") ?? []
     setValue(
-      "activityIds",
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+      "diningIds",
+      current.includes(id) ? current.filter((x: string) => x !== id) : [...current, id]
     )
   }
 
@@ -106,9 +143,19 @@ export function TouristSpotForm({
         setErrorMsg(result.error)
         return
       }
+      // Saved: nothing left to lose (a new spot then leaves the form; an edited one stays guarded for further edits)
+      if (mode === "create") setSaved(true)
+      else reset(data, { keepValues: true })
       setSuccessMsg(mode === "create" ? "Tourist spot created!" : "Changes saved.")
       if (mode === "create" && result.data) {
-        setTimeout(() => router.push("/admin/destinations"), 1200)
+        const credentials = "managerCredentials" in result.data ? result.data.managerCredentials : undefined
+        if (credentials) {
+          // Don't auto-redirect — the admin needs to see (and possibly copy)
+          // the temporary password, especially if the email failed to send.
+          setManagerCredentialsResult(credentials)
+        } else {
+          setTimeout(() => router.push("/admin/destinations"), 1200)
+        }
       }
     })
   }
@@ -116,8 +163,27 @@ export function TouristSpotForm({
   const err = (field: keyof TouristSpotInput) =>
     errors[field]?.message as string | undefined
 
+  // Inline field errors live inside their own tab's content, which Radix
+  // unmounts when another tab is active — so without this, a validation
+  // failure on a field in a non-visible tab fails the submit with zero
+  // feedback to the admin. This surfaces it in the always-visible banner.
+  function onInvalid(formErrors: typeof errors) {
+    const firstField = Object.keys(formErrors)[0]
+    if (!firstField) return
+    const label = FIELD_LABELS[firstField] ?? firstField
+    setSuccessMsg(null)
+    setErrorMsg(`Please check the "${label}" field — it may be on a different tab.`)
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit as unknown as Parameters<typeof handleSubmit>[0])} className="space-y-6" noValidate>
+    <form
+      onSubmit={handleSubmit(
+        onSubmit as unknown as Parameters<typeof handleSubmit>[0],
+        onInvalid as unknown as Parameters<typeof handleSubmit>[1]
+      )}
+      className="space-y-6"
+      noValidate
+    >
       {successMsg && (
         <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -131,10 +197,35 @@ export function TouristSpotForm({
         </div>
       )}
 
+      {managerCredentialsResult && (
+        <div className={`rounded-xl border px-4 py-3 space-y-2 ${
+          managerCredentialsResult.emailSent
+            ? "bg-emerald-50 border-emerald-200"
+            : "bg-amber-50 border-amber-200"
+        }`}>
+          <CredentialsEmailNotice
+            email={managerCredentialsResult.email}
+            tempPassword={managerCredentialsResult.tempPassword}
+            emailStatus={managerCredentialsResult.emailStatus}
+            emailError={managerCredentialsResult.emailError}
+            emailDelivery={managerCredentialsResult.emailDelivery}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-lg"
+            onClick={() => cancelEdit("/admin/destinations")}
+          >
+            Continue to Tourist Spots
+          </Button>
+        </div>
+      )}
+
       <Tabs defaultValue="basic" className="w-full">
         <TabsList className="flex flex-wrap h-auto gap-1 mb-4 sm:mb-6 bg-stone-100 p-1 rounded-xl">
-          {["basic", "location", "pricing", "details", "contact", "content", "publish"].map(
-            (tab) => (
+          {["basic", "location", "pricing", "details", "contact", "content", "manager", "review"].map(
+            (tab: string) => (
               <TabsTrigger
                 key={tab}
                 value={tab}
@@ -148,6 +239,8 @@ export function TouristSpotForm({
                   ? "Links & Contact"
                   : tab === "content"
                   ? "Tips & Notes"
+                  : tab === "manager"
+                  ? "Manager Account"
                   : tab}
               </TabsTrigger>
             )
@@ -211,7 +304,7 @@ export function TouristSpotForm({
                   <SelectValue placeholder="Select a category" />
                 </SelectTrigger>
                 <SelectContent>
-                  {categories.map((cat) => (
+                  {categories.map((cat: CategoryListItem) => (
                     <SelectItem key={cat.id} value={cat.id}>
                       {cat.name}
                     </SelectItem>
@@ -222,6 +315,47 @@ export function TouristSpotForm({
                 <p className="text-xs text-red-600">{err("categoryId")}</p>
               )}
             </div>
+
+            <div className="space-y-1.5">
+              <Label>Itinerary Themes</Label>
+              <p className="text-xs text-stone-500">
+                Select every theme this spot fits — a destination can belong to more than one.
+                The itinerary generator uses this to pick destinations for the tourist&apos;s chosen theme.
+              </p>
+              <Controller
+                name="themes"
+                control={control}
+                render={({ field }) => (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {DISPLAYED_THEME_VALUES.map((themeValue) => {
+                      const theme = THEMES.find((t) => t.value === themeValue)!
+                      const checked = (field.value ?? []).includes(themeValue)
+                      return (
+                        <button
+                          key={themeValue}
+                          type="button"
+                          onClick={() =>
+                            field.onChange(
+                              checked
+                                ? (field.value ?? []).filter((v: string) => v !== themeValue)
+                                : [...(field.value ?? []), themeValue]
+                            )
+                          }
+                          className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                            checked
+                              ? "text-white"
+                              : "bg-white border-stone-200 text-stone-600 hover:border-stone-300"
+                          }`}
+                          style={checked ? { backgroundColor: theme.color, borderColor: theme.color } : undefined}
+                        >
+                          {theme.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              />
+            </div>
           </div>
         </TabsContent>
 
@@ -231,45 +365,15 @@ export function TouristSpotForm({
             <h2 className="font-semibold text-stone-900">Location</h2>
             <Separator />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="address">Address *</Label>
-              <Input
-                id="address"
-                placeholder="Barangay Poblacion, Naawan, Misamis Oriental"
-                {...register("address")}
-              />
-              {err("address") && <p className="text-xs text-red-600">{err("address")}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="barangay">Barangay</Label>
-              <Input id="barangay" placeholder="Poblacion" {...register("barangay")} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="lat">Latitude *</Label>
-                <Input
-                  id="lat"
-                  type="number"
-                  step="any"
-                  placeholder="8.470"
-                  {...register("lat", { valueAsNumber: true })}
-                />
-                {err("lat") && <p className="text-xs text-red-600">{err("lat")}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="lng">Longitude *</Label>
-                <Input
-                  id="lng"
-                  type="number"
-                  step="any"
-                  placeholder="124.350"
-                  {...register("lng", { valueAsNumber: true })}
-                />
-                {err("lng") && <p className="text-xs text-red-600">{err("lng")}</p>}
-              </div>
-            </div>
+            {/* #329: the map fills in the address */}
+            <MapAddressPicker value={{ lat: watch("lat") ?? null, lng: watch("lng") ?? null, address: watch("address") ?? "", barangay: watch("barangay") ?? "" }}
+              onChange={(v) => {
+                setValue("lat", v.lat ?? undefined, { shouldValidate: true })
+                setValue("lng", v.lng ?? undefined, { shouldValidate: true })
+                setValue("address", v.address, { shouldValidate: true, shouldDirty: true })
+                setValue("barangay", v.barangay, { shouldDirty: true })
+              }}
+              addressError={err("address")} locationError={err("lat") || err("lng") ? "Please set the tourist spot's location on the map." : undefined} />
           </div>
         </TabsContent>
 
@@ -277,6 +381,12 @@ export function TouristSpotForm({
         <TabsContent value="pricing" className="space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
             <h2 className="font-semibold text-stone-900">Entrance Fees</h2>
+            {mode === "edit" && (
+              <p className="text-xs text-stone-500 -mt-2">
+                Used only as a fallback when no Entrance Fee Schedule (above, before this form) is set.
+                Add a schedule to configure different weekday, weekend, night, or holiday rates.
+              </p>
+            )}
             <Separator />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
@@ -287,8 +397,9 @@ export function TouristSpotForm({
                   step="any"
                   min="0"
                   placeholder="0 = Free"
-                  {...register("adultFee", { valueAsNumber: true })}
+                  {...register("adultFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                 />
+                {err("adultFee") && <p className="text-xs text-red-600">{err("adultFee")}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="childFee">Child Fee (₱)</Label>
@@ -298,8 +409,9 @@ export function TouristSpotForm({
                   step="any"
                   min="0"
                   placeholder="0 = Free"
-                  {...register("childFee", { valueAsNumber: true })}
+                  {...register("childFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                 />
+                {err("childFee") && <p className="text-xs text-red-600">{err("childFee")}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="seniorFee">Senior/PWD Fee (₱)</Label>
@@ -309,8 +421,9 @@ export function TouristSpotForm({
                   step="any"
                   min="0"
                   placeholder="0 = Free"
-                  {...register("seniorFee", { valueAsNumber: true })}
+                  {...register("seniorFee", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                 />
+                {err("seniorFee") && <p className="text-xs text-red-600">{err("seniorFee")}</p>}
               </div>
             </div>
 
@@ -353,13 +466,14 @@ export function TouristSpotForm({
             <h2 className="font-semibold text-stone-900">Amenities</h2>
             <Separator />
             <div className="flex flex-wrap gap-2">
-              {amenities.map((a) => {
+              {amenities.map((a: { id: string; name: string; icon: string | null }) => {
                 const selected = selectedAmenityIds.includes(a.id)
                 return (
                   <button
                     key={a.id}
                     type="button"
                     onClick={() => toggleAmenity(a.id)}
+                    aria-pressed={selected}
                     className={`rounded-full border px-3 py-1 text-sm transition-colors ${
                       selected
                         ? "border-emerald-500 bg-emerald-50 text-emerald-700"
@@ -372,26 +486,40 @@ export function TouristSpotForm({
               })}
             </div>
 
-            <h2 className="font-semibold text-stone-900 pt-2">Activities</h2>
+            <h2 className="font-semibold text-stone-900 pt-2">Things to Do</h2>
+            <Separator />
+            <p className="text-sm text-stone-500">
+              Things to Do are added by the destination&apos;s manager under <strong>Things to Do</strong> and appear on the
+              website once you approve them in Admin → Things to Do.
+            </p>
+
+            <h2 className="font-semibold text-stone-900 pt-2">Dining Options</h2>
+            <p className="text-xs text-stone-500 -mt-2">
+              Link existing dining places that are near or associated with this destination. They&apos;ll show up in a &quot;Where to Eat&quot; section on the public page.
+            </p>
             <Separator />
             <div className="flex flex-wrap gap-2">
-              {activities.map((a) => {
-                const selected = selectedActivityIds.includes(a.id)
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => toggleActivity(a.id)}
-                    className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                      selected
-                        ? "border-sky-500 bg-sky-50 text-sky-700"
-                        : "border-stone-300 bg-white text-stone-600 hover:border-stone-400"
-                    }`}
-                  >
-                    {a.name}
-                  </button>
-                )
-              })}
+              {diningOptions.length === 0 ? (
+                <p className="text-sm text-stone-400">No dining places added yet.</p>
+              ) : (
+                diningOptions.map((d: { id: string; name: string }) => {
+                  const selected = selectedDiningIds.includes(d.id)
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => toggleDining(d.id)}
+                      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                        selected
+                          ? "border-amber-500 bg-amber-50 text-amber-700"
+                          : "border-stone-300 bg-white text-stone-600 hover:border-stone-400"
+                      }`}
+                    >
+                      {d.name}
+                    </button>
+                  )
+                })
+              )}
             </div>
           </div>
         </TabsContent>
@@ -480,13 +608,21 @@ export function TouristSpotForm({
               placeholder="Tips for getting there, best time to visit, what to bring…"
               {...register("travelTips")}
             />
+
+            <h2 className="font-semibold text-stone-900 pt-2">Rules &amp; Regulations</h2>
+            <Separator />
+            <Textarea
+              rows={4}
+              placeholder="Visitor rules, prohibited items, conduct guidelines…"
+              {...register("rulesAndRegulations")}
+            />
           </div>
         </TabsContent>
 
-        {/* TAB: Publishing */}
-        <TabsContent value="publish" className="space-y-4">
+        {/* TAB: Manager Account */}
+        <TabsContent value="manager" className="space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
-            <h2 className="font-semibold text-stone-900">Publishing</h2>
+            <h2 className="font-semibold text-stone-900">Status</h2>
             <Separator />
 
             <div className="space-y-1.5">
@@ -504,61 +640,170 @@ export function TouristSpotForm({
                   <SelectItem value="ARCHIVED">Archived</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
-              <input
-                id="featured"
-                type="checkbox"
-                className="h-4 w-4 rounded border-stone-300 text-emerald-600"
-                {...register("featured")}
-              />
-              <div>
-                <label htmlFor="featured" className="text-sm font-medium text-stone-900 cursor-pointer">
-                  Feature this spot
-                </label>
+              {mode === "create" && (
                 <p className="text-xs text-stone-500">
-                  Featured spots appear prominently on the homepage.
+                  Defaults to Published — tourist spots added here have already gone through
+                  offline accreditation and inspection.
                 </p>
-              </div>
+              )}
             </div>
 
-            <div className="space-y-1.5">
-              <Label>Assign Manager</Label>
-              <Select
-                defaultValue={defaultValues?.managerId ?? "none"}
-                onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="No manager assigned" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No manager</SelectItem>
-                  {managers.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name ?? m.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Manager Account</h2>
+            <p className="text-xs text-stone-500 -mt-2">
+              {mode === "create"
+                ? "Every tourist spot needs a manager account. Creating this spot will create a new manager account for it."
+                : "Every tourist spot needs a manager to handle day-to-day operations from the Manager Panel."}
+            </p>
+            <Separator />
+
+            {mode === "edit" && (
+              <div className="space-y-1.5">
+                <Label>Assign Existing Manager</Label>
+                <Select
+                  defaultValue={defaultValues?.managerId ?? "none"}
+                  onValueChange={(v) => setValue("managerId", v === "none" ? null : v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="No manager assigned" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No manager</SelectItem>
+                    {managers.map((m: { id: string; name: string | null; email: string }) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name ?? m.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {mode === "create" && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newManagerName">Manager Name</Label>
+                    <Input id="newManagerName" placeholder="Enter full name" {...register("newManagerName")} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newManagerEmail">Manager Email <span className="text-red-500">*</span></Label>
+                    <Input id="newManagerEmail" type="email" placeholder="Enter email address" {...register("newManagerEmail")} />
+                    {err("newManagerEmail") && <p className="text-xs text-red-600">{err("newManagerEmail")}</p>}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="newManagerPhone">Phone Number</Label>
+                  <Input id="newManagerPhone" placeholder="Enter phone number" {...register("newManagerPhone")} />
+                </div>
+
+                <div className="flex items-center gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200">
+                  <input
+                    id="sendManagerCredentials"
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-stone-300 text-emerald-600"
+                    {...register("sendManagerCredentials")}
+                  />
+                  <div>
+                    <label htmlFor="sendManagerCredentials" className="text-sm font-medium text-stone-900 cursor-pointer">
+                      Send account credentials automatically
+                    </label>
+                    <p className="text-xs text-stone-500">
+                      The system will generate a temporary password and email the credentials to the manager&apos;s email address.
+                    </p>
+                  </div>
+                </div>
+
+                {newManagerEmailValue && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 space-y-1">
+                    <p className="text-xs font-semibold text-emerald-800">When this tourist spot is created, the system will:</p>
+                    <ul className="text-xs text-emerald-700 space-y-0.5 list-disc list-inside">
+                      <li>Create a manager account</li>
+                      <li>Generate a temporary password</li>
+                      {watch("sendManagerCredentials") && <li>Email the credentials to {watch("newManagerEmail")}</li>}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* TAB: Review */}
+        <TabsContent value="review" className="space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 space-y-4">
+            <h2 className="font-semibold text-stone-900">Review Tourist Spot Information</h2>
+            <p className="text-xs text-stone-500 -mt-2">Please review all information before saving.</p>
+            <Separator />
+
+            <ReviewRow label="Tourist Spot Information">
+              <p className="font-medium text-stone-900">{nameValue || "—"}</p>
+              <p className="text-stone-500">{watch("shortDesc") || "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Location">
+              <p>{watch("address") || "—"}</p>
+              <p className="text-stone-500">Lat/Lng: {watch("lat") ?? "—"}, {watch("lng") ?? "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Category">
+              <p>{categories.find((c) => c.id === watch("categoryId"))?.name ?? "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Entrance Fees & Pricing">
+              <p>Adult: {watch("adultFee") ?? "—"} · Child: {watch("childFee") ?? "—"} · Senior/PWD: {watch("seniorFee") ?? "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Operating Hours">
+              <p>{watch("openingTime") || "—"} – {watch("closingTime") || "—"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Amenities">
+              <p>{selectedAmenityIds.length > 0 ? amenities.filter((a) => selectedAmenityIds.includes(a.id)).map((a) => a.name).join(", ") : "None selected"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Links & Contact">
+              <p>{watch("contactPhone") || "—"} · {watch("contactEmail") || "—"}</p>
+              <p className="text-stone-500">{watch("facebookUrl") || watch("googleMapsUrl") || "No links added"}</p>
+            </ReviewRow>
+
+            <ReviewRow label="Manager Information">
+              {newManagerEmailValue ? (
+                <p>New account: {watch("newManagerName") || "—"} ({newManagerEmailValue})</p>
+              ) : (
+                <p>{managers.find((m) => m.id === watch("managerId"))?.name ?? managers.find((m) => m.id === watch("managerId"))?.email ?? "No manager assigned"}</p>
+              )}
+            </ReviewRow>
+
+            <ReviewRow label="Status">
+              <p className="font-medium text-emerald-700">{statusValue}</p>
+            </ReviewRow>
           </div>
         </TabsContent>
       </Tabs>
+
+
+      {mode === "create" && !isValid && Object.keys(errors).length > 0 && (
+        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">
+          Complete these required fields before creating: {[...new Set(Object.keys(errors).map((k) => FIELD_LABELS[k] ?? k))].join(", ")}
+        </p>
+      )}
 
       <div className="flex items-center justify-between gap-4 pt-2">
         <Button
           type="button"
           variant="outline"
           className="rounded-xl"
-          onClick={() => router.push("/admin/destinations")}
+          onClick={() => cancelEdit("/admin/destinations")}
           disabled={isPending}
         >
           Cancel
         </Button>
         <Button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || (mode === "create" && !isValid)}
           className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white min-w-[120px]"
         >
           {isPending ? (
@@ -567,12 +812,21 @@ export function TouristSpotForm({
               Saving…
             </>
           ) : mode === "create" ? (
-            "Create Spot"
+            "Create Tourist Spot"
           ) : (
             "Save Changes"
           )}
         </Button>
       </div>
     </form>
+  )
+}
+
+function ReviewRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2 border-b border-stone-100 last:border-0">
+      <p className="text-xs font-semibold uppercase tracking-wide text-stone-400 w-40 shrink-0 pt-0.5">{label}</p>
+      <div className="flex-1 text-sm text-stone-700 space-y-0.5">{children}</div>
+    </div>
   )
 }

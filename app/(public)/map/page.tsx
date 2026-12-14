@@ -3,13 +3,28 @@ import { MapPin } from "lucide-react"
 import { prisma } from "@/lib/db/prisma"
 import { PublicMap } from "@/components/features/map/public-map"
 import type { MapSpot, MapCategory } from "@/components/features/map/public-map"
+type RawSpot = {
+  id: string
+  name: string
+  slug: string
+  shortDesc: string
+  coverImage: string | null
+  lat: number
+  lng: number
+  rating: number
+  reviewCount: number
+  address: string
+  barangay: string | null
+  googleMapsUrl: string | null
+  category: { id: string; name: string; color: string } | null
+}
 
 export const metadata: Metadata = {
   title: "Interactive Map",
   description: "Explore all Naawan tourist destinations on an interactive map.",
 }
 
-export const revalidate = 300
+export const dynamic = "force-dynamic"
 
 export default async function MapPage() {
   const [rawSpots, rawCategories] = await Promise.all([
@@ -39,7 +54,7 @@ export default async function MapPage() {
     }),
   ])
 
-  const spots: MapSpot[] = rawSpots.map((s) => ({
+  const spots: MapSpot[] = rawSpots.map((s: RawSpot) => ({
     id: s.id,
     name: s.name,
     slug: s.slug,
@@ -62,7 +77,7 @@ export default async function MapPage() {
       {/* Page header */}
       <div className="bg-white border-b border-stone-100 shrink-0">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div>
               <h1 className="text-3xl sm:text-4xl font-bold text-stone-900 tracking-tight">
                 Interactive Map

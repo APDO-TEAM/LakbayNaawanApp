@@ -48,18 +48,18 @@ export function DemographicSummaryCard({
   const genderData = [
     { name: "Male", value: maleCount },
     { name: "Female", value: femaleCount },
-  ].filter((d) => d.value > 0)
+  ].filter((d: { name: string; value: number }) => d.value > 0)
 
   const originData = [
     { name: "Local", value: localHeadcount },
     { name: "Domestic", value: domesticHeadcount },
     { name: "Foreign", value: foreignHeadcount },
-  ].filter((d) => d.value > 0)
+  ].filter((d: { name: string; value: number }) => d.value > 0)
 
   const residenceData = topResidences
-    .filter((r) => r.residence && r.residence !== "Unknown")
+    .filter((r: { residence: string; headcount: number }) => r.residence && r.residence !== "Unknown")
     .slice(0, 6)
-    .map((r) => ({
+    .map((r: { residence: string; headcount: number }) => ({
       name: r.residence.length > 14 ? r.residence.slice(0, 12) + "…" : r.residence,
       headcount: r.headcount,
     }))
@@ -88,7 +88,7 @@ export function DemographicSummaryCard({
                     paddingAngle={3}
                     dataKey="value"
                   >
-                    {genderData.map((_, i) => (
+                    {genderData.map((_: { name: string; value: number }, i: number) => (
                       <Cell key={i} fill={GENDER_COLORS[i % GENDER_COLORS.length]} />
                     ))}
                   </Pie>
@@ -99,7 +99,7 @@ export function DemographicSummaryCard({
                 </PieChart>
               </ResponsiveContainer>
               <div className="flex justify-center gap-4 mt-1">
-                {genderData.map((d, i) => (
+                {genderData.map((d: { name: string; value: number }, i: number) => (
                   <div key={d.name} className="flex items-center gap-1.5 text-xs text-stone-600">
                     <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: GENDER_COLORS[i] }} />
                     {d.name}: <span className="font-semibold">{d.value.toLocaleString()}</span>
@@ -135,7 +135,7 @@ export function DemographicSummaryCard({
                     paddingAngle={3}
                     dataKey="value"
                   >
-                    {originData.map((_, i) => (
+                    {originData.map((_: { name: string; value: number }, i: number) => (
                       <Cell key={i} fill={ORIGIN_COLORS[i % ORIGIN_COLORS.length]} />
                     ))}
                   </Pie>
@@ -146,7 +146,7 @@ export function DemographicSummaryCard({
                 </PieChart>
               </ResponsiveContainer>
               <div className="flex flex-wrap justify-center gap-3 mt-1">
-                {originData.map((d, i) => (
+                {originData.map((d: { name: string; value: number }, i: number) => (
                   <div key={d.name} className="flex items-center gap-1.5 text-xs text-stone-600">
                     <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: ORIGIN_COLORS[i] }} />
                     {d.name}: <span className="font-semibold">{d.value.toLocaleString()}</span>

@@ -28,7 +28,7 @@ const LeafletMap = dynamic(() => import("./leaflet-map"), {
 })
 
 export function ItineraryMapPreview({ stops, className }: ItineraryMapPreviewProps) {
-  const validStops = stops.filter((s) => s.lat !== 0 && s.lng !== 0)
+  const validStops = stops.filter((s: MapStop) => s.lat !== 0 && s.lng !== 0)
 
   if (validStops.length === 0) {
     return (

@@ -1,16 +1,21 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { MapPin } from "lucide-react"
+import { MapPin, LayoutGrid, List } from "lucide-react"
 import { getPublishedSpots } from "@/lib/services/tourist-spots.service"
 import { getCategories } from "@/lib/services/categories.service"
 import { DestinationCard } from "@/components/shared/destination-card"
 import { EmptyState } from "@/components/shared/empty-state"
-import { Button } from "@/components/ui/button"
-import { PublicDestinationsFilter } from "./destinations-filter"
+import { DestinationsSearch, CategoryChips, SortSelect } from "./destinations-filter"
+import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
+import { PageHero, ResultsBar } from "@/components/shared/page-hero"
+import { BroadLeaf, PalmFrond, SoftWaves } from "@/components/features/home/decor"
+import { cn } from "@/lib/utils"
 import type { TouristSpotCard } from "@/types"
 
+type SpotListItem = Awaited<ReturnType<typeof getPublishedSpots>>["spots"][number]
+
 export const metadata: Metadata = {
-  title: "Destinations",
+  title: "Tourist Spots",
   description:
     "Browse all tourist destinations in Naawan, Misamis Oriental. Find beaches, mountains, heritage sites, and more.",
 }
@@ -26,6 +31,7 @@ interface DestinationsPageProps {
     minRating?: string
     freeOnly?: string
     page?: string
+    view?: string
   }>
 }
 
@@ -33,12 +39,12 @@ export default async function DestinationsPage({
   searchParams,
 }: DestinationsPageProps) {
   const params = await searchParams
-  const page = Number(params.page ?? "1")
   const minRating = params.minRating ? Number(params.minRating) : undefined
   const freeOnly = params.freeOnly === "1"
-  const sort = (params.sort ?? "featured") as SortOption
+  const sort = (params.sort && params.sort !== "featured" ? params.sort : "visits") as SortOption
 
-  const [{ spots, total, totalPages }, categories] = await Promise.all([
+  const view = params.view === "list" ? "list" : "grid"
+  const [{ spots, total }, categories] = await Promise.all([
     getPublishedSpots({
       search: params.search,
       categoryId: params.categoryId,
@@ -46,13 +52,19 @@ export default async function DestinationsPage({
       minRating,
       freeOnly,
       sort,
-      page,
-      pageSize: 12,
+      // Every record in one continuous scroll — no pagination (Revision Report v4 §2)
+      page: 1,
+      pageSize: 500,
     }),
     getCategories(),
   ])
+  const viewHref = (v: "grid" | "list") => {
+    const q = new URLSearchParams(Object.entries(params).filter(([k, val]) => k !== "view" && val) as [string, string][])
+    if (v === "list") q.set("view", "list")
+    return q.size ? `/destinations?${q}` : "/destinations"
+  }
 
-  const cards: TouristSpotCard[] = spots.map((s) => ({
+  const cards: TouristSpotCard[] = spots.map((s: SpotListItem) => ({
     id: s.id,
     name: s.name,
     slug: s.slug,
@@ -71,32 +83,44 @@ export default async function DestinationsPage({
   }))
 
   return (
-    <div className="min-h-screen bg-stone-50">
-      {/* Header */}
-      <div className="bg-white border-b border-stone-100">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-            <div>
-              <h1 className="text-4xl sm:text-5xl font-bold text-stone-900 tracking-tight">
-                Explore Naawan&apos;s Destinations
-              </h1>
-              <p className="mt-2 text-base sm:text-lg text-stone-600">
-                {total} destination{total !== 1 ? "s" : ""} across Naawan, Misamis Oriental
-              </p>
-            </div>
-          </div>
+    <div className="relative min-h-screen bg-[#fbf7f0]">
+      <PageHero
+        image={TOWN_HALL_COVER}
+        imagePosition={TOWN_HALL_COVER_POSITION}
+        eyebrow="Discover · Explore · Experience"
+        title="Explore Naawan's"
+        scriptTitle="Tourist Spots"
+        tagline={["Naawan", "is Home"]}
+      >
+        <DestinationsSearch activeMinRating={minRating} activeSort={sort} />
+      </PageHero>
 
-          <PublicDestinationsFilter
-            categories={categories}
-            activeSort={sort}
-            activeMinRating={minRating}
-            activeFreeOnly={freeOnly}
-          />
-        </div>
+      {/* Cream background with soft waves and leaves, like the concept */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[28rem] bottom-0 overflow-hidden">
+        <SoftWaves className="absolute inset-x-0 top-[30rem] h-72 w-full opacity-60" />
+        <BroadLeaf className="absolute -left-14 top-40 h-80 w-60 text-emerald-800/[0.07] rotate-[25deg]" />
+        <PalmFrond flip className="absolute -right-12 top-16 h-96 w-96 text-emerald-800/[0.08]" />
+        <BroadLeaf className="absolute -right-10 top-[40rem] h-72 w-56 text-emerald-800/[0.07] -rotate-[20deg]" />
+        <PalmFrond className="absolute -left-16 top-[60rem] h-96 w-96 text-emerald-800/[0.07]" />
+        <PalmFrond flip className="absolute -right-16 bottom-10 h-80 w-80 text-emerald-800/[0.08]" />
+      </div>
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
+        <CategoryChips categories={categories} activeFreeOnly={freeOnly} />
+        <ResultsBar count={`${total} tourist spot${total !== 1 ? "s" : ""} across Naawan, Misamis Oriental`}>
+          <SortSelect activeSort={sort} />
+          <div className="flex gap-1" role="group" aria-label="View">
+            {(["grid", "list"] as const).map((v) => (
+              <Link key={v} href={viewHref(v)} aria-label={v === "grid" ? "Grid view" : "List view"} aria-current={view === v ? "true" : undefined}
+                className={cn("flex h-10 w-10 items-center justify-center rounded-xl shadow-sm", view === v ? "bg-emerald-700 text-white" : "bg-white text-stone-600 hover:text-emerald-700")}>
+                {v === "grid" ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
+              </Link>
+            ))}
+          </div>
+        </ResultsBar>
       </div>
 
       {/* Grid */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 pb-12">
         {cards.length === 0 ? (
           <EmptyState
             icon={MapPin}
@@ -105,37 +129,11 @@ export default async function DestinationsPage({
           />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {cards.map((spot) => (
-                <DestinationCard key={spot.id} spot={spot} />
+            <div className={view === "list" ? "space-y-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"}>
+              {cards.map((spot: TouristSpotCard) => (
+                <DestinationCard key={spot.id} spot={spot} layout={view} />
               ))}
             </div>
-
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-10">
-                {page > 1 && (
-                  <Button asChild variant="outline" className="rounded-xl">
-                    <Link
-                      href={`?${new URLSearchParams({ ...params, page: String(page - 1) })}`}
-                    >
-                      Previous
-                    </Link>
-                  </Button>
-                )}
-                <span className="text-sm text-stone-500">
-                  Page {page} of {totalPages}
-                </span>
-                {page < totalPages && (
-                  <Button asChild variant="outline" className="rounded-xl">
-                    <Link
-                      href={`?${new URLSearchParams({ ...params, page: String(page + 1) })}`}
-                    >
-                      Next
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            )}
           </>
         )}
       </div>

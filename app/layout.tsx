@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next"
+import { DemoBanner } from "@/components/shared/demo-banner"
 import { Plus_Jakarta_Sans } from "next/font/google"
 import "./globals.css"
 import { Providers } from "./providers"
+import { Toaster } from "@/components/shared/toast"
+
+export const dynamic = "force-dynamic"
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -74,10 +78,13 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${plusJakartaSans.className} bg-stone-50 antialiased`}>
+        <DemoBanner />
         <Providers>
           {/* Skip to main content for accessibility */}
           
           {children}
+          {/* #385: success / error notifications after actions, everywhere */}
+          <Toaster />
         </Providers>
       </body>
     </html>

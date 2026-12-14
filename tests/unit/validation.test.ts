@@ -10,6 +10,7 @@ describe("visitorLogSchema", () => {
     maleCount: 3,
     femaleCount: 2,
     residence: "Cagayan de Oro City",
+    province: "Misamis Oriental", // required from the list since #324
   }
 
   it("validates a valid log", () => {
@@ -54,9 +55,19 @@ describe("feedbackSchema", () => {
     expect(result.success).toBe(false)
   })
 
-  it("allows feedback without comment", () => {
-    const result = feedbackSchema.safeParse({ rating: 4 })
-    expect(result.success).toBe(true)
+  // Revision Report v3 §9.3: rating and comment are both required; photos are optional
+  it("requires a comment", () => {
+    expect(feedbackSchema.safeParse({ rating: 4 }).success).toBe(false)
+    expect(feedbackSchema.safeParse({ rating: 4, comment: "  " }).success).toBe(false)
+  })
+
+  it("accepts a review without photos, and at most 5 of our own photos", () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??= "https://example.supabase.co" // read by the schema at parse time
+    const own = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/images/uploads/a.jpg`
+    expect(feedbackSchema.safeParse({ rating: 4, comment: "Lovely place" }).success).toBe(true)
+    expect(feedbackSchema.safeParse({ rating: 4, comment: "Lovely place", photoUrls: [own] }).success).toBe(true)
+    expect(feedbackSchema.safeParse({ rating: 4, comment: "Lovely place", photoUrls: Array(6).fill(own) }).success).toBe(false)
+    expect(feedbackSchema.safeParse({ rating: 4, comment: "Lovely place", photoUrls: ["https://evil.example/x.jpg"] }).success).toBe(false)
   })
 })
 
@@ -65,7 +76,9 @@ describe("tripDetailsSchema", () => {
     startDate: "2025-06-01",
     startingLocation: "Cagayan de Oro City",
     numberOfDays: 2,
-    groupSize: 4,
+    adultCount: 2,
+    childCount: 1,
+    seniorCount: 1,
     budget: 5000,
   }
 

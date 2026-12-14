@@ -1,6 +1,7 @@
-import { Menu, Bell } from "lucide-react"
+import { Menu } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { UserMenu } from "./user-menu"
+import { NotificationBell } from "@/components/features/notifications/notification-bell"
 
 interface DashboardHeaderProps {
   onMenuOpen: () => void
@@ -15,7 +16,7 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({ onMenuOpen, user, unreadCount = 0 }: DashboardHeaderProps) {
   return (
-    <header className="sticky top-0 z-10 flex h-16 items-center gap-4 border-b border-stone-200 bg-white/95 backdrop-blur-sm px-4 sm:px-6">
+    <header data-app-header className="sticky top-0 z-10 flex h-16 items-center gap-4 border-b border-stone-200 bg-white/95 backdrop-blur-sm px-4 sm:px-6">
       <Button
         variant="ghost"
         size="icon"
@@ -28,17 +29,8 @@ export function DashboardHeader({ onMenuOpen, user, unreadCount = 0 }: Dashboard
 
       <div className="flex-1" />
 
-      {/* Notification indicator */}
-      {unreadCount > 0 && (
-        <div className="relative">
-          <Button variant="ghost" size="icon" aria-label={`${unreadCount} unread notifications`}>
-            <Bell className="h-5 w-5 text-stone-600" />
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
-              {unreadCount > 9 ? "9+" : unreadCount}
-            </span>
-          </Button>
-        </div>
-      )}
+      {/* Notification bell: a dropdown with the recent notifications (#282) */}
+      <NotificationBell panel={user.role === "ADMIN" ? "admin" : "manager"} unreadCount={unreadCount} />
 
       <UserMenu
         name={user.name}
