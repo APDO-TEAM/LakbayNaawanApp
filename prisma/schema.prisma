@@ -1082,3 +1082,10 @@ model SavedPlace {
   @@unique([userId, spotId])
   @@index([spotId])
 }
+
+model PublicDestinationRevision {
+  id       Int    @id @default(1)
+  revision BigInt @default(0)
+
+  @@map("PublicDestinationRevision")
+}

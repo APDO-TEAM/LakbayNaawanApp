@@ -9,6 +9,7 @@ import { DestinationsSearch, CategoryChips, SortSelect } from "./destinations-fi
 import { TOWN_HALL_COVER, TOWN_HALL_COVER_POSITION } from "@/lib/utils/town-hall-cover"
 import { PageHero, ResultsBar } from "@/components/shared/page-hero"
 import { BroadLeaf, PalmFrond, SoftWaves } from "@/components/features/home/decor"
+import { DestinationsRealtimeRefresh } from "@/components/features/destinations/destinations-realtime-refresh"
 import { cn } from "@/lib/utils"
 import type { TouristSpotCard } from "@/types"
 
@@ -84,6 +85,7 @@ export default async function DestinationsPage({
 
   return (
     <div className="relative min-h-screen bg-[#fbf7f0]">
+      <DestinationsRealtimeRefresh />
       <PageHero
         image={TOWN_HALL_COVER}
         imagePosition={TOWN_HALL_COVER_POSITION}
