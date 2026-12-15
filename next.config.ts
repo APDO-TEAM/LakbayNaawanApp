@@ -13,7 +13,7 @@ const securityHeaders = [
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
   },
-  // CSP: allow Next.js inline scripts, Leaflet tiles, unpkg icons, local uploads
+  // CSP: allow Next.js inline scripts, Leaflet tiles, unpkg icons, local uploads, and Supabase Realtime
   {
     key: "Content-Security-Policy",
     value: [
@@ -22,7 +22,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline' https://unpkg.com",
       "img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://images.unsplash.com https://res.cloudinary.com https://lh3.googleusercontent.com https://kwevwqvplcppriesgajo.supabase.co",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.tile.openstreetmap.org https://nominatim.openstreetmap.org",
+      "connect-src 'self' https://*.tile.openstreetmap.org https://nominatim.openstreetmap.org https://*.supabase.co wss://*.supabase.co",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
